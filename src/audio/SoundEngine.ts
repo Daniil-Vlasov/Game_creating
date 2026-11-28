@@ -1,44 +1,191 @@
 /**
- * Процедурный чиптюн-синтезатор на чистом Web Audio API.
+ * Процедурный синтезатор «Тропы Рун» на чистом Web Audio API.
  * Внешних аудиофайлов нет: все SFX и музыка генерируются в реальном времени.
  *
- * Музыка смешивает два слоя по «тьме» этапа (0..1):
- *  - менестрельская лютня (щипковые арпеджио, мажор → дорийский → минор);
- *  - мрачный эмбиент (расстроенный дрон + колокола), громкость растёт с тьмой.
+ * Устойчивость к долгой игре (v0.2.1):
+ *  - каждый голос (SFX и музыка) учитывается; по `onended` все его узлы отключаются (disconnect);
+ *  - лимит полифонии на пул (SFX / музыка) с «кражей» самого старого голоса низкого приоритета;
+ *  - планировщик с lookahead 25 мс считает время от якоря (без накопления дрейфа) и
+ *    ПРОПУСКАЕТ просроченные шаги (после фризов вкладки/джанка — никакого «догоняния» пачкой нот);
+ *  - при скрытии вкладки AudioContext приостанавливается, при возврате — ресинхронизация;
+ *  - приглушение (duck) сливается: на шине максимум 3 события автоматизации;
+ *  - бесконечных осцилляторов нет: дроны — длинные голоса с атакой/спадом, тоже с stop().
+ *
+ * Музыка — генеративные темы (trail, tavern, battle, boss, dark) с кроссфейдом.
+ * В каждой теме два слоя: основной (лютня/свирель/бас/перкуссия) и «теневой»
+ * (расстроенный дрон с LFO, колокола), баланс слоёв задаёт `darkness`.
  */
 
 const NOTE = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
+const rnd = Math.random;
+const pick = <T>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
+const mod = (n: number, m: number) => ((n % m) + m) % m;
 
-// Лады (ступени в полутонах) — выбираются по тьме
+// Лады (ступени в полутонах)
 const MODES = {
   ionian: [0, 2, 4, 5, 7, 9, 11],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10],
   dorian: [0, 2, 3, 5, 7, 9, 10],
   aeolian: [0, 2, 3, 5, 7, 8, 10],
   phrygian: [0, 1, 3, 5, 7, 8, 10],
+} as const;
+type Scale = readonly number[];
+
+export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark';
+
+type Pool = 'sfx' | 'music';
+interface Voice {
+  srcs: AudioScheduledSourceNode[];
+  nodes: AudioNode[];
+  env: GainNode;
+  end: number;
+  pool: Pool;
+  prio: number;
+  ended: number;
+  released: boolean;
+  stolen: boolean;
+}
+
+interface MotifNote { idx: number; len: number }
+type Motif = (MotifNote | null)[];
+
+interface ThemeDef {
+  spb: number;       // шагов в такте
+  stepSec: number;   // длительность шага, с
+  swing: number;     // доля свинга для пар шагов
+  reverb: number;    // посыл в «реверберацию»
+  level: number;     // общий уровень темы
+  main: (d: number) => number;
+  shadow: (d: number) => number;
+  scale: (d: number) => Scale;
+  root: (d: number) => number;
+  progs: (d: number) => number[][];
+  motifDensity: number;
+}
+
+interface Player {
+  id: ThemeId;
+  def: ThemeDef;
+  out: GainNode;
+  main: GainNode;
+  shadow: GainNode;
+  send: GainNode;
+  dark: number;
+  anchorTime: number;
+  anchorStep: number;
+  step: number;
+  fadeEnd: number | null;
+  lastBar: number;
+  // гармония/мелодия
+  scale: Scale;
+  root: number;
+  prog: number[];
+  progB: number[];
+  arp: number[];
+  motifA: Motif;
+  motifB: Motif;
+  variant: number;
+}
+
+const ARPS = [
+  [0, 1, 2, 1, 3, 2, 1, 2],
+  [0, 2, 1, 2, 3, 1, 2, 1],
+  [0, 1, 2, 3, 2, 1, 2, 1],
+  [0, -1, 1, 2, -1, 2, 1, -1],
+  [0, 2, 3, 2, 1, 2, 3, 1],
+];
+
+const THEMES: Record<ThemeId, ThemeDef> = {
+  // Лютня на тракте: ионийский → дорийский → эолийский → фригийский по тьме
+  trail: {
+    spb: 8, stepSec: 60 / 92 / 2, swing: 0.08, reverb: 0.35, level: 1,
+    main: (d) => Math.max(0.35, 1 - d * 0.6),
+    shadow: (d) => Math.min(1, d * 1.1),
+    scale: (d) => (d < 0.25 ? MODES.ionian : d < 0.5 ? MODES.dorian : d < 0.8 ? MODES.aeolian : MODES.phrygian),
+    root: (d) => 62 - Math.round(d * 5),
+    progs: (d) => (d < 0.5
+      ? [[0, 4, 5, 3], [0, 3, 4, 4], [5, 3, 0, 4], [0, 5, 3, 4], [0, 3, 0, 4]]
+      : [[0, 5, 3, 4], [0, 6, 5, 4], [0, 3, 6, 5], [0, 5, 6, 0]]),
+    motifDensity: 0.45,
+  },
+  // Таверна: тёплая джига 6/8 в миксолидийском
+  tavern: {
+    spb: 6, stepSec: 60 / 104 / 3, swing: 0, reverb: 0.25, level: 0.9,
+    main: (d) => Math.max(0.6, 1 - d * 0.3),
+    shadow: (d) => d * 0.35,
+    scale: (d) => (d < 0.6 ? MODES.mixolydian : MODES.dorian),
+    root: (d) => 67 - Math.round(d * 3),
+    progs: () => [[0, 0, 3, 4], [0, 3, 0, 4], [0, 6, 3, 4], [5, 3, 4, 0], [0, 6, 0, 4]],
+    motifDensity: 0.8,
+  },
+  // Бой: ритмичный эолийский, к тьме — фригийский
+  battle: {
+    spb: 8, stepSec: 60 / 128 / 2, swing: 0, reverb: 0.2, level: 0.95,
+    main: () => 1,
+    shadow: (d) => 0.25 + d * 0.5,
+    scale: (d) => (d < 0.4 ? MODES.dorian : d < 0.75 ? MODES.aeolian : MODES.phrygian),
+    root: (d) => 57 - Math.round(d * 3),
+    progs: () => [[0, 5, 6, 0], [0, 3, 6, 4], [0, 5, 3, 4], [0, 0, 5, 6], [0, 6, 5, 6]],
+    motifDensity: 0.55,
+  },
+  // Босс: тяжёлый фригийский, военные барабаны
+  boss: {
+    spb: 8, stepSec: 60 / 80 / 2, swing: 0, reverb: 0.45, level: 1,
+    main: () => 1,
+    shadow: (d) => 0.5 + d * 0.5,
+    scale: () => MODES.phrygian,
+    root: (d) => 50 - Math.round(d * 2),
+    progs: () => [[0, 1, 0, 6], [0, 5, 1, 0], [0, 3, 1, 0], [0, 0, 1, 5]],
+    motifDensity: 0.3,
+  },
+  // Тьма: эмбиент, дрон и колокола, редкие тёплые огоньки
+  dark: {
+    spb: 8, stepSec: 60 / 56 / 2, swing: 0, reverb: 0.55, level: 1,
+    main: (d) => Math.max(0.5, 1 - d * 0.4),
+    shadow: () => 1,
+    scale: (d) => (d < 0.85 ? MODES.aeolian : MODES.phrygian),
+    root: (d) => 50 - Math.round(d * 2),
+    progs: () => [[0, 5, 3, 4], [0, 3, 5, 6], [0, 0, 5, 5], [0, 6, 5, 4]],
+    motifDensity: 0.25,
+  },
 };
-// Прогрессии в ступенях лада (0 = I)
-const PROG_LIGHT = [0, 4, 5, 3];
-const PROG_DARK = [0, 5, 3, 4];
-const ARP = [0, 1, 2, 1, 3, 2, 1, 2];
+
+const LOOKAHEAD = 0.12;   // с, окно планирования
+const TICK_MS = 25;       // мс, период планировщика
+const MAX_VOICES: Record<Pool, number> = { sfx: 28, music: 36 };
+const SFX_LEVEL = 0.4;
+const MUSIC_LEVEL = 0.34;
+const MASTER_LEVEL = 0.8;
 
 class SoundEngineImpl {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
-  private luteBus!: GainNode;
-  private droneBus!: GainNode;
-  private droneFilter!: BiquadFilterNode;
-  private droneOscs: OscillatorNode[] = [];
+  private duckGain!: GainNode;
+  private reverbIn!: GainNode;
+  private musicIn!: AudioNode;
   private noiseBuf!: AudioBuffer;
 
-  private darkness = 0;
-  private musicOn = false;
+  private voices: Record<Pool, Voice[]> = { sfx: [], music: [] };
+  private players: Player[] = [];
   private timer: number | null = null;
-  private nextTime = 0;
-  private step = 0;
-  private readonly tempo = 92;
+  private paused = false;            // вкладка скрыта
+  private duckEnd = 0;
+  private duckLevel = 1;
+  private lastSweep = 0;
+  private gates = new Map<string, number>();
+  private wantTheme: { id: ThemeId; d: number } | null = null;
+
+  private stats = {
+    voicesCreated: 0, voicesReleased: 0, voicesStolen: 0, forcedReleases: 0,
+    peakSfx: 0, peakMusic: 0, liveNodes: 0, peakNodes: 0,
+    stepsPlayed: 0, stepsSkipped: 0, lateTicks: 0, resyncs: 0, sfxGated: 0, ducks: 0,
+  };
+
   muted = false;
+
+  // ---------------- инициализация ----------------
 
   /** Вызывать из обработчика жеста пользователя (требование автоплея браузеров). */
   unlock(): void {
@@ -47,280 +194,401 @@ class SoundEngineImpl {
       if (!Ctor) return;
       this.ctx = new Ctor();
       this.build();
+      if (this.wantTheme) this.playTheme(this.wantTheme.id, this.wantTheme.d);
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.resumeIfNeeded();
+  }
+
+  private resumeIfNeeded(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.paused || document.hidden) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(() => this.resync(), () => undefined);
+    }
   }
 
   private build(): void {
     const ctx = this.ctx!;
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.8;
-    // Общий компрессор-«лимитер» на мастере: держит пики финального удара без перегруза
+    this.master.gain.value = this.muted ? 0 : MASTER_LEVEL;
+    // Общий компрессор-«лимитер» на мастере
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -12;
-    comp.knee.value = 8;
-    comp.ratio.value = 8;
-    comp.attack.value = 0.003;
+    comp.threshold.value = -14;
+    comp.knee.value = 10;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.004;
     comp.release.value = 0.25;
     this.master.connect(comp).connect(ctx.destination);
 
+    // SFX: мягкая полка срезает резкие верха
     this.sfxBus = ctx.createGain();
-    this.sfxBus.gain.value = 0.55;
-    this.sfxBus.connect(this.master);
+    this.sfxBus.gain.value = SFX_LEVEL;
+    const shelf = ctx.createBiquadFilter();
+    shelf.type = 'highshelf';
+    shelf.frequency.value = 3500;
+    shelf.gain.value = -7;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 7000;
+    lp.Q.value = 0.5;
+    this.sfxBus.connect(shelf).connect(lp).connect(this.master);
 
+    // Музыка: шина → duck → мастер (приглушение не трогает уровень музыки)
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = 0.32;
-    this.musicBus.connect(this.master);
+    this.musicBus.gain.value = MUSIC_LEVEL;
+    this.duckGain = ctx.createGain();
+    this.musicBus.connect(this.duckGain).connect(this.master);
+    const mlp = ctx.createBiquadFilter();
+    mlp.type = 'lowpass';
+    mlp.frequency.value = 6000;
+    mlp.Q.value = 0.4;
+    // всё музыкальное приходит в mlp
+    this.musicIn = mlp;
+    mlp.connect(this.musicBus);
 
-    this.luteBus = ctx.createGain();
-    this.luteBus.connect(this.musicBus);
-
-    // Простая «реверберация»: две линии задержки с обратной связью
-    const delay = ctx.createDelay(1);
-    delay.delayTime.value = 0.29;
-    const fb = ctx.createGain();
-    fb.gain.value = 0.3;
+    // «Реверберация»: две задержки с затуханием (фильтр в петле, обратная связь < 0.4 — стабильна)
+    this.reverbIn = ctx.createGain();
+    this.reverbIn.gain.value = 0.5;
     const wet = ctx.createGain();
-    wet.gain.value = 0.35;
-    this.luteBus.connect(delay);
-    delay.connect(fb).connect(delay);
-    delay.connect(wet).connect(this.musicBus);
-
-    this.droneBus = ctx.createGain();
-    this.droneBus.gain.value = 0;
-    this.droneFilter = ctx.createBiquadFilter();
-    this.droneFilter.type = 'lowpass';
-    this.droneFilter.frequency.value = 320;
-    this.droneFilter.Q.value = 4;
-    this.droneFilter.connect(this.droneBus).connect(this.musicBus);
-    const lfo = ctx.createOscillator();
-    const lfoGain = ctx.createGain();
-    lfo.frequency.value = 0.07;
-    lfoGain.gain.value = 180;
-    lfo.connect(lfoGain).connect(this.droneFilter.frequency);
-    lfo.start();
-    for (const [midi, det] of [[33, -9], [33, 8], [40, 3], [45, -4]] as const) {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = NOTE(midi);
-      o.detune.value = det;
-      const g = ctx.createGain();
-      g.gain.value = 0.18;
-      o.connect(g).connect(this.droneFilter);
-      o.start();
-      this.droneOscs.push(o);
+    wet.gain.value = 0.45;
+    wet.connect(mlp);
+    for (const [time, fbv] of [[0.29, 0.33], [0.43, 0.27]] as const) {
+      const dl = ctx.createDelay(1);
+      dl.delayTime.value = time;
+      const damp = ctx.createBiquadFilter();
+      damp.type = 'lowpass';
+      damp.frequency.value = 2200;
+      const fb = ctx.createGain();
+      fb.gain.value = fbv;
+      this.reverbIn.connect(dl);
+      dl.connect(damp).connect(fb).connect(dl);
+      damp.connect(wet);
     }
 
-    this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+    this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1;
+
+    document.addEventListener('visibilitychange', () => this.onVisibility());
+    window.addEventListener('pagehide', () => this.onVisibility());
+    window.addEventListener('pageshow', () => this.onVisibility());
+    // Мобильный браузер может сам «усыпить» контекст — будим по любому касанию
+    window.addEventListener('pointerdown', () => this.resumeIfNeeded(), { passive: true });
+  }
+
+  private onVisibility(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (document.hidden) {
+      if (this.paused) return;
+      this.paused = true;
+      this.stopTimer();
+      void ctx.suspend().catch(() => undefined);
+    } else if (this.paused) {
+      this.paused = false;
+      ctx.resume().then(() => { this.resync(); this.ensureTimer(); }, () => undefined);
+      this.ensureTimer();
+    }
   }
 
   setMuted(m: boolean): void {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05);
+    if (this.ctx) this.glide(this.master.gain, m ? 0 : MASTER_LEVEL, 0.05);
   }
 
-  // ---------------- базовые голоса ----------------
-
-  private tone(freq: number, dur: number, type: OscillatorType, vol: number, when = 0, slideTo?: number, bus?: AudioNode): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime + when;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(bus ?? this.sfxBus);
-    o.start(t);
-    o.stop(t + dur + 0.02);
+  /** Отладка: счётчики голосов/узлов/шагов (для QA и тестов на утечки). */
+  debugStats() {
+    return {
+      state: this.ctx?.state ?? 'none',
+      time: this.ctx ? +this.ctx.currentTime.toFixed(2) : 0,
+      activeSfx: this.voices.sfx.length,
+      activeMusic: this.voices.music.length,
+      themes: this.players.map((p) => `${p.id}${p.fadeEnd !== null ? '(out)' : ''}`),
+      paused: this.paused,
+      ...this.stats,
+    };
   }
 
-  private noise(dur: number, vol: number, filterFreq: number, when = 0, type: BiquadFilterType = 'bandpass'): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime + when;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuf;
-    const f = ctx.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = filterFreq;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(vol, 0.0002), t + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.sfxBus);
-    src.start(t);
-    src.stop(t + dur + 0.02);
-  }
+  // ---------------- учёт голосов ----------------
 
-  /** Щипок «лютни»: два осциллятора через фильтр с быстро закрывающейся частотой. */
-  private pluck(freq: number, t: number, vol: number, dur = 0.9): void {
+  /** Плавно ведёт параметр к значению, не накапливая событий автоматизации. */
+  private glide(p: AudioParam, value: number, tc: number, at?: number): void {
     const ctx = this.ctx!;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.setValueAtTime(freq * 8, t);
-    f.frequency.exponentialRampToValueAtTime(freq * 1.2, t + 0.25);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    for (const [type, mul, v] of [['triangle', 1, 1], ['sawtooth', 1.003, 0.35]] as const) {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.value = freq * mul;
-      const og = ctx.createGain();
-      og.gain.value = v;
-      o.connect(og).connect(f);
-      o.start(t);
-      o.stop(t + dur + 0.05);
-    }
-    f.connect(g).connect(this.luteBus);
+    const t = at ?? ctx.currentTime;
+    this.hold(p, t);
+    p.setTargetAtTime(value, t, tc);
   }
+
+  private hold(p: AudioParam, t: number): void {
+    const anyP = p as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
+    if (typeof anyP.cancelAndHoldAtTime === 'function') {
+      anyP.cancelAndHoldAtTime(t);
+    } else {
+      const v = p.value;
+      p.cancelScheduledValues(t);
+      p.setValueAtTime(v, t);
+    }
+  }
+
+  /** Освобождает место в пуле до создания нового голоса. */
+  private reserve(pool: Pool, prio: number): boolean {
+    const list = this.voices[pool];
+    while (list.length >= MAX_VOICES[pool]) {
+      // самый старый с наименьшим приоритетом
+      let victim = -1;
+      let best = Infinity;
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].prio < best) { best = list[i].prio; victim = i; }
+      }
+      if (victim < 0 || best > prio) return false; // не крадём у более важных
+      this.steal(list[victim]);
+    }
+    return true;
+  }
+
+  private steal(v: Voice): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    this.removeFromList(v);
+    v.stolen = true;
+    this.stats.voicesStolen++;
+    this.hold(v.env.gain, t);
+    v.env.gain.setTargetAtTime(0, t, 0.008);
+    for (const s of v.srcs) {
+      try { s.stop(t + 0.05); } catch { /* уже остановлен */ }
+    }
+    v.end = Math.min(v.end, t + 0.05);
+  }
+
+  private removeFromList(v: Voice): void {
+    const list = this.voices[v.pool];
+    const i = list.indexOf(v);
+    if (i >= 0) list.splice(i, 1);
+  }
+
+  private track(pool: Pool, prio: number, env: GainNode, srcs: AudioScheduledSourceNode[], nodes: AudioNode[], end: number): void {
+    const v: Voice = { srcs, nodes, env, end, pool, prio, ended: 0, released: false, stolen: false };
+    for (const s of srcs) {
+      s.onended = () => {
+        v.ended++;
+        if (v.ended >= v.srcs.length) this.release(v);
+      };
+    }
+    this.voices[pool].push(v);
+    const st = this.stats;
+    st.voicesCreated++;
+    st.liveNodes += nodes.length;
+    st.peakNodes = Math.max(st.peakNodes, st.liveNodes);
+    if (pool === 'sfx') st.peakSfx = Math.max(st.peakSfx, this.voices.sfx.length);
+    else st.peakMusic = Math.max(st.peakMusic, this.voices.music.length);
+  }
+
+  private release(v: Voice): void {
+    if (v.released) return;
+    v.released = true;
+    for (const s of v.srcs) s.onended = null;
+    for (const n of v.nodes) {
+      try { n.disconnect(); } catch { /* уже отключён */ }
+    }
+    this.removeFromList(v);
+    this.stats.voicesReleased++;
+    this.stats.liveNodes -= v.nodes.length;
+  }
+
+  /** Страховка: голоса, у которых не сработал onended, освобождаются принудительно. */
+  private sweepVoices(now: number): void {
+    for (const pool of ['sfx', 'music'] as const) {
+      for (const v of [...this.voices[pool]]) {
+        if (v.end < now - 1.5) { this.stats.forcedReleases++; this.release(v); }
+      }
+    }
+  }
+
+  private gate(key: string, gap: number): boolean {
+    const ctx = this.ctx;
+    if (!ctx || this.paused) return false;
+    const now = ctx.currentTime;
+    const last = this.gates.get(key);
+    if (last !== undefined && now - last < gap && now >= last) { this.stats.sfxGated++; return false; }
+    this.gates.set(key, now);
+    return true;
+  }
+
+  // ---------------- голоса SFX ----------------
 
   /**
-   * Универсальный голос SFX: осциллятор → (фильтр) → огибающая.
-   * Атака/спад — exponentialRamp от 0.0001 (без щелчков); осциллятор всегда останавливается.
+   * Универсальный голос SFX: осциллятор → фильтр → огибающая.
+   * Квадрат/пила всегда идут через lowpass (без резких верхов). Осциллятор всегда останавливается.
    */
   private voice(
     freq: number, dur: number, type: OscillatorType, vol: number,
     opts: { when?: number; slideTo?: number; attack?: number; filter?: number; filterType?: BiquadFilterType; detune?: number } = {},
   ): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || this.paused) return;
+    if (!this.reserve('sfx', 0)) return;
     const t = ctx.currentTime + (opts.when ?? 0);
-    const atk = Math.min(opts.attack ?? 0.005, dur * 0.5);
+    const atk = Math.min(opts.attack ?? 0.008, dur * 0.5);
     const o = ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
-    if (opts.slideTo) o.frequency.exponentialRampToValueAtTime(opts.slideTo, t + dur);
+    if (opts.slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, opts.slideTo), t + dur);
     if (opts.detune) o.detune.value = opts.detune;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(vol, 0.0002), t + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    let head: AudioNode = o;
-    if (opts.filter) {
+    const nodes: AudioNode[] = [o, g];
+    let cutoff = opts.filter;
+    if (cutoff === undefined && (type === 'square' || type === 'sawtooth')) cutoff = Math.min(4000, Math.max(1200, freq * 3));
+    if (cutoff !== undefined) {
       const f = ctx.createBiquadFilter();
       f.type = opts.filterType ?? 'lowpass';
-      f.frequency.value = opts.filter;
-      head = o.connect(f);
+      f.frequency.value = Math.min(cutoff, 6000);
+      f.Q.value = 0.7;
+      o.connect(f).connect(g);
+      nodes.push(f);
+    } else {
+      o.connect(g);
     }
-    head.connect(g).connect(this.sfxBus);
+    g.connect(this.sfxBus);
     o.start(t);
     o.stop(t + dur + 0.03);
+    this.track('sfx', 0, g, [o], nodes, t + dur + 0.03);
   }
 
-  /** Шумовой «свуш» с движущимся фильтром (райзеры, взмахи). */
-  private sweep(dur: number, vol: number, fromHz: number, toHz: number, when = 0, type: BiquadFilterType = 'bandpass', attack = 0.01): void {
+  /** Шум через фильтр (удары, шорохи, свуши с движущимся фильтром). */
+  private noise(dur: number, vol: number, fromHz: number, when = 0, type: BiquadFilterType = 'bandpass',
+    toHz?: number, attack = 0.004, q = 1): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || this.paused) return;
+    if (!this.reserve('sfx', 0)) return;
     const t = ctx.currentTime + when;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = type;
-    f.Q.value = 2;
-    f.frequency.setValueAtTime(fromHz, t);
-    f.frequency.exponentialRampToValueAtTime(toHz, t + dur);
+    f.Q.value = q;
+    f.frequency.setValueAtTime(Math.min(fromHz, 6000), t);
+    if (toHz) f.frequency.exponentialRampToValueAtTime(Math.min(toHz, 6000), t + dur);
     const g = ctx.createGain();
     const atk = Math.min(attack, dur * 0.8);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(vol, 0.0002), t + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f).connect(g).connect(this.sfxBus);
-    src.start(t);
+    src.start(t, rnd() * 0.5);
     src.stop(t + dur + 0.03);
+    this.track('sfx', 0, g, [src], [src, f, g], t + dur + 0.03);
   }
 
-  /** Кратковременно приглушает музыку под мощный SFX и плавно возвращает. */
+  /** Кратковременно приглушает музыку под мощный SFX. Повторные вызовы сливаются. */
   private duck(amount: number, hold: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
-    const p = this.musicBus.gain;
-    p.cancelScheduledValues(t);
-    p.setTargetAtTime(0.32 * (1 - amount), t, 0.02);
-    p.setTargetAtTime(0.32, t + hold, 0.35);
-  }
-
-  private bell(freq: number, t: number, vol: number): void {
-    const ctx = this.ctx!;
-    for (const [mul, v, d] of [[1, 1, 3], [2.76, 0.4, 1.6], [5.4, 0.2, 0.8]] as const) {
-      const o = ctx.createOscillator();
-      o.type = 'sine';
-      o.frequency.value = freq * mul;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol * v, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      o.connect(g).connect(this.luteBus);
-      o.start(t);
-      o.stop(t + d + 0.05);
-    }
+    const target = 1 - Math.min(0.8, amount);
+    const active = t < this.duckEnd;
+    const level = active ? Math.min(target, this.duckLevel) : target;
+    const end = Math.max(this.duckEnd, t + hold);
+    if (active && level >= this.duckLevel && end - this.duckEnd < 0.05) return;
+    this.duckLevel = level;
+    this.duckEnd = end;
+    this.stats.ducks++;
+    const p = this.duckGain.gain;
+    this.hold(p, t);
+    p.setTargetAtTime(level, t, 0.025);
+    p.setTargetAtTime(1, end, 0.35);
   }
 
   // ---------------- SFX ----------------
 
-  click(): void { this.tone(880, 0.05, 'square', 0.15); }
+  click(): void {
+    if (!this.gate('click', 0.03)) return;
+    this.voice(700, 0.05, 'triangle', 0.1, { attack: 0.004 });
+    this.noise(0.03, 0.04, 1800, 0, 'bandpass');
+  }
 
   cardSelect(up: boolean): void {
-    this.noise(0.06, 0.25, up ? 3200 : 2200);
-    this.tone(up ? 660 : 440, 0.05, 'triangle', 0.12);
+    if (!this.gate('select', 0.03)) return;
+    this.noise(0.05, 0.1, up ? 2000 : 1500, 0, 'bandpass', undefined, 0.004, 1.2);
+    this.voice(up ? 587 : 440, 0.07, 'triangle', 0.09);
   }
 
-  cardDeal(i = 0): void { this.noise(0.05, 0.18, 2600 + i * 120, i * 0.04, 'highpass'); }
+  cardDeal(i = 0): void {
+    if (!this.gate(`deal${i}`, 0.02)) return;
+    this.noise(0.05, 0.09, 1700 + i * 60, i * 0.04, 'bandpass', 900 + i * 40, 0.006, 0.9);
+  }
 
   coin(): void {
-    this.tone(1318, 0.08, 'square', 0.13);
-    this.tone(1976, 0.22, 'square', 0.13, 0.07);
+    if (!this.gate('coin', 0.04)) return;
+    this.voice(1318, 0.08, 'triangle', 0.08);
+    this.voice(1760, 0.24, 'triangle', 0.07, { when: 0.06 });
+    this.voice(880, 0.2, 'sine', 0.04, { when: 0.06 });
   }
 
-  footstep(): void { this.noise(0.04, 0.08, 500, 0, 'lowpass'); }
+  footstep(): void {
+    if (!this.gate('step', 0.08)) return;
+    this.noise(0.05, 0.06, 380, 0, 'lowpass', undefined, 0.006);
+  }
 
-  /** Тик подсчёта: питч растёт с номером шага (нарастающее комбо). */
+  /** Тик подсчёта: питч растёт по пентатонике с номером шага (нарастающее комбо). */
   comboTick(i: number): void {
-    const semis = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31];
-    const f = NOTE(72 + semis[Math.min(i, semis.length - 1)]);
-    this.tone(f, 0.09, 'square', 0.12);
-    this.tone(f * 2, 0.06, 'triangle', 0.06, 0.02);
+    if (!this.gate('combo', 0.025)) return;
+    const semis = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+    const f = NOTE(72 + semis[Math.min(Math.max(0, i), semis.length - 1)]);
+    this.voice(f, 0.1, 'triangle', 0.09);
+    this.voice(f, 0.07, 'square', 0.025, { filter: 2200, when: 0.01 });
   }
 
   /** Каст заклинания: свип вверх + мерцание. Питч растёт с номером слота. */
   cast(slot: number): void {
-    const base = 330 * Math.pow(2, slot / 6);
-    this.tone(base, 0.25, 'sawtooth', 0.08, 0, base * 4);
-    for (let k = 0; k < 4; k++) this.tone(base * 4 * (1 + k * 0.25), 0.08, 'square', 0.05, 0.08 + k * 0.04);
+    if (!this.gate('cast', 0.04)) return;
+    const base = 294 * Math.pow(2, Math.min(slot, 6) / 6);
+    this.voice(base, 0.28, 'triangle', 0.08, { slideTo: base * 3, attack: 0.02 });
+    this.voice(base, 0.28, 'sawtooth', 0.025, { slideTo: base * 3, filter: 1500, attack: 0.03 });
+    for (let k = 0; k < 3; k++) {
+      this.voice(Math.min(2400, base * 3 * (1 + k * 0.25)), 0.1, 'triangle', 0.035, { when: 0.12 + k * 0.05 });
+    }
   }
 
   hit(strength = 1): void {
-    this.noise(0.18, 0.5, 900, 0, 'lowpass');
-    this.tone(160, 0.2, 'square', 0.18 * strength, 0, 50);
+    if (!this.gate('hit', 0.04)) return;
+    const s = Math.min(1.5, Math.max(0.3, strength));
+    this.noise(0.16, 0.25, 900, 0, 'lowpass', 300, 0.004, 0.7);
+    this.voice(150, 0.2, 'sine', 0.22 * s, { slideTo: 50, attack: 0.004 });
+    this.voice(150, 0.12, 'square', 0.04 * s, { slideTo: 70, filter: 700 });
   }
 
   block(): void {
-    this.tone(520, 0.12, 'square', 0.12);
-    this.tone(780, 0.3, 'triangle', 0.1, 0.03);
-    this.noise(0.1, 0.2, 4000, 0, 'highpass');
+    if (!this.gate('block', 0.04)) return;
+    this.voice(520, 0.12, 'triangle', 0.09);
+    this.voice(780, 0.3, 'triangle', 0.06, { when: 0.02 });
+    this.noise(0.08, 0.08, 2400, 0, 'bandpass', undefined, 0.004, 1.5);
   }
 
   hurt(): void {
-    this.tone(220, 0.25, 'sawtooth', 0.15, 0, 90);
-    this.noise(0.2, 0.3, 600, 0, 'lowpass');
+    if (!this.gate('hurt', 0.06)) return;
+    this.voice(220, 0.25, 'sawtooth', 0.07, { slideTo: 90, filter: 900, attack: 0.01 });
+    this.voice(110, 0.25, 'sine', 0.12, { slideTo: 60 });
+    this.noise(0.18, 0.15, 600, 0, 'lowpass');
   }
 
   victory(): void {
-    [72, 76, 79, 84].forEach((m, i) => this.tone(NOTE(m), 0.3, 'square', 0.12, i * 0.12));
-    this.tone(NOTE(88), 0.8, 'triangle', 0.12, 0.5);
+    [72, 76, 79, 84].forEach((m, i) => {
+      this.voice(NOTE(m), 0.32, 'triangle', 0.09, { when: i * 0.12 });
+      this.voice(NOTE(m), 0.25, 'square', 0.025, { when: i * 0.12, filter: 2000 });
+    });
+    this.voice(NOTE(84), 0.9, 'triangle', 0.08, { when: 0.5, attack: 0.02 });
+    this.voice(NOTE(72), 0.9, 'sine', 0.06, { when: 0.5, attack: 0.02 });
+    this.duck(0.4, 0.9);
   }
 
   defeat(): void {
-    [60, 58, 55, 51].forEach((m, i) => this.tone(NOTE(m), 0.45, 'triangle', 0.14, i * 0.25));
+    [60, 58, 55, 51].forEach((m, i) => this.voice(NOTE(m), 0.5, 'triangle', 0.1, { when: i * 0.25, attack: 0.02 }));
+    this.voice(NOTE(39), 1.4, 'sine', 0.1, { when: 0.75, attack: 0.1 });
+    this.duck(0.5, 1.2);
   }
 
   // ---------------- Подсчёт: райзер и финальный удар ----------------
@@ -330,54 +598,42 @@ class SoundEngineImpl {
    * Питч идёт вверх по пентатонике, громкость и «яркость» растут с прогрессом.
    */
   scoreRiser(step: number, total: number): void {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.gate('riser', 0.025)) return;
     const n = Math.max(1, total - 1);
     const p = Math.min(1, Math.max(0, step / n));
-    const semis = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33, 36];
+    const semis = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28];
     const idx = Math.min(Math.max(0, Math.floor(step)), semis.length - 1);
     const f = NOTE(67 + semis[idx]);
-    const vol = 0.06 + 0.07 * p;
-    this.voice(f, 0.08 + 0.04 * p, 'square', vol, { filter: 1800 + 5000 * p });
-    this.voice(f * 2, 0.06, 'triangle', vol * 0.5, { when: 0.015 });
-    // Под-октава «подпирает» тик по мере нарастания
-    if (p > 0.3) this.voice(f / 2, 0.12, 'triangle', 0.05 * p, { filter: 900 });
-    // Шумовой подъём между тиками
-    this.sweep(0.14, 0.03 + 0.05 * p, 800 + 2000 * p, 2500 + 6000 * p, 0, 'bandpass', 0.1);
+    const vol = 0.05 + 0.05 * p;
+    this.voice(f, 0.09 + 0.04 * p, 'triangle', vol);
+    this.voice(f, 0.07, 'square', vol * 0.35, { filter: 1500 + 2000 * p, when: 0.01 });
+    if (p > 0.3) this.voice(f / 2, 0.12, 'triangle', 0.04 * p);
+    this.noise(0.14, 0.015 + 0.03 * p, 700 + 1200 * p, 0, 'bandpass', 1600 + 2600 * p, 0.1, 1.5);
   }
 
   /**
    * Финальный удар после подсчёта. Вес растёт с итогом:
-   * ≈50 — лёгкий хлопок, 300+ — мощный бас, 1000+ — эпичный раскат с хором колоколов.
-   * Громкость ограничена (кривая log + компрессор мастера + приглушение музыки).
+   * ≈50 — лёгкий хлопок, 300+ — мощный бас, 1000+ — эпичный раскат с колоколами.
    */
   scoreImpact(total: number): void {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.gate('impact', 0.08)) return;
     const tot = Math.max(1, total);
     const w = Math.min(1, Math.max(0, (Math.log10(tot) - 1) / 2)); // 10→0, 50→0.35, 300→0.74, 1000→1
     const epic = tot >= 1000;
 
-    // Бас-«кик»: синус со спадом питча; длина и громкость растут с весом
-    this.voice(110 + 40 * w, 0.22 + 0.5 * w, 'sine', 0.22 + 0.3 * w, { slideTo: 38, attack: 0.004 });
-    // 2-я гармоника — чтобы бас был слышен на динамиках планшета
-    this.voice(220 + 60 * w, 0.15 + 0.25 * w, 'square', 0.05 + 0.07 * w, { slideTo: 80, filter: 600 + 600 * w, attack: 0.004 });
-    // Шумовой «хлопок»/крэш: темнее и короче на малых итогах
-    this.noise(0.12 + 0.45 * w, 0.18 + 0.22 * w, 1200 + 3500 * w, 0, 'lowpass');
-    // Аккордовый стаб: квинта, на весе > 0.5 — ещё октава
+    this.voice(110 + 40 * w, 0.22 + 0.5 * w, 'sine', 0.22 + 0.25 * w, { slideTo: 38, attack: 0.005 });
+    this.voice(220 + 60 * w, 0.15 + 0.25 * w, 'square', 0.04 + 0.05 * w, { slideTo: 80, filter: 500 + 500 * w, attack: 0.005 });
+    this.noise(0.12 + 0.4 * w, 0.12 + 0.12 * w, 900 + 1800 * w, 0, 'lowpass', 300, 0.004, 0.7);
     const root = NOTE(48 + Math.round(w * 5));
-    this.voice(root, 0.25 + 0.4 * w, 'sawtooth', 0.05 + 0.04 * w, { filter: 700 + 2500 * w, attack: 0.006 });
-    this.voice(root * 1.5, 0.25 + 0.4 * w, 'square', 0.035 + 0.03 * w, { filter: 900 + 2500 * w, attack: 0.006 });
-    if (w > 0.5) this.voice(root * 2, 0.5 + 0.4 * w, 'triangle', 0.06, { attack: 0.01 });
-
-    if (w > 0.6) {
-      // Мощный: хвост-рокот
-      this.sweep(0.6 + 0.6 * w, 0.08 * w, 600, 120, 0.03, 'lowpass', 0.02);
-    }
+    this.voice(root, 0.25 + 0.4 * w, 'sawtooth', 0.04 + 0.03 * w, { filter: 600 + 1400 * w, attack: 0.008 });
+    this.voice(root * 1.5, 0.25 + 0.4 * w, 'triangle', 0.05 + 0.03 * w, { attack: 0.008 });
+    if (w > 0.5) this.voice(root * 2, 0.5 + 0.4 * w, 'triangle', 0.05, { attack: 0.015 });
+    if (w > 0.6) this.noise(0.6 + 0.6 * w, 0.06 * w, 600, 0.03, 'lowpass', 120, 0.02);
     if (epic) {
-      // Эпичный: восходящий мажорный пробег + блеск
       [0, 4, 7, 12, 16].forEach((s, i) =>
-        this.voice(NOTE(72 + s), 0.35, 'square', 0.05, { when: 0.08 + i * 0.05, filter: 4000 }));
-      this.voice(NOTE(96), 1.2, 'triangle', 0.05, { when: 0.35, attack: 0.02 });
-      this.sweep(0.9, 0.05, 3000, 9000, 0.1, 'highpass', 0.05);
+        this.voice(NOTE(72 + s), 0.35, 'triangle', 0.05, { when: 0.08 + i * 0.05 }));
+      this.voice(NOTE(84), 1.2, 'sine', 0.05, { when: 0.35, attack: 0.03 });
+      this.noise(0.9, 0.025, 2000, 0.1, 'bandpass', 4500, 0.08, 1.2);
     }
     this.duck(0.3 + 0.4 * w, 0.15 + 0.5 * w);
   }
@@ -386,53 +642,45 @@ class SoundEngineImpl {
 
   /** Короткий звук намерения врага (при объявлении или исполнении). */
   enemyIntent(kind: 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi'): void {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.gate(`intent-${kind}`, 0.06)) return;
     switch (kind) {
       case 'attack':
-        // Рык-взмах: пила вниз + свуш
-        this.voice(320, 0.16, 'sawtooth', 0.09, { slideTo: 150, filter: 1400 });
-        this.sweep(0.14, 0.12, 3000, 900);
+        this.voice(320, 0.16, 'sawtooth', 0.06, { slideTo: 150, filter: 1100 });
+        this.noise(0.14, 0.07, 2200, 0, 'bandpass', 700);
         break;
       case 'heavy':
-        // Телеграф тяжёлого удара: низкая малая секунда, медленная атака, глухой удар
-        this.voice(NOTE(40), 0.5, 'square', 0.08, { filter: 500, attack: 0.12 });
-        this.voice(NOTE(41), 0.5, 'square', 0.06, { filter: 500, attack: 0.12, detune: -8 });
-        this.voice(90, 0.3, 'sine', 0.22, { when: 0.32, slideTo: 40 });
-        this.noise(0.2, 0.15, 400, 0.32, 'lowpass');
+        this.voice(NOTE(40), 0.5, 'square', 0.06, { filter: 450, attack: 0.12 });
+        this.voice(NOTE(41), 0.5, 'square', 0.045, { filter: 450, attack: 0.12, detune: -8 });
+        this.voice(90, 0.3, 'sine', 0.2, { when: 0.32, slideTo: 40 });
+        this.noise(0.2, 0.1, 400, 0.32, 'lowpass');
         break;
       case 'block':
-        // Лязг щита врага: металл, ниже и «тупее» блока игрока
-        this.voice(300, 0.12, 'square', 0.09, { filter: 2000 });
-        this.voice(452, 0.25, 'triangle', 0.08, { when: 0.02 });
-        this.voice(1130, 0.18, 'sine', 0.03, { when: 0.02 });
-        this.noise(0.08, 0.15, 3000, 0, 'highpass');
+        this.voice(300, 0.12, 'triangle', 0.08);
+        this.voice(452, 0.25, 'triangle', 0.06, { when: 0.02 });
+        this.voice(1130, 0.18, 'sine', 0.02, { when: 0.02 });
+        this.noise(0.08, 0.07, 2200, 0, 'bandpass', undefined, 0.004, 1.5);
         break;
       case 'curse':
-        // Шёпот проклятия: тритон из расстроенных синусов, плывущий вниз
-        this.voice(NOTE(62), 0.55, 'sine', 0.07, { slideTo: NOTE(60), attack: 0.15, detune: 12 });
-        this.voice(NOTE(68), 0.55, 'sine', 0.06, { slideTo: NOTE(66), attack: 0.15, detune: -12 });
-        this.sweep(0.5, 0.05, 1500, 500, 0, 'bandpass', 0.2);
+        this.voice(NOTE(62), 0.55, 'sine', 0.06, { slideTo: NOTE(60), attack: 0.15, detune: 12 });
+        this.voice(NOTE(68), 0.55, 'sine', 0.05, { slideTo: NOTE(66), attack: 0.15, detune: -12 });
+        this.noise(0.5, 0.03, 1300, 0, 'bandpass', 500, 0.2, 2);
         break;
       case 'buff':
-        // Усиление: восходящая кварта, квадраты
-        this.voice(NOTE(55), 0.12, 'square', 0.08, { filter: 2000 });
-        this.voice(NOTE(60), 0.22, 'square', 0.08, { when: 0.09, filter: 2400 });
-        this.voice(NOTE(60), 0.3, 'sawtooth', 0.04, { when: 0.09, slideTo: NOTE(67), filter: 1500 });
+        this.voice(NOTE(55), 0.12, 'triangle', 0.08);
+        this.voice(NOTE(60), 0.22, 'triangle', 0.08, { when: 0.09 });
+        this.voice(NOTE(60), 0.3, 'sawtooth', 0.03, { when: 0.09, slideTo: NOTE(67), filter: 1200 });
         break;
       case 'heal':
-        // Лечение: мягкое треугольное арпеджио вверх
-        [0, 4, 7, 12].forEach((s, i) => this.voice(NOTE(69 + s), 0.25, 'triangle', 0.07, { when: i * 0.05, attack: 0.01 }));
+        [0, 4, 7, 12].forEach((s, i) => this.voice(NOTE(69 + s), 0.25, 'triangle', 0.06, { when: i * 0.05, attack: 0.012 }));
         break;
       case 'steal':
-        // Ловкие пальцы: быстрый «хихикающий» спуск
-        [84, 81, 79, 76].forEach((m, i) => this.voice(NOTE(m), 0.06, 'square', 0.06, { when: i * 0.04, filter: 3500 }));
-        this.sweep(0.12, 0.08, 5000, 2000, 0.05);
+        [79, 76, 74, 71].forEach((m, i) => this.voice(NOTE(m), 0.07, 'triangle', 0.06, { when: i * 0.04 }));
+        this.noise(0.12, 0.05, 3000, 0.05, 'bandpass', 1500);
         break;
       case 'multi':
-        // Серия ударов: три быстрых взмаха
         for (let k = 0; k < 3; k++) {
-          this.sweep(0.09, 0.1, 3500 - k * 400, 1100, k * 0.08);
-          this.voice(300 - k * 30, 0.08, 'sawtooth', 0.06, { when: k * 0.08, slideTo: 140, filter: 1300 });
+          this.noise(0.09, 0.06, 2600 - k * 300, k * 0.08, 'bandpass', 900);
+          this.voice(300 - k * 30, 0.08, 'sawtooth', 0.045, { when: k * 0.08, slideTo: 140, filter: 1100 });
         }
         break;
     }
@@ -440,102 +688,572 @@ class SoundEngineImpl {
 
   /** Пробитие Щита врага: стеклянно-металлический раскол + глухой удар. */
   shieldBreak(): void {
-    if (!this.ctx) return;
-    this.voice(140, 0.25, 'sine', 0.22, { slideTo: 45, attack: 0.003 });
-    this.noise(0.3, 0.25, 4500, 0, 'highpass');
-    this.voice(620, 0.1, 'square', 0.08, { slideTo: 300, filter: 2500 });
-    // Осколки: россыпь высоких нисходящих тонов
-    const shards = [2637, 2093, 3136, 1760, 2794, 2349];
+    if (!this.ctx || !this.gate('shield', 0.06)) return;
+    this.voice(140, 0.25, 'sine', 0.2, { slideTo: 45, attack: 0.004 });
+    this.noise(0.28, 0.1, 3000, 0, 'bandpass', 1500, 0.004, 1);
+    this.voice(620, 0.1, 'triangle', 0.07, { slideTo: 300 });
+    const shards = [1568, 1318, 1760, 1175, 1480];
     shards.forEach((f, i) =>
-      this.voice(f * (0.97 + Math.random() * 0.06), 0.07 + Math.random() * 0.05, i % 2 ? 'triangle' : 'square', 0.04,
-        { when: 0.02 + i * 0.03 + Math.random() * 0.015, slideTo: f * 0.8 }));
+      this.voice(f * (0.98 + rnd() * 0.04), 0.08 + rnd() * 0.05, 'triangle', 0.03,
+        { when: 0.02 + i * 0.03 + rnd() * 0.015, slideTo: f * 0.8 }));
     this.duck(0.25, 0.15);
   }
 
-  /** Проклятие руны: нарастающий «обратный» вдох и расстроенный нисходящий диссонанс. */
+  /** Проклятие руны: «обратный» вдох и расстроенный нисходящий диссонанс. */
   curseRune(): void {
-    if (!this.ctx) return;
-    this.sweep(0.35, 0.08, 400, 2500, 0, 'bandpass', 0.3);
-    this.voice(NOTE(57), 0.7, 'sawtooth', 0.05, { when: 0.3, slideTo: NOTE(50), filter: 900, attack: 0.02, detune: 15 });
-    this.voice(NOTE(58), 0.7, 'sawtooth', 0.05, { when: 0.3, slideTo: NOTE(51), filter: 900, attack: 0.02, detune: -15 });
-    this.voice(NOTE(81), 0.5, 'sine', 0.04, { when: 0.3, slideTo: NOTE(75), attack: 0.01 });
+    if (!this.ctx || !this.gate('curseRune', 0.1)) return;
+    this.noise(0.35, 0.05, 400, 0, 'bandpass', 1800, 0.3, 1.5);
+    this.voice(NOTE(57), 0.7, 'sawtooth', 0.04, { when: 0.3, slideTo: NOTE(50), filter: 800, attack: 0.03, detune: 15 });
+    this.voice(NOTE(58), 0.7, 'sawtooth', 0.04, { when: 0.3, slideTo: NOTE(51), filter: 800, attack: 0.03, detune: -15 });
+    this.voice(NOTE(76), 0.5, 'sine', 0.03, { when: 0.3, slideTo: NOTE(70), attack: 0.02 });
   }
 
   /** Кража золота: монеты «утекают» вниз + свуш ухода. */
   stealGold(): void {
-    if (!this.ctx) return;
-    [1976, 1568, 1318, 988].forEach((f, i) => this.voice(f, 0.09, 'square', 0.08, { when: i * 0.06, filter: 5000 }));
-    this.sweep(0.25, 0.08, 6000, 1200, 0.15);
+    if (!this.ctx || !this.gate('stealGold', 0.1)) return;
+    [1318, 1047, 880, 659].forEach((f, i) => this.voice(f, 0.1, 'triangle', 0.07, { when: i * 0.06 }));
+    this.noise(0.25, 0.05, 3000, 0.15, 'bandpass', 900);
   }
 
-  // ---------------- Музыка ----------------
+  // ---------------- Музыка: инструменты ----------------
 
+  /** Щипок лютни: треугольник + тихая пила через закрывающийся lowpass. */
+  private mPluck(dest: AudioNode, freq: number, t: number, vol: number, dur = 0.9, bright = 1): void {
+    const ctx = this.ctx!;
+    if (!this.reserve('music', 0)) return;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(Math.min(4500, freq * 6 * bright), t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(200, freq * 1.3), t + 0.25);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const o1 = ctx.createOscillator();
+    o1.type = 'triangle';
+    o1.frequency.value = freq;
+    const o2 = ctx.createOscillator();
+    o2.type = 'sawtooth';
+    o2.frequency.value = freq * 1.003;
+    const og = ctx.createGain();
+    og.gain.value = 0.22;
+    o1.connect(f);
+    o2.connect(og).connect(f);
+    f.connect(g).connect(dest);
+    o1.start(t); o2.start(t);
+    o1.stop(t + dur + 0.03); o2.stop(t + dur + 0.03);
+    this.track('music', 0, g, [o1, o2], [o1, o2, og, f, g], t + dur + 0.03);
+  }
+
+  /** Свирель: синус с отложенным вибрато, мягкая атака. */
+  private mFlute(dest: AudioNode, freq: number, t: number, dur: number, vol: number): void {
+    const ctx = this.ctx!;
+    if (!this.reserve('music', 0)) return;
+    const atk = Math.min(0.06, dur * 0.3);
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = freq;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 4.8 + rnd() * 0.8;
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(0, t);
+    depth.gain.linearRampToValueAtTime(freq * 0.006, t + Math.min(0.35, dur * 0.6));
+    lfo.connect(depth).connect(o.frequency);
+    const o2 = ctx.createOscillator(); // лёгкий «дыхательный» обертон
+    o2.type = 'triangle';
+    o2.frequency.value = freq * 2;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.08;
+    o2.connect(g2);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + atk);
+    g.gain.setValueAtTime(vol, t + Math.max(atk, dur * 0.6));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g2.connect(g);
+    g.connect(dest);
+    for (const s of [o, lfo, o2]) { s.start(t); s.stop(t + dur + 0.03); }
+    this.track('music', 0, g, [o, lfo, o2], [o, lfo, depth, o2, g2, g], t + dur + 0.03);
+  }
+
+  /** Мягкий бас: треугольник через lowpass. */
+  private mBass(dest: AudioNode, freq: number, t: number, dur: number, vol: number): void {
+    const ctx = this.ctx!;
+    if (!this.reserve('music', 1)) return;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = freq;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 520;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(vol * 0.5, t + dur * 0.4);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(g).connect(dest);
+    o.start(t);
+    o.stop(t + dur + 0.03);
+    this.track('music', 1, g, [o], [o, f, g], t + dur + 0.03);
+  }
+
+  /** Перкуссия: kick/frame (бойран)/tom — синус со спадом; snare/tap — шум. */
+  private mDrum(dest: AudioNode, kind: 'kick' | 'frame' | 'tom' | 'snare' | 'tap', t: number, vol: number): void {
+    const ctx = this.ctx!;
+    if (!this.reserve('music', 1)) return;
+    const g = ctx.createGain();
+    g.connect(dest);
+    if (kind === 'kick' || kind === 'frame' || kind === 'tom') {
+      const [f0, f1, dur] = kind === 'kick' ? [110, 42, 0.28] : kind === 'frame' ? [95, 62, 0.2] : [150, 85, 0.4];
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      o.start(t);
+      o.stop(t + dur + 0.03);
+      this.track('music', 1, g, [o], [o, g], t + dur + 0.03);
+    } else {
+      const dur = kind === 'snare' ? 0.14 : 0.045;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = kind === 'snare' ? 1400 : 2800;
+      f.Q.value = kind === 'snare' ? 0.8 : 1.4;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f).connect(g);
+      src.start(t, rnd() * 0.5);
+      src.stop(t + dur + 0.03);
+      this.track('music', 1, g, [src], [src, f, g], t + dur + 0.03);
+    }
+  }
+
+  /** Колокол: два синуса (основной + неровный обертон). */
+  private mBell(dest: AudioNode, freq: number, t: number, vol: number, dur = 2.4): void {
+    const ctx = this.ctx!;
+    if (!this.reserve('music', 0)) return;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const o1 = ctx.createOscillator();
+    o1.type = 'sine';
+    o1.frequency.value = freq;
+    const o2 = ctx.createOscillator();
+    o2.type = 'sine';
+    o2.frequency.value = freq * 2.76;
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.3, t);
+    g2.gain.exponentialRampToValueAtTime(0.01, t + dur * 0.4);
+    o1.connect(g);
+    o2.connect(g2).connect(g);
+    g.connect(dest);
+    o1.start(t); o2.start(t);
+    o1.stop(t + dur + 0.03); o2.stop(t + dur + 0.03);
+    this.track('music', 0, g, [o1, o2], [o1, o2, g2, g], t + dur + 0.03);
+  }
+
+  /** Дрон: две расстроенные пилы через lowpass, частота среза «дышит» от LFO. */
+  private mDrone(dest: AudioNode, freq: number, t: number, dur: number, vol: number, cutoff = 380): void {
+    const ctx = this.ctx!;
+    if (!this.reserve('music', 2)) return;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = cutoff;
+    f.Q.value = 2;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.08 + rnd() * 0.06;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = cutoff * 0.45;
+    lfo.connect(lfoG).connect(f.frequency);
+    const o1 = ctx.createOscillator();
+    o1.type = 'sawtooth';
+    o1.frequency.value = freq;
+    o1.detune.value = -9;
+    const o2 = ctx.createOscillator();
+    o2.type = 'sawtooth';
+    o2.frequency.value = freq;
+    o2.detune.value = 8;
+    const g = ctx.createGain();
+    const atk = Math.min(1.5, dur * 0.3);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + atk);
+    g.gain.setValueAtTime(vol, t + dur - Math.min(1.5, dur * 0.35));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o1.connect(f); o2.connect(f);
+    f.connect(g).connect(dest);
+    for (const s of [o1, o2, lfo]) { s.start(t); s.stop(t + dur + 0.05); }
+    this.track('music', 2, g, [o1, o2, lfo], [o1, o2, lfo, lfoG, f, g], t + dur + 0.05);
+  }
+
+  // ---------------- Музыка: темы и планировщик ----------------
+
+  /** Совместимость: выбирает trail/dark по тьме. */
   startMusic(darkness: number): void {
-    this.darkness = darkness;
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this.luteBus.gain.setTargetAtTime(Math.max(0.15, 1 - darkness * 0.85), t, 1.5);
-    this.droneBus.gain.setTargetAtTime(darkness * 0.5, t, 2);
-    if (this.musicOn) return;
-    this.musicOn = true;
-    this.nextTime = t + 0.1;
-    this.step = 0;
-    this.timer = window.setInterval(() => this.schedule(), 25);
+    const cur = this.current();
+    // если уже играет конкретная тема (таверна/бой/босс) — только тьма
+    if (cur && cur.id !== 'trail' && cur.id !== 'dark') { this.setDarkness(darkness); return; }
+    this.playTheme(darkness >= 0.7 ? 'dark' : 'trail', darkness);
+  }
+
+  /** Запускает тему с кроссфейдом; если она уже играет — плавно меняет только тьму. */
+  playTheme(id: ThemeId, darkness?: number): void {
+    const def = THEMES[id];
+    if (!def) return;
+    const prev = this.current();
+    const d = Math.min(1, Math.max(0, darkness ?? prev?.dark ?? this.wantTheme?.d ?? 0));
+    this.wantTheme = { id, d };
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (prev && prev.id === id) { this.setDarkness(d); return; }
+    const now = ctx.currentTime;
+    if (prev) this.fadeOut(prev, 2.4);
+    // не больше одной затухающей темы одновременно
+    const fading = this.players.filter((p) => p.fadeEnd !== null);
+    while (fading.length > 1) this.killPlayer(fading.shift()!);
+
+    const out = ctx.createGain();
+    out.gain.value = 0.0001;
+    const main = ctx.createGain();
+    main.gain.value = def.main(d);
+    const shadow = ctx.createGain();
+    shadow.gain.value = def.shadow(d);
+    const send = ctx.createGain();
+    send.gain.value = def.reverb;
+    main.connect(out);
+    shadow.connect(out);
+    out.connect(this.musicIn);
+    out.connect(send).connect(this.reverbIn);
+    out.gain.setTargetAtTime(def.level, now + 0.05, prev ? 0.9 : 0.35);
+    const p: Player = {
+      id, def, out, main, shadow, send, dark: d,
+      anchorTime: now + 0.1, anchorStep: 0, step: 0, fadeEnd: null, lastBar: -1,
+      scale: def.scale(d), root: def.root(d), prog: [0], progB: [0], arp: ARPS[0],
+      motifA: [], motifB: [], variant: 0,
+    };
+    p.motifA = this.genMotif(def.spb, def.motifDensity);
+    p.motifB = this.genMotif(def.spb, def.motifDensity);
+    this.players.push(p);
+    this.ensureTimer();
   }
 
   stopMusic(): void {
-    this.musicOn = false;
+    this.wantTheme = null;
+    for (const p of this.players) if (p.fadeEnd === null) this.fadeOut(p, 1.2);
+  }
+
+  /** Плавно меняет тьму текущей темы. */
+  setDarkness(darkness: number): void {
+    const p = this.current();
+    const d = Math.min(1, Math.max(0, darkness));
+    if (this.wantTheme) this.wantTheme.d = d;
+    if (!p || !this.ctx) return;
+    p.dark = d;
+    this.glide(p.main.gain, p.def.main(d), 1.5);
+    this.glide(p.shadow.gain, p.def.shadow(d), 2);
+  }
+
+  private current(): Player | undefined {
+    for (let i = this.players.length - 1; i >= 0; i--) if (this.players[i].fadeEnd === null) return this.players[i];
+    return undefined;
+  }
+
+  private fadeOut(p: Player, sec: number): void {
+    const ctx = this.ctx!;
+    p.fadeEnd = ctx.currentTime + sec;
+    this.glide(p.out.gain, 0, sec / 5);
+  }
+
+  private killPlayer(p: Player): void {
+    const i = this.players.indexOf(p);
+    if (i >= 0) this.players.splice(i, 1);
+    // голоса этой темы досыпают в отключённые узлы и освобождаются по onended
+    for (const n of [p.out, p.main, p.shadow, p.send]) {
+      try { n.disconnect(); } catch { /* ok */ }
+    }
+  }
+
+  private ensureTimer(): void {
+    if (this.timer !== null || this.paused || !this.ctx) return;
+    this.timer = window.setInterval(() => this.tick(), TICK_MS);
+  }
+
+  private stopTimer(): void {
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
-    if (this.ctx) {
-      this.luteBus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
-      this.droneBus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.5);
-    }
   }
 
-  private schedule(): void {
+  /** Время шага от якоря (без накопления ошибки); свинг — по парам шагов. */
+  private stepTime(p: Player, step: number): number {
+    const k = step - p.anchorStep;
+    const pair = Math.floor(k / 2);
+    const base = p.def.stepSec;
+    return p.anchorTime + pair * 2 * base + (k % 2 ? base * (1 + p.def.swing) : 0);
+  }
+
+  /** После паузы контекста/фриза: переставить якорь на ближайшее будущее, с начала такта. */
+  private resync(): void {
     const ctx = this.ctx;
-    if (!ctx || !this.musicOn) return;
-    const eighth = 60 / this.tempo / 2;
-    while (this.nextTime < ctx.currentTime + 0.15) {
-      this.playStep(this.step, this.nextTime);
-      this.nextTime += eighth * (this.step % 2 === 0 ? 1.08 : 0.92); // лёгкий свинг
-      this.step++;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (const p of this.players) {
+      if (this.stepTime(p, p.step) < now) {
+        const spb = p.def.spb;
+        p.step = Math.ceil((p.step + 1) / spb) * spb;
+        p.anchorStep = p.step;
+        p.anchorTime = now + 0.08;
+        this.stats.resyncs++;
+      }
     }
   }
 
-  private playStep(step: number, t: number): void {
-    const d = this.darkness;
-    const mode = d < 0.25 ? MODES.ionian : d < 0.5 ? MODES.dorian : d < 0.8 ? MODES.aeolian : MODES.phrygian;
-    const prog = d < 0.5 ? PROG_LIGHT : PROG_DARK;
-    const root = 62 - Math.round(d * 5); // D → A по мере потемнения
-    const bar = Math.floor(step / 8);
-    const inBar = step % 8;
+  private tick(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.paused || ctx.state === 'closed') return;
+    const now = ctx.currentTime;
+    for (const p of [...this.players]) {
+      if (p.fadeEnd !== null && now > p.fadeEnd) { this.killPlayer(p); continue; }
+      this.advance(p, now);
+    }
+    if (now - this.lastSweep > 1 || now < this.lastSweep) { this.lastSweep = now; this.sweepVoices(now); }
+    if (!this.players.length) this.stopTimer();
+  }
+
+  private advance(p: Player, now: number): void {
+    // Защита от «догоняния»: просроченные шаги пропускаем (чётным числом — сохраняем свинг)
+    let t = this.stepTime(p, p.step);
+    if (t < now + 0.005) {
+      const lag = now + 0.02 - t;
+      if (lag > 4) {
+        // долгий фриз — начать заново с ближайшего такта
+        this.resync();
+      } else {
+        let n = Math.ceil(lag / p.def.stepSec);
+        if (n % 2) n++;
+        p.step += n;
+        this.stats.stepsSkipped += n;
+      }
+      this.stats.lateTicks++;
+      t = this.stepTime(p, p.step);
+    }
+    let guard = 0;
+    while (t < now + LOOKAHEAD && guard++ < 8) {
+      this.playStep(p, t);
+      this.stats.stepsPlayed++;
+      p.step++;
+      t = this.stepTime(p, p.step);
+    }
+  }
+
+  // --- гармония ---
+
+  private note(p: Player, idx: number): number {
+    return p.root + p.scale[mod(idx, 7)] + 12 * Math.floor(idx / 7);
+  }
+
+  private genMotif(spb: number, density: number): Motif {
+    const len = spb * 2;
+    const beat = spb === 6 ? 3 : 2;
+    const m: Motif = new Array(len).fill(null);
+    let idx = pick([0, 2, 4]);
+    let s = 0;
+    while (s < len - 1) {
+      const strong = s % beat === 0;
+      if (rnd() < (strong ? 0.85 : density)) {
+        const l = Math.min(len - 1 - s, strong ? pick([1, 2, 2, 3]) : pick([1, 1, 2]));
+        idx += pick([-2, -1, -1, 0, 1, 1, 2]);
+        if (strong && mod(idx, 2) === 1) idx += rnd() < 0.5 ? 1 : -1; // сильная доля — тон аккорда
+        idx = Math.max(-2, Math.min(9, idx));
+        m[s] = { idx, len: Math.max(1, l) };
+        s += Math.max(1, l);
+      } else s++;
+    }
+    // каденция: последняя нота — тон аккорда, протяжная
+    m[len - 1] = null;
+    for (let i = len - 2; i >= 0; i--) if (m[i]) { m[i] = { idx: pick([0, 2, 4]), len: Math.max(2, len - i) }; break; }
+    return m;
+  }
+
+  private mutate(m: Motif): Motif {
+    const r = m.map((n) => (n ? { ...n } : null));
+    const notes = r.filter((n): n is MotifNote => !!n);
+    for (let k = 0; k < 2 && notes.length; k++) pick(notes).idx += pick([-1, 1, 2, -2]);
+    return r;
+  }
+
+  private barSetup(p: Player, bar: number): void {
+    const def = p.def;
+    // лад и тоника меняются только на границе такта — без диссонансов посреди фразы
+    p.scale = def.scale(p.dark);
+    p.root = def.root(p.dark);
+    if (bar % 4 === 0) {
+      const phrase = Math.floor(bar / 4);
+      const progs = def.progs(p.dark);
+      if (phrase % 4 === 0) {
+        p.prog = pick(progs);
+        p.progB = pick(progs);
+        p.arp = pick(ARPS);
+        if (phrase > 0 && rnd() < 0.6) p.motifA = this.genMotif(def.spb, def.motifDensity);
+        p.motifB = this.genMotif(def.spb, def.motifDensity);
+        p.variant = Math.floor(rnd() * 3);
+      } else if (phrase % 4 === 3) {
+        p.motifA = this.mutate(p.motifA);
+      }
+    }
+  }
+
+  private playStep(p: Player, t: number): void {
+    const spb = p.def.spb;
+    const bar = Math.floor(p.step / spb);
+    if (bar !== p.lastBar) { this.barSetup(p, bar); p.lastBar = bar; }
+    const inBar = p.step % spb;
+    const phrase = Math.floor(bar / 4);
+    const pp = phrase % 4;              // форма A A' B A
+    const prog = pp === 2 ? p.progB : p.prog;
     const degree = prog[bar % prog.length];
-    const chordTone = (k: number) => {
-      const idx = degree + k * 2;
-      return root + mode[idx % 7] + 12 * Math.floor(idx / 7);
-    };
-
-    // Лютня: арпеджио; на тёмных этапах реже и тише
-    const density = 1 - d * 0.55;
-    const pseudo = Math.abs(Math.sin(step * 12.9898) * 43758.5453) % 1;
-    if (pseudo < density) {
-      const k = ARP[inBar];
-      this.pluck(NOTE(chordTone(k)), t, 0.16);
-    }
-    // Бас на первую и пятую восьмую
-    if (inBar === 0 || inBar === 4) this.pluck(NOTE(chordTone(0) - 24), t, 0.2, 1.4);
-    // Мелодические украшения в светлых этапах
-    if (d < 0.5 && inBar === 6 && bar % 2 === 1) this.pluck(NOTE(chordTone(2) + 12), t, 0.1, 0.5);
-    // Колокола и смена тембра дрона на тёмных этапах
-    if (d > 0.4 && inBar === 0 && bar % 2 === 0) this.bell(NOTE(chordTone(0) + 12), t, 0.06 * d);
-    if (inBar === 0 && this.droneOscs.length) {
-      const base = NOTE(chordTone(0) - 36);
-      this.droneOscs[0].frequency.setTargetAtTime(base, t, 0.8);
-      this.droneOscs[1].frequency.setTargetAtTime(base, t, 0.8);
+    const chord = (k: number) => this.note(p, degree + k * 2);
+    const motif = pp === 2 ? p.motifB : p.motifA;
+    const mn = motif[p.step % (spb * 2)];
+    const s: StepCtx = { t, bar, inBar, phrase, pp, degree, chord, mn };
+    switch (p.id) {
+      case 'trail': this.themeTrail(p, s); break;
+      case 'tavern': this.themeTavern(p, s); break;
+      case 'battle': this.themeBattle(p, s); break;
+      case 'boss': this.themeBoss(p, s); break;
+      case 'dark': this.themeDark(p, s); break;
     }
   }
+
+  private melodyFreq(p: Player, s: StepCtx, octave: number): number {
+    return NOTE(this.note(p, s.degree + (s.mn?.idx ?? 0)) + 12 * octave);
+  }
+
+  private themeTrail(p: Player, s: StepCtx): void {
+    const d = p.dark;
+    const st = p.def.stepSec;
+    const { t, inBar, bar, pp } = s;
+    // Лютня: арпеджио; к тьме реже
+    const k = p.arp[inBar];
+    if (k >= 0 && (inBar === 0 || rnd() < 1 - d * 0.5)) this.mPluck(p.main, NOTE(s.chord(k)), t, 0.13, 0.9, 1 - d * 0.3);
+    // Бас-щипок на 1 и 5 восьмую
+    if (inBar === 0 || inBar === 4) this.mPluck(p.main, NOTE(s.chord(inBar === 4 && p.variant === 1 ? 2 : 0) - 24), t, 0.17, 1.4, 0.6);
+    // Свирель ведёт мотив во 2-й и 4-й фразах формы
+    if ((pp === 1 || pp === 3) && s.mn) this.mFlute(p.main, this.melodyFreq(p, s, 1), t, s.mn.len * st * 0.95 + 0.05, 0.055 * (1 - d * 0.4));
+    // В B-части лютня подхватывает мотив октавой выше
+    if (pp === 2 && s.mn && d < 0.6) this.mPluck(p.main, this.melodyFreq(p, s, 1), t, 0.08, 0.6, 1.2);
+    // Шейкер на слабых долях (светлые этапы)
+    if (d < 0.5 && inBar % 2 === 1 && pp !== 0) this.mDrum(p.main, 'tap', t, 0.018);
+    // Тень: дрон и колокола
+    if (inBar === 0 && bar % 2 === 0 && d > 0.15) {
+      this.mDrone(p.shadow, NOTE(s.chord(0) - 24), t, st * 16 + 1.2, 0.07, 300 + 200 * (1 - d));
+    }
+    if (d > 0.35 && inBar === 0 && bar % 2 === 1) this.mBell(p.shadow, NOTE(s.chord(pick([0, 1, 2])) + 12), t, 0.045 * d);
+  }
+
+  private themeTavern(p: Player, s: StepCtx): void {
+    const st = p.def.stepSec;
+    const { t, inBar, pp } = s;
+    // «Ум-па-па» в 6/8: бас на 1 и 4, аккордовые щипки между
+    if (inBar === 0) this.mBass(p.main, NOTE(s.chord(0) - 24), t, st * 2.5, 0.17);
+    if (inBar === 3) this.mBass(p.main, NOTE(s.chord(2) - 24), t, st * 2.5, 0.13);
+    if (inBar === 1 || inBar === 4) this.mPluck(p.main, NOTE(s.chord(1)), t, 0.075, 0.35, 0.8);
+    if (inBar === 2 || inBar === 5) this.mPluck(p.main, NOTE(s.chord(2)), t, 0.065, 0.3, 0.8);
+    // Мелодия джиги: свирель; в 4-й фразе — лютня соло
+    if (s.mn) {
+      if (pp === 3) this.mPluck(p.main, this.melodyFreq(p, s, 0), t, 0.11, 0.5, 1.1);
+      else this.mFlute(p.main, this.melodyFreq(p, s, 1), t, s.mn.len * st * 0.9 + 0.04, 0.05);
+    }
+    // Бойран
+    if (inBar === 0) this.mDrum(p.main, 'frame', t, 0.2);
+    else if (inBar === 3) this.mDrum(p.main, 'frame', t, 0.12);
+    else if ((inBar === 2 || inBar === 5) && pp !== 0) this.mDrum(p.main, 'tap', t, 0.02);
+    // тень — редкий колокол
+    if (p.dark > 0.3 && inBar === 0 && s.bar % 4 === 3) this.mBell(p.shadow, NOTE(s.chord(0) + 12), t, 0.035);
+  }
+
+  private themeBattle(p: Player, s: StepCtx): void {
+    const st = p.def.stepSec;
+    const { t, inBar, bar, pp } = s;
+    // Остинато баса восьмыми
+    const pat = p.variant === 0 ? [0, 0, 12, 0, 0, 0, 12, 7] : p.variant === 1 ? [0, 12, 0, 7, 0, 12, 10, 7] : [0, 0, 7, 0, 12, 0, 7, 10];
+    this.mBass(p.main, NOTE(s.chord(0) - 24 + pat[inBar]), t, st * 0.9, 0.15);
+    // Барабаны
+    if (inBar === 0 || inBar === 4 || (inBar === 7 && bar % 2 === 1) || (inBar === 3 && p.variant === 2)) this.mDrum(p.main, 'kick', t, 0.24);
+    if (inBar === 2 || inBar === 6) this.mDrum(p.main, 'snare', t, 0.09);
+    if (inBar % 2 === 1) this.mDrum(p.main, 'tap', t, 0.02);
+    // Рифф: короткие щипки по мотиву
+    if (s.mn && pp !== 2) this.mPluck(p.main, this.melodyFreq(p, s, 0), t, 0.1, 0.28, 1.2);
+    // В B-части — протяжная свирель по полутактам
+    if (pp === 2 && inBar % 4 === 0) this.mFlute(p.main, NOTE(s.chord(inBar === 0 ? 2 : 1) + 12), t, st * 3.8, 0.05);
+    // Тень: дрон на квинте
+    if (inBar === 0 && bar % 2 === 0) this.mDrone(p.shadow, NOTE(s.chord(0) - 12), t, st * 16 + 0.6, 0.05, 420);
+  }
+
+  private themeBoss(p: Player, s: StepCtx): void {
+    const st = p.def.stepSec;
+    const { t, inBar, bar, pp } = s;
+    // Военные барабаны 3+3+2
+    if (inBar === 0) this.mDrum(p.main, 'kick', t, 0.3);
+    if (inBar === 3) this.mDrum(p.main, 'tom', t, 0.22);
+    if (inBar === 6) this.mDrum(p.main, 'tom', t, 0.18);
+    if (inBar === 4 && bar % 2 === 1) this.mDrum(p.main, 'snare', t, 0.08);
+    if (inBar === 7 && p.variant !== 0) this.mDrum(p.main, 'tom', t, 0.12);
+    // Тяжёлый бас в такт барабанам
+    if (inBar === 0 || inBar === 3 || inBar === 6) this.mBass(p.main, NOTE(s.chord(0) - 24), t, st * 2.6, 0.18);
+    // Мрачный аккорд — дрон (тоника + квинта) на каждый такт
+    if (inBar === 0) {
+      this.mDrone(p.shadow, NOTE(s.chord(0) - 12), t, st * 8 + 0.8, 0.055, 480);
+      this.mDrone(p.shadow, NOTE(s.chord(0) - 5), t, st * 8 + 0.8, 0.035, 420);
+    }
+    // Низкая свирель — медленный фригийский мотив
+    if ((pp === 1 || pp === 3) && s.mn) this.mFlute(p.main, this.melodyFreq(p, s, 0), t, s.mn.len * st * 0.95 + 0.1, 0.06);
+    if (pp === 2 && s.mn && inBar % 2 === 0) this.mPluck(p.main, this.melodyFreq(p, s, 0), t, 0.1, 0.8, 0.7);
+    // Тритоновый колокол
+    if (inBar === 0 && bar % 4 === 3) this.mBell(p.shadow, NOTE(p.root + 6 + 12), t, 0.04, 3);
+  }
+
+  private themeDark(p: Player, s: StepCtx): void {
+    const st = p.def.stepSec;
+    const { t, inBar, bar, pp } = s;
+    // Дрон: тоника и квинта, длинные перекрывающиеся голоса
+    if (inBar === 0 && bar % 2 === 0) {
+      this.mDrone(p.shadow, NOTE(s.chord(0) - 24), t, st * 16 + 2.5, 0.08, 320);
+      this.mDrone(p.shadow, NOTE(s.chord(2) - 12), t + st * 2, st * 14 + 2.5, 0.04, 360);
+    }
+    // Колокола: редкие, из тонов аккорда
+    if (rnd() < 0.16 && inBar % 2 === 0) this.mBell(p.shadow, NOTE(s.chord(pick([0, 1, 2])) + pick([12, 12, 24])), t, 0.035 + rnd() * 0.02);
+    // Лютня: обрывки арпеджио во 2-й фразе
+    if (pp === 1 && inBar < 4) this.mPluck(p.main, NOTE(s.chord(inBar % 3)), t, 0.08, 1.4, 0.6);
+    // Далёкая свирель
+    if (pp === 2 && s.mn && rnd() < 0.7) this.mFlute(p.main, this.melodyFreq(p, s, 1), t, s.mn.len * st * 0.9 + 0.2, 0.04);
+    // Тёплый огонёк надежды: мажорный колокол (относительный мажор) в конце формы
+    if (pp === 3 && inBar === 0 && bar % 4 === 0) {
+      const r = p.root + 3 + 12;
+      [0, 4, 7].forEach((iv, i) => this.mBell(p.main, NOTE(r + iv), t + i * st * 0.5, 0.035, 3));
+    }
+    // Сердцебиение вдали
+    if (p.dark > 0.6 && inBar === 0 && pp !== 3) this.mDrum(p.main, 'frame', t, 0.08);
+  }
+}
+
+interface StepCtx {
+  t: number;
+  bar: number;
+  inBar: number;
+  phrase: number;
+  pp: number;
+  degree: number;
+  chord: (k: number) => number;
+  mn: MotifNote | null;
 }
 
 export const Sound = new SoundEngineImpl();

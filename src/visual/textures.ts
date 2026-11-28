@@ -7,8 +7,22 @@ import { CARD_COLORS, lerpColor, shade } from './palette';
  * Финальные спрайты заменят их с теми же ключами и размерами (см. docs/ASSETS.md).
  */
 
-export const CARD_W = 52;
-export const CARD_H = 72;
+/** Карта руны: 56×84 — рука из 8 карт помещается в 640 по ширине (шаг 62). */
+export const CARD_W = 56;
+export const CARD_H = 84;
+/** Мини-карта (выбор руны из колоды): 40×52. */
+export const MINI_W = 40;
+export const MINI_H = 52;
+/** Слот заклинания 40×40. */
+export const SLOT = 40;
+/** Раскладка лица карты (координаты от верхнего левого угла текстуры). */
+export const CARD_LAYOUT = {
+  headerTop: 4, headerH: 18, // плашка Силы
+  socketY: 35, socketR: 11, // гнездо иконки стихии
+  captionY: 52, // подпись стихии
+  propY: 62, // зона «свойства руны» (v0.4)
+  ribbonTop: 69, ribbonH: 12, // лента имени
+};
 
 const SPRITE = { outline: true, shading: true };
 
@@ -245,7 +259,10 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
   pixelTexture(scene, 'crow-0', ['a.....a', '.a...a.', '..aaa..', '...a...'], { a: '#1a1018' });
   pixelTexture(scene, 'crow-1', ['..aaa..', '.a.a.a.', 'a.....a'], { a: '#1a1018' });
 
-  for (const el of Object.keys(ELEMENT_COLOR)) cardFace(scene, `card-${el}`, ELEMENT_COLOR[el]);
+  for (const el of Object.keys(ELEMENT_COLOR)) {
+    cardFace(scene, `card-${el}`, ELEMENT_COLOR[el]);
+    miniCardFace(scene, `card-mini-${el}`, ELEMENT_COLOR[el]);
+  }
   cardBack(scene);
 
   canvasTexture(scene, 'card-glow', CARD_W + 8, CARD_H + 8, (p) => {
@@ -256,14 +273,16 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
     }
   });
 
-  // Слот заклинания: резное каменное гнездо
-  canvasTexture(scene, 'slot', 36, 36, (p) => {
-    p.rect(1, 0, 34, 36, 0x140c12); p.rect(0, 1, 36, 34, 0x140c12);
-    p.rect(1, 1, 34, 34, 0x5a4a44);
-    p.rect(1, 1, 34, 1, 0x8a7a6a); p.rect(1, 1, 1, 34, 0x7a6a5a);
-    p.rect(3, 3, 30, 30, 0x241a20);
-    p.ditherV(4, 4, 28, 28, 0x2e2228, 0x1a1218);
-    for (const [x, y] of [[3, 3], [32, 3], [3, 32], [32, 32]]) p.px(x, y, 0xc9a227);
+  // Слот заклинания: резное каменное гнездо 40×40
+  canvasTexture(scene, 'slot', SLOT, SLOT, (p) => {
+    const n = SLOT;
+    p.rect(1, 0, n - 2, n, 0x140c12); p.rect(0, 1, n, n - 2, 0x140c12);
+    p.rect(1, 1, n - 2, n - 2, 0x5a4a44);
+    p.rect(1, 1, n - 2, 1, 0x8a7a6a); p.rect(1, 1, 1, n - 2, 0x7a6a5a);
+    p.rect(1, n - 2, n - 2, 1, 0x3a2e2a); p.rect(n - 2, 1, 1, n - 2, 0x3a2e2a);
+    p.rect(3, 3, n - 6, n - 6, 0x241a20);
+    p.ditherV(4, 4, n - 8, n - 8, 0x2e2228, 0x1a1218);
+    for (const [x, y] of [[3, 3], [n - 4, 3], [3, n - 4], [n - 4, n - 4]]) p.px(x, y, 0xc9a227);
   });
 
   canvasTexture(scene, 'px', 2, 2, (p) => p.rect(0, 0, 2, 2, 0xffffff));
@@ -291,51 +310,96 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
   });
 }
 
-/** Лицевая сторона руны: металлическая рамка цвета стихии, золотые уголки, пергамент, гнездо руны, лента имени. */
+/**
+ * Лицевая сторона руны 56×84 (сверху вниз): плашка Силы цвета стихии → гнездо с иконкой стихии →
+ * подпись стихии → гравированная зона «свойства руны» (v0.4) → лента имени. Текст рисует ui/views.ts.
+ */
 function cardFace(scene: Phaser.Scene, key: string, elColor: number): void {
   canvasTexture(scene, key, CARD_W, CARD_H, (p) => {
-    const W = CARD_W, H = CARD_H;
-    const metal = lerpColor(elColor, 0x2a1a14, 0.5);
+    const W = CARD_W, H = CARD_H, L = CARD_LAYOUT;
+    const metal = lerpColor(elColor, 0x2a1a14, 0.45);
     // контур со скруглёнными углами
     p.rect(2, 0, W - 4, H, CARD_COLORS.border); p.rect(0, 2, W, H - 4, CARD_COLORS.border); p.rect(1, 1, W - 2, H - 2, CARD_COLORS.border);
-    // металлическая рамка
+    // металлическая рамка цвета стихии
     p.rect(2, 2, W - 4, H - 4, metal);
-    p.rect(2, 2, W - 4, 1, shade(metal, 0.35)); p.rect(2, 2, 1, H - 4, shade(metal, 0.2));
+    p.rect(2, 2, W - 4, 1, shade(metal, 0.4)); p.rect(2, 2, 1, H - 4, shade(metal, 0.25));
     p.rect(2, H - 3, W - 4, 1, shade(metal, -0.35)); p.rect(W - 3, 2, 1, H - 4, shade(metal, -0.25));
     // пергамент
-    p.rect(4, 4, W - 8, H - 8, CARD_COLORS.border);
-    p.ditherV(5, 5, W - 10, H - 10, CARD_COLORS.parchment, CARD_COLORS.parchmentShade);
-    for (let i = 0; i < 70; i++) {
-      const x = 5 + ((i * 37) % (W - 10)), y = 5 + ((i * 53 + i * i) % (H - 10));
-      p.px(x, y, shade(CARD_COLORS.parchmentShade, -0.08), 0.7);
+    p.rect(3, 3, W - 6, H - 6, CARD_COLORS.border);
+    p.ditherV(4, 4, W - 8, H - 8, CARD_COLORS.parchment, CARD_COLORS.parchmentShade);
+    for (let i = 0; i < 60; i++) {
+      const x = 5 + ((i * 37) % (W - 10)), y = 24 + ((i * 53 + i * i) % (H - 46));
+      p.px(x, y, shade(CARD_COLORS.parchmentShade, -0.08), 0.6);
     }
+    // плашка Силы: насыщенный цвет стихии, светлая фаска, тёмный низ
+    const hdr = lerpColor(elColor, 0x1a1010, 0.25);
+    p.rect(4, L.headerTop, W - 8, L.headerH, shade(hdr, -0.1));
+    p.ditherV(4, L.headerTop, W - 8, L.headerH, shade(hdr, 0.12), shade(hdr, -0.22));
+    p.rect(4, L.headerTop, W - 8, 1, shade(hdr, 0.45));
+    p.rect(4, L.headerTop + L.headerH, W - 8, 1, CARD_COLORS.border);
+    p.rect(4, L.headerTop + L.headerH + 1, W - 8, 1, CARD_COLORS.goldDark);
     // гнездо руны со свечением стихии
-    const cx = 26, cy = 33;
-    for (let y = -16; y <= 16; y++) for (let x = -16; x <= 16; x++) {
-      const r = Math.hypot(x, y);
-      if (r < 15 && Pix.bayer(cx + x, cy + y) < (1 - r / 15) * 0.7) p.px(cx + x, cy + y, elColor, 0.35);
+    const cx = W / 2, cy = L.socketY, r = L.socketR;
+    for (let y = -r - 3; y <= r + 3; y++) for (let x = -r - 3; x <= r + 3; x++) {
+      const d = Math.hypot(x + 0.5, y + 0.5);
+      if (d < r && Pix.bayer(cx + x, cy + y) < (1 - d / r) * 0.8 + 0.15) p.px(cx + x, cy + y, elColor, 0.4);
+      if (d >= r && d < r + 1) p.px(cx + x, cy + y, shade(metal, -0.1));
+      if (d >= r + 1 && d < r + 2) p.px(cx + x, cy + y, shade(metal, 0.3), 0.7);
     }
-    for (let a = 0; a < 360; a += 3) {
-      const rad = (a * Math.PI) / 180;
-      p.px(cx + Math.cos(rad) * 13, cy + Math.sin(rad) * 13, shade(metal, -0.1));
-      if (a % 45 === 0) p.px(cx + Math.cos(rad) * 15, cy + Math.sin(rad) * 15, CARD_COLORS.gold);
+    for (let a = 0; a < 360; a += 90) {
+      const rad = ((a + 45) * Math.PI) / 180;
+      p.px(Math.round(cx - 0.5 + Math.cos(rad) * (r + 3)), Math.round(cy - 0.5 + Math.sin(rad) * (r + 3)), CARD_COLORS.gold);
     }
-    // золотые уголки
-    for (const [x, y, sx, sy] of [[5, 5, 1, 1], [W - 6, 5, -1, 1], [5, H - 6, 1, -1], [W - 6, H - 6, -1, -1]]) {
-      for (let k = 0; k < 5; k++) { p.px(x + k * sx, y, CARD_COLORS.gold); p.px(x, y + k * sy, CARD_COLORS.gold); }
-      p.px(x + sx, y + sy, CARD_COLORS.goldDark);
+    // зона свойства руны (v0.4): гравированная полоса
+    p.rect(8, L.propY - 6, W - 16, 1, shade(CARD_COLORS.parchmentShade, -0.18));
+    p.rect(8, L.propY + 5, W - 16, 1, shade(CARD_COLORS.parchmentShade, -0.12));
+    // лента имени (тёмная, текст светлый — контраст ≥ 7:1)
+    const rib = lerpColor(metal, 0x1a1010, 0.45);
+    p.rect(3, L.ribbonTop - 1, W - 6, L.ribbonH + 2, CARD_COLORS.border);
+    p.rect(3, L.ribbonTop, W - 6, L.ribbonH, rib);
+    p.rect(3, L.ribbonTop, W - 6, 1, shade(rib, 0.3));
+    // золотые уголки внизу
+    for (const [x, sx] of [[4, 1], [W - 5, -1]]) {
+      p.px(x, H - 5, CARD_COLORS.gold); p.px(x + sx, H - 5, CARD_COLORS.gold); p.px(x, H - 6, CARD_COLORS.goldDark);
     }
-    // значок Силы (тёмный кругляш под цифру)
-    p.circle(11, 11, 7, CARD_COLORS.border);
-    p.circle(11, 11, 6, shade(metal, -0.25));
-    p.circle(10, 10, 3, shade(metal, -0.1));
-    // лента имени
-    const rib = shade(metal, -0.15);
-    p.rect(6, H - 15, W - 12, 9, CARD_COLORS.border);
-    p.rect(7, H - 14, W - 14, 7, rib);
-    p.rect(7, H - 14, W - 14, 1, shade(rib, 0.25));
-    p.px(6, H - 11, 0, 0); p.px(4, H - 12, rib); p.px(W - 5, H - 12, rib);
   });
+}
+
+/** Мини-руна 40×52 для выбора из колоды: плашка Силы + иконка стихии (текст рисует ui/views.ts). */
+function miniCardFace(scene: Phaser.Scene, key: string, elColor: number): void {
+  canvasTexture(scene, key, MINI_W, MINI_H, (p) => {
+    const W = MINI_W, H = MINI_H;
+    const metal = lerpColor(elColor, 0x2a1a14, 0.45);
+    p.rect(2, 0, W - 4, H, CARD_COLORS.border); p.rect(0, 2, W, H - 4, CARD_COLORS.border); p.rect(1, 1, W - 2, H - 2, CARD_COLORS.border);
+    p.rect(2, 2, W - 4, H - 4, metal);
+    p.rect(2, 2, W - 4, 1, shade(metal, 0.4));
+    p.rect(3, 3, W - 6, H - 6, CARD_COLORS.border);
+    p.ditherV(4, 4, W - 8, H - 8, CARD_COLORS.parchment, CARD_COLORS.parchmentShade);
+    const hdr = lerpColor(elColor, 0x1a1010, 0.25);
+    p.ditherV(4, 4, W - 8, 20, shade(hdr, 0.12), shade(hdr, -0.22));
+    p.rect(4, 4, W - 8, 1, shade(hdr, 0.45));
+    p.rect(4, 24, W - 8, 1, CARD_COLORS.border);
+    const cx = W / 2, cy = 37;
+    for (let y = -11; y <= 11; y++) for (let x = -11; x <= 11; x++) {
+      const d = Math.hypot(x + 0.5, y + 0.5);
+      if (d < 10 && Pix.bayer(cx + x, cy + y) < (1 - d / 10) * 0.8 + 0.15) p.px(cx + x, cy + y, elColor, 0.4);
+    }
+  });
+}
+
+/** Рамка редкости для слота заклинания (2 px цвета редкости + светлые уголки). Кэш по цвету. */
+export function slotFrameTexture(scene: Phaser.Scene, color: number): string {
+  const key = `slot-frame-${color.toString(16)}`;
+  if (scene.textures.exists(key)) return key;
+  canvasTexture(scene, key, SLOT, SLOT, (p) => {
+    const n = SLOT;
+    p.rect(2, 2, n - 4, 2, color); p.rect(2, n - 4, n - 4, 2, color);
+    p.rect(2, 2, 2, n - 4, color); p.rect(n - 4, 2, 2, n - 4, color);
+    p.rect(2, 2, n - 4, 1, shade(color, 0.45)); p.rect(2, 2, 1, n - 4, shade(color, 0.3));
+    p.rect(4, 4, n - 8, 1, shade(color, -0.45), 0.8);
+    for (const [x, y] of [[2, 2], [n - 4, 2], [2, n - 4], [n - 4, n - 4]]) p.rect(x, y, 2, 2, shade(color, 0.6));
+  });
+  return key;
 }
 
 function cardBack(scene: Phaser.Scene): void {
@@ -347,9 +411,10 @@ function cardBack(scene: Phaser.Scene): void {
     p.rect(4, 4, W - 8, 1, CARD_COLORS.gold); p.rect(4, H - 5, W - 8, 1, CARD_COLORS.gold);
     p.rect(4, 4, 1, H - 8, CARD_COLORS.gold); p.rect(W - 5, 4, 1, H - 8, CARD_COLORS.gold);
     // полумесяц и глаз — герб тропы
-    p.circle(26, 36, 10, CARD_COLORS.gold);
-    p.circle(29, 34, 9, CARD_COLORS.back);
-    p.circle(22, 38, 2, 0xffe8a0);
+    const cx = W / 2, cy = H / 2;
+    p.circle(cx, cy, 10, CARD_COLORS.gold);
+    p.circle(cx + 3, cy - 2, 9, CARD_COLORS.back);
+    p.circle(cx - 4, cy + 2, 2, 0xffe8a0);
   });
 }
 

@@ -7,20 +7,77 @@ import { buildLabel } from '../visual/pixelFont';
 
 export const W = 640;
 export const H = 400;
-export const FONT = '"Trebuchet MS", "Segoe UI", Verdana, sans-serif';
+/** Пиксельный шрифт с кириллицей (npm @fontsource/press-start-2p, грузится в main.ts до старта). */
+export const FONT_FAMILY = 'Press Start 2P';
+export const FONT = `"${FONT_FAMILY}", monospace`;
+
+/**
+ * Кегли шрифта. Press Start 2P нарисован на сетке 8×8: чётким он получается только на кратных 8 px
+ * (8 — основной текст, 16 — заголовки и крупные числа, 24/32 — «удары» итогов).
+ * Любой запрошенный размер приводится к ближайшему чёткому (≤12→8, ≤20→16, ≤28→24, иначе 32).
+ */
+export const FS = { body: 8, title: 16, big: 24, huge: 32 } as const;
+export function crispSize(size: number): number {
+  return size <= 12 ? 8 : size <= 20 ? 16 : size <= 28 ? 24 : 32;
+}
+/** Обводка тоже должна быть чётной (контур по 1/2 px на сторону), иначе края мылятся. */
+export function crispStroke(t: number): number {
+  return t <= 0 ? 0 : Math.max(2, Math.floor(t / 2) * 2);
+}
+
+/** Символы, которых нет в шрифте, — заменяем на ближайшие имеющиеся (иначе браузер подставит мыльный системный). */
+const GLYPH_FIX: Record<string, string> = {
+  '−': '-', '→': '>', '←': '<', '⚔': '', '⛨': '', '☠': '', '♪': '', '⬇': '', '⋮': ':', '≡': '=',
+  '≈': '~', '≥': '>=', '≤': '<=', '★': '*', '✦': '*',
+};
+const GLYPH_RE = new RegExp(`[${Object.keys(GLYPH_FIX).join('')}]`, 'g');
+export function pixSafe(s: string): string {
+  return s.replace(GLYPH_RE, (ch) => GLYPH_FIX[ch]).replace(/^ +| +$/gm, '');
+}
+
+/** Контур пиксельного текста — с прямыми углами (Phaser по умолчанию скругляет и мылит углы букв). */
+const styleProto = Phaser.GameObjects.TextStyle.prototype as unknown as {
+  syncStyle(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void;
+};
+const baseSync = styleProto.syncStyle;
+styleProto.syncStyle = function (canvas, ctx) {
+  baseSync.call(this, canvas, ctx);
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'square';
+  ctx.miterLimit = 2;
+};
+
+/** Text с пиксельным шрифтом: подменяет недостающие глифы и держит обводку чётной. */
+export class PixText extends Phaser.GameObjects.Text {
+  override setText(value: string | string[]): this {
+    return super.setText(Array.isArray(value) ? value.map(pixSafe) : pixSafe(String(value)));
+  }
+
+  override setStroke(color: string, thickness: number): this {
+    return super.setStroke(color, crispStroke(thickness));
+  }
+
+  override setFontSize(size: number | string): this {
+    return super.setFontSize(typeof size === 'number' ? `${crispSize(size)}px` : size);
+  }
+}
+
+export function pixStyle(size: number, color: string): Phaser.Types.GameObjects.Text.TextStyle {
+  return { fontFamily: FONT, fontSize: `${crispSize(size)}px`, color, resolution: 1, align: 'center', lineSpacing: 4 };
+}
 
 export function txt(
   scene: Phaser.Scene,
   x: number,
   y: number,
   text: string,
-  size = 12,
+  size = 8,
   color = '#ffffff',
   origin: [number, number] = [0.5, 0.5],
-): Phaser.GameObjects.Text {
-  return scene.add
-    .text(x, y, text, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: 'bold', resolution: 3, align: 'center' })
-    .setOrigin(origin[0], origin[1]);
+): PixText {
+  const t = new PixText(scene, x, y, text, pixStyle(size, color));
+  scene.add.existing(t);
+  return t.setOrigin(origin[0], origin[1]);
 }
 
 export interface Button extends Phaser.GameObjects.Container {
@@ -44,7 +101,7 @@ export function button(
   const c = scene.add.container(x, y) as Button;
   const bg = scene.add.image(0, 1, buttonTexture(scene, Math.round(w), Math.round(h), fill));
   const shadow = scene.add.rectangle(0, 0, 1, 1, 0, 0);
-  const t = txt(scene, 0, 0, label, 12, ui.accentText).setStroke(ui.style === 'light' ? '#f6e8c8' : '#120a0e', 2);
+  const t = txt(scene, 0, 0, label, FS.body, ui.accentText);
   c.add([shadow, bg, t]);
   c.setSize(w, h);
   c.setInteractive({ useHandCursor: true });
@@ -88,18 +145,21 @@ export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: n
 /** Верхняя полоса: HP, золото, этап, версия билда, звук. Возвращает функцию обновления. */
 export function topBar(scene: Phaser.Scene, title: string): () => void {
   const bar = scene.add.container(0, 0).setScrollFactor(0).setDepth(900);
-  bar.add(scene.add.rectangle(W / 2, 11, W, 22, 0x0a0610, 0.85));
-  bar.add(scene.add.image(12, 11, 'icon-heart').setScale(1.4));
-  const hp = txt(scene, 24, 11, '', 11, '#ff8a8a', [0, 0.5]);
-  bar.add(scene.add.image(104, 11, 'icon-coin').setScale(1.4));
-  const gold = txt(scene, 116, 11, '', 11, '#ffd860', [0, 0.5]);
-  const label = txt(scene, W / 2, 11, title, 11, '#e8dcc8');
-  const mute = txt(scene, W - 14, 11, '♪', 13, '#e8dcc8').setAlpha(Sound.muted ? 0.4 : 1);
-  mute.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+  bar.add(scene.add.rectangle(W / 2, 12, W, 24, 0x0a0610, 0.88));
+  bar.add(scene.add.rectangle(W / 2, 24, W, 1, 0x5a4030, 0.9));
+  bar.add(scene.add.image(13, 12, 'icon-heart').setScale(2));
+  const hp = txt(scene, 26, 12, '', FS.body, '#ff9a9a', [0, 0.5]);
+  bar.add(scene.add.image(122, 12, 'icon-coin').setScale(2));
+  const gold = txt(scene, 135, 12, '', FS.body, '#ffd860', [0, 0.5]);
+  const label = txt(scene, W / 2, 12, title, FS.body, '#f0e4cc');
+  // Звук: иконка-нота в квадрате ≥ 24px (тач)
+  const muteHit = scene.add.rectangle(W - 14, 12, 26, 24, 0x000000, 0.001);
+  const mute = scene.add.image(W - 14, 12, 'icon-note').setScale(2).setAlpha(Sound.muted ? 0.35 : 1);
+  muteHit.setInteractive({ useHandCursor: true }).on('pointerup', () => {
     Sound.setMuted(!Sound.muted);
-    mute.setAlpha(Sound.muted ? 0.4 : 1);
+    mute.setAlpha(Sound.muted ? 0.35 : 1);
   });
-  bar.add([hp, gold, label, mute]);
+  bar.add([hp, gold, label, muteHit, mute]);
   buildLabel(scene, W, H);
   const refresh = () => {
     hp.setText(`${game.hp}/${game.maxHp}`);
@@ -111,7 +171,7 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
 
 /** Плавающий текст (урон, +золото и т.п.). */
 export function floatText(scene: Phaser.Scene, x: number, y: number, text: string, color: string, size = 16): void {
-  const t = txt(scene, x, y, text, size, color).setStroke('#000000', 3).setDepth(100);
+  const t = txt(scene, x, y, text, size, color).setStroke('#000000', 2).setDepth(100);
   scene.tweens.add({ targets: t, y: y - 30, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
 }
 

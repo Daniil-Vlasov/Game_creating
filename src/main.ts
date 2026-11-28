@@ -5,10 +5,22 @@ import { WalkScene } from './scenes/WalkScene';
 import { BattleScene } from './scenes/BattleScene';
 import { ShopScene } from './scenes/ShopScene';
 import { EncounterScene } from './scenes/EncounterScene';
-import { H, W } from './ui/widgets';
+import { FONT_FAMILY, H, W } from './ui/widgets';
+import '@fontsource/press-start-2p/400.css';
 import './pwa';
 
-new Phaser.Game({
+/**
+ * Пиксельный шрифт (Press Start 2P, латиница + кириллица) лежит в сборке — работает офлайн.
+ * Phaser.Text меряет шрифт при создании, поэтому игра стартует только после загрузки
+ * (с таймаутом: если шрифт не загрузился — запускаемся на запасном моноширинном).
+ */
+async function loadFonts(): Promise<void> {
+  const load = document.fonts.load(`8px "${FONT_FAMILY}"`, 'Аа Жж Ыы 0123 Ab').then(() => undefined);
+  const timeout = new Promise<void>((r) => setTimeout(r, 3000));
+  await Promise.race([load.catch(() => undefined), timeout]);
+}
+
+void loadFonts().then(() => new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: W,
@@ -19,7 +31,7 @@ new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
   scene: [BootScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene],
-});
+}));
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

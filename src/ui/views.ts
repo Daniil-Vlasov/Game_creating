@@ -1,52 +1,103 @@
 import Phaser from 'phaser';
-import { RARITIES, RUNES, STR } from '../core/data';
-import type { Card, SpellDef } from '../core/types';
+import { RARITIES, RUNES, STR, elementById, isAttackElement } from '../core/data';
+import type { Card, Rarity, SpellDef } from '../core/types';
 import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
 import { addVignette, buildScenery, type Scenery } from '../visual/scenery';
-import { CARD_H, CARD_W, ELEMENT_ICON } from '../visual/textures';
-import { W, txt } from './widgets';
+import { CARD_H, CARD_LAYOUT, CARD_W, ELEMENT_ICON, MINI_H, MINI_W, SLOT, slotFrameTexture } from '../visual/textures';
+import { FS, type PixText, W, txt } from './widgets';
 
 export interface CardView extends Phaser.GameObjects.Container {
   card: Card;
   glow: Phaser.GameObjects.Image;
-  powerText: Phaser.GameObjects.Text;
+  powerText: PixText;
+  /** Строка «свойства руны» (механика v0.4) — пока пустая и скрытая. */
+  propText: PixText;
+  /** Камень стоимости энергии (механика v0.4) — пока скрыт. */
+  costGem: Phaser.GameObjects.Container;
 }
 
-/** Руна-карта: рамка цвета стихии, Сила в значке, иконка стихии в гнезде, имя на ленте. */
+const ELEMENT_INK: Record<string, string> = { fire: '#8a2a10', air: '#1e5a7a', earth: '#5a3a10', water: '#163e8a' };
+
+/**
+ * Руна-карта 56×84 (иерархия: Сила → стихия → имя):
+ * крупная Сила (16 px) на плашке цвета стихии, гнездо с иконкой стихии и знаком Атака/Щит,
+ * подпись стихии цветом стихии, зона свойства (v0.4), имя руны на тёмной ленте.
+ */
 export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card): CardView {
+  const L = CARD_LAYOUT;
+  const top = -CARD_H / 2;
   const c = scene.add.container(x, y) as CardView;
   const glow = scene.add.image(0, 0, 'card-glow').setVisible(false);
   const bg = scene.add.image(0, 0, `card-${card.element}`);
-  const icon = scene.add.image(0, -3, `icon-${ELEMENT_ICON[card.element]}`).setScale(2);
-  const powerText = txt(scene, -CARD_W / 2 + 11, -CARD_H / 2 + 11, String(card.power), card.power >= 10 ? 9 : 11, '#fff4d0').setStroke('#1a1010', 2);
+  const el = elementById(card.element);
+  const icon = scene.add.image(0, top + L.socketY, `icon-${ELEMENT_ICON[card.element]}`).setScale(2);
+  const aff = scene.add.image(13, top + L.socketY + 8, isAttackElement(card.element) ? 'icon-intent-attack' : 'icon-intent-block');
+  const powerText = txt(scene, -CARD_W / 2 + 6, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 2);
+  const caption = txt(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10');
+  const propText = txt(scene, 0, top + L.propY, '', FS.body, '#3a2414').setVisible(false);
   const runeName = RUNES.find((r) => r.power === card.power)?.name ?? STR.runeFallback;
-  const name = txt(scene, 0, CARD_H / 2 - 10.5, runeName, 7, '#f6eadc');
-  c.add([glow, bg, icon, powerText, name]);
+  const name = txt(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#fff0d4');
+  // Камень энергии (v0.4): правый верх плашки
+  const costGem = scene.add.container(CARD_W / 2 - 11, top + L.headerTop + L.headerH / 2).setVisible(false);
+  costGem.add([scene.add.circle(0, 0, 7, 0x1a0e0a), scene.add.circle(0, 0, 6, 0x4a9ad0), txt(scene, 0, 1, '', FS.body, '#ffffff')]);
+  c.add([glow, bg, icon, aff, powerText, caption, propText, name, costGem]);
   c.card = card;
   c.glow = glow;
   c.powerText = powerText;
+  c.propText = propText;
+  c.costGem = costGem;
   c.setSize(CARD_W, CARD_H);
+  return c;
+}
+
+/** Мини-руна 40×52 (выбор руны из колоды): Сила 16 px + иконка стихии. */
+export function miniCardView(scene: Phaser.Scene, x: number, y: number, card: Card): Phaser.GameObjects.Container {
+  const c = scene.add.container(x, y);
+  c.add(scene.add.image(0, 0, `card-mini-${card.element}`));
+  c.add(txt(scene, 0, -MINI_H / 2 + 15, String(card.power), FS.title, '#fff6dc').setStroke('#1a0e0a', 2));
+  c.add(scene.add.image(0, -MINI_H / 2 + 37, `icon-${ELEMENT_ICON[card.element]}`).setScale(2));
+  c.setSize(MINI_W, MINI_H);
   return c;
 }
 
 export interface SpellView extends Phaser.GameObjects.Container {
   spell: SpellDef | null;
+  index: number;
 }
 
-/** Слот заклинания 36x36: каменное гнездо, рамка цвета редкости, иконка, череп у проклятых. */
-export function spellView(scene: Phaser.Scene, x: number, y: number, spell: SpellDef | null): SpellView {
+/** Метка редкости (буква) — из strings.json. */
+export function rarityMark(r: Rarity): string {
+  return (STR.rarityMark as Record<Rarity, string>)[r] ?? '';
+}
+
+/**
+ * Слот заклинания 40×40: каменное гнездо, рамка цвета редкости, иконка ×3,
+ * номер слота (порядок срабатывания слева направо) слева сверху, буква редкости справа снизу,
+ * череп у проклятых — справа сверху.
+ */
+export function spellView(scene: Phaser.Scene, x: number, y: number, spell: SpellDef | null, index = -1): SpellView {
   const c = scene.add.container(x, y) as SpellView;
+  const h = SLOT / 2;
   c.add(scene.add.image(0, 0, 'slot'));
   if (spell) {
     const color = Phaser.Display.Color.HexStringToColor(RARITIES[spell.rarity].color).color;
-    c.add(scene.add.image(0, 0, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setAlpha(0.7));
-    c.add(scene.add.rectangle(0, 0, 32, 32).setStrokeStyle(1, color));
+    c.add(scene.add.image(0, 0, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.55).setAlpha(0.55));
+    c.add(scene.add.image(0, 0, slotFrameTexture(scene, color)));
     c.add(scene.add.image(0, 0, `icon-${spell.icon}`).setScale(3));
-    if (spell.penalty) c.add(scene.add.image(12, -12, 'icon-skull'));
+    // буква редкости на камешке цвета редкости
+    c.add(scene.add.rectangle(h - 6, h - 6, 12, 12, 0x120a0e));
+    c.add(scene.add.rectangle(h - 6, h - 6, 10, 10, color));
+    c.add(txt(scene, h - 5, h - 5, rarityMark(spell.rarity), FS.body, '#120a0e'));
+    if (spell.penalty) c.add(scene.add.image(h - 6, -h + 6, 'icon-skull'));
+  }
+  if (index >= 0) {
+    c.add(scene.add.rectangle(-h + 6, -h + 6, 12, 12, 0x120a0e, spell ? 1 : 0.7));
+    c.add(txt(scene, -h + 7, -h + 7, String(index + 1), FS.body, spell ? '#ffe8a0' : '#8a7a6a'));
   }
   c.spell = spell;
-  c.setSize(36, 36);
+  c.index = index;
+  c.setSize(SLOT, SLOT);
   return c;
 }
 

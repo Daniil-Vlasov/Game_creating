@@ -155,6 +155,24 @@ export class GameState {
     return Math.max(1, Math.floor(s.price * SHOP.sellRatio));
   }
 
+  /**
+   * Перестановка заклинаний (порядок важен: срабатывают слева направо).
+   * to — занятый слот: заклинания меняются местами; to — пустой слот (≥ числа заклинаний): заклинание уходит в конец.
+   * Возвращает true, если порядок изменился.
+   */
+  moveSpell(from: number, to: number): boolean {
+    const n = this.spells.length;
+    if (from < 0 || from >= n || to < 0 || to === from) return false;
+    if (to < n) {
+      [this.spells[from], this.spells[to]] = [this.spells[to], this.spells[from]];
+      return true;
+    }
+    if (from === n - 1) return false;
+    const [s] = this.spells.splice(from, 1);
+    this.spells.push(s);
+    return true;
+  }
+
   upgradeCard(uid: number, amount: number): void {
     const c = this.deck.find((x) => x.uid === uid);
     if (c) c.power = Math.min(RULES.maxRunePower, c.power + amount);

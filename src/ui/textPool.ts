@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { FONT } from './widgets';
+import { PixText, crispSize, crispStroke, pixStyle } from './widgets';
 
 /**
  * Пул Text-объектов для всплывающих чисел (подсчёт, урон, события врага).
@@ -8,27 +8,29 @@ import { FONT } from './widgets';
  * Создавать заново в каждом create() сцены (объекты уничтожаются вместе со сценой).
  */
 export class TextPool {
-  private readonly free: Phaser.GameObjects.Text[] = [];
+  private readonly free: PixText[] = [];
 
   constructor(private readonly scene: Phaser.Scene, prewarm = 10) {
     for (let i = 0; i < prewarm; i++) this.free.push(this.make());
   }
 
-  private make(): Phaser.GameObjects.Text {
-    return this.scene.add
-      .text(0, 0, '', { fontFamily: FONT, fontSize: '12px', color: '#ffffff', fontStyle: 'bold', resolution: 3, align: 'center' })
+  private make(): PixText {
+    const t = new PixText(this.scene, 0, 0, '', pixStyle(8, '#ffffff'));
+    this.scene.add.existing(t);
+    return t
       .setOrigin(0.5)
-      .setStroke('#000000', 3)
+      .setStroke('#000000', 2)
       .setVisible(false)
       .setActive(false);
   }
 
   /** Взять текст из пула: стиль меняется без лишних перерисовок canvas. */
-  get(x: number, y: number, text: string, size: number, color: string, stroke = 3, depth = 100): Phaser.GameObjects.Text {
+  get(x: number, y: number, text: string, size: number, color: string, stroke = 2, depth = 100): PixText {
     const t = this.free.pop() ?? this.make();
     this.scene.tweens.killTweensOf(t);
     const st = t.style;
-    const fontSize = `${size}px`;
+    const fontSize = `${crispSize(size)}px`;
+    stroke = crispStroke(stroke);
     const restyle = st.fontSize !== fontSize || st.color !== color || st.strokeThickness !== stroke;
     st.color = color;
     st.stroke = '#000000';
