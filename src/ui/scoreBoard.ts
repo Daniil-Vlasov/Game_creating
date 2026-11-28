@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { Track } from '../core/scoring';
-import { txt } from './widgets';
+import { FS, txt } from './widgets';
 
 /** Число без мусора: целое как есть, дробное — с одним знаком. */
 export function fmtNum(v: number, decimals = 0): string {
@@ -35,7 +35,7 @@ export class Plaque {
     this.box = scene.add.container(x, y);
     this.bg = scene.add.rectangle(0, 0, w, 16, 0x140c10, 0.92).setStrokeStyle(1, col);
     this.flash = scene.add.rectangle(0, 0, w, 16, col, 0).setBlendMode(Phaser.BlendModes.ADD);
-    this.label = txt(scene, 0, 1, '', 11, '#fff4d0').setStroke('#000000', 2);
+    this.label = txt(scene, 0, 1, '', FS.body, '#fff4d0');
     this.box.add([this.bg, this.flash, this.label]);
   }
 
@@ -79,7 +79,8 @@ export class Plaque {
   /** Подпрыгнуть без изменения числа (проклятая руна: «гашение»). */
   bump(flashColor?: number, grow = true): void {
     if (grow) this.bumps++;
-    const base = 1 + Math.min(0.15, this.bumps * 0.03);
+    // после прыжка плашка возвращается к целому масштабу ×1 — иначе пиксельные цифры мылятся
+    const base = 1;
     this.scene.tweens.killTweensOf(this.box);
     this.box.setScale(base * 1.22).setY(this.baseY - 4);
     this.scene.tweens.add({ targets: this.box, scale: base, duration: 220, ease: 'Back.easeOut' });
@@ -104,14 +105,15 @@ export class ScoreRow {
   private readonly parts: Phaser.GameObjects.GameObject[];
   private readonly baseY: number;
 
+  /** icon — ключ текстуры значка ряда (меч Атаки / щит). */
   constructor(private scene: Phaser.Scene, cx: number, y: number, icon: string, readonly color: string) {
     this.baseY = y;
-    const ic = txt(scene, cx - 96, y, icon, 12, color).setStroke('#000000', 2);
+    const ic = scene.add.image(cx - 98, y, icon).setScale(2);
     this.power = new Plaque(scene, cx - 56, y, 44, color);
-    const x1 = txt(scene, cx - 26, y, '×', 12, '#fff4d0').setStroke('#000000', 2);
+    const x1 = txt(scene, cx - 26, y + 1, '×', FS.body, '#fff4d0').setStroke('#000000', 2);
     this.mult = new Plaque(scene, cx + 4, y, 40, color);
-    const eq = txt(scene, cx + 32, y, '=', 12, '#fff4d0').setStroke('#000000', 2);
-    this.total = txt(scene, cx + 66, y, '', 14, color).setStroke('#000000', 3);
+    const eq = txt(scene, cx + 32, y + 1, '=', FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.total = txt(scene, cx + 74, y + 1, '', FS.title, color).setStroke('#000000', 2);
     this.parts = [ic, this.power.box, x1, this.mult.box, eq, this.total];
   }
 
@@ -136,7 +138,7 @@ export class ScoreRow {
     this.total.setText('').setScale(1);
     this.scene.time.delayedCall(delay, () => {
       this.total.setText(String(v)).setAlpha(1).setScale(1.5 + tier).setY(this.baseY);
-      this.scene.tweens.add({ targets: this.total, scale: 1 + tier * 0.15, duration: 200 + tier * 60, ease: 'Back.easeOut' });
+      this.scene.tweens.add({ targets: this.total, scale: 1, duration: 200 + tier * 60, ease: 'Back.easeOut' });
     });
   }
 }

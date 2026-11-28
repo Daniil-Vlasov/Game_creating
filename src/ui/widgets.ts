@@ -28,7 +28,7 @@ export function crispStroke(t: number): number {
 /** Символы, которых нет в шрифте, — заменяем на ближайшие имеющиеся (иначе браузер подставит мыльный системный). */
 const GLYPH_FIX: Record<string, string> = {
   '−': '-', '→': '>', '←': '<', '⚔': '', '⛨': '', '☠': '', '♪': '', '⬇': '', '⋮': ':', '≡': '=',
-  '≈': '~', '≥': '>=', '≤': '<=', '★': '*', '✦': '*',
+  '≈': '~', '≥': '>=', '≤': '<=', '★': '*', '✦': '*', '×': 'x', '…': '...',
 };
 const GLYPH_RE = new RegExp(`[${Object.keys(GLYPH_FIX).join('')}]`, 'g');
 export function pixSafe(s: string): string {

@@ -32,7 +32,7 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   const bg = scene.add.image(0, 0, `card-${card.element}`);
   const el = elementById(card.element);
   const icon = scene.add.image(0, top + L.socketY, `icon-${ELEMENT_ICON[card.element]}`).setScale(2);
-  const aff = scene.add.image(13, top + L.socketY + 8, isAttackElement(card.element) ? 'icon-intent-attack' : 'icon-intent-block');
+  const aff = scene.add.image(16, top + L.socketY - 4, isAttackElement(card.element) ? 'icon-intent-attack' : 'icon-intent-block');
   const powerText = txt(scene, -CARD_W / 2 + 6, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 2);
   const caption = txt(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10');
   const propText = txt(scene, 0, top + L.propY, '', FS.body, '#3a2414').setVisible(false);

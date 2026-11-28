@@ -6,7 +6,7 @@ import { game } from '../core/GameState';
 import type { EventOption } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { backdrop } from '../ui/views';
-import { W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
+import { FS, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
 import { ambientTint, type Scenery } from '../visual/scenery';
 
@@ -43,23 +43,25 @@ export class EncounterScene extends Phaser.Scene {
     this.scenery.update(0, time);
   }
 
+  /** Окно события: заголовок 16 px, текст 8 px; возвращает Y для первой кнопки (под текстом). */
   private frame(title: string, text: string): number {
     this.layer.removeAll(true);
     const ui = uiPalette(game.darkness);
-    this.layer.add(panel(this, W / 2, 170, 360, 230));
-    this.layer.add(txt(this, W / 2, 74, title, 16, ui.text));
-    this.layer.add(txt(this, W / 2, 108, text, 11, ui.textDim).setWordWrapWidth(320));
-    return 150;
+    this.layer.add(panel(this, W / 2, 186, 400, 300));
+    const t = txt(this, W / 2, 50, title, FS.title, ui.text, [0.5, 0]).setWordWrapWidth(368);
+    const body = txt(this, W / 2, t.y + t.height + 12, text, FS.body, ui.text, [0.5, 0]).setWordWrapWidth(360);
+    this.layer.add([t, body]);
+    return Math.round(body.y + body.height + 28);
   }
 
   private showEvent(id: string): void {
     const ev = eventById(id);
     let y = this.frame(ev.title, ev.text);
     for (const opt of ev.options) {
-      const b = button(this, W / 2, y, 300, 28, opt.label, () => this.choose(opt));
+      const b = button(this, W / 2, y, 344, 30, opt.label, () => this.choose(opt));
       if (opt.cost && game.gold < opt.cost) b.setEnabled(false);
       this.layer.add(b);
-      y += 36;
+      y += 38;
     }
   }
 
@@ -77,13 +79,13 @@ export class EncounterScene extends Phaser.Scene {
 
   private showCampfire(): void {
     const heal = Math.round((game.maxHp * ROUTE_CFG.campfire.healPercent) / 100);
-    this.frame(STR.campfireTitle, STR.campfireText);
-    this.layer.add(button(this, W / 2, 160, 260, 30, `${STR.rest} (+${heal} HP)`, () => {
+    const y = this.frame(STR.campfireTitle, STR.campfireText);
+    this.layer.add(button(this, W / 2, y, 300, 30, `${STR.rest} (+${heal} HP)`, () => {
       const d = game.heal(heal);
       Sound.block();
       this.done(STR.rest, [`+${d} HP`]);
     }));
-    this.layer.add(button(this, W / 2, 200, 260, 30, `${STR.temper} (+${ROUTE_CFG.campfire.upgradeAmount})`, () => {
+    this.layer.add(button(this, W / 2, y + 38, 300, 30, `${STR.temper} (+${ROUTE_CFG.campfire.upgradeAmount})`, () => {
       openDeckPicker(this, `${STR.temper}: +${ROUTE_CFG.campfire.upgradeAmount} ${STR.power}`, (c) => {
         game.upgradeCard(c.uid, ROUTE_CFG.campfire.upgradeAmount);
         Sound.cast(4);
@@ -94,16 +96,16 @@ export class EncounterScene extends Phaser.Scene {
 
   private done(title: string, log: string[]): void {
     this.refreshBar();
-    this.frame(title, log.join('\n') || '…');
+    const y = this.frame(title, log.join('\n') || '…');
     if (game.hp <= 0) {
       Sound.defeat();
-      this.layer.add(button(this, W / 2, 230, 180, 30, STR.newRun, () => {
+      this.layer.add(button(this, W / 2, y, 200, 30, STR.newRun, () => {
         game.reset();
         fadeTo(this, 'Title');
       }));
       return;
     }
-    this.layer.add(button(this, W / 2, 230, 180, 30, STR.ok, () => {
+    this.layer.add(button(this, W / 2, y, 200, 30, STR.ok, () => {
       game.advance();
       fadeTo(this, 'Walk');
     }));

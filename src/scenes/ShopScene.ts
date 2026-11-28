@@ -32,7 +32,7 @@ export class ShopScene extends Phaser.Scene {
     this.offers = game.rollShop();
     this.offerLayer = this.add.container(0, 0);
     this.ownedLayer = this.add.container(0, 0);
-    this.ownedLayer.add(panel(this, W / 2, 304, 300, 82));
+    this.ownedLayer.add(panel(this, W / 2, 304, 320, 82));
     this.ownedLayer.add(txt(this, W / 2, 274, STR.sellHint, FS.body, uiPalette(game.darkness).textDim));
     this.deckLabel = txt(this, W / 2, 333, '', FS.body, uiPalette(game.darkness).text);
     this.ownedLayer.add(this.deckLabel);
@@ -71,7 +71,7 @@ export class ShopScene extends Phaser.Scene {
           txt(this, x, y - 95, rar.name, FS.body, '#120a0e'),
           spellView(this, x, y - 60, s),
           txt(this, x, y - 26, s.name, FS.body, ui.text).setWordWrapWidth(180),
-          txt(this, x, y - 10, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1a9a' : '#d890ff') : ui.textDim, [0.5, 0]).setWordWrapWidth(180),
+          txt(this, x, y - 10, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1a9a' : '#d890ff') : ui.text, [0.5, 0]).setWordWrapWidth(180),
           button(this, x, y + 84, 132, 28, fmt(STR.price, { p: s.price }), () => this.buy(i)),
         );
       } else {
@@ -88,7 +88,7 @@ export class ShopScene extends Phaser.Scene {
 
   private pay(cost: number): boolean {
     if (game.gold < cost) {
-      floatText(this, W / 2, 200, STR.noGold, '#ff8080', 14);
+      floatText(this, W / 2, 200, STR.noGold, '#ff8080', 16);
       Sound.hurt();
       return false;
     }
@@ -101,7 +101,7 @@ export class ShopScene extends Phaser.Scene {
     const s = this.offers[i];
     if (!s) return;
     if (game.spells.length >= RULES.maxSpellSlots) {
-      floatText(this, W / 2, 200, STR.slotsFull, '#ff8080', 14);
+      floatText(this, W / 2, 200, STR.slotsFull, '#ff8080', 16);
       return;
     }
     if (!this.pay(s.price)) return;

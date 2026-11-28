@@ -6,7 +6,8 @@ import { game } from '../core/GameState';
 import type { RouteNode } from '../core/types';
 import { backdrop } from '../ui/views';
 import { ambientTint } from '../visual/scenery';
-import { H, W, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
+import { uiPalette } from '../visual/palette';
+import { FS, H, W, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
 
 /**
  * Сколько мира после развилки до выбранной точки (≈ 2 с ходьбы). Путь сегмента:
@@ -14,8 +15,8 @@ import { H, W, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
  */
 const AFTER_FORK = 200;
 const HERO_SPEED = 0.1; // px/мс
-const FORK_CARD_W = 150;
-const FORK_CARD_H = 124;
+const FORK_CARD_W = 172;
+const FORK_CARD_H = 132;
 
 type PoiKind = keyof typeof ROUTE_CFG.poi;
 
@@ -71,7 +72,7 @@ export class WalkScene extends Phaser.Scene {
     if (fork) {
       // Указатель развилки на обочине
       const sign = this.add.image(this.forkX + 44, 352, 'poi-sign').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.dEnd));
-      txt(this, sign.x, 352 - sign.displayHeight - 12, STR.forkTitle, 11, '#fff4d0').setStroke('#000000', 3);
+      txt(this, sign.x, 352 - sign.displayHeight - 12, STR.forkTitle, FS.body, '#fff4d0').setStroke('#000000', 2);
     } else this.buildPoi(game.current);
 
     this.coins = [];
@@ -91,7 +92,7 @@ export class WalkScene extends Phaser.Scene {
 
     const depth = fmt(STR.routeDepth, { n: game.node + 1, t: game.routeLength });
     this.refreshBar = topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
-    const hint = txt(this, W / 2, 40, STR.walkHint, 11, '#fff4d0').setStroke('#000000', 3).setScrollFactor(0);
+    const hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
     this.tweens.add({ targets: hint, alpha: 0, delay: 3500, duration: 800 });
 
     // Прогресс-бар сегмента
@@ -121,7 +122,7 @@ export class WalkScene extends Phaser.Scene {
     const poiGlow = this.add.image(this.poiX, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(node.type === 'enemy' ? 0xff4040 : 0xffc060).setScale(2.4).setAlpha(0.5);
     this.tweens.add({ targets: poiGlow, alpha: 0.3, scale: 2.7, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const name = node.type === 'event' ? ROUTE_CFG.poi.event.name : this.nodeName(node);
-    txt(this, this.poiX, 352 - poiImg.displayHeight - 12, name, 11, '#fff4d0').setStroke('#000000', 3);
+    txt(this, this.poiX, 352 - poiImg.displayHeight - 12, name, FS.body, '#fff4d0').setStroke('#000000', 2);
   }
 
   update(_t: number, dt: number): void {
@@ -155,7 +156,7 @@ export class WalkScene extends Phaser.Scene {
         const value = ROUTE_CFG.walkCoins.value;
         game.gold += value;
         Sound.coin();
-        floatText(this, c.x, c.y - 10, `+${value}`, '#ffd860', 12);
+        floatText(this, c.x, c.y - 10, `+${value}`, '#ffd860', 16);
         c.destroy();
         this.refreshBar();
       }
@@ -175,9 +176,9 @@ export class WalkScene extends Phaser.Scene {
     const opts = game.options;
     const layer = this.add.container(0, 0).setScrollFactor(0).setDepth(500);
     layer.add(this.add.rectangle(0, 0, W, H, 0x000000, 0.35).setOrigin(0).setInteractive());
-    layer.add(txt(this, W / 2, 86, STR.forkTitle, 16, '#fff4d0').setStroke('#000000', 3));
-    layer.add(txt(this, W / 2, 106, STR.forkHint, 10, '#e8dcc8').setStroke('#000000', 3));
-    const gap = 18;
+    layer.add(txt(this, W / 2, 84, STR.forkTitle, FS.title, '#fff4d0').setStroke('#000000', 2));
+    layer.add(txt(this, W / 2, 106, STR.forkHint, FS.body, '#e8dcc8').setStroke('#000000', 2));
+    const gap = 14;
     const total = opts.length * FORK_CARD_W + (opts.length - 1) * gap;
     opts.forEach((idx, k) => {
       const node = game.optionNode(idx);
@@ -192,8 +193,10 @@ export class WalkScene extends Phaser.Scene {
       const img = this.add.image(0, 8, sprite).setOrigin(0.5, 1);
       img.setScale(Math.min(2.5, 54 / img.width, 50 / img.height));
       card.add(img);
-      card.add(txt(this, 0, -FORK_CARD_H / 2 + 12, ROUTE_CFG.poi[kind].name, 9, node.type === 'enemy' ? '#ff9a8a' : '#ffe0a0').setStroke('#000000', 2));
-      card.add(txt(this, 0, 32, this.nodeName(node), 10, '#fff4d0').setStroke('#000000', 3).setWordWrapWidth(FORK_CARD_W - 14));
+      const light = uiPalette(game.darkness).style === 'light';
+      const kindInk = node.type === 'enemy' ? (light ? '#a0281a' : '#ff9a8a') : light ? '#7a4a10' : '#ffe0a0';
+      card.add(txt(this, 0, -FORK_CARD_H / 2 + 14, ROUTE_CFG.poi[kind].name, FS.body, kindInk));
+      card.add(txt(this, 0, 36, this.nodeName(node), FS.body, uiPalette(game.darkness).text).setWordWrapWidth(FORK_CARD_W - 14));
       card.setSize(FORK_CARD_W, FORK_CARD_H).setInteractive({ useHandCursor: true });
       let armed = false;
       card.on('pointerdown', () => {

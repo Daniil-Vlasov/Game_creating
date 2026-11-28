@@ -222,7 +222,8 @@ export class SpellRow {
     });
     const y = this.opts.y;
     const below = y < H / 2;
-    const hy = below ? y + SLOT / 2 + 16 : y - SLOT / 2 - 26;
+    const hy = below ? y + SLOT / 2 + 14 : y - SLOT / 2 - 34;
+    layer.add(scene.add.rectangle(this.opts.x, hy + 6, 400, 30, 0x0a0610, 0.85).setStrokeStyle(1, 0x5a4030));
     layer.add(txt(scene, this.opts.x, hy, STR.movePick, FS.body, '#fff4d0').setStroke('#000000', 2));
     layer.add(txt(scene, this.opts.x, hy + 12, STR.moveCancel, FS.body, '#c8b8a8').setStroke('#000000', 2));
     const marks = scene.add.container(0, 0).setDepth(DEPTH);

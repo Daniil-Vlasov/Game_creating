@@ -3,7 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { COMBOS, STR } from '../core/data';
 import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
-import { H, W, panel, txt } from './widgets';
+import { FS, H, W, panel, txt } from './widgets';
 
 const ATK_COLOR = '#ff7a5a';
 const DEF_COLOR = '#7ab8ff';
@@ -21,19 +21,21 @@ export function openCombosOverlay(scene: Phaser.Scene, onClose?: () => void): Ph
   const rowH = 38;
   const height = 70 + COMBOS.length * rowH;
   layer.add(panel(scene, W / 2, top + height / 2, 572, height));
-  layer.add(txt(scene, W / 2, top + 18, STR.combosTitle, 15, ui.text));
-  layer.add(txt(scene, 478, top + 36, `⚔ ${STR.attack} (${STR.combosBase})`, 8, ATK_COLOR, [0.5, 0.5]).setStroke('#000000', 2));
-  layer.add(txt(scene, 562, top + 36, `⛨ ${STR.shield} (${STR.combosBase})`, 8, DEF_COLOR, [0.5, 0.5]).setStroke('#000000', 2));
+  layer.add(txt(scene, W / 2, top + 18, STR.combosTitle, FS.title, ui.text));
+  layer.add(scene.add.image(446, top + 36, 'icon-intent-attack'));
+  layer.add(txt(scene, 482, top + 37, STR.attack, FS.body, ATK_COLOR).setStroke('#000000', 2));
+  layer.add(scene.add.image(540, top + 36, 'icon-intent-block'));
+  layer.add(txt(scene, 568, top + 37, STR.shield, FS.body, DEF_COLOR).setStroke('#000000', 2));
 
   COMBOS.forEach((c, i) => {
     const y = top + 52 + i * rowH;
     if (i > 0) layer.add(scene.add.rectangle(W / 2, y - 3, 540, 1, 0x000000, 0.25).setOrigin(0.5, 0));
-    layer.add(txt(scene, 46, y + 3, c.name, 12, ui.text, [0, 0]));
-    layer.add(txt(scene, 46, y + 19, c.desc, 9, ui.textDim, [0, 0]));
-    layer.add(txt(scene, 478, y + 16, `${c.atkPower} × ${c.atkMult}`, 12, ATK_COLOR).setStroke('#000000', 2));
-    layer.add(txt(scene, 562, y + 16, `${c.defPower} × ${c.defMult}`, 12, DEF_COLOR).setStroke('#000000', 2));
+    layer.add(txt(scene, 46, y + 3, c.name, FS.body, ui.text, [0, 0]));
+    layer.add(txt(scene, 46, y + 17, c.desc, FS.body, ui.textDim, [0, 0]).setWordWrapWidth(380).setAlign('left'));
+    layer.add(txt(scene, 474, y + 14, `${c.atkPower}×${c.atkMult}`, FS.title, ATK_COLOR).setStroke('#000000', 2));
+    layer.add(txt(scene, 562, y + 14, `${c.defPower}×${c.defMult}`, FS.title, DEF_COLOR).setStroke('#000000', 2));
   });
-  layer.add(txt(scene, W / 2, top + height - 12, STR.combosClose, 9, ui.textDim));
+  layer.add(txt(scene, W / 2, top + height - 12, STR.combosClose, FS.body, ui.textDim));
 
   let armed = false;
   blocker.on('pointerdown', () => (armed = true));
