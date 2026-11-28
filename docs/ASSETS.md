@@ -14,11 +14,6 @@
 | Ключ | Размер (px) | Кадры | Промпт (EN) |
 |---|---|---|---|
 | `hero-0..3` | 18×25 | 4 (ходьба), спрайт-лист 72×25 | `pixel art side view young wanderer, dark teal hooded cloak, red scarf, short sword at side, small glowing lantern on belt, walk cycle facing right, 1px dark outline, transparent background` |
-| `enemy-slime` | 26×19 | 2 (idle) | `pixel art cute green meadow slime with leaf sprout, side view, glossy highlight, slightly menacing eyes` |
-| `enemy-goblin` | 22×20 | 2 | `pixel art goblin bandit with dagger and leather vest, yellow glowing eyes, side view facing left` |
-| `enemy-wolf` | 32×15 | 2 | `pixel art shadow wolf, dusky purple-grey fur, yellow eyes, bared teeth, side view facing left` |
-| `enemy-wraith` | 24×22 | 2 | `pixel art barrow wraith, pale skull face, cyan eyes, tattered blue shroud, floating, side view` |
-| `enemy-lich` | 28×25 | 2 | `pixel art lich king boss, golden crown with red gems, bone face, red eyes, purple robe with gold trim, staff with violet orb` |
 | `poi-tavern` | 24×17 | 1 | `pixel art cozy medieval roadside tavern, red tiled roof, warm lit windows, hanging golden sign, chimney` |
 | `poi-fire` | 18×14 | 4 | `pixel art campfire with logs, warm orange flames, animated` |
 | `poi-sign` / `poi-skull` | 18×17 | 1 | `pixel art wooden signpost` / `pixel art skull on a pike, red eye glint` |
@@ -34,3 +29,32 @@
 
 Темнота этапа (0..1) сейчас меняет палитру процедурно. Для финальных фонов нужны 3 варианта каждого слоя:
 `*-light` (0), `*-dusk` (0.5), `*-dark` (1) — сцена будет выбирать ближайший и плавно затемнять наложением.
+
+## Бой: вид «из-за спины героя» (v0.3)
+
+Камера: прогулка — сбоку; **бой и мини-игры — из-за плеча героя**, враги смотрят в камеру.
+Вёрстка верхней зоны боя (y 22..232): слева внизу — герой со спины (низ спрятан за краем стола, y ≥ 232),
+справа (x≈540, ноги на y≈226) — враг под колонкой намерения/ярости/HP шириной ~200 px; центр
+(194..446 × 110..190) закрыт панелью подсчёта — там же точка схода перспективы (горизонт y = 148).
+Спрайты показываются в масштабе **×3** (целое число), свет сверху-слева, у героя тёплый отсвет фонаря справа.
+
+**Негативный промпт (бой):** `blurry, anti-aliasing, 3d render, photo, text, watermark, side view, profile, isometric, top-down, cropped, multiple characters, background scenery`
+(для фонов убрать `background scenery`, добавить `characters`).
+
+| Ключ | Размер (px, с обводкой) | Кадры | Палитра | Промпт (EN) |
+|---|---|---|---|---|
+| `hero-back` | 38×48 | 1 (+2 «дыхание», лист 114×48 — опц.) | бирюзовый плащ #2a4e62/#3a6c78, шарф #b83a3a, кожа #6a4426, латунь #d8a830, огонь #ffd060 | `pixel art hero seen from behind, over-the-shoulder view, pointed dark teal hood and cloak with shoulder mantle, red scarf with tail hanging down the back, leather satchel strap across the back, right hand holds a glowing brass lantern at hip, warm rim light on the right side, 1px dark outline, transparent background` |
+| `enemy-slime` | 36×27 | 2 (idle сжатие) | зелёный #5abc5a, тень #3a8a48 | `pixel art front view green meadow slime facing the viewer, dome body with glossy highlights and murky core with bubbles, angry black eyes with white glints, toothy grin, leaf sprout on top, 1px dark outline` |
+| `enemy-goblin` | 32×34 | 2 | кожа #7aa04a, жилет #7a4a2a, жёлтые глаза #ffd030 | `pixel art front view goblin bandit facing the viewer, huge pointy ears, glowing yellow slit eyes, hooked nose, tusked grin, leather vest with brass buckle, dagger raised blade up, short legs, 1px dark outline` |
+| `enemy-wolf` | 38×32 | 2 | шерсть #52526e, светлая #8a8aa6, глаза #ffe040 | `pixel art front view shadow wolf facing the viewer, crouched, snarling muzzle with fangs, glowing yellow eyes, pointed ears, fluffy pale chest ruff, front paws forward, dusky purple-grey fur, 1px dark outline` |
+| `enemy-wraith` | 32×34 | 2 (парит) | саван #5a6a8a/#46546e, глаза #60f0ff | `pixel art front view barrow wraith facing the viewer, pointed hood with black void face, cyan glowing eyes, faint skull teeth, tattered robe hem, arms spread with bony claws, floating, 1px dark outline` |
+| `enemy-lich` | 34×36 | 2 | мантия #4a1a5a, золото #d8a830, кость #e8e0d0, сфера #b060ff, глаза #ff3050 | `pixel art front view lich king boss facing the viewer, crowned skull with red glowing eyes, high spiked collar, golden pauldrons, open ribcage with green soul glow, purple robe with gold trim, staff with violet orb in left hand, right hand raised casting violet flame, 1px dark outline` |
+| `env-battle-sky` | 640×168 | 1 | `envPalette` по darkness | `pixel art sky for a first-person-ish battle view, golden hour sun low on the left → blood moon night, dithered bands, horizon glow` |
+| `env-battle-clouds` | 640×70 (тайл по X) | 1 | — | `pixel art drifting clouds strip, seamless horizontal tile` |
+| `env-battle-far` | 640×50 | 1 | дымка | `pixel art distant low mountain range and forest edge at the horizon, windmill on the left, ruined castle with one lit window on the right, heavy atmospheric haze` |
+| `env-battle-ground` | 640×88 | 1 | трава/тропа | `pixel art meadow in one-point perspective, cobblestone road narrowing to a vanishing point at the center, mown grass stripes getting thinner toward the horizon, flowers (light) / mushrooms, bones, candles (dark)` |
+| `env-battle-props` | 640×233 | 1 | — | `pixel art roadside props in one-point perspective, shrinking toward the horizon: oak and pine trees (light) / dead trees (dark), broken stone columns, gravestones, two lantern posts, wooden fence (light) / bone fence with skulls (dark) on the right, large framing trees at both edges, transparent background` |
+| `env-battle-fog` | 640×40 (тайл) | 1 | `fog` | `pixel art thin fog bands, dithered, seamless tile` |
+| `env-battle-shadow-{w}` | w×7 | 1 | #0a0410 | дизеринговый эллипс тени под врагом (процедурный, генерировать не нужно) |
+
+Для фонов боя — те же 3 варианта по тьме (`*-light`, `*-dusk`, `*-dark`).

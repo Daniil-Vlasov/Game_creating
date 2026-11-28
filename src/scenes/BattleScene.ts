@@ -118,7 +118,7 @@ export class BattleScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300);
     const e = game.enemy;
     const d = game.darkness;
-    Sound.startMusic(d);
+    Sound.playTheme(e.boss ? 'boss' : 'battle', d);
     this.hand = [];
     this.slots = [];
     this.busy = false;
