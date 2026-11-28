@@ -897,11 +897,8 @@ class SoundEngineImpl {
 
   // ---------------- Музыка: темы и планировщик ----------------
 
-  /** Совместимость: выбирает trail/dark по тьме. */
+  /** Совместимость: выбирает trail (тьма < 0.7) или dark; та же тема — только плавная смена тьмы. */
   startMusic(darkness: number): void {
-    const cur = this.current();
-    // если уже играет конкретная тема (таверна/бой/босс) — только тьма
-    if (cur && cur.id !== 'trail' && cur.id !== 'dark') { this.setDarkness(darkness); return; }
     this.playTheme(darkness >= 0.7 ? 'dark' : 'trail', darkness);
   }
 
