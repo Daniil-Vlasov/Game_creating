@@ -24,7 +24,7 @@
     "maxPlay": 5,
     "discardsPerBattle": 3,
     "maxSpellSlots": 5,
-    "heroMaxHp": 80,
+    "heroMaxHp": 90,
     "startGold": 4,
     "interestPer": 5,
     "interestMax": 5,
