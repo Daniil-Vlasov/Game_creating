@@ -26,7 +26,7 @@ export class ShopScene extends Phaser.Scene {
 
   create(): void {
     this.cameras.main.fadeIn(300);
-    Sound.startMusic(Math.max(0, game.darkness - 0.25)); // в лавке чуть уютнее
+    Sound.playTheme('tavern', Math.max(0, game.darkness - 0.25)); // в лавке уютно, как в таверне
     cardTable(this, game.darkness, 22, H);
     this.refreshBar = topBar(this, STR.shopTitle);
     this.offers = game.rollShop();

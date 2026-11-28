@@ -25,6 +25,8 @@ export class EncounterScene extends Phaser.Scene {
     const d = game.darkness;
     this.scenery = backdrop(this, d, 300, { seed: 3 + game.node * 5 });
     const node = game.current;
+    if (node.type === 'event' && node.id === 'tavern') Sound.playTheme('tavern', d);
+    else Sound.startMusic(d);
     const sprite = node.type === 'campfire' ? 'poi-fire' : node.id === 'tavern' ? 'poi-tavern' : 'poi-sign';
     const scale = sprite === 'poi-tavern' ? 4 : 3;
     const glow = this.add.image(W / 2 + 205, 320, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(3.2).setAlpha(0.45);
