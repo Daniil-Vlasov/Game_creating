@@ -152,6 +152,11 @@
     "immune": "Иммунитет",
     "stunImmune": "Стойкость {n}",
     "masteryTitle": "Мастерство",
-    "sealOpen": "Печать ур.{n}"
+    "sealOpen": "Печать ур.{n}",
+    "itemArchetypes": "Связки:",
+    "itemSlotHint": "Позиция:",
+    "itemSynergy": "Связано с: {list}",
+    "spellRepeat": "Повтор!",
+    "spellStored": "Запасено {v} Силы"
   }
 }
