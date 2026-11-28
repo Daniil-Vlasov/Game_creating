@@ -1,48 +1,190 @@
 export type ElementId = 'fire' | 'air' | 'earth' | 'water';
 export type Affinity = 'attack' | 'defense';
+/** Фаза хода: Атака или Защита. */
+export type Phase = 'atk' | 'def';
 export type Target = 'atk' | 'def' | 'both';
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'cursed';
 
+/** Руна колоды забега. rank — неизменный ранг (имя, цена, свойство), power — Сила (меняется улучшениями). */
 export interface Card {
   uid: number;
   element: ElementId;
   power: number;
+  rank: number;
+  /** props[0] — свойство ранга, props[1..] — из паков. */
+  props: string[];
+  rarity?: Rarity;
 }
 
-export type Requirement =
-  | { type: 'any' }
-  | { type: 'sameElement'; count: number }
-  | { type: 'sequence'; count: number }
-  | { type: 'allElements' }
-  | { type: 'elementPair'; a: ElementId; b: ElementId; count: number };
+// ---------------------------------------------------------------- реакции, статусы, свойства, мастерство
 
-export interface ComboDef {
-  id: string;
+/** Эффект реакции/печати/детонации (cards-v2-spec.md, раздел 5). Параметры зависят от type. */
+export interface ReactionEffect {
+  type: string;
+  elements?: ElementId[];
+  element?: ElementId;
+  ratio?: number;
+  turns?: number;
+  count?: number;
+  value?: number;
+  perRune?: number;
+  hits?: number;
+  cut?: number;
+  status?: string;
+  fromStatus?: string;
+  id?: string;
+  ifEnemy?: string;
+  unlessEnemy?: string;
+}
+
+export interface ReactionPhaseDef {
   name: string;
   desc: string;
-  requirement: Requirement;
-  atkPower: number;
-  atkMult: number;
-  defPower: number;
-  defMult: number;
+  effects: ReactionEffect[];
 }
 
-export type SpellEffect =
-  | { type: 'addPower'; target: Target; value: number }
-  | { type: 'addMult'; target: Target; value: number }
-  | { type: 'mulMult'; target: Target; value: number }
-  | { type: 'elementPower'; element: ElementId; target: Target; value: number }
-  | { type: 'elementMult'; element: ElementId; target: Target; value: number }
-  | { type: 'comboMult'; combos: string[]; target: Target; value: number }
-  | { type: 'handLeftMult'; target: Target; value: number }
-  | { type: 'lowCardMult'; maxCards: number; target: Target; value: number }
-  | { type: 'goldOnWin'; value: number }
-  | { type: 'healOnWin'; value: number };
+export interface ReactionDef {
+  id: string;
+  name: string;
+  icon: string;
+  requirement: { type: string; element?: ElementId; a?: ElementId; b?: ElementId };
+  levels: { atk: [number, number][]; def: [number, number][] };
+  atk: ReactionPhaseDef;
+  def: ReactionPhaseDef;
+}
 
-export type SpellPenalty =
-  | { type: 'hpLossPerPlay'; value: number }
-  | { type: 'handSizeMinus'; value: number }
-  | { type: 'goldLossOnWin'; value: number };
+export interface StatusDef {
+  id: string;
+  name: string;
+  on: 'enemy' | 'hero';
+  icon: string;
+  stack: 'add' | 'max' | 'none';
+  maxStack: number;
+  decay: string;
+  desc: string;
+  decayFactor?: number;
+  healCut?: number;
+  mult?: number;
+  immuneTurns?: number;
+  cut?: number;
+}
+
+export interface DetonationDef {
+  id: string;
+  name: string;
+  status: string;
+  triggers: string[];
+  desc: string;
+  effect: ReactionEffect[];
+}
+
+export interface TraitDef {
+  id: string;
+  name: string;
+  icon: string;
+  immune: string[];
+  desc: string;
+}
+
+export interface RunePropertyDef {
+  id: string;
+  name: string;
+  short?: string;
+  source: 'rank' | 'pack';
+  rank?: number;
+  rarity?: Rarity;
+  when: string;
+  icon: string;
+  desc: string;
+  perTurn?: number;
+  max?: number;
+  draw?: number;
+  wear?: number;
+  mult?: number;
+  minRunes?: number;
+  power?: number;
+  levels?: number;
+  energy?: number;
+  powerMult?: number;
+  cost?: number;
+  penalty?: { type: string; value: number };
+}
+
+export interface MasterySeal {
+  level: number;
+  name: string;
+  desc: string;
+  set?: Record<string, number | string[]>;
+  add?: ReactionEffect[];
+}
+
+export interface MasteryTrack {
+  id: string;
+  reaction: string;
+  phase: Phase;
+  start: number;
+  packable: boolean;
+  seals: MasterySeal[];
+}
+
+// ---------------------------------------------------------------- заклинания v2 (spells-v2.md)
+
+export type ArchetypeId = 'burn' | 'storm' | 'bulwark' | 'echo' | 'thrift' | 'hex';
+
+export interface ArchetypeDef {
+  id: ArchetypeId;
+  name: string;
+  color: string;
+  icon: string;
+  desc: string;
+}
+
+export type SpellHook =
+  | 'passive' | 'onBattleStart' | 'onTurnStart' | 'onReforge' | 'onEnergySpent' | 'onReaction' | 'onRunePlayed'
+  | 'onScore' | 'onStatusApplied' | 'onDetonation' | 'onEnemyHit' | 'onThorns' | 'onBurnTick' | 'onEnemyTurnEnd'
+  | 'onPhaseEnd' | 'onTurnEnd' | 'onBattleEnd';
+
+export interface SpellCond {
+  reaction?: string[];
+  runes?: { min?: number; max?: number };
+  enemyAny?: string[];
+  enemyLacks?: string[];
+  echoPlay?: boolean;
+  status?: string;
+  blocked?: { min: number };
+  win?: boolean;
+  heroHpBelow?: number;
+}
+
+/** Действие правила (раздел 4.3–4.4): параметры зависят от type. */
+export interface SpellAction {
+  type: string;
+  value?: number;
+  per?: string;
+  div?: number;
+  max?: number;
+  min?: number;
+  status?: string;
+  amount?: number;
+  decay?: boolean;
+  ratio?: number;
+  from?: string;
+  pick?: string;
+  count?: number;
+  minusPer?: string;
+  param?: string;
+  prop?: string;
+  id?: string;
+  delta?: number;
+}
+
+export interface SpellRule {
+  trigger: SpellHook;
+  phase?: Target;
+  if?: SpellCond;
+  do: SpellAction[];
+  limit?: { perTurn?: number; perBattle?: number };
+}
 
 export interface SpellDef {
   id: string;
@@ -50,17 +192,21 @@ export interface SpellDef {
   rarity: Rarity;
   price: number;
   icon: string;
+  archetypes: ArchetypeId[];
   desc: string;
-  effect: SpellEffect;
-  penalty?: SpellPenalty;
+  slotHint?: string;
+  effect: SpellRule[];
+  penalty?: SpellRule[];
 }
 
-export type EnemyActionType = 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi';
+// ---------------------------------------------------------------- враги
+
+export type EnemyActionType = 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi' | 'silence' | 'drain';
 
 /** Действие врага (схема — docs/balance.md). Поля зависят от type. */
 export interface EnemyAction {
   type: EnemyActionType;
-  /** Урон одного удара (attack/heavy/multi/curse/steal) или величина (block/buff/heal). */
+  /** Урон одного удара (attack/heavy/multi/curse/steal/silence/drain) или величина (block/buff/heal). */
   value?: number;
   /** curse — сколько рун проклясть. */
   count?: number;
@@ -68,6 +214,8 @@ export interface EnemyAction {
   gold?: number;
   /** multi — число ударов. */
   hits?: number;
+  /** drain — сколько энергии отнять в следующем ходу героя. */
+  energy?: number;
   /** weighted — вес выбора. */
   weight?: number;
 }
@@ -83,6 +231,8 @@ export interface EnemyPhase {
   title: string;
   onEnter?: EnemyAction;
   actions: EnemyActions;
+  /** Черты фазы — заменяют черты врага, пока фаза активна. */
+  traits?: string[];
 }
 
 export interface RageDef {
@@ -94,6 +244,7 @@ export interface EnemyDef {
   id: string;
   name: string;
   trait?: string;
+  traits?: string[];
   hp: number;
   /** Устарело: [min,max] урона, только для совместимости. */
   attack?: [number, number];
@@ -104,6 +255,8 @@ export interface EnemyDef {
   actions?: EnemyActions;
   phases?: EnemyPhase[];
 }
+
+// ---------------------------------------------------------------- маршрут и события
 
 export type RouteNodeBase =
   | { type: 'enemy'; id: string }

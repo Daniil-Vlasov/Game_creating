@@ -1,5 +1,5 @@
 {
-  "_doc": "Колода — руны четырёх стихий. v0.4 (Руны v2, спецификация docs/design/cards-v2-spec.md): руну можно сыграть в любой фазе; в «своей» фазе (elements[].affinity) она даёт полную Силу, в чужой — половину (вниз). Огонь/Воздух — родная фаза Атака, Земля/Вода — Защита. Поля rules.maxPlay и rules.discardsPerBattle читает только старый движок v0.3 (удалить при переходе).",
+  "_doc": "Колода — руны четырёх стихий. v0.4 (Руны v2, спецификация docs/design/cards-v2-spec.md): руну можно сыграть в любой фазе; в «своей» фазе (elements[].affinity) она даёт полную Силу, в чужой — половину (вниз). Огонь/Воздух — родная фаза Атака, Земля/Вода — Защита.",
   "elements": [
     { "id": "fire",  "name": "Огонь",  "affinity": "attack",  "color": "#e0603a", "icon": "flame" },
     { "id": "air",   "name": "Воздух", "affinity": "attack",  "color": "#7ec4e0", "icon": "wind"  },
@@ -21,8 +21,6 @@
   ],
   "rules": {
     "handSize": 8,
-    "maxPlay": 5,
-    "discardsPerBattle": 3,
     "maxSpellSlots": 5,
     "heroMaxHp": 90,
     "startGold": 4,
