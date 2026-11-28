@@ -72,6 +72,14 @@
     "multi": {
       "name": "Серия ударов",
       "hint": "{n} удара по {v}"
+    },
+    "silence": {
+      "name": "Немота",
+      "hint": "Удар {v}; в твой ход реакции молчат"
+    },
+    "drain": {
+      "name": "Вампир энергии",
+      "hint": "Удар {v}; −{n} энергии в следующем ходу"
     }
   },
   "intentNext": "Намерение",
@@ -119,5 +127,31 @@
   "itemTapOutside": "Коснись вне окна, чтобы закрыть",
   "movePick": "Выбери слот: заклинания поменяются местами",
   "moveCancel": "Коснись в стороне — отмена",
-  "moveDone": "Порядок изменён"
+  "moveDone": "Порядок изменён",
+  "v2": {
+    "energy": "Энергия",
+    "energyShort": "Эн",
+    "carry": "Запас",
+    "act": "Акт {n}",
+    "phaseAttack": "Фаза Атаки",
+    "phaseDefense": "Фаза Защиты",
+    "confirmAttack": "Ударить",
+    "confirmDefense": "Защититься",
+    "skipPhase": "Пропустить",
+    "reforge": "Переплавка",
+    "reforgeHint": "Сбрось до 3 рун и добери новые · {c} эн.",
+    "reforgeFree": "бесплатно",
+    "selectHintV2": "Выбери 1–4 руны",
+    "noEnergy": "Не хватает энергии",
+    "maxRunes": "Не больше 4 рун",
+    "reactionLevel": "ур.{n}",
+    "detonation": "Детонация!",
+    "lethal": "Добьёт!",
+    "willTake": "Получишь {v}",
+    "foreignHalf": "½ Силы: чужая фаза",
+    "immune": "Иммунитет",
+    "stunImmune": "Стойкость {n}",
+    "masteryTitle": "Мастерство",
+    "sealOpen": "Печать ур.{n}"
+  }
 }

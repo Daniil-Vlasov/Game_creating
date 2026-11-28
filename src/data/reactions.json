@@ -1,0 +1,92 @@
+{
+  "_doc": "Стихийные реакции v0.4 — замена combinations.json (старый файл удалит @coder при переходе). Реакция определяется ТОЛЬКО стихиями рун одного розыгрыша (одной фазы). Спецификация — docs/design/cards-v2-spec.md, раздел 3.",
+  "_detect": "n — число рун (Двойник считается за 2 руны своей стихии, Исток — подбирается). 1) Немота на герое → lone. 2) Счёт рун = 1 → lone. 3) Все 4 стихии есть → circle. 4) Одна стихия → pure этой стихии. 5) Две стихии → их pair. 6) Три стихии → pair из двух самых многочисленных; при равенстве — стихия, чья первая руна лежит левее. Третья стихия даёт только Силу и в эффекты (Σ Силы стихии) не входит. Исток (prop source): перебираются все стихии для каждого Истока, берётся вариант с наибольшим итоговым числом фазы; при равенстве — порядок fire, air, earth, water.",
+  "_levels": "levels.atk / levels.def — [Сила, Множ.] базы реакции на уровнях мастерства 1..5 (индекс = уровень − 1). Уровень = mastery[id][фаза] + число Корон (Венец) в розыгрыше, но не выше 5.",
+  "_effects": "Эффекты фазы применяются после подсчёта числа (Атака — после удара; shieldBreak — ДО удара). Типы и параметры — docs/design/cards-v2-spec.md, раздел 5. Σ Силы стихии = сумма вкладов рун этой стихии в этом розыгрыше (после родства, Сплочения, проклятий; Исток — по выбранной стихии). Эхо (Звезда) удваивает числовые параметры эффектов (см. runeProperties.json → echo).",
+  "reactions": [
+    {
+      "id": "lone", "name": "Одиночная", "icon": "dot",
+      "requirement": { "type": "single" },
+      "levels": { "atk": [[4, 1], [8, 2], [12, 3], [16, 4], [20, 5]], "def": [[4, 1], [8, 2], [12, 3], [16, 4], [20, 5]] },
+      "atk": { "name": "Одиночная", "desc": "Одна руна: удар без эффекта", "effects": [] },
+      "def": { "name": "Одиночная", "desc": "Одна руна: Щит без эффекта", "effects": [] }
+    },
+    {
+      "id": "fire", "name": "Чистый огонь", "icon": "flame",
+      "requirement": { "type": "pure", "element": "fire" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Чистый огонь", "desc": "Горение += 1.5 × Сила Огня", "effects": [ { "type": "burn", "elements": ["fire"], "ratio": 1.5 } ] },
+      "def": { "name": "Жар", "desc": "Шипы = 1.5 × Сила Огня на каждый удар врага", "effects": [ { "type": "thorns", "elements": ["fire"], "ratio": 1.5 } ] }
+    },
+    {
+      "id": "air", "name": "Порыв", "icon": "wind",
+      "requirement": { "type": "pure", "element": "air" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Порыв", "desc": "Сразу добрать 1 руну", "effects": [ { "type": "draw", "count": 1 } ] },
+      "def": { "name": "Уклон", "desc": "Каждый удар врага −4 за руну Воздуха", "effects": [ { "type": "evade", "element": "air", "perRune": 4 } ] }
+    },
+    {
+      "id": "earth", "name": "Обвал", "icon": "rock",
+      "requirement": { "type": "pure", "element": "earth" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Обвал", "desc": "Раскол Щита врага, Уязвимость 1", "effects": [ { "type": "shieldBreak" }, { "type": "vuln", "count": 1 } ] },
+      "def": { "name": "Камень", "desc": "Половина Щита останется на след. ход", "effects": [ { "type": "carryShield", "ratio": 0.5 } ] }
+    },
+    {
+      "id": "water", "name": "Волна", "icon": "drop",
+      "requirement": { "type": "pure", "element": "water" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Волна", "desc": "Враг Промок на 2 хода", "effects": [ { "type": "soak", "turns": 2 } ] },
+      "def": { "name": "Прилив", "desc": "+2 HP за руну Воды", "effects": [ { "type": "healPerRune", "elements": ["water"], "value": 2 } ] }
+    },
+    {
+      "id": "blaze", "name": "Пожар", "icon": "blaze",
+      "requirement": { "type": "pair", "a": "fire", "b": "air" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Пожар", "desc": "Горение += Сила Огня; по горящему — ×2", "effects": [ { "type": "burn", "elements": ["fire"], "ratio": 1 } ] },
+      "def": { "name": "Огненный вал", "desc": "Шипы = Сила Огня и Воздуха", "effects": [ { "type": "thorns", "elements": ["fire", "air"], "ratio": 1 } ] }
+    },
+    {
+      "id": "steam", "name": "Пар", "icon": "steam",
+      "requirement": { "type": "pair", "a": "fire", "b": "water" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Пар", "desc": "Ослабление 2: удары врага −25 %", "effects": [ { "type": "weak", "count": 2 } ] },
+      "def": { "name": "Туман", "desc": "Первый удар врага −50 %", "effects": [ { "type": "fog", "hits": 1, "cut": 0.5 } ] }
+    },
+    {
+      "id": "magma", "name": "Магма", "icon": "magma",
+      "requirement": { "type": "pair", "a": "fire", "b": "earth" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Магма", "desc": "Раскол Щита врага, Горение += Сила Земли", "effects": [ { "type": "shieldBreak" }, { "type": "burn", "elements": ["earth"], "ratio": 1 } ] },
+      "def": { "name": "Обсидиан", "desc": "Половина Щита останется; Шипы = Сила Огня", "effects": [ { "type": "carryShield", "ratio": 0.5 }, { "type": "thorns", "elements": ["fire"], "ratio": 1 } ] }
+    },
+    {
+      "id": "storm", "name": "Гроза", "icon": "bolt",
+      "requirement": { "type": "pair", "a": "air", "b": "water" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Гроза", "desc": "По Промокшему — Оглушение, иначе Уязвимость 1", "effects": [ { "type": "vuln", "count": 1, "unlessEnemy": "soak" } ] },
+      "def": { "name": "Ливень", "desc": "Враг Промок на 2 хода", "effects": [ { "type": "soak", "turns": 2 } ] }
+    },
+    {
+      "id": "sand", "name": "Песчаная буря", "icon": "sand",
+      "requirement": { "type": "pair", "a": "air", "b": "earth" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Песчаная буря", "desc": "Уязвимость 2: твоя Атака +25 %", "effects": [ { "type": "vuln", "count": 2 } ] },
+      "def": { "name": "Завеса", "desc": "Ослабление 1: удары врага −25 %", "effects": [ { "type": "weak", "count": 1 } ] }
+    },
+    {
+      "id": "mire", "name": "Трясина", "icon": "mire",
+      "requirement": { "type": "pair", "a": "earth", "b": "water" },
+      "levels": { "atk": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]], "def": [[10, 2], [15, 3], [20, 4], [25, 5], [30, 6]] },
+      "atk": { "name": "Трясина", "desc": "Враг увяз: Ярость не растёт этот ход", "effects": [ { "type": "mire", "count": 1 } ] },
+      "def": { "name": "Корни", "desc": "+1 HP за руну Земли или Воды", "effects": [ { "type": "healPerRune", "elements": ["earth", "water"], "value": 1 } ] }
+    },
+    {
+      "id": "circle", "name": "Круг стихий", "icon": "circle",
+      "requirement": { "type": "circle" },
+      "levels": { "atk": [[15, 3], [20, 4], [25, 5], [30, 6], [35, 7]], "def": [[15, 3], [20, 4], [25, 5], [30, 6], [35, 7]] },
+      "atk": { "name": "Круг стихий", "desc": "Очищение: проклятия с руки сняты", "effects": [ { "type": "cleanse" } ] },
+      "def": { "name": "Круг стихий", "desc": "Очищение и Щит ×1.5", "effects": [ { "type": "cleanse" }, { "type": "shieldMult", "value": 1.5 } ] }
+    }
+  ]
+}

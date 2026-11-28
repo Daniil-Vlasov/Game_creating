@@ -1,0 +1,478 @@
+{
+  "_doc": "Мастерство v0.4. Трек = реакция × фаза (atk/def): 12 реакций × 2 = 24 трека; lone (Одиночная) в паки не попадает (packable false) — её уровень поднимает только Венец, поэтому в паках 22 трека, как в концепте. Уровень 1..maxLevel, база реакции на уровне — reactions.json → levels. Печать открывается, когда уровень РОЗЫГРЫША (мастерство + Венец) ≥ seal.level; печать ур.5 действует вместе с печатью ур.3. Спецификация — docs/design/cards-v2-spec.md, раздел 7.",
+  "_seals": "set — переопределение параметра базового эффекта этой фазы реакции: ключ «тип.параметр» (например weak.count). add — дополнительные эффекты (тот же словарь, что в reactions.json; ifEnemy — условие по снимку врага до розыгрыша, shieldBroken — Раскол этого розыгрыша снял Щит > 0). Эхо удваивает числа и у печатей.",
+  "maxLevel": 5,
+  "perLevel": "+5 Силы и +1 Множ. для чистых стихий и пар, +5/+1 для Круга, +4/+1 для Одиночной (числа — в reactions.json → levels)",
+  "tracks": [
+    {
+      "id": "lone.atk",
+      "reaction": "lone",
+      "phase": "atk",
+      "start": 1,
+      "packable": false,
+      "seals": [
+        {
+          "level": 3,
+          "name": "Сосредоточение",
+          "desc": "Сила руны ×2",
+          "add": [
+            {"type": "runePowerMult", "value": 2}
+          ]
+        },
+        {
+          "level": 5,
+          "name": "Точный удар",
+          "desc": "Атака мимо Щита врага",
+          "add": [
+            {"type": "pierce"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lone.def",
+      "reaction": "lone",
+      "phase": "def",
+      "start": 1,
+      "packable": false,
+      "seals": [
+        {
+          "level": 3,
+          "name": "Стойка",
+          "desc": "Сила руны ×2",
+          "add": [
+            {"type": "runePowerMult", "value": 2}
+          ]
+        },
+        {
+          "level": 5,
+          "name": "Непоколебимость",
+          "desc": "Половина Щита останется на след. ход",
+          "add": [
+            {"type": "carryShield", "ratio": 0.5}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fire.atk",
+      "reaction": "fire",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Жаркое пламя", "desc": "Горение += 2 × Сила Огня", "set": {"burn.ratio": 2}},
+        {
+          "level": 5,
+          "name": "Неугасимое",
+          "desc": "В ближайших Тиках Горение не затухает",
+          "add": [
+            {"type": "burnNoDecay", "count": 1}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fire.def",
+      "reaction": "fire",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Раскалённый жар", "desc": "Шипы = 2 × Сила Огня", "set": {"thorns.ratio": 2}},
+        {
+          "level": 5,
+          "name": "Жаркий отпор",
+          "desc": "Ещё и Горение врагу += Сила Огня",
+          "add": [
+            {"type": "burn", "elements": ["fire"], "ratio": 1}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "air.atk",
+      "reaction": "air",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Вихрь", "desc": "Добрать 2 руны", "set": {"draw.count": 2}},
+        {
+          "level": 5,
+          "name": "Попутный ветер",
+          "desc": "+1 энергия в следующем ходу",
+          "add": [
+            {"type": "energyNext", "value": 1}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "air.def",
+      "reaction": "air",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Ловкость", "desc": "Каждый удар −6 за руну Воздуха", "set": {"evade.perRune": 6}},
+        {
+          "level": 5,
+          "name": "Неуловимость",
+          "desc": "Ещё и Туман на 1 удар",
+          "add": [
+            {"type": "fog", "hits": 1, "cut": 0.5}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "earth.atk",
+      "reaction": "earth",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Глубокий раскол", "desc": "Уязвимость 2", "set": {"vuln.count": 2}},
+        {
+          "level": 5,
+          "name": "Землетрясение",
+          "desc": "Снял Щит врага — Оглушение",
+          "add": [
+            {"type": "stun", "ifEnemy": "shieldBroken"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "earth.def",
+      "reaction": "earth",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Монолит", "desc": "Останется 3/4 Щита", "set": {"carryShield.ratio": 0.75}},
+        {
+          "level": 5,
+          "name": "Скала",
+          "desc": "Щит ×1.25",
+          "add": [
+            {"type": "shieldMult", "value": 1.25}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "water.atk",
+      "reaction": "water",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Половодье", "desc": "Промокание на 3 хода", "set": {"soak.turns": 3}},
+        {
+          "level": 5,
+          "name": "Цунами",
+          "desc": "Ещё и Уязвимость 1",
+          "add": [
+            {"type": "vuln", "count": 1}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "water.def",
+      "reaction": "water",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Целебный прилив", "desc": "+3 HP за руну Воды", "set": {"healPerRune.value": 3}},
+        {
+          "level": 5,
+          "name": "Родник",
+          "desc": "+1 энергия в следующем ходу",
+          "add": [
+            {"type": "energyNext", "value": 1}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blaze.atk",
+      "reaction": "blaze",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {
+          "level": 3,
+          "name": "Раздувай",
+          "desc": "Горение затухает на треть, а не вдвое",
+          "add": [
+            {"type": "burnDecay", "value": 0.67}
+          ]
+        },
+        {
+          "level": 5,
+          "name": "Огненный смерч",
+          "desc": "Раздувание и без прежнего Горения",
+          "add": [
+            {"type": "forceDetonation", "id": "fan"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blaze.def",
+      "reaction": "blaze",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Пламя на ветру", "desc": "Шипы = 1.5 × Сила Огня и Воздуха", "set": {"thorns.ratio": 1.5}},
+        {
+          "level": 5,
+          "name": "Огненная стена",
+          "desc": "Каждый удар врага: Горение += Шипы",
+          "add": [
+            {"type": "thornsBurn"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "steam.atk",
+      "reaction": "steam",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Густой пар", "desc": "Ослабление 3", "set": {"weak.count": 3}},
+        {
+          "level": 5,
+          "name": "Ошпарить",
+          "desc": "Ещё и Уязвимость 2",
+          "add": [
+            {"type": "vuln", "count": 2}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "steam.def",
+      "reaction": "steam",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Пелена", "desc": "Туман на 2 удара", "set": {"fog.hits": 2}},
+        {"level": 5, "name": "Морок", "desc": "Туман режет удар на 75 %", "set": {"fog.cut": 0.75}}
+      ]
+    },
+    {
+      "id": "magma.atk",
+      "reaction": "magma",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {
+          "level": 3,
+          "name": "Лавовый поток",
+          "desc": "Горение += Сила Огня и Земли",
+          "set": {"burn.elements": ["fire", "earth"]}
+        },
+        {
+          "level": 5,
+          "name": "Извержение",
+          "desc": "Атака + половина снятого Щита врага",
+          "add": [
+            {"type": "breakBonus", "ratio": 0.5}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "magma.def",
+      "reaction": "magma",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Твёрдый обсидиан", "desc": "Останется 3/4 Щита", "set": {"carryShield.ratio": 0.75}},
+        {"level": 5, "name": "Чёрное стекло", "desc": "Весь Щит останется на след. ход", "set": {"carryShield.ratio": 1}}
+      ]
+    },
+    {
+      "id": "storm.atk",
+      "reaction": "storm",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {
+          "level": 3,
+          "name": "Цепная молния",
+          "desc": "Атака по Промокшему ×1.5",
+          "add": [
+            {"type": "attackMultIf", "ifEnemy": "soak", "value": 1.5}
+          ]
+        },
+        {
+          "level": 5,
+          "name": "Небесный гнев",
+          "desc": "Оглушение и без Промокания",
+          "add": [
+            {"type": "stun"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "storm.def",
+      "reaction": "storm",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Затяжной ливень", "desc": "Промокание на 3 хода", "set": {"soak.turns": 3}},
+        {
+          "level": 5,
+          "name": "Грозовой купол",
+          "desc": "Шипы = Сила Воздуха",
+          "add": [
+            {"type": "thorns", "elements": ["air"], "ratio": 1}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sand.atk",
+      "reaction": "sand",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Самум", "desc": "Уязвимость 3", "set": {"vuln.count": 3}},
+        {
+          "level": 5,
+          "name": "Ослепление",
+          "desc": "Ещё и Ослабление 1",
+          "add": [
+            {"type": "weak", "count": 1}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sand.def",
+      "reaction": "sand",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Плотная завеса", "desc": "Ослабление 2", "set": {"weak.count": 2}},
+        {
+          "level": 5,
+          "name": "Пыльная пелена",
+          "desc": "Ещё и Туман на 1 удар",
+          "add": [
+            {"type": "fog", "hits": 1, "cut": 0.5}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mire.atk",
+      "reaction": "mire",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Вязкая топь", "desc": "Враг увяз на 2 хода", "set": {"mire.count": 2}},
+        {
+          "level": 5,
+          "name": "Засасывает",
+          "desc": "Ещё и Ослабление 1",
+          "add": [
+            {"type": "weak", "count": 1}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mire.def",
+      "reaction": "mire",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Глубокие корни", "desc": "+2 HP за руну Земли или Воды", "set": {"healPerRune.value": 2}},
+        {
+          "level": 5,
+          "name": "Живые корни",
+          "desc": "Половина Щита останется на след. ход",
+          "add": [
+            {"type": "carryShield", "ratio": 0.5}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "circle.atk",
+      "reaction": "circle",
+      "phase": "atk",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {
+          "level": 3,
+          "name": "Гармония",
+          "desc": "+1 энергия в следующем ходу",
+          "add": [
+            {"type": "energyNext", "value": 1}
+          ]
+        },
+        {
+          "level": 5,
+          "name": "Очищающий свет",
+          "desc": "Ещё и Раскол Щита врага до удара",
+          "add": [
+            {"type": "shieldBreak"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "circle.def",
+      "reaction": "circle",
+      "phase": "def",
+      "start": 1,
+      "packable": true,
+      "seals": [
+        {"level": 3, "name": "Равновесие", "desc": "Щит ×2 вместо ×1.5", "set": {"shieldMult.value": 2}},
+        {
+          "level": 5,
+          "name": "Покой",
+          "desc": "Ещё и +5 HP",
+          "add": [
+            {"type": "heal", "value": 5}
+          ]
+        }
+      ]
+    }
+  ],
+  "affinity": {
+    "_doc": "Мастерство родства: для стихии element поднимает долю Силы в ЧУЖОЙ фазе. Уровень 1 = cards.json → affinity.foreignRatio. Странник/Исток и так дают полную Силу.",
+    "maxLevel": 3,
+    "ratios": [0.5, 0.75, 1.0],
+    "tracks": [
+      {"id": "affinity.fire", "element": "fire", "start": 1},
+      {"id": "affinity.air", "element": "air", "start": 1},
+      {"id": "affinity.earth", "element": "earth", "start": 1},
+      {"id": "affinity.water", "element": "water", "start": 1}
+    ]
+  },
+  "pack": {"_doc": "Пак «Мастерство»: показываются offers случайных карточек из packable-треков, не достигших maxLevel (и треков родства), игрок выбирает одну: уровень +1. Цена и частота пака — @systems-designer.", "offers": 3, "pick": 1, "affinityWeight": 0.5, "trackWeight": 1}
+}
