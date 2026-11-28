@@ -50,7 +50,7 @@ src/
 - `ui-designer` — читаемость, пиксельный шрифт с кириллицей, карты, слоты, окна предметов, магазин и паки.
 - `sound-composer` — Web Audio SFX и музыка.
 - `qa-reviewer` — ревью, проверка сборки, версия.
-- `balance-simulator` — симуляция тысяч забегов, отчёт `docs/balance-report.md` с рекомендациями.
+- `balance-simulator` — симуляция забегов (по умолчанию 500 на политику, больше — только по просьбе владельца), отчёт `docs/balance-report.md` с рекомендациями.
 - `playtester` — Playwright-прогон на экране планшета, скриншоты, `docs/playtest/REPORT.md`.
 - `lore-writer` — тексты и лор в JSON, `docs/lore/BIBLE.md`.
 - `director` — контрольные точки: ревью брифа до запуска и работы после сдачи на соответствие идеям владельца, советы по оптимизации (`docs/feedback/reviews/`).
