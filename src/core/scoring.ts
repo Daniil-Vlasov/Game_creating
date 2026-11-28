@@ -1,96 +1,362 @@
-import { detectCombo } from './combos';
-import { isAttackElement } from './data';
-import type { Card, ComboDef, SpellDef, Target } from './types';
+import { ELEMENT_ORDER, elementById, MASTERY, REACTIONS, STR, masteryTrack, nativePhase, propById, runeByRank, statusById } from './data';
+import { fmt } from './format';
+import { type BattleRules, condOk, perValue, rulesFor } from './spells';
+import type { Card, ElementId, MasterySeal, Phase, ReactionDef, ReactionEffect, SpellDef } from './types';
+
+/**
+ * Подсчёт одной фазы (cards-v2-spec.md, раздел 3): реакция по стихиям → база уровня мастерства →
+ * руны слева направо → заклинания `onScore` слева направо → множители фазы (Щит ×, Уязвимость, Цепная молния, Извержение).
+ * Чистая функция: ничего не меняет, поэтому её же вызывает живое превью и симулятор.
+ */
 
 export interface Track { power: number; mult: number }
 
-/** Шаг подсчёта — для анимации (карта/слот подсвечивается, звук с растущим питчем). */
+/** Шаг подсчёта — для анимации (руна/слот подсвечивается, звук с растущим питчем). */
 export type ScoreStep =
-  | { kind: 'base'; atk: Track; def: Track }
-  | { kind: 'card'; card: Card; toAtk: boolean; cursed: boolean; power: number; atk: Track; def: Track }
-  | { kind: 'spell'; slot: number; spell: SpellDef; text: string; atk: Track; def: Track };
+  | { kind: 'reaction'; reaction: ReactionDef; name: string; level: number; echo: boolean; track: Track }
+  | { kind: 'card'; card: Card; cursed: boolean; contrib: number; ratio: number; element: ElementId; note: string; track: Track }
+  | { kind: 'spell'; slot: number; spell: SpellDef; text: string; repeat: boolean; track: Track }
+  | { kind: 'mult'; text: string; total: number };
 
-export interface ScoreResult {
-  combo: ComboDef;
-  steps: ScoreStep[];
-  atk: Track;
-  def: Track;
-  attack: number;
-  shield: number;
-  hpLoss: number;
+export interface RuneScore {
+  card: Card;
+  /** Стихия руны в этом розыгрыше (Исток — выбранная). */
+  element: ElementId;
+  contrib: number;
+  ratio: number;
+  cursed: boolean;
 }
 
-const snap = (t: Track): Track => ({ ...t });
+export interface PhaseScore {
+  phase: Phase;
+  reaction: ReactionDef;
+  /** Название фазового варианта («Пар» / «Туман»). */
+  name: string;
+  desc: string;
+  level: number;
+  /** Сколько уровней дали Корона и заклинания (для «ур.2+1»). */
+  levelBonus: number;
+  echo: boolean;
+  silenced: boolean;
+  /** База уровня [Сила, Множ.] (до Эха). */
+  base: [number, number];
+  steps: ScoreStep[];
+  track: Track;
+  /** round(P × M) до множителей фазы. */
+  raw: number;
+  /** Итог фазы: Атака или Щит. */
+  total: number;
+  /** Эффекты реакции и печатей (уже с Эхом), включая подсчётные (shieldMult, pierce…). */
+  effects: ReactionEffect[];
+  seals: MasterySeal[];
+  /** Σ Силы стихии (вклады рун). */
+  sums: Record<ElementId, number>;
+  /** Число рун каждой стихии (физических). */
+  counts: Record<ElementId, number>;
+  runes: RuneScore[];
+  pierce: boolean;
+  /** Сколько Щита врага снимет Раскол (0 — нет Раскола). */
+  broken: number;
+  /** Застывший щит от Камня (Страж) в Защите. */
+  stoneFrozen: number;
+  /** Выбор стихии Истоков: uid → стихия. */
+  sourceChoice: Record<number, ElementId>;
+  /** id заклинаний, чей запас (storePower) израсходован. */
+  clearStored: string[];
+  physical: number;
+  echoPlay: boolean;
+  /** Потеря HP от Крови. */
+  bloodLoss: number;
+}
 
-/**
- * Атака = (Сила атаки) × (Множ. атаки), Щит = (Сила щита) × (Множ. щита).
- * 1) база комбинации; 2) Сила каждой руны идёт в атаку (Огонь/Воздух) или щит (Земля/Вода);
- * 3) заклинания слева направо; 4) штрафы проклятых.
- * Проклятые руны (cursedUids) дают Силу 0 в подсчёте, но комбинация определяется по настоящей Силе.
- */
-export function scorePlay(played: Card[], handLeft: number, spells: SpellDef[], cursedUids?: ReadonlySet<number>): ScoreResult {
-  const combo = detectCombo(played);
-  const atk: Track = { power: combo.atkPower, mult: combo.atkMult };
-  const def: Track = { power: combo.defPower, mult: combo.defMult };
-  const steps: ScoreStep[] = [{ kind: 'base', atk: snap(atk), def: snap(def) }];
+export interface RuneBattleState {
+  growth: number;
+  wear: number;
+  cursed: boolean;
+}
 
-  for (const c of played) {
-    const toAtk = isAttackElement(c.element);
-    const cursed = cursedUids?.has(c.uid) ?? false;
-    const power = cursed ? 0 : c.power;
-    (toAtk ? atk : def).power += power;
-    steps.push({ kind: 'card', card: c, toAtk, cursed, power, atk: snap(atk), def: snap(def) });
+export interface ScoreCtx {
+  phase: Phase;
+  mastery: Record<string, number>;
+  spells: readonly SpellDef[];
+  rules: BattleRules;
+  /** Снимок статусов врага до розыгрыша. */
+  enemy: Record<string, number>;
+  enemyShield: number;
+  silenced: boolean;
+  /** Энергия, которая останется после оплаты этой фазы. */
+  energyLeft: number;
+  /** Проклятых рун, остающихся в руке (без сыгранных). */
+  cursedInHand: number;
+  /** Запас Силы заклинаний (storePower): id → value. */
+  stored: Record<string, number>;
+  rune: (c: Card) => RuneBattleState;
+  /** Руна уже была сыграна в этом ходу (повтор → Отзвук). */
+  replayed: (c: Card) => boolean;
+}
+
+const has = (c: Card, prop: string) => c.props.includes(prop);
+const PROP = (id: string) => propById(id);
+const VULN = statusById('vuln');
+
+/** Цена руны в энергии: по рангу; Кровь — 0. */
+export function runeCost(c: Card): number {
+  if (has(c, 'blood')) return PROP('blood')?.cost ?? 0;
+  return runeByRank(c.rank).cost;
+}
+
+/** Сила руны с Ростом и износом (до родства). */
+export function runePower(c: Card, s: RuneBattleState): number {
+  return c.power + s.growth - s.wear;
+}
+
+/** Доля Силы стихии в чужой фазе по мастерству родства. */
+export function affinityRatio(mastery: Record<string, number>, el: ElementId): number {
+  const lvl = Math.max(1, Math.min(MASTERY.affinity.maxLevel, mastery[`affinity.${el}`] ?? 1));
+  return MASTERY.affinity.ratios[lvl - 1] ?? 0.5;
+}
+
+/** Доля Силы руны в фазе (1 — родная фаза, Странник, Исток). */
+export function runeRatio(c: Card, phase: Phase, cursed: boolean, mastery: Record<string, number>): number {
+  if (nativePhase(c.element) === phase) return 1;
+  if (!cursed && (has(c, 'wanderer') || has(c, 'source'))) return 1;
+  return affinityRatio(mastery, c.element);
+}
+
+/** Определение реакции по стихиям (с учётом Двойника и выбранных стихий Истоков). */
+export function detectReaction(runes: { element: ElementId; twin: boolean }[], silenced: boolean): ReactionDef {
+  const byId = (id: string) => REACTIONS.find((r) => r.id === id)!;
+  if (silenced || runes.length === 0) return byId('lone');
+  const counts = new Map<ElementId, number>();
+  const first = new Map<ElementId, number>();
+  runes.forEach((r, i) => {
+    counts.set(r.element, (counts.get(r.element) ?? 0) + (r.twin ? 2 : 1));
+    if (!first.has(r.element)) first.set(r.element, i);
+  });
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  if (total <= 1) return byId('lone');
+  const els = [...counts.keys()];
+  if (els.length >= 4) return byId('circle');
+  if (els.length === 1) return REACTIONS.find((r) => r.requirement.type === 'pure' && r.requirement.element === els[0]) ?? byId('lone');
+  const top = els.sort((a, b) => counts.get(b)! - counts.get(a)! || first.get(a)! - first.get(b)!).slice(0, 2);
+  return REACTIONS.find((r) => r.requirement.type === 'pair' && top.includes(r.requirement.a!) && top.includes(r.requirement.b!)) ?? byId('lone');
+}
+
+/** Эффекты фазы: база реакции + печати открытых уровней, затем удвоение Эхом. */
+export function phaseEffects(r: ReactionDef, phase: Phase, level: number, echo: boolean, silenced: boolean): { effects: ReactionEffect[]; seals: MasterySeal[] } {
+  if (silenced) return { effects: [], seals: [] };
+  const effects: ReactionEffect[] = r[phase].effects.map((e) => ({ ...e, elements: e.elements ? [...e.elements] : undefined }));
+  const seals = (masteryTrack(`${r.id}.${phase}`)?.seals ?? []).filter((s) => level >= s.level).sort((a, b) => a.level - b.level);
+  for (const s of seals) {
+    for (const [key, v] of Object.entries(s.set ?? {})) {
+      const [type, param] = key.split('.');
+      for (const e of effects) if (e.type === type) (e as unknown as Record<string, unknown>)[param] = Array.isArray(v) ? [...v] : v;
+    }
+    for (const e of s.add ?? []) effects.push({ ...e, elements: e.elements ? [...e.elements] : undefined });
+  }
+  return { effects: echo ? effects.map(echoDouble) : effects, seals };
+}
+
+/** Эхо: числа ×2 (runeProperties.json → echo._sem). */
+function echoDouble(e: ReactionEffect): ReactionEffect {
+  const d = { ...e };
+  switch (e.type) {
+    case 'burn':
+    case 'thorns':
+      d.ratio = (e.ratio ?? 1) * 2;
+      break;
+    case 'heal':
+    case 'healPerRune':
+      d.value = (e.value ?? 0) * 2;
+      break;
+    case 'evade':
+      d.perRune = (e.perRune ?? 0) * 2;
+      break;
+    case 'soak':
+      d.turns = (e.turns ?? 0) * 2;
+      break;
+    case 'weak':
+    case 'vuln':
+    case 'mire':
+    case 'draw':
+      d.count = (e.count ?? 0) * 2;
+      break;
+    case 'fog':
+      d.hits = (e.hits ?? 0) * 2;
+      break;
+    case 'carryShield':
+      d.ratio = Math.min(1, (e.ratio ?? 0) * 2);
+      break;
+    case 'shieldMult':
+      d.value = 1 + 2 * ((e.value ?? 1) - 1);
+      break;
+  }
+  return d;
+}
+
+const emptyEl = (): Record<ElementId, number> => ({ fire: 0, air: 0, earth: 0, water: 0 });
+
+/** Подсчёт фазы. При Истоках перебираются стихии, берётся вариант с наибольшим итогом. */
+export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
+  const sources = played.filter((c) => has(c, 'source') && !ctx.rune(c).cursed);
+  if (sources.length === 0) return scoreWith(played, ctx, {});
+  let best: PhaseScore | null = null;
+  const n = sources.length;
+  const combos = 4 ** n;
+  for (let m = 0; m < combos; m++) {
+    const choice: Record<number, ElementId> = {};
+    let k = m;
+    // старшая «цифра» — первый Исток: порядок перебора fire, air, earth, water
+    for (let i = n - 1; i >= 0; i--) { choice[sources[i].uid] = ELEMENT_ORDER[k % 4]; k = Math.floor(k / 4); }
+    const r = scoreWith(played, ctx, choice);
+    if (!best || r.total > best.total) best = r;
+  }
+  return best!;
+}
+
+function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, ElementId>): PhaseScore {
+  const phase = ctx.phase;
+  const st = played.map((c) => ctx.rune(c));
+  const elOf = (c: Card): ElementId => choice[c.uid] ?? c.element;
+  const reaction = detectReaction(played.map((c, i) => ({ element: elOf(c), twin: !st[i].cursed && has(c, 'twin') })), ctx.silenced);
+  const physical = played.length;
+  const echo = played.some((c, i) => !st[i].cursed && has(c, 'echo'));
+  const echoPlay = echo || played.some((c) => ctx.replayed(c));
+
+  // Уровень: мастерство + Короны + заклинания onReaction (под Немотой — 1)
+  let levelBonus = 0;
+  let level = 1;
+  const spellSteps: { slot: number; spell: SpellDef; text: string }[] = [];
+  if (!ctx.silenced) {
+    const crowns = played.filter((c, i) => !st[i].cursed && has(c, 'crown')).length * (PROP('crown')?.levels ?? 1);
+    levelBonus += crowns;
+    for (const ref of rulesFor(ctx.spells, 'onReaction', phase)) {
+      if (!condOk(ref.rule.if, { reaction: reaction.id, runes: physical, enemy: ctx.enemy, echoPlay })) continue;
+      for (const a of ref.rule.do) {
+        if (a.type !== 'levelBonus') continue;
+        levelBonus += a.value ?? 0;
+        spellSteps.push({ slot: ref.slot, spell: ref.spell, text: fmt(STR.v2.fxLevel, { v: a.value ?? 0 }) });
+      }
+    }
+    level = Math.min(MASTERY.maxLevel, Math.max(1, ctx.mastery[`${reaction.id}.${phase}`] ?? 1) + levelBonus);
+  }
+  const base = reaction.levels[phase][level - 1] ?? reaction.levels[phase][0];
+  const track: Track = { power: base[0], mult: base[1] };
+  if (echo) { track.power *= 2; track.mult *= 2; }
+  const { effects, seals } = phaseEffects(reaction, phase, level, echo, ctx.silenced);
+  const steps: ScoreStep[] = [];
+  const snap = (): Track => ({ ...track });
+  steps.push({ kind: 'reaction', reaction, name: reaction[phase].name, level, echo, track: snap() });
+  for (const s of spellSteps) steps.push({ kind: 'spell', slot: s.slot, spell: s.spell, text: s.text, repeat: false, track: snap() });
+
+  // Руны слева направо
+  const runePowerMult = effects.filter((e) => e.type === 'runePowerMult').reduce((m, e) => m * (e.value ?? 1), 1);
+  const rallyN = played.filter((c, i) => !st[i].cursed && has(c, 'rally')).length;
+  const rallyPower = PROP('rally')?.power ?? 2;
+  const sums = emptyEl();
+  const counts = emptyEl();
+  const runes: RuneScore[] = [];
+  let bloodLoss = 0;
+  for (let i = 0; i < played.length; i++) {
+    const c = played[i];
+    const s = st[i];
+    const el = elOf(c);
+    if (has(c, 'blood')) bloodLoss += PROP('blood')?.penalty?.value ?? 0;
+    const ratio = runeRatio(c, phase, s.cursed, ctx.mastery);
+    let contrib: number;
+    let note = '';
+    if (s.cursed) {
+      contrib = ctx.rules.cursedPowerRatio > 0 ? Math.floor(Math.max(0, runePower(c, s)) * ctx.rules.cursedPowerRatio) : 0;
+    } else {
+      const bp = Math.max(0, runePower(c, s)) * (has(c, 'blood') ? PROP('blood')?.powerMult ?? 2 : 1);
+      contrib = Math.floor(bp * ratio);
+      contrib += rallyPower * (rallyN - (has(c, 'rally') ? 1 : 0));
+      if (choice[c.uid]) note = fmt(STR.v2.sourceAs, { el: elementById(el).name });
+    }
+    contrib = Math.floor(contrib * runePowerMult);
+    track.power += contrib;
+    if (!s.cursed) {
+      if (has(c, 'vow') && physical >= (PROP('vow')?.minRunes ?? 3)) track.mult += PROP('vow')?.mult ?? 2;
+      if (has(c, 'source')) track.mult += PROP('source')?.mult ?? 2;
+    }
+    sums[el] += contrib;
+    counts[el] += 1;
+    runes.push({ card: c, element: el, contrib, ratio, cursed: s.cursed });
+    steps.push({ kind: 'card', card: c, cursed: s.cursed, contrib, ratio, element: el, note, track: snap() });
   }
 
-  const tracks = (t: Target): Track[] => (t === 'atk' ? [atk] : t === 'def' ? [def] : [atk, def]);
-  const label = (t: Target) => (t === 'atk' ? 'Атк' : t === 'def' ? 'Щит' : 'Атк/Щит');
-  let hpLoss = 0;
+  // Заклинания onScore слева направо (repeatLeft повторяет левее)
+  const clearStored: string[] = [];
+  const refs = rulesFor(ctx.spells, 'onScore', phase);
+  const condCtx = { reaction: reaction.id, runes: physical, enemy: ctx.enemy, echoPlay };
+  const run = (ref: (typeof refs)[number], repeat: boolean): void => {
+    if (!condOk(ref.rule.if, condCtx)) return;
+    const per = {
+      runesPlayed: physical, energyLeft: ctx.energyLeft, spellsRight: Math.max(0, ctx.spells.length - 1 - ref.slot),
+      enemy: ctx.enemy, cursedInHand: ctx.cursedInHand, stored: ctx.stored[ref.spell.id] ?? 0,
+    };
+    for (const a of ref.rule.do) {
+      let text = '';
+      if (a.type === 'addPower') {
+        const v = perValue(a, per);
+        if (v !== 0) { track.power += v; text = fmt(STR.v2.fxPower, { v }); }
+      } else if (a.type === 'addMult') {
+        const v = perValue(a, per);
+        if (v !== 0) { track.mult += v; text = fmt(STR.v2.fxMult, { v }); }
+      } else if (a.type === 'mulMult') {
+        track.mult *= a.value ?? 1;
+        text = fmt(STR.v2.fxMulMult, { v: a.value ?? 1 });
+      } else if (a.type === 'clearStored') {
+        if (!clearStored.includes(ref.spell.id)) clearStored.push(ref.spell.id);
+      } else if (a.type === 'repeatLeft' && !repeat) {
+        for (const r2 of refs) {
+          if (r2.slot >= ref.slot || r2.rule.do.some((x) => x.type === 'repeatLeft')) continue;
+          run(r2, true);
+        }
+      }
+      if (text) steps.push({ kind: 'spell', slot: ref.slot, spell: ref.spell, text: repeat ? `${STR.v2.spellRepeat} ${text}` : text, repeat, track: snap() });
+    }
+  };
+  for (const ref of refs) run(ref, false);
 
-  spells.forEach((spell, slot) => {
-    const e = spell.effect;
-    let text: string | null = null;
-    const addPower = (t: Target, v: number) => { tracks(t).forEach((x) => (x.power += v)); text = `+${v} Сила ${label(t)}`; };
-    const addMult = (t: Target, v: number) => { tracks(t).forEach((x) => (x.mult += v)); text = `+${v} Множ. ${label(t)}`; };
-    switch (e.type) {
-      case 'addPower': addPower(e.target, e.value); break;
-      case 'addMult': addMult(e.target, e.value); break;
-      case 'mulMult':
-        tracks(e.target).forEach((x) => (x.mult = Math.round(x.mult * e.value * 10) / 10));
-        text = `×${e.value} Множ. ${label(e.target)}`;
-        break;
-      case 'elementPower': {
-        const n = played.filter((c) => c.element === e.element).length;
-        if (n > 0) addPower(e.target, n * e.value);
-        break;
-      }
-      case 'elementMult': {
-        const n = played.filter((c) => c.element === e.element).length;
-        if (n > 0) addMult(e.target, n * e.value);
-        break;
-      }
-      case 'comboMult':
-        if (e.combos.includes(combo.id)) addMult(e.target, e.value);
-        break;
-      case 'handLeftMult':
-        if (handLeft > 0) addMult(e.target, handLeft * e.value);
-        break;
-      case 'lowCardMult':
-        if (played.length <= e.maxCards) addMult(e.target, e.value);
-        break;
-      case 'goldOnWin':
-      case 'healOnWin':
-        break; // пассивные — после боя
+  // Множители фазы
+  const raw = Math.round(track.power * track.mult);
+  let total = raw;
+  const broken = effects.some((e) => e.type === 'shieldBreak') ? Math.max(0, ctx.enemyShield) : 0;
+  let shieldMult = 1;
+  if (phase === 'def') {
+    for (const e of effects) if (e.type === 'shieldMult') shieldMult *= e.value ?? 1;
+    if (shieldMult !== 1) {
+      total = Math.floor(total * shieldMult);
+      steps.push({ kind: 'mult', text: fmt(STR.v2.multShield, { v: shieldMult }), total });
     }
-    if (spell.penalty?.type === 'hpLossPerPlay') {
-      hpLoss += spell.penalty.value;
-      text = (text ? text + ' · ' : '') + `−${spell.penalty.value} HP`;
+  } else {
+    for (const e of effects) {
+      if (e.type !== 'attackMultIf') continue;
+      if (e.ifEnemy && (ctx.enemy[e.ifEnemy] ?? 0) <= 0) continue;
+      total = Math.floor(total * (e.value ?? 1));
+      steps.push({ kind: 'mult', text: fmt(STR.v2.multIf, { v: e.value ?? 1, name: statusById(e.ifEnemy ?? '')?.name ?? '' }), total });
     }
-    if (text) steps.push({ kind: 'spell', slot, spell, text, atk: snap(atk), def: snap(def) });
-  });
+    if ((ctx.enemy.vuln ?? 0) > 0) {
+      const v = VULN?.mult ?? 1.25;
+      total = Math.floor(total * v);
+      steps.push({ kind: 'mult', text: fmt(STR.v2.multVuln, { v }), total });
+    }
+    for (const e of effects) {
+      if (e.type !== 'breakBonus' || broken <= 0) continue;
+      const add = Math.floor(broken * (e.ratio ?? 0));
+      total += add;
+      steps.push({ kind: 'mult', text: fmt(STR.v2.breakBonus, { v: add }), total });
+    }
+  }
+  let stoneFrozen = 0;
+  if (phase === 'def') {
+    for (const r of runes) if (!r.cursed && has(r.card, 'stone')) stoneFrozen += Math.floor(r.contrib * track.mult * shieldMult);
+  }
 
   return {
-    combo, steps, atk, def, hpLoss,
-    attack: Math.round(atk.power * atk.mult),
-    shield: Math.round(def.power * def.mult),
+    phase, reaction, name: reaction[phase].name, desc: reaction[phase].desc, level, levelBonus, echo, silenced: ctx.silenced,
+    base: [base[0], base[1]], steps, track: { ...track }, raw, total, effects, seals, sums, counts, runes,
+    pierce: effects.some((e) => e.type === 'pierce'), broken, stoneFrozen, sourceChoice: choice, clearStored, physical, echoPlay, bloodLoss,
   };
 }
