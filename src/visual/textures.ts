@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { Pix, canvasTexture, pixelTexture } from './pixelArt';
+import { battleSprites } from './battleSprites';
 import { CARD_COLORS, lerpColor, shade } from './palette';
+import type { Raster } from './spriteKit';
 
 /**
  * Процедурные пиксельные заглушки (обводка + авто-светотень).
@@ -70,125 +72,7 @@ const HERO_COLORS = {
   g: '#e0b030', h: '#a07a2a', w: '#d8e0ec', p: '#4a3a4a', o: '#3a2418', L: '#4a3a30', y: '#ffe070',
 };
 
-// ---------- Враги ----------
-const ENEMY_ART: Record<string, { rows: string[]; colors: Record<string, string> }> = {
-  slime: {
-    rows: [
-      '...........ll...........',
-      '..........gggg..........',
-      '.......gggggggggg.......',
-      '.....gggggggggggggg.....',
-      '....gggWWgggggggggggg...',
-      '...ggWWWgggggggggggggg..',
-      '...ggWWggggggggggggggg..',
-      '..gggggggggggggggggggggg',
-      '..ggggggEEggggggEEgggggg',
-      '..ggggggEwggggggEwgggggg',
-      '.gggggggEEggggggEEggggggg',
-      '.ggggggggggggggggggggggg',
-      '.gggggggggggMMMgggggggggg',
-      '.ggggggggggggggggggggggg',
-      '..gggggggggggggggggggggg',
-      '..dddgggggggggggggggddd.',
-      '....dddddddddddddddd....',
-    ],
-    colors: { g: '#6ac86a', d: '#3a8a4a', W: '#e8ffe0', E: '#1a2a1a', w: '#ffffff', M: '#2a4a2a', l: '#a0e060' },
-  },
-  goblin: {
-    rows: [
-      '.......kkkkk........',
-      '..k...kkkkkkk...k...',
-      '..kk.kkkkkkkkk.kk...',
-      '...kkkkkkkkkkkkk....',
-      '....kkEkkkkEkkk.....',
-      '....kkkkknkkkkk.....',
-      '.....kkMTMTMkk......',
-      '......kkkkkkk.......',
-      '.....HHHHHHHHH......',
-      '....HHHHHHHHHHHk....',
-      '...kHHHHbbHHHHHkd...',
-      '...kHHHHHHHHHHH.d...',
-      '...kkHHHHHHHHHH.d...',
-      '.....HHHHHHHHH..h...',
-      '.....pppp.pppp......',
-      '.....pp....pp.......',
-      '.....pp....pp.......',
-      '....kkk....kkk......',
-    ],
-    colors: { k: '#7aa04a', E: '#ffd030', n: '#4a6a2a', M: '#3a1010', T: '#f0f0e0', H: '#7a4a2a', b: '#c9a227', d: '#c8d0d8', h: '#5a3a1a', p: '#4a3a2a' },
-  },
-  wolf: {
-    rows: [
-      '..ff..........................',
-      '.fFff.........................',
-      '.fffff........................',
-      'fEffffff......................',
-      'ffffffffffffffffffff..........',
-      'nfffffffffffffffffffff........',
-      '.TTfffffffffffffffffffff......',
-      '..ffffffffffffffffffffffff.ff.',
-      '...fffffffffffffffffffffffff..',
-      '....ffff..ffffffffff.ffff.....',
-      '....ff....ff......ff..ff......',
-      '....ff....ff......ff..ff......',
-      '...fff...fff.....fff.fff......',
-    ],
-    colors: { f: '#5a5a7a', F: '#9a6a7a', E: '#ffe040', n: '#1a1a2a', T: '#f0f0f0' },
-  },
-  wraith: {
-    rows: [
-      '.......pppppp.........',
-      '......pppppppp........',
-      '.....pppppppppp.......',
-      '.....ppEEppEEpp.......',
-      '.....ppEEppEEpp.......',
-      '.....pppppppppp.......',
-      '......ppp..ppp........',
-      '......pppppppp........',
-      '....HHHpppppppHHH.....',
-      '...HHHHHppppppHHHH....',
-      '..HHH.HHHHHHHHH.HHH...',
-      '..HH..HHHHHHHHH..HH...',
-      '.ccc..HHHHHHHHH..ccc..',
-      '.c.c..HHHHHHHHH..c.c..',
-      '......HHHHHHHHH.......',
-      '......HHHHHHHHH.......',
-      '.......HHHHHHH........',
-      '.......HH.HHHH........',
-      '........H.HH.H........',
-      '..........H...........',
-    ],
-    colors: { p: '#c8d8e8', E: '#60f0ff', H: '#5a6a8a', c: '#c8d8e8' },
-  },
-  lich: {
-    rows: [
-      '.....t...c..c..c..........',
-      '....ttt..cccccccc.........',
-      '.....t...cGccccGc.........',
-      '.....S....bbbbbb..........',
-      '.....S...bbbbbbbb.........',
-      '.....S...bEEbbEEb.........',
-      '.....S...bbbbbbbb.........',
-      '.....S....bbnnbb..........',
-      '.....S.....bbbb...........',
-      '.....S..rrrrrrrrrr........',
-      '.....S.rrrrrgrrrrrr.......',
-      '.....Sbrrrrrggrrrrrrr.....',
-      '.....bbrrr.rgrrrrr.rrr....',
-      '.....S....rrgrrrrr..rr....',
-      '.....S....rrgrrrrr..bb....',
-      '.....S....rrgrrrrr...b....',
-      '.....S....rrgrrrrr........',
-      '.....S...rrrgrrrrrr.......',
-      '.....S...rrrgrrrrrr.......',
-      '.....S..rrrrgrrrrrrr......',
-      '.....S..rrrrrrrrrrrr......',
-      '.....S.rrrrrrrrrrrrrr.....',
-      '.......rrrrrrrrrrrrrr.....',
-    ],
-    colors: { c: '#e0b030', G: '#ff3060', b: '#e8e0d0', E: '#ff3050', n: '#3a3030', r: '#4a1a5a', g: '#c9a227', S: '#6a4a2a', t: '#b060ff' },
-  },
-};
+// ---------- Враги (в анфас) и герой со спины — для боя, см. battleSprites.ts ----------
 
 // ---------- Иконки (9x9) стихий и заклинаний ----------
 const ICONS: Record<string, { rows: string[]; colors: Record<string, string> }> = {
@@ -249,10 +133,18 @@ const POI_ART: Record<string, { rows: string[]; colors: Record<string, string> }
   },
 };
 
+/** Текстура из растра spriteKit (1:1). */
+function rasterTexture(scene: Phaser.Scene, key: string, r: Raster): void {
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  const tex = scene.textures.createCanvas(key, r.w, r.h)!;
+  r.drawTo(tex.getContext());
+  tex.refresh();
+}
+
 /** Генерирует все статичные текстуры (BootScene). */
 export function generateStaticTextures(scene: Phaser.Scene): void {
   HERO_LEGS.forEach((legs, i) => pixelTexture(scene, `hero-${i}`, [...HERO_TOP, ...legs], HERO_COLORS, SPRITE));
-  for (const [id, a] of Object.entries(ENEMY_ART)) pixelTexture(scene, `enemy-${id}`, a.rows, a.colors, SPRITE);
+  for (const art of battleSprites()) rasterTexture(scene, art.key, art.raster);
   for (const [id, a] of Object.entries(ICONS)) pixelTexture(scene, `icon-${id}`, a.rows, a.colors, { outline: true });
   for (const [id, a] of Object.entries(INTENT_ICONS)) pixelTexture(scene, `icon-${id}`, a.rows, a.colors, { outline: true });
   for (const [id, a] of Object.entries(POI_ART)) pixelTexture(scene, id, a.rows, a.colors, SPRITE);

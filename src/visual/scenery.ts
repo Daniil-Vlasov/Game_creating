@@ -28,7 +28,8 @@ export interface Scenery {
 
 // ---------------------------------------------------------------- небо
 
-function drawSky(p: Pix, pal: EnvPalette, d: number, G: number, r: () => number): void {
+/** Небо до горизонта G (+20px запаса). sun — своя позиция светила (бой «из-за спины»). */
+export function drawSky(p: Pix, pal: EnvPalette, d: number, G: number, r: () => number, sun?: { x: number; y: number }): void {
   const mid = Math.round(G * 0.5);
   p.ditherV(0, 0, TW, mid, pal.skyTop, pal.skyMid);
   p.ditherV(0, mid, TW, G - mid + 20, pal.skyMid, pal.skyBottom);
@@ -49,8 +50,8 @@ function drawSky(p: Pix, pal: EnvPalette, d: number, G: number, r: () => number)
     }
   }
   // Солнце → кровавая луна
-  const sx = Math.round(500 - d * 330);
-  const sy = Math.round(G * (0.42 - d * 0.22));
+  const sx = Math.round(sun?.x ?? 500 - d * 330);
+  const sy = Math.round(sun?.y ?? G * (0.42 - d * 0.22));
   const disc = d < 0.5 ? pal.sun : lerpColor(pal.sun, 0xd04040, Math.max(0, (d - 0.7) * 2.5));
   for (const [rad, a] of [[30, 0.12], [22, 0.2], [16, 0.35]] as const) {
     for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) {
@@ -68,7 +69,7 @@ function drawSky(p: Pix, pal: EnvPalette, d: number, G: number, r: () => number)
   }
 }
 
-function drawClouds(p: Pix, pal: EnvPalette, d: number, r: () => number): void {
+export function drawClouds(p: Pix, pal: EnvPalette, d: number, r: () => number): void {
   const count = 6;
   for (let i = 0; i < count; i++) {
     const cx = (i / count) * TW + r() * 60;
