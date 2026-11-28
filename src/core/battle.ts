@@ -1,0 +1,996 @@
+import { DETONATIONS, ENERGY, PHASES, REFORGE, STR, actOf, propById, statusById, traitById } from './data';
+import { BattleDeck } from './deck';
+import { EnemyState, hitsOf, isDamaging, pickCurseTargets, type EnemyEvent, type PhaseEvent } from './enemyAI';
+import { fmt } from './format';
+import { type PhaseScore, type RuneBattleState, type ScoreCtx, runeCost, runePower, scorePhase } from './scoring';
+import { type BattleRules, type CondCtx, type PerCtx, type RuleRef, buildRules, condOk, perValue, rulesFor } from './spells';
+import type { Card, EnemyAction, EnemyActionType, EnemyDef, Phase, ReactionEffect, SpellAction, SpellDef, SpellHook } from './types';
+
+/**
+ * Бой v2 (docs/design/cards-v2-spec.md, раздел 2; docs/systems/spells-v2.md): энергия, две фазы хода,
+ * реакции и детонации, статусы на враге и герое, ход врага, тики, конец хода и движок правил заклинаний.
+ * Чистая логика без Phaser — ей пользуются BattleScene (с анимацией по событиям) и симулятор.
+ *
+ * Порядок использования:
+ *   start() → [reforge()] → commit('atk', uids) | skip() → commit('def', uids) | skip() → finishTurn() → …
+ * Каждый вызов возвращает события BEvent[] в порядке, в котором их надо анимировать (состояние уже изменено).
+ */
+
+/** Герой и забег: GameState реализует этот интерфейс. */
+export interface HeroLike {
+  hp: number;
+  maxHp: number;
+  gold: number;
+  node: number;
+  deck: Card[];
+  spells: SpellDef[];
+  mastery: Record<string, number>;
+  heal(n: number): number;
+}
+
+export type BEvent =
+  | { k: 'turnStart'; turn: number; energy: number }
+  | { k: 'energySpent'; amount: number; left: number }
+  | { k: 'energy'; amount: number; next: boolean }
+  | { k: 'heroHp'; delta: number }
+  | { k: 'shieldBreak'; amount: number }
+  | { k: 'strike'; attack: number; absorbed: number; damage: number; broke: boolean; pierce: boolean; hp: number }
+  | { k: 'enemyDamage'; amount: number; hp: number; source: 'blast' | 'thorns' | 'reflect' | 'burn' }
+  | { k: 'status'; target: 'enemy' | 'hero'; id: string; amount: number; total: number }
+  | { k: 'statusFail'; id: string; reason: 'immune' | 'stunImmune' }
+  | { k: 'statusRemoved'; id: string }
+  | { k: 'detonation'; id: string; name: string }
+  | { k: 'heroShield'; amount: number; total: number }
+  | { k: 'frozen'; amount: number; total: number }
+  | { k: 'draw'; count: number }
+  | { k: 'cleanse'; count: number }
+  | { k: 'spell'; slot: number; text: string }
+  | { k: 'rune'; uid: number; text: string }
+  | { k: 'curse'; uids: number[] }
+  | { k: 'enemy'; ev: EnemyEvent }
+  | { k: 'action'; type: EnemyActionType }
+  | { k: 'hit'; index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }
+  | { k: 'steal'; gold: number }
+  | { k: 'stealFailed' }
+  | { k: 'silence' }
+  | { k: 'drain'; energy: number }
+  | { k: 'phaseChange'; ev: PhaseEvent }
+  | { k: 'gold'; amount: number }
+  | { k: 'growth'; uids: number[] }
+  | { k: 'victory' }
+  | { k: 'defeat' };
+
+export type BattlePhase = 'atk' | 'def' | 'enemy' | 'over';
+
+interface RuneState { growth: number; wear: number; cursedUntil: number }
+
+/** Заметка превью: что ляжет и что не сработает (bad — красным). */
+export interface PreviewNote { text: string; bad: boolean }
+
+export interface Preview {
+  score: PhaseScore;
+  cost: number;
+  energyLeft: number;
+  affordable: boolean;
+  /** Атака: добьёт врага. */
+  lethal: boolean;
+  /** Защита: сколько HP герой потеряет от намерения врага (с этим Щитом, Уклоном, Туманом, Ослаблением). */
+  willTake: number;
+  heal: number;
+  /** Потеря HP при подтверждении (Кровь, заклинания onEnergySpent). */
+  hpLoss: number;
+  selfLethal: boolean;
+  notes: PreviewNote[];
+}
+
+const STUN = statusById('stun');
+const BURN = statusById('burn');
+const FOG = statusById('fog');
+const HERO_TARGET = new Set(['draw', 'evade', 'thorns', 'fog', 'carryShield', 'healPerRune', 'heal', 'cleanse', 'energyNext', 'thornsBurn']);
+const statusName = (id: string) => statusById(id)?.name ?? id;
+
+export class Battle {
+  readonly enemy: EnemyState;
+  readonly deck: BattleDeck;
+  hand: Card[] = [];
+  turn = 1;
+  phase: BattlePhase = 'atk';
+  energy = 0;
+  carry = 0;
+  drained = 0;
+  /** energyNext: прибавка к запасу в конце хода сверх carryMax. */
+  energyNextBonus = 0;
+  heroShield = 0;
+  frozen = 0;
+  nextShield = 0;
+  thorns = 0;
+  fog = 0;
+  fogCut = 0;
+  evade = 0;
+  silenced = false;
+  pendingSilence = false;
+  thornsBurnTurn = false;
+  sproutBonus = 0;
+  reforgeUsed = 0;
+  reforgedThisTurn = false;
+  pendingCurse = 0;
+  playedThisTurn = new Set<number>();
+  stored: Record<string, number> = {};
+  rules: BattleRules;
+  damageTaken = 0;
+  won = false;
+  lost = false;
+  /** Итог последней Атаки (для overkill / статистики). */
+  lastAttack = 0;
+  private readonly rs = new Map<number, RuneState>();
+  private readonly turnCount = new Map<string, number>();
+  private readonly battleCount = new Map<string, number>();
+  private readonly firing = new Set<string>();
+  private readonly rnd: () => number;
+
+  constructor(readonly hero: HeroLike, def: EnemyDef, rnd: () => number = Math.random) {
+    this.rnd = rnd;
+    this.enemy = new EnemyState(def, rnd);
+    this.deck = new BattleDeck(hero.deck, rnd);
+    this.rules = buildRules(hero.spells);
+  }
+
+  // ---------------------------------------------------------------- геттеры
+
+  get spells(): SpellDef[] {
+    return this.hero.spells;
+  }
+
+  get actEnergy(): number {
+    return actOf(this.hero.node).energy;
+  }
+
+  get handSize(): number {
+    return Math.max(3, PHASES.handSize + this.rules.handSizeDelta);
+  }
+
+  get over(): boolean {
+    return this.won || this.lost;
+  }
+
+  /** Перестановка/продажа заклинаний пересобирает пассивные правила. */
+  refreshRules(): void {
+    this.rules = buildRules(this.hero.spells);
+  }
+
+  private st(uid: number): RuneState {
+    let s = this.rs.get(uid);
+    if (!s) { s = { growth: 0, wear: 0, cursedUntil: 0 }; this.rs.set(uid, s); }
+    return s;
+  }
+
+  isCursed(uid: number): boolean {
+    return (this.rs.get(uid)?.cursedUntil ?? 0) >= this.turn;
+  }
+
+  runeState(c: Card): RuneBattleState {
+    const s = this.st(c.uid);
+    return { growth: s.growth, wear: s.wear, cursed: this.isCursed(c.uid) };
+  }
+
+  /** Сила руны сейчас (с Ростом и износом). */
+  runePowerNow(c: Card): number {
+    return runePower(c, this.runeState(c));
+  }
+
+  cost(cards: Card[]): number {
+    return cards.reduce((s, c) => s + runeCost(c), 0);
+  }
+
+  /** Можно ли добавить руну c к выбранным (лимит 4 и энергия). */
+  canAdd(selected: Card[], c: Card): 'ok' | 'max' | 'energy' {
+    if (selected.length >= PHASES.maxRunes) return 'max';
+    if (this.cost(selected) + runeCost(c) > this.energy) return 'energy';
+    return 'ok';
+  }
+
+  get reforgeCost(): number {
+    return this.reforgeUsed < REFORGE.freePerBattle ? 0 : REFORGE.cost;
+  }
+
+  get canReforge(): boolean {
+    return this.phase === 'atk' && !this.reforgedThisTurn && this.reforgeCost <= this.energy && this.hand.length > 0;
+  }
+
+  // ---------------------------------------------------------------- старт и начало хода
+
+  start(): BEvent[] {
+    const ev: BEvent[] = [];
+    this.drawCards(this.handSize, ev, false);
+    this.fire('onBattleStart', ev, {});
+    this.startTurn(ev);
+    return ev;
+  }
+
+  private startTurn(ev: BEvent[]): void {
+    this.energy = Math.max(0, this.actEnergy + this.carry - this.drained);
+    this.carry = 0;
+    this.drained = 0;
+    this.heroShield = this.nextShield;
+    this.nextShield = 0;
+    this.playedThisTurn.clear();
+    this.reforgedThisTurn = false;
+    this.turnCount.clear();
+    this.phase = 'atk';
+    ev.push({ k: 'turnStart', turn: this.turn, energy: this.energy });
+    this.fire('onTurnStart', ev, { cond: { enemy: this.enemy.status } });
+    this.checkEnd(ev);
+  }
+
+  // ---------------------------------------------------------------- Переплавка
+
+  reforge(uids: number[]): BEvent[] {
+    const ev: BEvent[] = [];
+    const cards = this.hand.filter((c) => uids.includes(c.uid));
+    if (!this.canReforge || cards.length < 1 || cards.length > REFORGE.maxRunes) return ev;
+    const paid = this.reforgeCost > 0;
+    if (paid) {
+      this.energy -= this.reforgeCost;
+      ev.push({ k: 'energySpent', amount: this.reforgeCost, left: this.energy });
+    }
+    this.reforgeUsed++;
+    this.reforgedThisTurn = true;
+    this.hand = this.hand.filter((c) => !uids.includes(c.uid));
+    for (const c of cards) this.rs.delete(c.uid);
+    this.deck.discard(cards);
+    this.drawCards(cards.length, ev, false);
+    this.fire('onReforge', ev, {});
+    return ev;
+  }
+
+  // ---------------------------------------------------------------- подсчёт и превью
+
+  private scoreCtx(phase: Phase, played: Card[], energyLeft: number): ScoreCtx {
+    const playedSet = new Set(played.map((c) => c.uid));
+    return {
+      phase,
+      mastery: this.hero.mastery,
+      spells: this.spells,
+      rules: this.rules,
+      enemy: this.enemy.snapshot(),
+      enemyShield: this.enemy.shield,
+      silenced: this.silenced,
+      energyLeft,
+      cursedInHand: this.hand.filter((c) => !playedSet.has(c.uid) && this.isCursed(c.uid)).length,
+      stored: this.stored,
+      rune: (c) => this.runeState(c),
+      replayed: (c) => this.playedThisTurn.has(c.uid),
+    };
+  }
+
+  /** Живое превью фазы для выбранных рун (ничего не меняет). */
+  preview(uids: number[]): Preview | null {
+    if (this.phase !== 'atk' && this.phase !== 'def') return null;
+    const phase = this.phase;
+    const played = uids.map((u) => this.hand.find((c) => c.uid === u)).filter((c): c is Card => !!c);
+    if (played.length === 0) return null;
+    const cost = this.cost(played);
+    const energyLeft = this.energy - cost;
+    const score = scorePhase(played, this.scoreCtx(phase, played, energyLeft));
+    let hpLoss = score.bloodLoss;
+    for (const ref of rulesFor(this.spells, 'onEnergySpent', phase)) {
+      if (!condOk(ref.rule.if, { enemy: this.enemy.status })) continue;
+      for (const a of ref.rule.do) if (a.type === 'loseHp') hpLoss += a.value ?? 0;
+    }
+    const notes = this.previewNotes(score);
+    let lethal = false;
+    let willTake = 0;
+    let heal = 0;
+    if (phase === 'atk') {
+      const shield = score.pierce || score.broken > 0 ? 0 : this.enemy.shield;
+      lethal = score.total >= shield + this.enemy.hp;
+    } else {
+      const eff = score.effects;
+      let evade = this.evade;
+      let fog = this.fog;
+      let fogCut = this.fogCut;
+      let weak = this.enemy.st('weak');
+      for (const e of eff) {
+        if (e.type === 'evade' && e.element) evade += (e.perRune ?? 0) * score.counts[e.element];
+        if (e.type === 'fog') { fog = Math.min(FOG?.maxStack ?? 4, fog + (e.hits ?? 0)); fogCut = Math.max(fogCut, e.cut ?? FOG?.cut ?? 0.5); }
+        if (e.type === 'weak' && !this.enemy.isImmune('weak')) weak += e.count ?? 0;
+        if (e.type === 'healPerRune') heal += (e.value ?? 0) * (e.elements ?? []).reduce((s, el) => s + score.counts[el], 0);
+        if (e.type === 'heal') heal += e.value ?? 0;
+      }
+      willTake = this.projectIncoming(this.heroShield + score.total, evade, fog, fogCut, weak > 0);
+    }
+    return {
+      score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= PHASES.maxRunes,
+      lethal, willTake, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes,
+    };
+  }
+
+  /** Сколько HP заберёт текущее намерение врага при заданной обороне (без смерти врага от Шипов). */
+  projectIncoming(shield = this.heroShield, evade = this.evade, fog = this.fog, fogCut = this.fogCut, weak = this.enemy.st('weak') > 0): number {
+    const a = this.enemy.intent;
+    if (!isDamaging(a)) return 0;
+    const raw = this.enemy.rawPerHit(a);
+    let per = Math.floor(raw * this.enemy.stunMult);
+    if (weak) per = Math.floor(per * (statusById('weak')?.mult ?? 0.75));
+    let taken = 0;
+    for (let i = 0; i < hitsOf(a); i++) {
+      let d = per;
+      if (fog > 0) { d = Math.floor(d * (1 - fogCut)); fog--; }
+      d = Math.max(0, d - evade);
+      const b = Math.min(shield, d);
+      shield -= b;
+      taken += d - b;
+    }
+    return taken;
+  }
+
+  private previewNotes(score: PhaseScore): PreviewNote[] {
+    const notes: PreviewNote[] = [];
+    if (score.silenced) return notes;
+    const snap = this.enemy.status;
+    const sumOf = (els?: string[]) => (els ?? []).reduce((s, el) => s + (score.sums[el as keyof typeof score.sums] ?? 0), 0);
+    const fail = (name: string) => notes.push({ text: `${name}: ${STR.v2.willFail}`, bad: true });
+    const traitName = (id: string) => this.enemy.traits.map((t) => traitById(t)!).find((t) => t.immune.includes(id))?.name ?? STR.v2.immune;
+    const dets = this.detonationsFor(score);
+    for (const d of dets) if (d.id !== 'hiss') notes.push({ text: `${d.name}!`, bad: false });
+    for (const e of score.effects) {
+      const add = (id: string, v: number) => notes.push({ text: fmt(STR.v2.fxStatus, { name: statusName(id), v }), bad: false });
+      switch (e.type) {
+        case 'burn': {
+          const v = Math.floor((e.ratio ?? 1) * sumOf(e.elements)) + (this.rules.statusBonus.burn ?? 0);
+          if (v <= 0) break;
+          if (this.enemy.isImmune('burn')) fail(traitName('burn'));
+          else if ((snap.soak ?? 0) > 0 && !dets.some((d) => d.id === 'steamBlast')) notes.push({ text: STR.v2.fxHiss, bad: true });
+          else add('burn', v);
+          break;
+        }
+        case 'soak':
+          if (this.enemy.isImmune('soak')) fail(traitName('soak'));
+          else add('soak', (e.turns ?? 0) + (this.rules.statusBonus.soak ?? 0));
+          break;
+        case 'stun':
+          if (e.ifEnemy === 'shieldBroken' && score.broken <= 0) break;
+          if (this.enemy.st('stunImmune') > 0) notes.push({ text: `${fmt(STR.v2.stunImmune, { n: this.enemy.st('stunImmune') })}: ${STR.v2.willFail}`, bad: true });
+          else notes.push({ text: statusName('stun'), bad: false });
+          break;
+        case 'weak':
+        case 'mire':
+          add(e.type, e.count ?? 0);
+          break;
+        case 'vuln':
+          if (e.unlessEnemy && (snap[e.unlessEnemy] ?? 0) > 0) break;
+          add('vuln', e.count ?? 0);
+          break;
+        case 'shieldBreak':
+          if (score.broken > 0) notes.push({ text: fmt(STR.v2.shieldBreak, { v: score.broken }), bad: false });
+          break;
+        case 'pierce':
+          notes.push({ text: STR.v2.pierce, bad: false });
+          break;
+        case 'thorns': {
+          const v = Math.floor((e.ratio ?? 1) * sumOf(e.elements));
+          if (v > 0) notes.push({ text: fmt(STR.v2.fxThorns, { v }), bad: false });
+          break;
+        }
+        case 'evade':
+          if (e.element && score.counts[e.element] > 0) add('evade', (e.perRune ?? 0) * score.counts[e.element]);
+          break;
+        case 'fog':
+          add('fog', e.hits ?? 0);
+          break;
+        case 'draw':
+          notes.push({ text: fmt(STR.v2.fxDraw, { v: e.count ?? 0 }), bad: false });
+          break;
+        case 'carryShield':
+          notes.push({ text: fmt(STR.v2.fxFrozen, { v: Math.floor(score.total * (e.ratio ?? 0)) }), bad: false });
+          break;
+        case 'cleanse':
+          notes.push({ text: STR.v2.fxCleanse, bad: false });
+          break;
+        case 'energyNext':
+          notes.push({ text: fmt(STR.v2.fxEnergyNext, { v: e.value ?? 0 }), bad: false });
+          break;
+      }
+    }
+    if (score.stoneFrozen > 0) notes.push({ text: fmt(STR.v2.fxFrozen, { v: score.stoneFrozen }), bad: false });
+    return notes;
+  }
+
+  /** Детонации розыгрыша по снимку статусов врага (без hiss — он внутри наложения Горения). */
+  private detonationsFor(score: PhaseScore) {
+    if (score.silenced) return [];
+    const key = `${score.reaction.id}.${score.phase}`;
+    const forced = score.effects.filter((e) => e.type === 'forceDetonation').map((e) => e.id);
+    const snap = this.enemy.status;
+    return DETONATIONS.filter((d) => {
+      if (d.id === 'hiss') return false;
+      if (forced.includes(d.id)) return true;
+      return d.triggers.includes(key) && (snap[d.status] ?? 0) > 0;
+    });
+  }
+
+  // ---------------------------------------------------------------- розыгрыш фазы
+
+  /** Подтвердить фазу: 1–4 руны в рамках энергии. Возвращает подсчёт (для анимации) и события. */
+  commit(uids: number[]): { score: PhaseScore | null; events: BEvent[] } {
+    const ev: BEvent[] = [];
+    if (this.phase !== 'atk' && this.phase !== 'def') return { score: null, events: ev };
+    const phase = this.phase;
+    const played = uids.map((u) => this.hand.find((c) => c.uid === u)).filter((c): c is Card => !!c);
+    const cost = this.cost(played);
+    if (played.length < PHASES.minRunes || played.length > PHASES.maxRunes || cost > this.energy) return { score: null, events: ev };
+
+    // Оплата: энергия, Кровь, onEnergySpent
+    this.energy -= cost;
+    ev.push({ k: 'energySpent', amount: cost, left: this.energy });
+    const snap = this.enemy.snapshot();
+    const score = scorePhase(played, this.scoreCtx(phase, played, this.energy));
+    if (score.bloodLoss > 0) this.loseHp(score.bloodLoss, ev);
+    this.fire('onEnergySpent', ev, { phase, cond: { enemy: this.enemy.status } });
+    if (this.checkEnd(ev)) return { score, events: ev };
+
+    const playedSet = new Set(played.map((c) => c.uid));
+    this.hand = this.hand.filter((c) => !playedSet.has(c.uid));
+    for (const id of score.clearStored) this.stored[id] = 0;
+    for (const c of played) this.st(c.uid).growth = 0;
+
+    if (phase === 'atk') {
+      if (score.broken > 0) {
+        this.enemy.shield = 0;
+        ev.push({ k: 'shieldBreak', amount: score.broken });
+      }
+      const r = this.enemy.takeAttack(score.total, score.pierce);
+      this.lastAttack = score.total;
+      ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, pierce: score.pierce, hp: this.enemy.hp });
+      if ((snap.vuln ?? 0) > 0 && score.total > 0) this.enemy.setSt('vuln', this.enemy.st('vuln') - 1);
+    } else {
+      this.heroShield += score.total;
+      ev.push({ k: 'heroShield', amount: score.total, total: this.heroShield });
+      if (score.stoneFrozen > 0) {
+        this.frozen += score.stoneFrozen;
+        ev.push({ k: 'frozen', amount: score.stoneFrozen, total: this.frozen });
+      }
+    }
+
+    this.resolveEffects(score, snap, ev);
+
+    // Заклинания onPhaseEnd (до свойств afterPhase)
+    const returnUids: number[] = [];
+    this.fire('onPhaseEnd', ev, {
+      phase, result: score.total, played, returnUids, contrib: new Map(score.runes.map((r) => [r.card.uid, r.contrib])),
+      cond: { reaction: score.reaction.id, runes: score.physical, enemy: snap, echoPlay: score.echoPlay },
+      per: { runesPlayed: score.physical, energyLeft: this.energy, enemy: snap },
+    });
+    this.afterPhase(phase, played, returnUids, ev);
+    for (const c of played) this.playedThisTurn.add(c.uid);
+    if (!this.checkEnd(ev)) this.phase = phase === 'atk' ? 'def' : 'enemy';
+    return { score, events: ev };
+  }
+
+  /** Пропустить фазу: ничего не тратится, onPhaseEnd с runes = 0. */
+  skip(): BEvent[] {
+    const ev: BEvent[] = [];
+    if (this.phase !== 'atk' && this.phase !== 'def') return ev;
+    const phase = this.phase;
+    this.fire('onPhaseEnd', ev, {
+      phase, result: 0, played: [], returnUids: [],
+      cond: { reaction: null, runes: 0, enemy: this.enemy.snapshot() },
+      per: { runesPlayed: 0, energyLeft: this.energy, enemy: this.enemy.snapshot() },
+    });
+    if (!this.checkEnd(ev)) this.phase = phase === 'atk' ? 'def' : 'enemy';
+    return ev;
+  }
+
+  /** Эффекты реакции и детонации (раздел 2.8 / 3.4). */
+  private resolveEffects(score: PhaseScore, snap: Record<string, number>, ev: BEvent[]): void {
+    if (score.silenced) return;
+    const dets = this.detonationsFor(score);
+    const sumOf = (els?: string[]) => (els ?? []).reduce((s, el) => s + (score.sums[el as keyof typeof score.sums] ?? 0), 0);
+    const runDet = (id: string) => {
+      const d = dets.find((x) => x.id === id);
+      if (!d) return;
+      ev.push({ k: 'detonation', id: d.id, name: d.name });
+      for (const e of d.effect) this.applyEffect(e, score, snap, ev, sumOf, d.id);
+      this.fire('onDetonation', ev, { cond: { enemy: this.enemy.status } });
+    };
+    // Паровой взрыв — до эффектов реакции (затем Промокание от Волны/Ливня ложится на уже не горящего)
+    runDet('steamBlast');
+    const enemyFx = score.effects.filter((e) => !HERO_TARGET.has(e.type));
+    const heroFx = score.effects.filter((e) => HERO_TARGET.has(e.type));
+    for (const e of enemyFx) this.applyEffect(e, score, snap, ev, sumOf);
+    for (const d of dets) if (d.id !== 'steamBlast') runDet(d.id);
+    for (const e of heroFx) this.applyEffect(e, score, snap, ev, sumOf);
+  }
+
+  private applyEffect(e: ReactionEffect, score: PhaseScore, snap: Record<string, number>, ev: BEvent[], sumOf: (els?: string[]) => number, det?: string): void {
+    const en = this.enemy;
+    switch (e.type) {
+      case 'burn': {
+        const v = Math.floor((e.ratio ?? 1) * sumOf(e.elements));
+        if (v > 0) this.applyStatus('burn', v, ev);
+        break;
+      }
+      case 'soak':
+        this.applyStatus('soak', e.turns ?? 0, ev);
+        break;
+      case 'stun':
+        if (e.ifEnemy === 'shieldBroken') { if (score.broken <= 0) break; }
+        else if (e.ifEnemy && (snap[e.ifEnemy] ?? 0) <= 0) break;
+        this.applyStatus('stun', 1, ev);
+        break;
+      case 'weak':
+      case 'mire':
+        this.applyStatus(e.type, e.count ?? 0, ev);
+        break;
+      case 'vuln':
+        if (e.unlessEnemy && (snap[e.unlessEnemy] ?? 0) > 0) break;
+        this.applyStatus('vuln', e.count ?? 0, ev);
+        break;
+      case 'burnDecay':
+        if (en.st('burn') > 0) en.burnDecay = Math.max(en.burnDecay, e.value ?? 0);
+        break;
+      case 'burnNoDecay':
+        en.burnNoDecay += e.count ?? 0;
+        break;
+      case 'burnMult':
+        if (en.st('burn') > 0) {
+          const before = en.st('burn');
+          en.setSt('burn', Math.min(BURN?.maxStack ?? 999, Math.floor(before * (e.value ?? 1))));
+          ev.push({ k: 'status', target: 'enemy', id: 'burn', amount: en.st('burn') - before, total: en.st('burn') });
+        }
+        break;
+      case 'instantDamage': {
+        const src = en.st(e.fromStatus ?? 'burn');
+        const mult = det ? this.rules.detonationMult[det] ?? 1 : 1;
+        const dmg = Math.floor((e.ratio ?? 1) * mult * src);
+        if (dmg > 0) {
+          const d = en.damageDirect(dmg);
+          ev.push({ k: 'enemyDamage', amount: d, hp: en.hp, source: 'blast' });
+        }
+        break;
+      }
+      case 'removeStatus':
+        if (e.status && en.st(e.status) > 0) {
+          en.setSt(e.status, 0);
+          ev.push({ k: 'statusRemoved', id: e.status });
+        }
+        break;
+      // герой
+      case 'draw':
+        this.drawCards(e.count ?? 0, ev, true);
+        break;
+      case 'evade':
+        if (e.element && score.counts[e.element] > 0) this.heroStatus('evade', (e.perRune ?? 0) * score.counts[e.element], ev);
+        break;
+      case 'thorns': {
+        const v = Math.floor((e.ratio ?? 1) * sumOf(e.elements));
+        if (v > 0) this.heroStatus('thorns', v, ev);
+        break;
+      }
+      case 'fog':
+        this.fogCut = Math.max(this.fogCut, e.cut ?? FOG?.cut ?? 0.5);
+        this.heroStatus('fog', e.hits ?? 0, ev);
+        break;
+      case 'carryShield': {
+        const v = Math.floor(score.total * Math.min(1, e.ratio ?? 0));
+        if (v > 0) {
+          this.frozen += v;
+          ev.push({ k: 'frozen', amount: v, total: this.frozen });
+        }
+        break;
+      }
+      case 'healPerRune': {
+        const n = (e.elements ?? []).reduce((s, el) => s + score.counts[el], 0);
+        if (n > 0) this.healHero((e.value ?? 0) * n, ev);
+        break;
+      }
+      case 'heal':
+        this.healHero(e.value ?? 0, ev);
+        break;
+      case 'cleanse': {
+        let n = 0;
+        for (const c of this.hand) if (this.isCursed(c.uid)) { this.st(c.uid).cursedUntil = 0; n++; }
+        ev.push({ k: 'cleanse', count: n });
+        break;
+      }
+      case 'energyNext':
+        this.energyNextBonus += e.value ?? 0;
+        ev.push({ k: 'energy', amount: e.value ?? 0, next: true });
+        break;
+      case 'thornsBurn':
+        this.thornsBurnTurn = true;
+        break;
+      // подсчётные (уже учтены в scorePhase): shieldBreak, pierce, shieldMult, runePowerMult, attackMultIf, breakBonus, forceDetonation, cancelBurn
+    }
+  }
+
+  /** Наложить статус на врага по правилам statuses.json (stack, maxStack, иммунитеты, Шипение, Стойкость). */
+  private applyStatus(id: string, amount: number, ev: BEvent[]): number {
+    const def = statusById(id);
+    if (!def) return 0;
+    if (def.on === 'hero') return this.heroStatus(id, amount, ev);
+    const en = this.enemy;
+    if (en.isImmune(id)) {
+      ev.push({ k: 'statusFail', id, reason: 'immune' });
+      return 0;
+    }
+    if (id !== 'stun') amount += this.rules.statusBonus[id] ?? 0;
+    if (amount <= 0) return 0;
+    if (id === 'burn' && en.st('soak') > 0) {
+      // Шипение: огонь по мокрому гаснет
+      const hiss = DETONATIONS.find((d) => d.id === 'hiss');
+      en.setSt('soak', 0);
+      ev.push({ k: 'detonation', id: 'hiss', name: hiss?.name ?? 'hiss' });
+      ev.push({ k: 'statusRemoved', id: 'soak' });
+      return 0;
+    }
+    if (id === 'soak' && en.st('burn') > 0) { en.setSt('burn', 0); ev.push({ k: 'statusRemoved', id: 'burn' }); }
+    if (id === 'stun') {
+      if (en.st('stunImmune') > 0) {
+        ev.push({ k: 'statusFail', id, reason: 'stunImmune' });
+        return 0;
+      }
+      if (en.st('stun') > 0) return 0;
+    }
+    const cur = en.st(id);
+    let next = cur;
+    if (def.stack === 'add') next = Math.min(def.maxStack, cur + amount);
+    else if (def.stack === 'max') next = Math.max(cur, Math.min(def.maxStack, amount));
+    else if (cur <= 0) next = Math.min(def.maxStack, amount);
+    if (next === cur) return 0;
+    en.setSt(id, next);
+    ev.push({ k: 'status', target: 'enemy', id, amount: next - cur, total: next });
+    this.fire('onStatusApplied', ev, { cond: { status: id, enemy: en.status } });
+    return next - cur;
+  }
+
+  private heroStatus(id: string, amount: number, ev: BEvent[]): number {
+    if (amount <= 0) return 0;
+    const max = statusById(id)?.maxStack ?? 999;
+    let total = 0;
+    if (id === 'thorns') total = this.thorns = Math.min(max, this.thorns + amount);
+    else if (id === 'evade') total = this.evade = Math.min(max, this.evade + amount);
+    else if (id === 'fog') total = this.fog = Math.min(max, this.fog + amount);
+    else return 0;
+    ev.push({ k: 'status', target: 'hero', id, amount, total });
+    this.fire('onStatusApplied', ev, { cond: { status: id, enemy: this.enemy.status } });
+    return amount;
+  }
+
+  private healHero(n: number, ev: BEvent[]): void {
+    if (n <= 0) return;
+    const d = this.hero.heal(n);
+    if (d !== 0) ev.push({ k: 'heroHp', delta: d });
+  }
+
+  private loseHp(n: number, ev: BEvent[]): void {
+    if (n <= 0) return;
+    const d = this.hero.heal(-n);
+    this.damageTaken += -d;
+    ev.push({ k: 'heroHp', delta: d });
+  }
+
+  /** Свойства afterPhase: Тлеющая возвращается, затем Петля времени, затем добор Побега, затем Искра. */
+  private afterPhase(phase: Phase, played: Card[], returnUids: number[], ev: BEvent[]): void {
+    const back: Card[] = [];
+    const discard: Card[] = [];
+    let sprout = 0;
+    let spark = 0;
+    const smolder = propById('smolder');
+    const wearStep = this.rules.propParam.smolder?.wear ?? smolder?.wear ?? 2;
+    const sproutDraw = this.rules.propParam.sprout?.draw ?? propById('sprout')?.draw ?? 1;
+    for (const c of played) {
+      const s = this.st(c.uid);
+      const cursed = this.isCursed(c.uid);
+      if (!cursed && c.props.includes('sprout')) sprout += sproutDraw;
+      if (!cursed && c.props.includes('spark')) spark += propById('spark')?.energy ?? 1;
+      if (!cursed && c.props.includes('smolder')) {
+        s.wear += wearStep;
+        if (runePower(c, this.runeState(c)) > 0) {
+          back.push(c);
+          ev.push({ k: 'rune', uid: c.uid, text: STR.v2.fxReturn });
+          continue;
+        }
+        s.wear = 0;
+      }
+      if (returnUids.includes(c.uid)) {
+        back.push(c);
+        ev.push({ k: 'rune', uid: c.uid, text: STR.v2.fxReturn });
+        continue;
+      }
+      discard.push(c);
+    }
+    // Проклятие сыгранной руны снимается вместе с уходом из руки
+    for (const c of discard) { const s = this.st(c.uid); s.cursedUntil = 0; s.growth = 0; }
+    this.deck.discard(discard);
+    this.hand.push(...back);
+    if (sprout > 0) {
+      if (phase === 'atk') this.drawCards(sprout, ev, true);
+      else this.sproutBonus += sprout;
+    }
+    if (spark > 0) {
+      this.energy += spark;
+      ev.push({ k: 'energy', amount: spark, next: false });
+    }
+  }
+
+  private drawCards(n: number, ev: BEvent[], announce: boolean): Card[] {
+    if (n <= 0) return [];
+    const cards = this.deck.draw(n);
+    for (const c of cards) { const s = this.st(c.uid); s.growth = 0; s.cursedUntil = 0; }
+    this.hand.push(...cards);
+    if (announce && cards.length > 0) ev.push({ k: 'draw', count: cards.length });
+    return cards;
+  }
+
+  // ---------------------------------------------------------------- ход врага, тики, конец хода
+
+  /** Ход врага → Тики → конец хода → начало следующего хода. */
+  finishTurn(): BEvent[] {
+    const ev: BEvent[] = [];
+    if (this.over) return ev;
+    if (this.phase === 'atk' || this.phase === 'def') this.phase = 'enemy';
+    this.enemyAct(ev);
+    if (this.checkEnd(ev)) return ev;
+    this.ticks(ev);
+    if (this.checkEnd(ev)) return ev;
+    this.endTurn(ev);
+    return ev;
+  }
+
+  private enemyAct(ev: BEvent[]): void {
+    const en = this.enemy;
+    for (const e of en.beginAct()) ev.push({ k: 'enemy', ev: e });
+    const a: EnemyAction = en.intent;
+    ev.push({ k: 'action', type: a.type });
+    if (isDamaging(a)) {
+      const hits = hitsOf(a);
+      let takenTotal = 0;
+      for (let i = 0; i < hits; i++) {
+        let d = en.strikeDamage(a);
+        if (this.fog > 0) { d = Math.floor(d * (1 - this.fogCut)); this.fog--; }
+        d = Math.max(0, d - this.evade);
+        const blocked = Math.min(this.heroShield, d);
+        this.heroShield -= blocked;
+        const taken = d - blocked;
+        takenTotal += taken;
+        if (taken > 0) { this.hero.heal(-taken); this.damageTaken += taken; }
+        ev.push({ k: 'hit', index: i, hits, damage: d, blocked, taken, shieldLeft: this.heroShield });
+        if (this.thorns > 0) {
+          const t = en.damageDirect(this.thorns);
+          ev.push({ k: 'enemyDamage', amount: t, hp: en.hp, source: 'thorns' });
+          this.fire('onThorns', ev, { cond: { enemy: en.status } });
+          if ((this.thornsBurnTurn || this.rules.thornsBurn) && !en.isDead) this.applyStatus('burn', this.thorns, ev);
+        }
+        this.fire('onEnemyHit', ev, { cond: { blocked, enemy: en.status }, blocked });
+        if (en.isDead || this.hero.hp <= 0) return;
+      }
+      if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
+      if (a.type === 'steal') {
+        if (takenTotal > 0) {
+          const g = Math.min(Math.max(0, this.hero.gold), a.gold ?? 0);
+          this.hero.gold -= g;
+          ev.push({ k: 'steal', gold: g });
+        } else ev.push({ k: 'stealFailed' });
+      }
+      if (a.type === 'silence') { this.pendingSilence = true; ev.push({ k: 'silence' }); }
+      if (a.type === 'drain') {
+        this.drained = Math.min(statusById('drained')?.maxStack ?? 3, this.drained + (a.energy ?? 0));
+        ev.push({ k: 'drain', energy: a.energy ?? 0 });
+      }
+    } else {
+      if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
+      for (const e of en.applyInstant(a)) ev.push({ k: 'enemy', ev: e });
+    }
+    en.endAct();
+    this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status }, heroShieldLeft: this.heroShield });
+  }
+
+  private ticks(ev: BEvent[]): void {
+    const en = this.enemy;
+    const n = en.st('burn');
+    if (n > 0) {
+      const d = en.damageDirect(n);
+      ev.push({ k: 'enemyDamage', amount: d, hp: en.hp, source: 'burn' });
+      this.fire('onBurnTick', ev, { cond: { enemy: en.status } });
+      if (en.isDead) return;
+      if (en.burnNoDecay > 0) en.burnNoDecay--;
+      else {
+        const f = Math.max(BURN?.decayFactor ?? 0.5, this.rules.burnDecayFactor ?? 0, en.burnDecay);
+        const next = f >= 1 ? n : Math.floor(n * f);
+        en.setSt('burn', next);
+        if (next <= 0) ev.push({ k: 'statusRemoved', id: 'burn' });
+      }
+    }
+    en.setSt('soak', en.st('soak') - 1);
+    en.setSt('stunImmune', en.st('stunImmune') - 1);
+    if (en.stunFired) {
+      en.stunFired = false;
+      en.setSt('stunImmune', this.rules.stunImmuneTurns ?? STUN?.immuneTurns ?? 2);
+    }
+    this.thorns = 0;
+    this.evade = 0;
+    this.fog = 0;
+    this.fogCut = 0;
+    this.heroShield = 0;
+    this.nextShield = this.frozen;
+    this.frozen = 0;
+    this.thornsBurnTurn = false;
+    // Рост: руны в руке +1 (не больше +4)
+    const g = propById('growth');
+    const grown: number[] = [];
+    for (const c of this.hand) {
+      if (!c.props.includes('growth') || this.isCursed(c.uid)) continue;
+      const s = this.st(c.uid);
+      const nv = Math.min(g?.max ?? 4, s.growth + (g?.perTurn ?? 1));
+      if (nv !== s.growth) { s.growth = nv; grown.push(c.uid); }
+    }
+    if (grown.length) ev.push({ k: 'growth', uids: grown });
+    this.silenced = this.pendingSilence;
+    this.pendingSilence = false;
+    // Проклятия, наложенные в прошлом ходу (и свечой — в этом), снимаются
+    for (const c of this.hand) { const s = this.st(c.uid); if (s.cursedUntil > 0 && s.cursedUntil <= this.turn) s.cursedUntil = 0; }
+  }
+
+  private endTurn(ev: BEvent[]): void {
+    this.fire('onTurnEnd', ev, { per: { energyLeft: this.energy } });
+    this.carry = Math.min(ENERGY.carryMax, this.energy) + this.energyNextBonus;
+    this.energyNextBonus = 0;
+    const need = this.handSize + this.sproutBonus - this.hand.length;
+    this.sproutBonus = 0;
+    this.drawCards(need, ev, false);
+    if (this.pendingCurse > 0) {
+      this.curseRunes(this.pendingCurse, this.turn + 1, ev);
+      this.pendingCurse = 0;
+    }
+    const ph = this.enemy.endTurn();
+    if (ph) ev.push({ k: 'phaseChange', ev: ph });
+    this.turn++;
+    this.startTurn(ev);
+  }
+
+  /** Проклясть count случайных непроклятых рун руки без Оберега; проклятие живёт до Тиков хода until. */
+  private curseRunes(count: number, until: number, ev: BEvent[]): void {
+    const cand = this.hand.filter((c) => !this.isCursed(c.uid) && !c.props.includes('ward')).map((c) => c.uid);
+    const uids = pickCurseTargets(cand, count, this.rnd);
+    for (const u of uids) this.st(u).cursedUntil = until;
+    if (uids.length) ev.push({ k: 'curse', uids });
+  }
+
+  private checkEnd(ev: BEvent[]): boolean {
+    if (this.over) return true;
+    if (this.enemy.isDead) {
+      this.won = true;
+      this.phase = 'over';
+      ev.push({ k: 'victory' });
+      return true;
+    }
+    if (this.hero.hp <= 0) {
+      this.lost = true;
+      this.phase = 'over';
+      ev.push({ k: 'defeat' });
+      return true;
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- движок правил (крючки с побочными эффектами)
+
+  private fire(hook: SpellHook, ev: BEvent[], o: {
+    phase?: Phase; cond?: CondCtx; per?: PerCtx; result?: number; played?: Card[]; returnUids?: number[];
+    contrib?: Map<number, number>; blocked?: number; heroShieldLeft?: number;
+  }): void {
+    for (const ref of rulesFor(this.spells, hook, o.phase)) {
+      if (this.firing.has(ref.key)) continue; // защита от рекурсии onStatusApplied
+      if (!condOk(ref.rule.if, o.cond ?? {})) continue;
+      const lim = ref.rule.limit;
+      if (lim?.perTurn !== undefined && (this.turnCount.get(ref.key) ?? 0) >= lim.perTurn) continue;
+      if (lim?.perBattle !== undefined && (this.battleCount.get(ref.key) ?? 0) >= lim.perBattle) continue;
+      this.turnCount.set(ref.key, (this.turnCount.get(ref.key) ?? 0) + 1);
+      this.battleCount.set(ref.key, (this.battleCount.get(ref.key) ?? 0) + 1);
+      this.firing.add(ref.key);
+      try {
+        for (const a of ref.rule.do) this.exec(ref, a, ev, o);
+      } finally {
+        this.firing.delete(ref.key);
+      }
+    }
+  }
+
+  private exec(ref: RuleRef, a: SpellAction, ev: BEvent[], o: {
+    per?: PerCtx; result?: number; played?: Card[]; returnUids?: number[]; contrib?: Map<number, number>; blocked?: number; heroShieldLeft?: number;
+  }): void {
+    const say = (text: string) => ev.push({ k: 'spell', slot: ref.slot, text });
+    const per: PerCtx = { ...o.per, spellsRight: Math.max(0, this.spells.length - 1 - ref.slot), stored: this.stored[ref.spell.id] ?? 0,
+      cursedInHand: this.hand.filter((c) => this.isCursed(c.uid)).length };
+    switch (a.type) {
+      case 'applyStatus': {
+        if (!a.status) break;
+        const v = perValue({ ...a, value: a.amount ?? a.value }, per);
+        if (v <= 0) break;
+        say(fmt(STR.v2.fxStatus, { name: statusName(a.status), v }));
+        this.applyStatus(a.status, v, ev);
+        break;
+      }
+      case 'burnTick': {
+        const n = this.enemy.st('burn');
+        if (n <= 0) break;
+        const d = this.enemy.damageDirect(n);
+        say(fmt(STR.v2.fxTick, { v: d }));
+        ev.push({ k: 'enemyDamage', amount: d, hp: this.enemy.hp, source: 'burn' });
+        this.fire('onBurnTick', ev, { cond: { enemy: this.enemy.status } });
+        if (a.decay) this.enemy.setSt('burn', Math.floor(n * Math.max(BURN?.decayFactor ?? 0.5, this.rules.burnDecayFactor ?? 0)));
+        break;
+      }
+      case 'carryShield': {
+        const v = Math.floor((o.result ?? 0) * Math.min(1, a.ratio ?? 0));
+        if (v <= 0) break;
+        this.frozen += v;
+        say(fmt(STR.v2.fxFrozen, { v }));
+        ev.push({ k: 'frozen', amount: v, total: this.frozen });
+        break;
+      }
+      case 'damageEnemy': {
+        const v = Math.floor((o.blocked ?? 0) * (a.ratio ?? 0));
+        if (v <= 0) break;
+        const d = this.enemy.damageDirect(v);
+        say(fmt(STR.v2.fxReflect, { v: d }));
+        ev.push({ k: 'enemyDamage', amount: d, hp: this.enemy.hp, source: 'reflect' });
+        break;
+      }
+      case 'storePower': {
+        const v = Math.min(a.max ?? Infinity, Math.floor((o.heroShieldLeft ?? 0) * (a.ratio ?? 0)));
+        this.stored[ref.spell.id] = Math.max(0, v);
+        if (v > 0) say(fmt(STR.v2.spellStored, { v }));
+        break;
+      }
+      case 'clearStored':
+        this.stored[ref.spell.id] = 0;
+        break;
+      case 'returnRune': {
+        const played = (o.played ?? []).filter((c) => !this.isCursed(c.uid) && !c.props.includes('smolder'));
+        if (!played.length || !o.returnUids) break;
+        // сильнейшая по вкладу; при равенстве — левее
+        const val = (c: Card) => o.contrib?.get(c.uid) ?? this.runePowerNow(c);
+        let best = played[0];
+        for (const c of played) if (val(c) > val(best)) best = c;
+        o.returnUids.push(best.uid);
+        say(STR.v2.fxReturn);
+        break;
+      }
+      case 'draw': {
+        const got = this.drawCards(a.count ?? 0, ev, true);
+        if (got.length) say(fmt(STR.v2.fxDraw, { v: got.length }));
+        break;
+      }
+      case 'energyNow': {
+        const v = a.value ?? 0;
+        this.energy = Math.max(0, this.energy + v);
+        say(fmt(STR.v2.fxEnergy, { v }));
+        ev.push({ k: 'energy', amount: v, next: false });
+        break;
+      }
+      case 'energyNext': {
+        const v = a.value ?? 0;
+        this.energyNextBonus += v;
+        say(fmt(STR.v2.fxEnergyNext, { v }));
+        break;
+      }
+      case 'loseHp':
+        say(fmt(STR.v2.hpLoss, { v: a.value ?? 0 }));
+        this.loseHp(a.value ?? 0, ev);
+        break;
+      case 'gold': {
+        const g = a.value ?? 0;
+        this.hero.gold = Math.max(0, this.hero.gold + g);
+        say(fmt(STR.v2.fxGold, { v: g }));
+        ev.push({ k: 'gold', amount: g });
+        break;
+      }
+      case 'curseHand':
+        say(STR.v2.fxCurse);
+        this.curseRunes(a.count ?? 1, this.turn, ev);
+        break;
+    }
+  }
+}

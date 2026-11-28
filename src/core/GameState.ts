@@ -1,5 +1,6 @@
-import { ENEMIES, EVENTS, RARITIES, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById } from './data';
+import { ENEMIES, EVENTS, RARITIES, ROUTE_LAYERS, RULES, SHOP, SPELLS, actOf, enemyById } from './data';
 import { createDeck } from './deck';
+import { battleEndGold, handSizeOf } from './spells';
 import type { Card, EnemyDef, EventOutcome, Rarity, RouteNode, SpellDef } from './types';
 
 /** Состояние забега (без Phaser-зависимостей). */
@@ -15,6 +16,8 @@ export class GameState {
   prevChoice = -1;
   deck: Card[] = createDeck();
   spells: SpellDef[] = [];
+  /** Мастерство: «реакция.фаза» и «affinity.стихия» → уровень (нет ключа — 1). Сбрасывается вместе с забегом. */
+  mastery: Record<string, number> = {};
   rerolls = 0;
   /** id событий, уже пройденных в этом забеге (каждое событие — не чаще раза за забег). */
   visitedEvents: string[] = [];
@@ -94,10 +97,14 @@ export class GameState {
     return this.enemyOf(this.current);
   }
 
+  /** Размер руки: phases.handSize + правила handSize заклинаний (Пустая корона −1). */
   get handSize(): number {
-    let size = RULES.handSize;
-    for (const s of this.spells) if (s.penalty?.type === 'handSizeMinus') size -= s.penalty.value;
-    return Math.max(3, size);
+    return handSizeOf(this.spells);
+  }
+
+  /** Акт по слою маршрута (энергия хода 3/4/5). */
+  get act(): { act: number; name: string; energy: number } {
+    return actOf(this.node);
   }
 
   advance(): void {
@@ -115,18 +122,15 @@ export class GameState {
     return this.hp - before;
   }
 
-  /** Награды после победы, включая пассивные заклинания и «проценты» за накопленное золото. */
-  applyVictory(): { gold: number; heal: number } {
-    let gold = this.enemy.reward;
-    let heal = 0;
-    for (const s of this.spells) {
-      if (s.effect.type === 'goldOnWin') gold += s.effect.value;
-      if (s.effect.type === 'healOnWin') heal += s.effect.value;
-      if (s.penalty?.type === 'goldLossOnWin') gold -= s.penalty.value;
-    }
+  /**
+   * Награды после победы: награда врага + правила onBattleEnd заклинаний (Кошель пилигрима, Долговая расписка)
+   * + «проценты» за накопленное золото. turns — номер хода, в котором враг погиб.
+   */
+  applyVictory(turns: number): { gold: number; heal: number } {
+    let gold = this.enemy.reward + battleEndGold(this.spells, true, turns);
     gold += Math.min(RULES.interestMax, Math.floor(this.gold / RULES.interestPer));
     this.gold = Math.max(0, this.gold + gold);
-    return { gold, heal: this.heal(heal) };
+    return { gold, heal: 0 };
   }
 
   randomSpell(rarity?: Rarity, rnd: () => number = Math.random): SpellDef | null {
