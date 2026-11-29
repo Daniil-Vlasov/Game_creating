@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { RARITIES, RULES, STR } from '../core/data';
+import { RARITIES, RULES, STR, archetypeById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
@@ -12,7 +12,7 @@ export type ItemMode = 'shop' | 'battle';
 
 const DEPTH = 950;
 const WIN_W = 392;
-const WIN_H = 212;
+const WIN_H = 276;
 
 /** Описание заклинания делится на эффект и проклятие (в JSON они в одной строке через «Проклятие:»). */
 function splitDesc(desc: string): { effect: string; curse: string } {
@@ -95,7 +95,34 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
     layer.add(ct);
     y = ct.y + ct.height + 8;
   }
-  layer.add(txt(scene, cx, Math.max(y + 4, top + 140), STR.itemOrder, FS.body, ui.textDim));
+  // Архетипы (связки): цветные плашки; затем позиция в ряду и связанные заклинания владельца
+  if (spell.archetypes.length > 0) {
+    layer.add(txt(scene, left, y + 5, STR.v2.itemArchetypes, FS.body, ui.textDim, [0, 0.5]));
+    let ax = left + STR.v2.itemArchetypes.length * 8 + 8;
+    for (const id of spell.archetypes) {
+      const a = archetypeById(id);
+      if (!a) continue;
+      const ac = Phaser.Display.Color.HexStringToColor(a.color).color;
+      const cw = a.name.length * 8 + 10;
+      layer.add(scene.add.rectangle(ax, y + 5, cw + 2, 14, 0x120a0e).setOrigin(0, 0.5));
+      layer.add(scene.add.rectangle(ax + 1, y + 5, cw, 12, ac).setOrigin(0, 0.5));
+      layer.add(txt(scene, ax + 1 + cw / 2, y + 6, a.name, FS.body, '#120a0e'));
+      ax += cw + 8;
+    }
+    y += 20;
+    const mates = game.spells.filter((o, i) => i !== index && o.archetypes.some((id) => spell.archetypes.includes(id))).map((o) => o.name);
+    if (mates.length > 0) {
+      const mt = txt(scene, left, y, fmt(STR.v2.itemSynergy, { list: mates.join(', ') }), FS.body, light ? '#2a6a3a' : '#8ae0a0', [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
+      layer.add(mt);
+      y = mt.y + mt.height + 6;
+    }
+  }
+  if (spell.slotHint) {
+    const ht = txt(scene, left, y, `${STR.v2.itemSlotHint} ${spell.slotHint}`, FS.body, ui.textDim, [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
+    layer.add(ht);
+    y = ht.y + ht.height + 6;
+  }
+  layer.add(txt(scene, cx, Math.min(Math.max(y + 6, top + 140), top + WIN_H - 52), STR.itemOrder, FS.body, ui.textDim));
 
   // Кнопки
   const by = top + WIN_H - 26;

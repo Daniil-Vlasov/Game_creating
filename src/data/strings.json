@@ -201,6 +201,32 @@
     "phaseShort": {
       "atk": "Атака",
       "def": "Защита"
-    }
+    },
+    "reqSingle": "Одна руна",
+    "reqPure": "Только {a}",
+    "reqPair": "{a} + {b}",
+    "reqCircle": "Все 4 стихии",
+    "reactionsNext": "Далее",
+    "reactionsPrev": "Назад",
+    "reactionsPage": "{n}/{m}",
+    "reactionsClose": "Закрыть",
+    "reactionBase": "баз. {p}x{m}",
+    "reactionNow": "сейчас ур.{n}",
+    "statusesTitle": "Статусы",
+    "traitLabel": "Черта",
+    "noStatuses": "Статусов нет",
+    "energyShort2": "{e}/{m}",
+    "reforgeMode": "Переплавка: выбери руны",
+    "reforgeCostLine": "Цена: {c} эн.",
+    "phaseTurn": "{phase} · ход {n}",
+    "previewEmpty": "Выбери руны",
+    "foreignNote": "чужая фаза: половина Силы",
+    "levelBonusNote": "+{v} ур.",
+    "silencedNote": "Немота: реакции молчат",
+    "heroStatusShield": "Щит {v}",
+    "drainedNote": "Следующий ход: -{v} эн.",
+    "carryNote": "Запас {v}",
+    "itemNoArchetype": "Без связки",
+    "itemWinTapHint": "Коснись вне окна — закрыть"
   }
 }

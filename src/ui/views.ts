@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { RARITIES, RUNES, STR, elementById, isAttackElement } from '../core/data';
+import { RARITIES, STR, elementById, isAttackElement, propById, runeByRank } from '../core/data';
 import type { Card, Rarity, SpellDef } from '../core/types';
 import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
@@ -36,7 +36,7 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   const powerText = txt(scene, -CARD_W / 2 + 6, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 2);
   const caption = txt(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10');
   const propText = txt(scene, 0, top + L.propY, '', FS.body, '#3a2414').setVisible(false);
-  const runeName = RUNES.find((r) => r.power === card.power)?.name ?? STR.runeFallback;
+  const runeName = runeByRank(card.rank)?.name ?? STR.runeFallback;
   const name = txt(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#fff0d4');
   // Камень энергии (v0.4): правый верх плашки
   const costGem = scene.add.container(CARD_W / 2 - 11, top + L.headerTop + L.headerH / 2).setVisible(false);
@@ -49,6 +49,21 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   c.costGem = costGem;
   c.setSize(CARD_W, CARD_H);
   return c;
+}
+
+/** Короткое имя свойства руны для строки на карте (≤ 7 символов при 8 px). */
+export function propLabel(id: string | undefined): string {
+  const p = id ? propById(id) : undefined;
+  return p ? (p.short ?? p.name).slice(0, 7) : '';
+}
+
+/** Боевая информация на карте: цена в энергии (камень), текущая Сила (Рост/износ), свойство ранга. */
+export function decorateCard(v: CardView, o: { cost: number; power: number; cursed: boolean }): void {
+  v.powerText.setText(String(o.power));
+  v.propText.setText(propLabel(v.card.props[0])).setVisible(v.card.props.length > 0 && !o.cursed);
+  v.costGem.setVisible(o.cost > 0);
+  const label = v.costGem.list[2] as PixText | undefined;
+  label?.setText(String(o.cost));
 }
 
 /** Мини-руна 40×52 (выбор руны из колоды): Сила 16 px + иконка стихии. */

@@ -101,6 +101,8 @@ const INTENT_ICONS: Record<string, { rows: string[]; colors: Record<string, stri
   'intent-heal': { rows: ['...aaa...', '...aba...', '...aba...', 'aaaabaaaa', 'abbbbbbba', 'aaaabaaaa', '...aba...', '...aba...', '...aaa...'], colors: { a: '#1a5a2a', b: '#60e070' } },
   'intent-steal': { rows: ['...a.a...', '....a....', '...aaa...', '..abbba..', '.abbcbba.', 'abbcccbba', 'abbbcbbba', 'abbbbbbba', '.aaaaaaa.'], colors: { a: '#4a2a10', b: '#a07040', c: '#ffd040' } },
   'intent-multi': { rows: ['a..a..a..', 'a..a..a..', '.a..a..a.', '.a..a..a.', '.a..a..a.', '..a..a..a', '..a..a..a', '..b..b..b', '.........'], colors: { a: '#ffe0e0', b: '#e03030' } },
+  'intent-silence': { rows: ['.aaaaaaa.', 'a.......a', 'a.b...b.a', 'a..b.b..a', 'a...b...a', 'a..b.b..a', 'a.b...b.a', '.aaaaaaa.', '...a.....'], colors: { a: '#b8b8d0', b: '#ff5050' } },
+  'intent-drain': { rows: ['....aaa..', '...aaa...', '..aaa....', '.aaaaaa..', '....aa...', '...aa....', '..aa.....', '..a......', '.........'], colors: { a: '#4ab0ff' } },
 };
 
 export const ELEMENT_ICON: Record<string, string> ={ fire: 'flame', air: 'wind', earth: 'rock', water: 'drop' };

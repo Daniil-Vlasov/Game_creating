@@ -121,20 +121,21 @@ export class ScoreRow {
     this.parts.forEach((p) => (p as unknown as Phaser.GameObjects.Components.Visible).setVisible(on));
   }
 
-  set(t: Track): void {
+  /** total — итог фазы, если он отличается от Сила × Множ. (множители фазы: Щит ×, Уязвимость). */
+  set(t: Track, total?: number): void {
     this.power.set(t.power);
     this.mult.set(t.mult);
-    this.setTotal(t);
+    this.setTotal(t, total);
   }
 
-  setTotal(t: Track): void {
+  setTotal(t: Track, total?: number): void {
     this.scene.tweens.killTweensOf(this.total);
-    this.total.setScale(1).setY(this.baseY).setAlpha(1).setText(String(Math.round(t.power * t.mult)));
+    this.total.setScale(1).setY(this.baseY).setAlpha(1).setText(String(total ?? Math.round(t.power * t.mult)));
   }
 
   /** Финальный «удар» итога: число влетает крупным и оседает. */
-  slam(t: Track, tier: 0 | 1 | 2, delay = 0): void {
-    const v = Math.round(t.power * t.mult);
+  slam(t: Track, tier: 0 | 1 | 2, delay = 0, total?: number): void {
+    const v = total ?? Math.round(t.power * t.mult);
     this.total.setText('').setScale(1);
     this.scene.time.delayedCall(delay, () => {
       this.total.setText(String(v)).setAlpha(1).setScale(1.5 + tier).setY(this.baseY);
