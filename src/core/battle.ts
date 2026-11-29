@@ -98,6 +98,8 @@ export class Battle {
   energy = 0;
   carry = 0;
   drained = 0;
+  /** Истощение, применённое в этом ходу (бьёт и по запасу Защиты). */
+  drainNow = 0;
   /** energyNext: прибавка к запасу в конце хода сверх carryMax. */
   energyNextBonus = 0;
   heroShield = 0;
@@ -208,7 +210,8 @@ export class Battle {
   }
 
   private startTurn(ev: BEvent[]): void {
-    this.energy = Math.max(0, this.actEnergy + this.carry - this.drained);
+    this.drainNow = this.drained;
+    this.energy = Math.max(0, this.actEnergy + this.carry - this.drainNow);
     this.carry = 0;
     this.drained = 0;
     this.heroShield = this.nextShield;
@@ -463,8 +466,18 @@ export class Battle {
     });
     this.afterPhase(phase, played, returnUids, ev);
     for (const c of played) this.playedThisTurn.add(c.uid);
-    if (!this.checkEnd(ev)) this.phase = phase === 'atk' ? 'def' : 'enemy';
+    if (!this.checkEnd(ev)) this.nextPhase(phase);
     return { score, events: ev };
+  }
+
+  /** Переход после фазы: у Защиты свой запас энергии (9 + 9 за ход). */
+  private nextPhase(phase: Phase): void {
+    if (phase === 'atk') {
+      this.phase = 'def';
+      this.energy = Math.max(0, this.actEnergy - this.drainNow);
+    } else {
+      this.phase = 'enemy';
+    }
   }
 
   /** Пропустить фазу: ничего не тратится, onPhaseEnd с runes = 0. */
@@ -477,7 +490,7 @@ export class Battle {
       cond: { reaction: null, runes: 0, enemy: this.enemy.snapshot() },
       per: { runesPlayed: 0, energyLeft: this.energy, enemy: this.enemy.snapshot() },
     });
-    if (!this.checkEnd(ev)) this.phase = phase === 'atk' ? 'def' : 'enemy';
+    if (!this.checkEnd(ev)) this.nextPhase(phase);
     return ev;
   }
 
@@ -646,6 +659,8 @@ export class Battle {
 
   private heroStatus(id: string, amount: number, ev: BEvent[]): number {
     if (amount <= 0) return 0;
+    amount += this.rules.statusBonus[id] ?? 0;
+    if (id === 'fog') this.fogCut = Math.max(this.fogCut, FOG?.cut ?? 0.5);
     const max = statusById(id)?.maxStack ?? 999;
     let total = 0;
     if (id === 'thorns') total = this.thorns = Math.min(max, this.thorns + amount);
@@ -987,6 +1002,10 @@ export class Battle {
         ev.push({ k: 'gold', amount: g });
         break;
       }
+      case 'heal':
+        if ((a.value ?? 0) > 0) say(fmt(STR.v2.fxHeal, { v: a.value ?? 0 }));
+        this.healHero(a.value ?? 0, ev);
+        break;
       case 'curseHand':
         say(STR.v2.fxCurse);
         this.curseRunes(a.count ?? 1, this.turn, ev);

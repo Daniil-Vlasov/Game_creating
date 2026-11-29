@@ -230,8 +230,8 @@ export class BattleScene extends Phaser.Scene {
     // Панель подсчёта: фаза, реакция, «Сила × Множ. = ИТОГ», цена и исход
     panel(this, W / 2, 150, 252, 88, 0.9);
     const ui = uiPalette(d);
-    this.phaseLabel = txt(this, W / 2, 114, '', FS.body, ATK_COLOR).setStroke('#000000', 2);
-    this.reactionText = txt(this, W / 2, 127, STR.v2.selectHintV2, FS.title, ui.text).setWordWrapWidth(240);
+    this.phaseLabel = txt(this, W / 2, 116, '', FS.body, ATK_COLOR).setStroke('#000000', 2);
+    this.reactionText = txt(this, W / 2, 128, STR.v2.selectHintV2, FS.title, ui.text);
     this.scoreHeads = [
       txt(this, W / 2 - 56, 140, STR.power, FS.body, ui.textDim),
       txt(this, W / 2 + 4, 140, STR.mult, FS.body, ui.textDim),
@@ -402,8 +402,16 @@ export class BattleScene extends Phaser.Scene {
     this.updateIntent(false);
   }
 
+  /** Название реакции в одну строку: если шире панели — сжимается, чтобы не налезать на соседние подписи. */
+  private setReaction(text: string): Phaser.GameObjects.Text {
+    this.reactionText.setText(text).setScale(1);
+    const w = this.reactionText.width;
+    if (w > 236) this.reactionText.setScale(236 / w);
+    return this.reactionText;
+  }
+
   private updateEnergy(cost = 0): void {
-    this.energyText.setText(String(Math.max(0, this.b.energy - cost)));
+    this.energyText.setText(`${Math.max(0, this.b.energy - cost)}/${this.b.actEnergy}`);
     this.energyText.setColor(cost > 0 ? '#ffffff' : ENERGY_COLOR);
   }
 
@@ -441,7 +449,7 @@ export class BattleScene extends Phaser.Scene {
     this.outcomeLine.setText('');
     if (this.mode === 'reforge') {
       this.setRowsVisible(false);
-      this.reactionText.setText(STR.v2.reforge);
+      this.setReaction(STR.v2.reforge);
       this.costLine.setText(fmt(STR.v2.reforgeCostLine, { c: b.reforgeCost }));
       this.hintText.setText(fmt(STR.v2.reforgeHint, { c: b.reforgeCost > 0 ? b.reforgeCost : STR.v2.reforgeFree }));
       this.confirmBtn.setEnabled(cards.length >= 1 && cards.length <= REFORGE.maxRunes);
@@ -451,7 +459,7 @@ export class BattleScene extends Phaser.Scene {
     const p = cards.length > 0 ? b.preview(cards.map((c) => c.uid)) : null;
     if (!p) {
       this.setRowsVisible(false);
-      this.reactionText.setText(b.hand.length > 0 ? STR.v2.selectHintV2 : STR.v2.noRunesLeft).setScale(1);
+      this.setReaction(b.hand.length > 0 ? STR.v2.selectHintV2 : STR.v2.noRunesLeft);
       this.costLine.setText(b.carry > 0 ? fmt(STR.v2.carryNote, { v: b.carry }) : '');
       this.confirmBtn.setEnabled(false);
       this.updateEnergy();
@@ -460,7 +468,7 @@ export class BattleScene extends Phaser.Scene {
     const sc = p.score;
     this.setRowsVisible(true, phase);
     (phase === 'atk' ? this.atkRow : this.defRow).set(sc.track, sc.total);
-    this.reactionText.setText(`${sc.name} ${fmt(STR.v2.reactionLevel, { n: sc.level })}`);
+    this.setReaction(`${sc.name} ${fmt(STR.v2.reactionLevel, { n: sc.level })}`);
     this.updateEnergy(p.cost);
     this.costLine.setText(p.affordable ? fmt(STR.v2.energyLeft, { v: p.energyLeft }) : STR.v2.noEnergy);
     if (phase === 'atk') {
@@ -612,7 +620,7 @@ export class BattleScene extends Phaser.Scene {
     const rowColor = s.phase === 'atk' ? 0xff7a5a : 0x7ab8ff;
 
     this.setRowsVisible(true, s.phase);
-    this.reactionText.setText(`${s.name} ${fmt(STR.v2.reactionLevel, { n: s.level })}`);
+    this.setReaction(`${s.name} ${fmt(STR.v2.reactionLevel, { n: s.level })}`);
     row.set(zero);
     row.total.setText('...');
     let prev: Track = zero;

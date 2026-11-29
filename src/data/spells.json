@@ -37,8 +37,7 @@
       "archetypes": ["burn"],
       "desc": "Атака Огнём, Пожаром или Магмой: ещё Горение +5",
       "effect": [
-        { "trigger": "onPhaseEnd", "phase": "atk", "if": { "reaction": ["fire", "blaze", "magma"] },
-          "do": [ { "type": "applyStatus", "status": "burn", "amount": 5 } ] }
+        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"reaction": ["fire", "blaze", "magma"]}, "do": [{"type": "applyStatus", "status": "burn", "amount": 5}]}
       ]
     },
     {
@@ -46,7 +45,7 @@
       "archetypes": ["storm"],
       "desc": "Любое Промокание врага держится на 1 ход дольше",
       "effect": [
-        { "trigger": "passive", "do": [ { "type": "statusBonus", "status": "soak", "amount": 1 } ] }
+        {"trigger": "passive", "do": [{"type": "statusBonus", "status": "soak", "amount": 1}]}
       ]
     },
     {
@@ -54,17 +53,15 @@
       "archetypes": ["bulwark"],
       "desc": "Защита: Шипы +3 за каждую сыгранную руну",
       "effect": [
-        { "trigger": "onPhaseEnd", "phase": "def",
-          "do": [ { "type": "applyStatus", "status": "thorns", "amount": 3, "per": "runesPlayed" } ] }
+        {"trigger": "onPhaseEnd", "phase": "def", "do": [{"type": "applyStatus", "status": "thorns", "amount": 3, "per": "runesPlayed"}]}
       ]
     },
     {
       "id": "nightLantern", "name": "Ночной фонарь", "rarity": "common", "price": 4, "icon": "lantern",
       "archetypes": ["thrift"],
-      "desc": "+1 Множ. Атаки и Щита за неистраченную энергию",
+      "desc": "+1 Множ. за каждые 2 неистраченные энергии (до +4)",
       "effect": [
-        { "trigger": "onScore", "phase": "both",
-          "do": [ { "type": "addMult", "value": 1, "per": "energyLeft" } ] }
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 1, "per": "energyLeft", "div": 2, "max": 4}]}
       ]
     },
     {
@@ -72,8 +69,7 @@
       "archetypes": ["thrift"],
       "desc": "Победа за N ходов: +(7 − N) золота, минимум 1",
       "effect": [
-        { "trigger": "onBattleEnd", "if": { "win": true },
-          "do": [ { "type": "gold", "value": 7, "minusPer": "turns", "min": 1 } ] }
+        {"trigger": "onBattleEnd", "if": {"win": true}, "do": [{"type": "gold", "value": 7, "minusPer": "turns", "min": 1}]}
       ]
     },
     {
@@ -81,7 +77,7 @@
       "archetypes": ["echo", "thrift"],
       "desc": "Побег (Росток) добирает 2 руны вместо 1",
       "effect": [
-        { "trigger": "passive", "do": [ { "type": "propParam", "prop": "sprout", "param": "draw", "value": 2 } ] }
+        {"trigger": "passive", "do": [{"type": "propParam", "prop": "sprout", "param": "draw", "value": 2}]}
       ]
     },
     {
@@ -90,8 +86,7 @@
       "slotHint": "Сильнее слева: считает заклинания правее",
       "desc": "+3 Силы Атаки за каждое заклинание правее",
       "effect": [
-        { "trigger": "onScore", "phase": "atk",
-          "do": [ { "type": "addPower", "value": 3, "per": "spellsRight" } ] }
+        {"trigger": "onScore", "phase": "atk", "do": [{"type": "addPower", "value": 3, "per": "spellsRight"}]}
       ]
     },
     {
@@ -99,18 +94,55 @@
       "archetypes": ["echo"],
       "desc": "Звезда или руна, сыгранная 2-й раз за ход: +3 Множ.",
       "effect": [
-        { "trigger": "onScore", "phase": "both", "if": { "echoPlay": true },
-          "do": [ { "type": "addMult", "value": 3 } ] }
+        {"trigger": "onScore", "phase": "both", "if": {"echoPlay": true}, "do": [{"type": "addMult", "value": 3}]}
       ]
     },
-
+    {
+      "id": "featherCharm", "name": "Перо ворона", "rarity": "common", "price": 4, "icon": "feather",
+      "archetypes": ["thrift", "echo"],
+      "desc": "Атака 1–2 рунами: добери 1 руну",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"runes": {"min": 1, "max": 2}}, "do": [{"type": "draw", "count": 1}]}
+      ]
+    },
+    {
+      "id": "ironKettle", "name": "Походный котёл", "rarity": "common", "price": 4, "icon": "kettle",
+      "archetypes": ["bulwark"],
+      "desc": "Защита 3+ рунами: Туман — следующий удар врага −50 %",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "def", "if": {"runes": {"min": 3}}, "do": [{"type": "applyStatus", "status": "fog", "amount": 1}]}
+      ]
+    },
+    {
+      "id": "flintSpark", "name": "Кремень", "rarity": "common", "price": 4, "icon": "flint",
+      "archetypes": ["burn"],
+      "desc": "Атака ровно одной руной: Горение +8",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"runes": {"min": 1, "max": 1}}, "do": [{"type": "applyStatus", "status": "burn", "amount": 8}]}
+      ]
+    },
+    {
+      "id": "dewLeaf", "name": "Роса на листе", "rarity": "common", "price": 4, "icon": "leaf",
+      "archetypes": ["storm", "bulwark"],
+      "desc": "Защита: враг Промок на 1 ход",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "def", "if": {"runes": {"min": 1}}, "do": [{"type": "applyStatus", "status": "soak", "amount": 1}]}
+      ]
+    },
+    {
+      "id": "herbPouch", "name": "Мешочек трав", "rarity": "common", "price": 4, "icon": "herb",
+      "archetypes": ["bulwark", "thrift"],
+      "desc": "Защита: +3 HP",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "def", "if": {"runes": {"min": 1}}, "do": [{"type": "heal", "value": 3}]}
+      ]
+    },
     {
       "id": "bellows", "name": "Кузнечные мехи", "rarity": "uncommon", "price": 6, "icon": "bellows",
       "archetypes": ["burn"],
       "desc": "+1 Силы Атаки за каждые 2 Горения врага (до 25)",
       "effect": [
-        { "trigger": "onScore", "phase": "atk",
-          "do": [ { "type": "addPower", "value": 1, "per": "enemy.burn", "div": 2, "max": 25 } ] }
+        {"trigger": "onScore", "phase": "atk", "do": [{"type": "addPower", "value": 1, "per": "enemy.burn", "div": 2, "max": 25}]}
       ]
     },
     {
@@ -118,8 +150,7 @@
       "archetypes": ["storm"],
       "desc": "Враг Промок или Оглушён: +3 Множ. Атаки",
       "effect": [
-        { "trigger": "onScore", "phase": "atk", "if": { "enemyAny": ["soak", "stun"] },
-          "do": [ { "type": "addMult", "value": 3 } ] }
+        {"trigger": "onScore", "phase": "atk", "if": {"enemyAny": ["soak", "stun"]}, "do": [{"type": "addMult", "value": 3}]}
       ]
     },
     {
@@ -127,8 +158,7 @@
       "archetypes": ["bulwark"],
       "desc": "Четверть Щита каждой Защиты перейдёт на след. ход",
       "effect": [
-        { "trigger": "onPhaseEnd", "phase": "def", "if": { "runes": { "min": 1 } },
-          "do": [ { "type": "carryShield", "ratio": 0.25 } ] }
+        {"trigger": "onPhaseEnd", "phase": "def", "if": {"runes": {"min": 1}}, "do": [{"type": "carryShield", "ratio": 0.25}]}
       ]
     },
     {
@@ -136,16 +166,15 @@
       "archetypes": ["echo"],
       "desc": "Тлеющие руны (Очаг) возвращаются без износа",
       "effect": [
-        { "trigger": "passive", "do": [ { "type": "propParam", "prop": "smolder", "param": "wear", "value": 0 } ] }
+        {"trigger": "passive", "do": [{"type": "propParam", "prop": "smolder", "param": "wear", "value": 0}]}
       ]
     },
     {
       "id": "humbleNovice", "name": "Скромный послушник", "rarity": "uncommon", "price": 6, "icon": "bowl",
       "archetypes": ["thrift"],
-      "desc": "Атака ровно одной руной: сразу +1 энергия",
+      "desc": "Атака ровно одной руной: сразу добери 2 руны",
       "effect": [
-        { "trigger": "onPhaseEnd", "phase": "atk", "if": { "runes": { "min": 1, "max": 1 } },
-          "do": [ { "type": "energyNow", "value": 1 } ] }
+        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"runes": {"min": 1, "max": 1}}, "do": [{"type": "draw", "count": 2}]}
       ]
     },
     {
@@ -153,16 +182,48 @@
       "archetypes": ["hex"],
       "desc": "Проклятые руны дают ½ своей Силы, а не 0",
       "effect": [
-        { "trigger": "passive", "do": [ { "type": "cursedPowerRatio", "value": 0.5 } ] }
+        {"trigger": "passive", "do": [{"type": "cursedPowerRatio", "value": 0.5}]}
       ]
     },
-
+    {
+      "id": "oakShield", "name": "Дубовый щит", "rarity": "uncommon", "price": 6, "icon": "oak",
+      "archetypes": ["bulwark"],
+      "desc": "Защита 4 рунами: +2 Множ. Щита",
+      "effect": [
+        {"trigger": "onScore", "phase": "def", "if": {"runes": {"min": 4}}, "do": [{"type": "addMult", "value": 2}]}
+      ]
+    },
+    {
+      "id": "loadedDice", "name": "Кости странника", "rarity": "uncommon", "price": 6, "icon": "dice",
+      "archetypes": ["thrift"],
+      "desc": "Атака 3+ рунами: +2 энергии на след. ход",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"runes": {"min": 3}}, "do": [{"type": "energyNext", "value": 2}]}
+      ]
+    },
+    {
+      "id": "glassPrism", "name": "Хрустальная призма", "rarity": "uncommon", "price": 6, "icon": "prism",
+      "archetypes": ["echo"],
+      "slotHint": "Левее множителей «×»",
+      "desc": "Любая парная реакция (две стихии): +2 Множ.",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"reaction": ["blaze", "steam", "magma", "storm", "sand", "mire"]}, "do": [{"type": "addMult", "value": 2}]}
+      ]
+    },
+    {
+      "id": "ashUrn", "name": "Урна с пеплом", "rarity": "uncommon", "price": 6, "icon": "urn",
+      "archetypes": ["burn"],
+      "desc": "Горение тает медленнее: остаётся ¾ вместо ½",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "statusParam", "status": "burn", "param": "decayFactor", "value": 0.75}]}
+      ]
+    },
     {
       "id": "cinderMail", "name": "Пепельная кольчуга", "rarity": "rare", "price": 8, "icon": "mail",
       "archetypes": ["bulwark", "burn"],
       "desc": "Шипы поджигают: каждый удар врага — Горение += Шипы",
       "effect": [
-        { "trigger": "passive", "do": [ { "type": "thornsBurn" } ] }
+        {"trigger": "passive", "do": [{"type": "thornsBurn"}]}
       ]
     },
     {
@@ -170,7 +231,7 @@
       "archetypes": ["burn", "storm"],
       "desc": "Паровой взрыв бьёт в 1.5 раза сильнее",
       "effect": [
-        { "trigger": "passive", "do": [ { "type": "detonationMult", "id": "steamBlast", "value": 1.5 } ] }
+        {"trigger": "passive", "do": [{"type": "detonationMult", "id": "steamBlast", "value": 1.5}]}
       ]
     },
     {
@@ -178,7 +239,7 @@
       "archetypes": ["storm"],
       "desc": "Стойкость после Оглушения — 1 ход, а не 2",
       "effect": [
-        { "trigger": "passive", "do": [ { "type": "statusParam", "status": "stun", "param": "immuneTurns", "value": 1 } ] }
+        {"trigger": "passive", "do": [{"type": "statusParam", "status": "stun", "param": "immuneTurns", "value": 1}]}
       ]
     },
     {
@@ -187,10 +248,8 @@
       "slotHint": "Левее множителей: это Сила, а не Множ.",
       "desc": "½ уцелевшего Щита — в Силу Атаки след. хода",
       "effect": [
-        { "trigger": "onEnemyTurnEnd",
-          "do": [ { "type": "storePower", "from": "heroShieldLeft", "ratio": 0.5, "max": 60 } ] },
-        { "trigger": "onScore", "phase": "atk",
-          "do": [ { "type": "addPower", "per": "stored", "value": 1 }, { "type": "clearStored" } ] }
+        {"trigger": "onEnemyTurnEnd", "do": [{"type": "storePower", "from": "heroShieldLeft", "ratio": 0.5, "max": 60}]},
+        {"trigger": "onScore", "phase": "atk", "do": [{"type": "addPower", "per": "stored", "value": 1}, {"type": "clearStored"}]}
       ]
     },
     {
@@ -199,28 +258,57 @@
       "slotHint": "Сильнее справа: повторяет всё, что левее",
       "desc": "Звезда или повтор руны: заклинания левее — ещё раз",
       "effect": [
-        { "trigger": "onScore", "phase": "both", "if": { "echoPlay": true },
-          "do": [ { "type": "repeatLeft" } ] }
+        {"trigger": "onScore", "phase": "both", "if": {"echoPlay": true}, "do": [{"type": "repeatLeft"}]}
       ]
     },
-
+    {
+      "id": "wideSleeves", "name": "Широкие рукава", "rarity": "rare", "price": 8, "icon": "glove",
+      "archetypes": ["thrift"],
+      "desc": "Рука +1 руна: больше выбор в каждой фазе",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "handSize", "delta": 1}]}
+      ]
+    },
+    {
+      "id": "emberHeart", "name": "Сердце углей", "rarity": "rare", "price": 8, "icon": "heart",
+      "archetypes": ["burn"],
+      "slotHint": "Правее Растопки: жжёт то, что она добавила",
+      "desc": "Начало хода: если враг горит, Горение жжёт ещё раз",
+      "effect": [
+        {"trigger": "onTurnStart", "if": {"enemyAny": ["burn"]}, "do": [{"type": "burnTick", "decay": false}]}
+      ]
+    },
+    {
+      "id": "lightningJar", "name": "Банка с молнией", "rarity": "rare", "price": 8, "icon": "jar",
+      "archetypes": ["storm", "thrift"],
+      "desc": "Враг Промок: +1 энергия на след. ход (раз в ход)",
+      "effect": [
+        {"trigger": "onStatusApplied", "limit": {"perTurn": 1}, "if": {"status": "soak"}, "do": [{"type": "energyNext", "value": 1}]}
+      ]
+    },
+    {
+      "id": "thornWreath", "name": "Колючий венок", "rarity": "rare", "price": 8, "icon": "wreath",
+      "archetypes": ["bulwark"],
+      "desc": "Каждый раз, когда ты получаешь Шипы, их на 3 больше",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "statusBonus", "status": "thorns", "amount": 3}]}
+      ]
+    },
     {
       "id": "pyreCrown", "name": "Венец костра", "rarity": "legendary", "price": 12, "icon": "pyre",
       "archetypes": ["burn"],
       "slotHint": "Правее Растопки: сначала Горение, потом жар",
       "desc": "Атака по горящему: Горение сразу жжёт ещё раз",
       "effect": [
-        { "trigger": "onPhaseEnd", "phase": "atk", "if": { "enemyAny": ["burn"], "runes": { "min": 1 } }, "limit": { "perTurn": 1 },
-          "do": [ { "type": "burnTick", "decay": false } ] }
+        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"enemyAny": ["burn"], "runes": {"min": 1}}, "limit": {"perTurn": 1}, "do": [{"type": "burnTick", "decay": false}]}
       ]
     },
     {
       "id": "eyeOfStorm", "name": "Око бури", "rarity": "legendary", "price": 12, "icon": "eye",
       "archetypes": ["storm", "thrift"],
-      "desc": "Оглушил врага: добери 1 руну и +1 энергия на след. ход",
+      "desc": "Оглушил врага: добери 1 руну и +2 энергии на след. ход",
       "effect": [
-        { "trigger": "onStatusApplied", "if": { "status": "stun" }, "limit": { "perTurn": 1 },
-          "do": [ { "type": "draw", "count": 1 }, { "type": "energyNext", "value": 1 } ] }
+        {"trigger": "onStatusApplied", "if": {"status": "stun"}, "limit": {"perTurn": 1}, "do": [{"type": "draw", "count": 1}, {"type": "energyNext", "value": 2}]}
       ]
     },
     {
@@ -228,8 +316,7 @@
       "archetypes": ["bulwark"],
       "desc": "Половина урона, принятого Щитом, бьёт по врагу",
       "effect": [
-        { "trigger": "onEnemyHit", "if": { "blocked": { "min": 1 } },
-          "do": [ { "type": "damageEnemy", "from": "blocked", "ratio": 0.5 } ] }
+        {"trigger": "onEnemyHit", "if": {"blocked": {"min": 1}}, "do": [{"type": "damageEnemy", "from": "blocked", "ratio": 0.5}]}
       ]
     },
     {
@@ -237,21 +324,19 @@
       "archetypes": ["echo"],
       "desc": "После Атаки сильнейшая её руна вернётся в руку",
       "effect": [
-        { "trigger": "onPhaseEnd", "phase": "atk", "if": { "runes": { "min": 1 } }, "limit": { "perTurn": 1 },
-          "do": [ { "type": "returnRune", "pick": "strongest" } ] }
+        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"runes": {"min": 1}}, "limit": {"perTurn": 1}, "do": [{"type": "returnRune", "pick": "strongest"}]}
       ]
     },
-
     {
       "id": "bloodPact", "name": "Кровавый пакт", "rarity": "cursed", "price": 7, "icon": "skull",
       "archetypes": ["hex"],
       "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
       "desc": "Множ. Атаки ×2.5. Проклятие: −3 HP за каждую Атаку",
       "effect": [
-        { "trigger": "onScore", "phase": "atk", "do": [ { "type": "mulMult", "value": 2.5 } ] }
+        {"trigger": "onScore", "phase": "atk", "do": [{"type": "mulMult", "value": 2.5}]}
       ],
       "penalty": [
-        { "trigger": "onEnergySpent", "phase": "atk", "do": [ { "type": "loseHp", "value": 3 } ] }
+        {"trigger": "onEnergySpent", "phase": "atk", "do": [{"type": "loseHp", "value": 3}]}
       ]
     },
     {
@@ -259,10 +344,10 @@
       "archetypes": ["hex"],
       "desc": "Реакции на 1 уровень выше. Проклятие: рука −1 руна",
       "effect": [
-        { "trigger": "onReaction", "phase": "both", "do": [ { "type": "levelBonus", "value": 1 } ] }
+        {"trigger": "onReaction", "phase": "both", "do": [{"type": "levelBonus", "value": 1}]}
       ],
       "penalty": [
-        { "trigger": "passive", "do": [ { "type": "handSize", "delta": -1 } ] }
+        {"trigger": "passive", "do": [{"type": "handSize", "delta": -1}]}
       ]
     },
     {
@@ -270,10 +355,10 @@
       "archetypes": ["hex"],
       "desc": "+3 Множ. за проклятую в руке. Проклятие: проклинает 1 в ход",
       "effect": [
-        { "trigger": "onScore", "phase": "both", "do": [ { "type": "addMult", "value": 3, "per": "cursedInHand" } ] }
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 3, "per": "cursedInHand"}]}
       ],
       "penalty": [
-        { "trigger": "onTurnStart", "do": [ { "type": "curseHand", "count": 1 } ] }
+        {"trigger": "onTurnStart", "do": [{"type": "curseHand", "count": 1}]}
       ]
     },
     {
@@ -281,21 +366,21 @@
       "archetypes": ["burn", "hex"],
       "desc": "Горение не затухает. Проклятие: пока горит, −3 HP в ход",
       "effect": [
-        { "trigger": "passive", "do": [ { "type": "statusParam", "status": "burn", "param": "decayFactor", "value": 1 } ] }
+        {"trigger": "passive", "do": [{"type": "statusParam", "status": "burn", "param": "decayFactor", "value": 1}]}
       ],
       "penalty": [
-        { "trigger": "onTurnStart", "if": { "enemyAny": ["burn"] }, "do": [ { "type": "loseHp", "value": 3 } ] }
+        {"trigger": "onTurnStart", "if": {"enemyAny": ["burn"]}, "do": [{"type": "loseHp", "value": 3}]}
       ]
     },
     {
       "id": "debtNote", "name": "Долговая расписка", "rarity": "cursed", "price": 7, "icon": "scroll",
       "archetypes": ["thrift", "hex"],
-      "desc": "+1 энергия каждый ход. Проклятие: −5 золота за победу",
+      "desc": "Рука +2 руны. Проклятие: −5 золота за победу",
       "effect": [
-        { "trigger": "onTurnStart", "do": [ { "type": "energyNow", "value": 1 } ] }
+        {"trigger": "passive", "do": [{"type": "handSize", "delta": 2}]}
       ],
       "penalty": [
-        { "trigger": "onBattleEnd", "if": { "win": true }, "do": [ { "type": "gold", "value": -5 } ] }
+        {"trigger": "onBattleEnd", "if": {"win": true}, "do": [{"type": "gold", "value": -5}]}
       ]
     }
   ]

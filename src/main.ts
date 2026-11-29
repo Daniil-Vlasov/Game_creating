@@ -5,6 +5,7 @@ import { WalkScene } from './scenes/WalkScene';
 import { BattleScene } from './scenes/BattleScene';
 import { ShopScene } from './scenes/ShopScene';
 import { EncounterScene } from './scenes/EncounterScene';
+import { game as runState } from './core/GameState';
 import { FONT_FAMILY, H, W } from './ui/widgets';
 import '@fontsource/press-start-2p/400.css';
 import './pwa';
@@ -20,7 +21,8 @@ async function loadFonts(): Promise<void> {
   await Promise.race([load.catch(() => undefined), timeout]);
 }
 
-void loadFonts().then(() => new Phaser.Game({
+void loadFonts().then(() => {
+  const g = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: W,
@@ -31,7 +33,10 @@ void loadFonts().then(() => new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
   scene: [BootScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene],
-}));
+  });
+  // QA (только dev-сервер): window.__game / window.__run для плейтеста
+  if (import.meta.env.DEV) Object.assign(window, { __game: g, __run: runState });
+});
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { RARITIES, RULES, SHOP, STR } from '../core/data';
+import { RARITIES, RULES, SHOP, STR, archetypeById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { SpellDef } from '../core/types';
@@ -70,8 +70,9 @@ export class ShopScene extends Phaser.Scene {
           this.add.rectangle(x, y - 96, 182, 12, rc),
           txt(this, x, y - 95, rar.name, FS.body, '#120a0e'),
           spellView(this, x, y - 60, s),
-          txt(this, x, y - 26, s.name, FS.body, ui.text).setWordWrapWidth(180),
-          txt(this, x, y - 10, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1a9a' : '#d890ff') : ui.text, [0.5, 0]).setWordWrapWidth(180),
+          txt(this, x, y - 30, s.name, FS.body, ui.text).setWordWrapWidth(184),
+          ...this.archetypeChips(s, x, y - 17),
+          txt(this, x, y - 2, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1a9a' : '#d890ff') : ui.text, [0.5, 0]).setWordWrapWidth(180),
           button(this, x, y + 84, 132, 28, fmt(STR.price, { p: s.price }), () => this.buy(i)),
         );
       } else {
@@ -79,6 +80,23 @@ export class ShopScene extends Phaser.Scene {
       }
       this.offerLayer.add(items);
     });
+  }
+
+  /** Цветные подписи архетипов («Пожарище · Гроза») и метка «Пассивка» — видно, к какой сборке тянется заклинание. */
+  private archetypeChips(s: SpellDef, x: number, y: number): Phaser.GameObjects.GameObject[] {
+    const out: Phaser.GameObjects.GameObject[] = [];
+    const tags: { name: string; color: string }[] = s.archetypes.map((id) => archetypeById(id)).filter((a): a is NonNullable<typeof a> => !!a).map((a) => ({ name: a.name, color: a.color }));
+    if (s.effect.some((r) => r.trigger === 'passive')) tags.push({ name: STR.passiveTag, color: '#c8c8c8' });
+    const gap = 8;
+    const labels = tags.map((t) => txt(this, 0, y, t.name, FS.body, t.color).setStroke('#120a0e', 2));
+    const total = labels.reduce((w, l) => w + l.width, 0) + gap * Math.max(0, labels.length - 1);
+    let cx = x - total / 2;
+    labels.forEach((l) => {
+      l.setOrigin(0, 0.5).setX(cx);
+      cx += l.width + gap;
+      out.push(l);
+    });
+    return out;
   }
 
   private renderOwned(): void {

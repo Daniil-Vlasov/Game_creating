@@ -14,7 +14,7 @@
       "name": "Луговой слизень",
       "trait": "Прячется в слизи и затягивает раны",
       "traits": [],
-      "hp": 200,
+      "hp": 800,
       "attack": [
         30,
         36
@@ -31,19 +31,19 @@
         "list": [
           {
             "type": "attack",
-            "value": 15
+            "value": 39
           },
           {
             "type": "block",
-            "value": 40
+            "value": 160
           },
           {
             "type": "attack",
-            "value": 18
+            "value": 46
           },
           {
             "type": "heal",
-            "value": 30
+            "value": 120
           }
         ]
       }
@@ -53,7 +53,7 @@
       "name": "Гоблин с тракта",
       "trait": "Режет ножом и шарит по карманам",
       "traits": [],
-      "hp": 380,
+      "hp": 1500,
       "attack": [
         25,
         70
@@ -70,18 +70,18 @@
         "list": [
           {
             "type": "attack",
-            "value": 18,
+            "value": 46,
             "weight": 3
           },
           {
             "type": "steal",
             "gold": 3,
-            "value": 12,
+            "value": 30,
             "weight": 2
           },
           {
             "type": "heavy",
-            "value": 35,
+            "value": 90,
             "weight": 1
           }
         ]
@@ -94,7 +94,7 @@
       "traits": [
         "dry"
       ],
-      "hp": 560,
+      "hp": 2300,
       "attack": [
         20,
         50
@@ -112,7 +112,7 @@
           {
             "type": "multi",
             "hits": 2,
-            "value": 12
+            "value": 30
           },
           {
             "type": "buff",
@@ -121,11 +121,11 @@
           {
             "type": "multi",
             "hits": 3,
-            "value": 10
+            "value": 26
           },
           {
             "type": "attack",
-            "value": 25
+            "value": 63
           }
         ]
       }
@@ -137,7 +137,7 @@
       "traits": [
         "fireproof"
       ],
-      "hp": 720,
+      "hp": 3200,
       "attack": [
         30,
         110
@@ -155,27 +155,27 @@
           {
             "type": "curse",
             "count": 2,
-            "value": 18,
+            "value": 46,
             "weight": 3
           },
           {
             "type": "attack",
-            "value": 32,
+            "value": 81,
             "weight": 2
           },
           {
             "type": "block",
-            "value": 180,
+            "value": 720,
             "weight": 1
           },
           {
             "type": "heavy",
-            "value": 55,
+            "value": 141,
             "weight": 1
           },
           {
             "type": "silence",
-            "value": 15,
+            "value": 39,
             "weight": 1
           }
         ]
@@ -186,7 +186,7 @@
       "name": "Лич Пепельной башни",
       "trait": "Проклятия, немота, затем пепел и ярость",
       "traits": [],
-      "hp": 1300,
+      "hp": 5000,
       "attack": [
         28,
         120
@@ -208,19 +208,19 @@
               {
                 "type": "curse",
                 "count": 2,
-                "value": 18
+                "value": 46
               },
               {
                 "type": "attack",
-                "value": 30
+                "value": 76
               },
               {
                 "type": "silence",
-                "value": 15
+                "value": 39
               },
               {
                 "type": "block",
-                "value": 220
+                "value": 880
               }
             ]
           },
@@ -234,20 +234,20 @@
             "list": [
               {
                 "type": "attack",
-                "value": 30
+                "value": 76
               },
               {
                 "type": "heavy",
-                "value": 50
+                "value": 128
               },
               {
                 "type": "curse",
                 "count": 2,
-                "value": 20
+                "value": 51
               },
               {
                 "type": "heavy",
-                "value": 60
+                "value": 153
               }
             ]
           },
@@ -268,20 +268,20 @@
               {
                 "type": "multi",
                 "hits": 3,
-                "value": 14
+                "value": 36
               },
               {
                 "type": "heavy",
-                "value": 55
+                "value": 141
               },
               {
                 "type": "drain",
-                "value": 20,
+                "value": 51,
                 "energy": 1
               },
               {
                 "type": "heal",
-                "value": 200
+                "value": 800
               }
             ]
           },

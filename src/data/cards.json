@@ -9,33 +9,33 @@
   "_runes": "rank — неизменный ранг (имя, цена, свойство). power — стартовая Сила (= rank); улучшения меняют только power, не цену и не свойство. cost — цена в энергии. prop — id свойства ранга из runeProperties.json.",
   "runes": [
     { "power": 1,  "rank": 1,  "name": "Зерно",  "cost": 0, "prop": "growth"  },
-    { "power": 2,  "rank": 2,  "name": "Росток", "cost": 0, "prop": "sprout"  },
+    { "power": 2,  "rank": 2,  "name": "Росток", "cost": 1, "prop": "sprout"  },
     { "power": 3,  "rank": 3,  "name": "Тропа",  "cost": 1, "prop": "wanderer" },
     { "power": 4,  "rank": 4,  "name": "Очаг",   "cost": 1, "prop": "smolder" },
-    { "power": 5,  "rank": 5,  "name": "Страж",  "cost": 1, "prop": "stone"   },
-    { "power": 6,  "rank": 6,  "name": "Клятва", "cost": 2, "prop": "vow"     },
-    { "power": 7,  "rank": 7,  "name": "Знамя",  "cost": 2, "prop": "rally"   },
-    { "power": 8,  "rank": 8,  "name": "Корона", "cost": 2, "prop": "crown"   },
-    { "power": 9,  "rank": 9,  "name": "Звезда", "cost": 2, "prop": "echo"    },
-    { "power": 10, "rank": 10, "name": "Исток",  "cost": 3, "prop": "source"  }
+    { "power": 5,  "rank": 5,  "name": "Страж",  "cost": 2, "prop": "stone"   },
+    { "power": 6,  "rank": 6,  "name": "Клятва", "cost": 3, "prop": "vow"     },
+    { "power": 7,  "rank": 7,  "name": "Знамя",  "cost": 3, "prop": "rally"   },
+    { "power": 8,  "rank": 8,  "name": "Корона", "cost": 4, "prop": "crown"   },
+    { "power": 9,  "rank": 9,  "name": "Звезда", "cost": 4, "prop": "echo"    },
+    { "power": 10, "rank": 10, "name": "Исток",  "cost": 5, "prop": "source"  }
   ],
   "rules": {
     "handSize": 8,
     "maxSpellSlots": 5,
-    "heroMaxHp": 300,
+    "heroMaxHp": 100,
     "startGold": 4,
     "interestPer": 5,
     "interestMax": 5,
     "maxRunePower": 20
   },
   "energy": {
-    "_doc": "Энергия на ход = byAct[акт] + запас − штраф «Вампира» (не ниже 0). Акт — по слою маршрута game.node: слои 0–3 — Акт I, 4–7 — Акт II, 8–11 — Акт III (fromLayer — первый слой акта). Неистраченная энергия в конце хода уходит в запас, но не больше carryMax. В начале боя запас = 0. Энергия общая на обе фазы хода.",
+    "_doc": "v0.5: у КАЖДОЙ фазы свой запас энергии — byAct[акт] на Атаку и столько же на Защиту (9 + 9 за ход). Неистраченная энергия не копится (carryMax 0); в запас идут только бонусы «энергия на след. ход». Акт — по слою маршрута game.node.",
     "acts": [
-      { "act": 1, "name": "Акт I",   "fromLayer": 0, "energy": 3 },
-      { "act": 2, "name": "Акт II",  "fromLayer": 4, "energy": 4 },
-      { "act": 3, "name": "Акт III", "fromLayer": 8, "energy": 5 }
+      { "act": 1, "name": "Акт I",   "fromLayer": 0, "energy": 9 },
+      { "act": 2, "name": "Акт II",  "fromLayer": 4, "energy": 9 },
+      { "act": 3, "name": "Акт III", "fromLayer": 8, "energy": 9 }
     ],
-    "carryMax": 1
+    "carryMax": 0
   },
   "phases": {
     "_doc": "Две фазы за ход: Атака, затем Защита. В каждой — от minRunes до maxRunes рун (или «Пропустить»). handSize — добор в конце хода до этого числа (минус штрафы заклинаний).",

@@ -1,34 +1,44 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { REACTIONS, STR, elementById, statusById, traitById } from '../core/data';
+import { REACTIONS, STR, statusById, traitById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { Phase, ReactionDef } from '../core/types';
+import { ELEMENT_ICON } from '../visual/textures';
 import { uiPalette } from '../visual/palette';
 import { FS, H, W, button, panel, txt } from './widgets';
 
 const ATK_COLOR = '#ff7a5a';
 const DEF_COLOR = '#7ab8ff';
 const PER_PAGE = 4;
-const ROW_H = 62;
+const ROW_H = 64;
 
-function requirementText(r: ReactionDef): string {
-  const q = r.requirement;
-  const el = (id?: string) => (id ? elementById(id as never).name : '');
-  switch (q.type) {
-    case 'pure': return fmt(STR.v2.reqPure, { a: el(q.element) });
-    case 'pair': return fmt(STR.v2.reqPair, { a: el(q.a), b: el(q.b) });
-    case 'circle': return STR.v2.reqCircle;
-    default: return STR.v2.reqSingle;
-  }
-}
-
-/** Строка фазы реакции: «Атака: Пар (12x3) — описание» с текущим уровнем мастерства. */
+/** Строка фазы: «Атака 10×2 · Поджог: Враг горит…» — одна строка, без переносов (≤ 64 символов). */
 function phaseLine(r: ReactionDef, phase: Phase): string {
   const lvl = Math.max(1, game.mastery[`${r.id}.${phase}`] ?? 1);
   const [p, m] = r.levels[phase][Math.min(lvl, r.levels[phase].length) - 1];
   const head = phase === 'atk' ? STR.v2.phaseShort.atk : STR.v2.phaseShort.def;
-  return `${head}: ${r[phase].name} ${fmt(STR.v2.reactionLevel, { n: lvl })} (${p}x${m}) - ${r[phase].desc}`;
+  return `${head} ${p}x${m}  ${r[phase].name}: ${r[phase].desc}`;
+}
+
+/** Рецепт реакции иконками стихий: одна, пара «A + B», все четыре или «1 руна». Возвращает ширину в px. */
+function recipeIcons(scene: Phaser.Scene, body: Phaser.GameObjects.Container, x: number, y: number, r: ReactionDef, dim: string): number {
+  const q = r.requirement;
+  const ids: string[] = q.type === 'pure' ? [q.element as string] : q.type === 'pair' ? [q.a as string, q.b as string] : q.type === 'circle' ? ['fire', 'air', 'earth', 'water'] : [];
+  if (ids.length === 0) {
+    body.add(txt(scene, x, y + 6, STR.v2.reqSingle, FS.body, dim, [0, 0.5]));
+    return 76;
+  }
+  let cx = x;
+  ids.forEach((id, i) => {
+    if (i > 0 && q.type === 'pair') {
+      body.add(txt(scene, cx + 5, y + 6, '+', FS.body, dim));
+      cx += 14;
+    }
+    body.add(scene.add.image(cx + 6, y + 6, `icon-${ELEMENT_ICON[id]}`).setScale(1));
+    cx += 14;
+  });
+  return cx - x;
 }
 
 /** Модальный фон: закрытие касанием (pointerdown → pointerup на фоне). */
@@ -54,7 +64,7 @@ export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void):
   layer.add(tapBlocker(scene, 0.65));
   layer.add(panel(scene, W / 2, H / 2 + 8, 604, 360));
   layer.add(txt(scene, W / 2, 44, STR.v2.reactionsTitle, FS.title, ui.text));
-  layer.add(txt(scene, W / 2, 62, STR.v2.reactionsHint, FS.body, ui.textDim).setWordWrapWidth(560));
+  layer.add(txt(scene, W / 2, 64, STR.v2.reactionsHint, FS.body, ui.textDim));
   const pages = Math.ceil(REACTIONS.length / PER_PAGE);
   let page = 0;
   let body = scene.add.container(0, 0);
@@ -67,12 +77,12 @@ export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void):
     body = scene.add.container(0, 0);
     layer.add(body);
     REACTIONS.slice(page * PER_PAGE, (page + 1) * PER_PAGE).forEach((r, i) => {
-      const y = 82 + i * ROW_H;
-      if (i > 0) body.add(scene.add.rectangle(W / 2, y - 4, 560, 1, 0x000000, 0.25).setOrigin(0.5, 0));
-      body.add(txt(scene, 44, y, r.name, FS.body, ui.text, [0, 0]));
-      body.add(txt(scene, 220, y, requirementText(r), FS.body, ui.textDim, [0, 0]));
-      body.add(txt(scene, 44, y + 13, phaseLine(r, 'atk'), FS.body, ATK_COLOR, [0, 0]).setWordWrapWidth(552).setAlign('left'));
-      body.add(txt(scene, 44, y + 37, phaseLine(r, 'def'), FS.body, DEF_COLOR, [0, 0]).setWordWrapWidth(552).setAlign('left'));
+      const y = 86 + i * ROW_H;
+      if (i > 0) body.add(scene.add.rectangle(W / 2, y - 6, 560, 1, 0x000000, 0.25).setOrigin(0.5, 0));
+      const w = recipeIcons(scene, body, 44, y - 1, r, ui.textDim);
+      body.add(txt(scene, 44 + w + 14, y + 5, r.name, FS.body, ui.text, [0, 0.5]));
+      body.add(txt(scene, 44, y + 18, phaseLine(r, 'atk'), FS.body, ATK_COLOR, [0, 0]));
+      body.add(txt(scene, 44, y + 33, phaseLine(r, 'def'), FS.body, DEF_COLOR, [0, 0]));
     });
     pageLabel.setText(fmt(STR.v2.reactionsPage, { n: page + 1, m: pages }));
     prev.setEnabled(page > 0);
