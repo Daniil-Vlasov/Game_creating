@@ -1,7 +1,7 @@
 /**
  * Симулятор баланса «Тропы Рун» (Монте-Карло, без Phaser).
- * Импортирует только src/core/* и JSON из src/data/. Повторяет порядок хода BattleScene.playSelected/enemyTurn,
- * Walk (монеты сегмента — route.walkCoins), Shop, Encounter (события/костёр; повторные события подменяет GameState.resolve, как в игре).
+ * Импортирует только src/core/* и JSON из src/data/. Бой v2 ведёт тот же core/battle.ts, что и BattleScene
+ * (энергия, две фазы, реакции, статусы, заклинания v2); здесь только политики выбора рун. Walk (монеты сегмента — route.walkCoins), Shop, Encounter (события/костёр; повторные события подменяет GameState.resolve, как в игре).
  *
  * Запуск:  npm run sim -- --runs 2000 --policy all --seed 1 [--report docs/balance-report.md]
  * Флаги:
@@ -11,23 +11,24 @@
  *   --set path=value    временная подмена числа в данных (можно несколько раз; src/data не меняется).
  *                       Путь: <файл>.<ключ|id|индекс>...; элементы массивов можно адресовать по id.
  *                       Примеры: enemies.lich.hp=3000  enemies.wolf.rage.step=12  route.campfire.healPercent=35
- *                                cards.rules.heroMaxHp=100  spells.dragonHeart.price=14  combinations.firestorm.atkPower=30
+ *                                cards.rules.heroMaxHp=100  spells.kindling.price=6  cards.energy.carryMax=2  reactions.blaze.levels.atk.0.0=12
  *   --ban id1,id2       убрать заклинания из пула (абляция)
  *   --aggr C            вес Атаки в оценке розыгрыша (по умолчанию 0.35 HP героя за 1 урон)
  *   --report FILE       записать markdown-отчёт
  *   --brief             короткий вывод (одна строка на политику)
  */
 import cardsJson from '../src/data/cards.json';
-import combosJson from '../src/data/combinations.json';
 import enemiesJson from '../src/data/enemies.json';
 import eventsJson from '../src/data/events.json';
+import masteryJson from '../src/data/mastery.json';
+import reactionsJson from '../src/data/reactions.json';
 import routeJson from '../src/data/route.json';
+import runePropsJson from '../src/data/runeProperties.json';
 import spellsJson from '../src/data/spells.json';
+import statusesJson from '../src/data/statuses.json';
+import { Battle } from '../src/core/battle';
 import { GameState } from '../src/core/GameState';
-import { BattleDeck } from '../src/core/deck';
-import { EnemyState, isDamaging, pickCurseTargets } from '../src/core/enemyAI';
-import { scorePlay, type ScoreResult } from '../src/core/scoring';
-import { COMBOS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
+import { PHASES, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
 import type { Card, EventDef, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
@@ -58,7 +59,8 @@ const POLICY_NAMES = policyArg === 'all' ? ['random', 'greedy', 'smart'] : polic
 // ---------------------------------------------------------------- подмена данных (только в памяти)
 
 const DATA: Record<string, unknown> = {
-  cards: cardsJson, combinations: combosJson, enemies: enemiesJson, events: eventsJson, route: routeJson, spells: spellsJson,
+  cards: cardsJson, enemies: enemiesJson, events: eventsJson, route: routeJson, spells: spellsJson,
+  reactions: reactionsJson, statuses: statusesJson, runeProperties: runePropsJson, mastery: masteryJson,
 };
 
 function stepInto(cur: unknown, seg: string): unknown {
@@ -124,7 +126,8 @@ const rint = (n: number) => Math.floor(rng() * n);
 // ---------------------------------------------------------------- статистика
 
 interface BattleRec { enemy: string; layer: number; turns: number; heroDmg: number; won: boolean; hpBefore: number; spells: number; maxHit: number; oneShotKill: boolean }
-interface ComboStat { n: number; atk: number; def: number }
+/** Статистика реакции: сколько раз сыграна в Атаке/Защите и средний итог фазы. */
+interface ComboStat { nAtk: number; nDef: number; atk: number; def: number }
 interface Stats {
   name: string;
   runs: number;
@@ -146,7 +149,8 @@ interface Stats {
   winsWithRepeat: number;
   goldAtEnd: number[];
   spellsAtEnd: number[];
-  discardsUsed: number;
+  reforgesUsed: number;
+  skips: number;
   battleDeaths: number;
   eventDeaths: number;
   hpAtLich: number[];
@@ -154,7 +158,7 @@ interface Stats {
 const newStats = (name: string): Stats => ({
   name, runs: 0, wins: 0, deathLayer: new Map(), battles: [], combos: new Map(), plays: 0, spellRuns: new Map(), spellAtLich: new Map(),
   lichFights: 0, lichWins: 0, forks: new Map(), nodeVisits: new Map(), fightsPerRun: [], winFights: [], eventRepeats: 0,
-  runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], discardsUsed: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
+  runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
 });
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
 
@@ -186,12 +190,13 @@ const naiveRun = {
   },
 };
 
-// Приоритет заклинаний для smart (простой и прозрачный; уточнён по вкладу «с/без» из первых прогонов).
-const SPELL_PRIO: Record<string, number> = {
-  dragonHeart: 10, worldTree: 9, battleHymn: 8, ember: 7, twinMoons: 7, hollowCrown: 6, patientSage: 6,
-  bloodPact: 5, stoneSkin: 4, tideWard: 4, sparkle: 3, pilgrimPurse: 3,
+// Приоритет заклинаний для smart: по редкости + бонус за общий архетип с уже взятыми (сборка «склеивается»).
+// Проклятые берутся только как последний шанс (приоритет ниже порога покупки).
+const RARITY_PRIO: Record<string, number> = { common: 3, uncommon: 4, rare: 6, legendary: 8, cursed: 1 };
+const prio = (s: SpellDef, st: GameState): number => {
+  const mates = st.spells.filter((o) => o.id !== s.id && o.archetypes.some((a) => s.archetypes.includes(a))).length;
+  return (RARITY_PRIO[s.rarity] ?? 2) + Math.min(3, mates) * 1.5;
 };
-const prio = (s: SpellDef, st: GameState) => (s.id === 'pilgrimPurse' && st.node < 4 ? 5 : SPELL_PRIO[s.id] ?? 2);
 
 function attackRunes(st: GameState): Card[] {
   return st.deck.filter((c) => (c.element === 'fire' || c.element === 'air') && c.power < RULES.maxRunePower);
@@ -301,8 +306,9 @@ const POLICIES: Record<string, Policy> = {
   'smart-fight': makeSmart('smart-fight', 'fight', true),
 };
 
-// ---------------------------------------------------------------- бой
+// ---------------------------------------------------------------- бой v2
 
+/** Подмножества индексов руки размером 1..maxRunes (кэш по размеру руки). */
 const subsetCache = new Map<number, number[][]>();
 function subsets(n: number): number[][] {
   let s = subsetCache.get(n);
@@ -311,111 +317,115 @@ function subsets(n: number): number[][] {
   for (let m = 1; m < 1 << n; m++) {
     const idx: number[] = [];
     for (let i = 0; i < n; i++) if (m & (1 << i)) idx.push(i);
-    if (idx.length <= RULES.maxPlay) s.push(idx);
+    if (idx.length <= PHASES.maxRunes) s.push(idx);
   }
   subsetCache.set(n, s);
   return s;
 }
 
-interface Choice { idx: number[]; r: ScoreResult; val: number; lethal: boolean }
+/** Ценность эффектов реакции для оценки розыгрыша (в «очках HP героя»). */
+const EFFECT_VALUE: Record<string, number> = { stun: 10, weak: 3, vuln: 3, mire: 2, soak: 2, draw: 2, cleanse: 1, energyNext: 3 };
 
-function bestPlay(hand: Card[], st: GameState, foe: EnemyState, cursed: Set<number>): Choice {
-  const a = foe.intent;
-  const per = foe.perHit(a);
-  const hits = a.type === 'multi' ? Math.max(1, a.hits ?? 1) : isDamaging(a) ? 1 : 0;
-  const incoming = per * hits;
-  let best: Choice | null = null;
+interface Move { uids: number[]; val: number; lethal: boolean; skip: boolean }
+
+/** Лучший ход фазы: перебор всех наборов рун по живому превью ядра (то же, что видит игрок) + «Пропустить». */
+function bestMove(b: Battle, st: GameState): Move {
+  const phase = b.phase === 'def' ? 'def' : 'atk';
+  const hand = b.hand;
+  let best: Move = {
+    uids: [], skip: true, lethal: false,
+    val: phase === 'def' ? -b.projectIncoming() : 0,
+  };
+  if (phase === 'def' && b.projectIncoming() >= st.hp) best.val -= 1e6;
   for (const idx of subsets(hand.length)) {
     const cards = idx.map((i) => hand[i]);
-    const r = scorePlay(cards, hand.length - cards.length, st.spells, cursed);
-    const eff = Math.max(0, r.attack - foe.shield);
-    const lethal = eff >= foe.hp && st.hp - r.hpLoss > 0;
+    if (b.cost(cards) > b.energy) continue;
+    const uids = cards.map((c) => c.uid);
+    const p = b.preview(uids);
+    if (!p || !p.affordable || p.selfLethal) continue;
     let val: number;
-    if (lethal) val = 1e7 - r.hpLoss * 10;
-    else {
-      const taken = Math.max(0, incoming - r.shield) + r.hpLoss;
-      val = AGGR * Math.min(eff, foe.hp) - taken;
-      if (a.type === 'steal' && incoming > r.shield) val -= Math.min(st.gold, a.gold ?? 0) * 0.5;
-      if (taken >= st.hp) val -= 1e6;
+    if (phase === 'atk') {
+      if (p.lethal) val = 1e7 - p.hpLoss * 10;
+      else {
+        const shield = p.score.pierce || p.score.broken > 0 ? 0 : b.enemy.shield;
+        const eff = Math.min(Math.max(0, p.score.total - shield), b.enemy.hp);
+        val = AGGR * eff - p.hpLoss - 0.6 * p.cost;
+        for (const e of p.score.effects) {
+          if (e.type === 'burn') val += 0.4 * Math.floor((e.ratio ?? 1) * (e.elements ?? []).reduce((a, el) => a + p.score.sums[el], 0));
+          else val += EFFECT_VALUE[e.type] ?? 0;
+        }
+      }
+    } else {
+      val = -p.willTake + p.heal - p.hpLoss - 0.6 * p.cost;
+      if (p.willTake >= st.hp) val -= 1e6;
+      for (const e of p.score.effects) val += (e.type === 'thorns' ? 0.3 : 0) * p.score.total + (EFFECT_VALUE[e.type] ?? 0) * 0.5;
     }
-    if (!best || val > best.val) best = { idx, r, val, lethal };
+    if (val > best.val) best = { uids, val, lethal: phase === 'atk' && p.lethal, skip: false };
   }
-  return best!;
+  return best;
+}
+
+/** Случайный ход: случайные 1–4 руны в пределах энергии (или пропуск с малой вероятностью). */
+function randomMove(b: Battle): Move {
+  const pool = b.hand.map((c) => c);
+  const picked: Card[] = [];
+  const k = 1 + rint(PHASES.maxRunes);
+  if (rng() < 0.1) return { uids: [], val: 0, lethal: false, skip: true };
+  for (let i = 0; i < k && pool.length > 0; i++) {
+    const c = pool.splice(rint(pool.length), 1)[0];
+    if (b.canAdd(picked, c) === 'ok') picked.push(c);
+  }
+  return picked.length ? { uids: picked.map((c) => c.uid), val: 0, lethal: false, skip: false } : { uids: [], val: 0, lethal: false, skip: true };
+}
+
+/** Переплавка (до Атаки): проклятые и самые слабые руны — только пока она бесплатна или рука совсем слабая. */
+function maybeReforge(b: Battle, S: Stats): void {
+  if (!b.canReforge || b.reforgeCost > 0) return;
+  const bad = b.hand
+    .map((c) => ({ c, w: (b.isCursed(c.uid) ? -10 : 0) + b.runePowerNow(c) }))
+    .filter((x) => x.w <= 2)
+    .sort((x, y) => x.w - y.w)
+    .slice(0, 3);
+  if (bad.length < 2 && !bad.some((x) => b.isCursed(x.c.uid))) return;
+  b.reforge(bad.map((x) => x.c.uid));
+  S.reforgesUsed++;
 }
 
 interface BattleOut { won: boolean; turns: number; heroDmg: number; maxHit: number }
 
 function battle(st: GameState, p: Policy, S: Stats): BattleOut {
-  const foe = new EnemyState(st.enemy);
-  const deck = new BattleDeck(st.deck);
-  let hand: Card[] = deck.draw(st.handSize);
-  const cursed = new Set<number>();
-  let discards = RULES.discardsPerBattle;
-  let heroDmg = 0;
+  const b = new Battle(st, st.enemy, () => rng());
+  b.start();
   let maxHit = 0;
-  const drawUp = () => { hand = hand.concat(deck.draw(st.handSize - hand.length)); };
-
-  for (let guard = 0; guard < 200; guard++) {
-    let play: number[];
-    let r: ScoreResult;
-    if (p.battle === 'random') {
-      const k = 1 + rint(Math.min(RULES.maxPlay, hand.length));
-      const pool = hand.map((_, i) => i);
-      play = [];
-      for (let i = 0; i < k; i++) play.push(pool.splice(rint(pool.length), 1)[0]);
-      r = scorePlay(play.map((i) => hand[i]), hand.length - play.length, st.spells, cursed);
-    } else {
-      let c = bestPlay(hand, st, foe, cursed);
-      // Сброс (не тратит ход): если лучший розыгрыш слабый (без созвучия/Резонанс) или в нём проклятые руны.
-      while (discards > 0 && !c.lethal && (c.r.combo.id === 'lone' || c.r.combo.id === 'resonance' || c.idx.some((i) => cursed.has(hand[i].uid)))) {
-        const keep = new Set(c.idx.filter((i) => !cursed.has(hand[i].uid)));
-        const drop = hand.map((card, i) => ({ card, i })).filter(({ i }) => !keep.has(i))
-          .sort((x, y) => Number(cursed.has(y.card.uid)) - Number(cursed.has(x.card.uid)) || x.card.power - y.card.power)
-          .slice(0, RULES.maxPlay);
-        if (drop.length === 0) break;
-        discards--;
-        S.discardsUsed++;
-        const gone = new Set(drop.map((d) => d.card.uid));
-        for (const u of gone) cursed.delete(u);
-        deck.discard(drop.map((d) => d.card));
-        hand = hand.filter((x) => !gone.has(x.uid));
-        drawUp();
-        c = bestPlay(hand, st, foe, cursed);
+  for (let guard = 0; guard < 400 && !b.over; guard++) {
+    if (b.phase === 'atk' || b.phase === 'def') {
+      if (b.phase === 'atk' && p.battle === 'greedy') maybeReforge(b, S);
+      const mv = p.battle === 'random' ? randomMove(b) : bestMove(b, st);
+      const phase = b.phase;
+      if (mv.skip) {
+        S.skips++;
+        b.skip();
+      } else {
+        const { score } = b.commit(mv.uids);
+        if (score) {
+          S.plays++;
+          const key = score.reaction.id;
+          const cs = S.combos.get(key) ?? { nAtk: 0, nDef: 0, atk: 0, def: 0 };
+          if (phase === 'atk') { cs.nAtk++; cs.atk += score.total; } else { cs.nDef++; cs.def += score.total; }
+          S.combos.set(key, cs);
+        } else b.skip(); // страховка: недопустимый ход не должен зациклить бой
       }
-      play = c.idx;
-      r = c.r;
+    } else if (b.phase === 'enemy') {
+      let acc = 0;
+      for (const ev of b.finishTurn()) {
+        if (ev.k === 'hit') acc += ev.damage;
+        if (ev.k === 'steal' && ev.gold > 0) { /* золото уже списано ядром */ }
+      }
+      maxHit = Math.max(maxHit, acc);
     }
-    // --- playSelected: применение
-    const played = play.map((i) => hand[i]);
-    S.plays++;
-    const cs = S.combos.get(r.combo.id) ?? { n: 0, atk: 0, def: 0 };
-    cs.n++; cs.atk += r.attack; cs.def += r.shield;
-    S.combos.set(r.combo.id, cs);
-    if (r.hpLoss > 0) { heroDmg += -st.heal(-r.hpLoss); }
-    const shield = r.shield;
-    if (r.attack > 0) foe.takeAttack(r.attack);
-    deck.discard(played);
-    const playedUids = new Set(played.map((c) => c.uid));
-    hand = hand.filter((c) => !playedUids.has(c.uid));
-    cursed.clear();
-    const turns = foe.turn + 1;
-    if (foe.isDead) return { won: true, turns, heroDmg, maxHit };
-    if (st.hp <= 0) return { won: false, turns, heroDmg, maxHit };
-    // --- enemyTurn
-    const res = foe.act(shield, st.gold);
-    for (const ev of res.events) {
-      if (ev.kind === 'hit' && ev.taken > 0) { heroDmg += ev.taken; st.heal(-ev.taken); }
-      if (ev.kind === 'steal' && ev.gold > 0) st.gold = Math.max(0, st.gold - ev.gold);
-      if (st.hp <= 0) break;
-    }
-    maxHit = Math.max(maxHit, res.heroDamage);
-    if (st.hp <= 0) return { won: false, turns, heroDmg, maxHit };
-    drawUp();
-    if (res.curse > 0) for (const u of pickCurseTargets(hand.map((c) => c.uid), cursed, res.curse)) cursed.add(u);
-    foe.endTurn();
   }
-  st.hp = 0; // страховка от бесконечного боя
-  return { won: false, turns: 200, heroDmg, maxHit };
+  if (!b.over) st.hp = 0; // страховка от бесконечного боя
+  return { won: b.won, turns: b.turn, heroDmg: b.damageTaken, maxHit };
 }
 
 // ---------------------------------------------------------------- забег
@@ -462,7 +472,7 @@ function runOnce(p: Policy, S: Stats): void {
         S.lichWins++;
         spellsNow.forEach((id) => { S.spellAtLich.get(id)!.wins++; });
       }
-      st.applyVictory();
+      st.applyVictory(out.turns);
       if (!st.isLastNode) { st.rerolls = 0; p.shop(st, st.rollShop()); noteSpells(); }
     } else if (node.type === 'event') {
       const ev = eventById(node.id);
@@ -600,10 +610,11 @@ function deathHist(S: Stats): string[] {
 }
 
 function comboTable(S: Stats): string[] {
-  const rows = ['| Комбинация | Доля розыгрышей | Атака ср. | Щит ср. |', '|---|---|---|---|'];
-  for (const c of COMBOS) {
-    const s = S.combos.get(c.id);
-    rows.push(`| ${c.name} | ${s ? pct(s.n, S.plays) : '0%'} | ${s ? f1(s.atk / s.n) : '—'} | ${s ? f1(s.def / s.n) : '—'} |`);
+  const rows = ['| Реакция | Доля розыгрышей | В Атаке: раз | Атака ср. | В Защите: раз | Щит ср. |', '|---|---|---|---|---|---|'];
+  for (const r of REACTIONS) {
+    const c = S.combos.get(r.id);
+    const n = c ? c.nAtk + c.nDef : 0;
+    rows.push(`| ${r.name} | ${c ? pct(n, S.plays) : '0%'} | ${c?.nAtk ?? 0} | ${c && c.nAtk ? f1(c.atk / c.nAtk) : '—'} | ${c?.nDef ?? 0} | ${c && c.nDef ? f1(c.def / c.nDef) : '—'} |`);
   }
   return rows;
 }
@@ -681,10 +692,10 @@ if (opt.brief === 'true') {
   lines.push(`Маршрут: ${route.paths} путей; боёв на пути — от **${route.minFights}** до ${route.maxFights} (включая Лича). Путь с минимумом боёв: ${route.minPath}. Правило графа (бой в любых 2 слоях подряд, без двух костров подряд): ${routeBad.length ? `**нарушено ${routeBad.length}×**` : 'соблюдено на всех путях'}.`, '');
   for (const S of results) {
     lines.push(`## Политика \`${S.name}\``, '');
-    lines.push(`Винрейт **${pct(S.wins, S.runs)}** · боёв за забег ${f1(mean(S.fightsPerRun))} (у победителей ${f1(mean(S.winFights))}) · смертей в бою ${S.battleDeaths}, на событиях ${S.eventDeaths} · сбросов на бой ${f1(S.discardsUsed / Math.max(1, S.battles.length))} · HP перед Личем ${f1(mean(S.hpAtLich))} · подмены повторных событий: ${pct(S.runsWithRepeat, S.runs)} забегов (винрейт в них ${pct(S.winsWithRepeat, S.runsWithRepeat)}).`, '');
+    lines.push(`Винрейт **${pct(S.wins, S.runs)}** · боёв за забег ${f1(mean(S.fightsPerRun))} (у победителей ${f1(mean(S.winFights))}) · смертей в бою ${S.battleDeaths}, на событиях ${S.eventDeaths} · Переплавок на бой ${f1(S.reforgesUsed / Math.max(1, S.battles.length))} · пропусков фаз на бой ${f1(S.skips / Math.max(1, S.battles.length))} · HP перед Личем ${f1(mean(S.hpAtLich))} · подмены повторных событий: ${pct(S.runsWithRepeat, S.runs)} забегов (винрейт в них ${pct(S.winsWithRepeat, S.runsWithRepeat)}).`, '');
     lines.push('### Где умирают', '', ...deathHist(S), '');
     lines.push('### Враги', '', ...enemyTable(S), '');
-    lines.push('### Комбинации', '', ...comboTable(S), '');
+    lines.push('### Реакции', '', ...comboTable(S), '');
     lines.push('### Заклинания (вклад: винрейт с/без; «у Лича» — заклинание было в слотах на бою с Личем)', '', ...spellTable(S), '');
     lines.push('### Развилки', '', ...forkTable(S), '');
   }

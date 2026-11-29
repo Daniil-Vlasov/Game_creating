@@ -1,16 +1,16 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { RARITIES, RULES, STR } from '../core/data';
-import { BattleDeck } from '../core/deck';
-import { EnemyState, pickCurseTargets, type EnemyEvent, type PhaseEvent } from '../core/enemyAI';
+import { Battle, type BEvent } from '../core/battle';
+import { PHASES, RARITIES, REFORGE, STR, statusById, traitById } from '../core/data';
+import type { EnemyEvent, PhaseEvent } from '../core/enemyAI';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { scorePlay, type ScoreResult, type Track } from '../core/scoring';
+import { type PhaseScore, type Track, runeCost } from '../core/scoring';
 import type { Card, EnemyActionType } from '../core/types';
-import { openCombosOverlay } from '../ui/combosOverlay';
+import { openReactionsOverlay, openStatusOverlay } from '../ui/reactionsOverlay';
 import { type Plaque, ScoreRow, scoreTier } from '../ui/scoreBoard';
 import { SpellRow } from '../ui/itemWindow';
-import { cardTable, cardView, type CardView, type SpellView } from '../ui/views';
+import { cardTable, cardView, decorateCard, type CardView, type SpellView } from '../ui/views';
 import { SparkFx } from '../ui/sparkFx';
 import { TextPool } from '../ui/textPool';
 import { type Button, FS, H, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
@@ -24,6 +24,8 @@ const HAND_Y = 300;
 const ATK_COLOR = '#ff7a5a';
 const DEF_COLOR = '#7ab8ff';
 const CURSE_COLOR = '#d080ff';
+const ENERGY_COLOR = '#6ac0ff';
+const GOOD_COLOR = '#8ae0a0';
 const BAR_W = 100;
 /**
  * Вид «из-за спины героя»: герой со спины в левом нижнем углу сцены (низ спрятан за краем стола —
@@ -46,22 +48,37 @@ const FAST_SPEED = 3;
 /** Масштаб времени твинов во время хит-стопа. */
 const HIT_STOP_SCALE = 0.02;
 const INTENT_COLOR: Record<EnemyActionType, string> = {
-  attack: '#ffb0a0', heavy: '#ff4a3a', multi: '#ffb0a0', steal: '#ffd860',
+  attack: '#ffb0a0', heavy: '#ff4a3a', multi: '#ffb0a0', steal: '#ffd860', silence: CURSE_COLOR, drain: ENERGY_COLOR,
   block: DEF_COLOR, curse: CURSE_COLOR, buff: '#ffb030', heal: '#70e080',
 };
+/** Звук намерения: у новых действий нет своего звука — берём ближайший по смыслу. */
+const INTENT_SOUND: Record<EnemyActionType, 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi'> = {
+  attack: 'attack', heavy: 'heavy', multi: 'multi', steal: 'steal', block: 'block', curse: 'curse', buff: 'buff', heal: 'heal',
+  silence: 'curse', drain: 'steal',
+};
+const STATUS_COLOR: Record<string, string> = {
+  burn: '#ff9a4a', soak: '#7ab8ff', stun: '#ffe070', stunImmune: '#c8b8a8', weak: '#c8d8a0', vuln: '#ff7a7a', mire: '#b09060',
+  thorns: '#a0e090', fog: '#c8d8e8', evade: '#a8e8ff', frozenShield: '#b0c0d8', silence: CURSE_COLOR, drained: ENERGY_COLOR,
+};
+const ENEMY_STATUS_ORDER = ['burn', 'soak', 'stun', 'stunImmune', 'weak', 'vuln', 'mire'];
+const statusName = (id: string): string => statusById(id)?.name ?? id;
 
-/** Карточный бой: Атака = Сила × Множ., Щит = Сила × Множ. Враг бьёт после каждого розыгрыша. */
+/**
+ * Бой v2: ход = энергия + фаза Атаки + фаза Защиты (в каждой 1–4 руны или «Пропустить»), затем ход врага и Тики.
+ * Вся логика — core/battle.ts; сцена показывает превью, проигрывает шаги подсчёта и события BEvent[].
+ */
 export class BattleScene extends Phaser.Scene {
-  private deck!: BattleDeck;
+  private b!: Battle;
   private hand: CardView[] = [];
   private slots: SpellView[] = [];
   private spellRow!: SpellRow;
-  private foe!: EnemyState;
-  private shield = 0;
-  private discards = 0;
-  /** uid проклятых рун в руке (Сила 0 в подсчёте до конца следующего розыгрыша). */
-  private cursed = new Set<number>();
-  private pendingCurse = 0;
+  /** uid выбранных рун. */
+  private selected = new Set<number>();
+  /** 'reforge' — режим Переплавки: выбор 1–3 рун для замены. */
+  private mode: 'play' | 'reforge' = 'play';
+  /** Второе касание «Ударить» при смертельной потере HP от Крови. */
+  private armedSelf = false;
+  private outcome: 'win' | 'lose' | null = null;
   private curseMarks = new Map<CardView, Phaser.GameObjects.GameObject[]>();
   private busy = false;
   /** Идёт анимация розыгрыша (касание экрана ускоряет её). */
@@ -74,6 +91,9 @@ export class BattleScene extends Phaser.Scene {
   private fx!: SparkFx;
   private slotFx: { frame: Phaser.GameObjects.Rectangle; glow: Phaser.GameObjects.Image }[] = [];
   private totalGlow!: Phaser.GameObjects.Image;
+  /** Щит героя, показанный на экране (события hit уменьшают его по ходу анимации). */
+  private shownShield = 0;
+  private floatSlot = 0;
 
   private hero!: Phaser.GameObjects.Image;
   private enemy!: Phaser.GameObjects.Image;
@@ -85,19 +105,27 @@ export class BattleScene extends Phaser.Scene {
   private intentHint!: Phaser.GameObjects.Text;
   private rageText!: Phaser.GameObjects.Text;
   private phaseText!: Phaser.GameObjects.Text;
+  private enemyStatusText!: Phaser.GameObjects.Text;
+  private heroStatusText!: Phaser.GameObjects.Text;
   private turnText!: Phaser.GameObjects.Text;
   private enemyShieldBg!: Phaser.GameObjects.Rectangle;
   private enemyShieldBar!: Phaser.GameObjects.Rectangle;
   private enemyShieldText!: Phaser.GameObjects.Text;
   private shieldText!: Phaser.GameObjects.Text;
-  private comboText!: Phaser.GameObjects.Text;
+  private energyText!: Phaser.GameObjects.Text;
+  private phaseLabel!: Phaser.GameObjects.Text;
+  private reactionText!: Phaser.GameObjects.Text;
+  private costLine!: Phaser.GameObjects.Text;
+  private outcomeLine!: Phaser.GameObjects.Text;
   private atkRow!: ScoreRow;
   private defRow!: ScoreRow;
   private scoreHeads: Phaser.GameObjects.Text[] = [];
   private hintText!: Phaser.GameObjects.Text;
+  private warnText!: Phaser.GameObjects.Text;
   private deckText!: Phaser.GameObjects.Text;
-  private playBtn!: Button;
-  private discardBtn!: Button;
+  private confirmBtn!: Button;
+  private skipBtn!: Button;
+  private reforgeBtn!: Button;
   private refreshBar!: () => void;
   private scenery!: Scenery;
   private lantern!: Phaser.GameObjects.Image;
@@ -121,21 +149,21 @@ export class BattleScene extends Phaser.Scene {
     Sound.playTheme(e.boss ? 'boss' : 'battle', d);
     this.hand = [];
     this.slots = [];
-    this.busy = false;
+    this.busy = true; // до конца вступительных событий
     this.selected.clear();
-    this.cursed = new Set();
+    this.mode = 'play';
+    this.armedSelf = false;
+    this.outcome = null;
     this.curseMarks = new Map();
-    this.pendingCurse = 0;
+    this.shownShield = 0;
+    this.floatSlot = 0;
     // на случай рестарта сцены посреди хит-стопа или ускоренного розыгрыша
     this.playing = false;
     this.hitStop = false;
     this.speed = 1;
     this.tweens.timeScale = 1;
     this.time.timeScale = 1;
-    this.foe = new EnemyState(e);
-    this.shield = 0;
-    this.discards = RULES.discardsPerBattle;
-    this.deck = new BattleDeck(game.deck);
+    this.b = new Battle(game, e);
 
     this.scenery = buildBattleBackdrop(this, { darkness: d, bottom: TABLE_TOP, seed: 5 + game.node * 13 });
     // Герой и враг рисуются до стола: низ героя уходит за край стола (камера за плечом)
@@ -155,13 +183,14 @@ export class BattleScene extends Phaser.Scene {
     cardTable(this, d, TABLE_TOP);
     this.refreshBar = topBar(this, e.name);
 
-    // Слоты заклинаний: касание → окно предмета (описание, перестановка); во время подсчёта недоступны
+    // Слоты заклинаний: касание → окно предмета (описание, архетипы, перестановка); во время подсчёта недоступны
     txt(this, W / 2, 84, STR.spells, FS.body, '#fff4d0').setStroke('#000000', 2);
     this.spellRow = new SpellRow(this, {
       x: W / 2, y: 52, mode: 'battle',
       canInteract: () => !this.busy,
       onChanged: () => {
         this.slots = this.spellRow.slots;
+        this.b.refreshRules();
         this.updatePreview();
       },
     });
@@ -172,9 +201,15 @@ export class BattleScene extends Phaser.Scene {
       glow: this.add.image(sl.x, sl.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(54).setVisible(false),
     }));
 
-    // Щит героя — над капюшоном
+    // Герой: Щит над капюшоном, под ним — статусы (Шипы, Уклон, Туман…)
     this.shieldText = txt(this, HERO_X, 104, '', FS.body, DEF_COLOR).setStroke('#000000', 2);
-    // Над врагом (колонка ~200 px): намерение (иконка + число + подсказка), ярость, HP, Щит врага, фаза.
+    this.heroStatusText = txt(this, HERO_X, 118, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(150);
+    this.addTapZone(HERO_X, 128, 150, 52, () => this.openHeroStatuses());
+    // Энергия — слева под кнопкой справочника
+    txt(this, 34, 68, STR.v2.energy, FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.add.circle(18, 84, 7, 0x1a3a5a).setStrokeStyle(2, 0x6ac0ff);
+    this.energyText = txt(this, 32, 84, '', FS.title, ENERGY_COLOR, [0, 0.5]).setStroke('#000000', 2);
+    // Над врагом (колонка ~200 px): намерение (иконка + число + подсказка), ярость, HP, Щит врага, фаза, статусы.
     // Колонка поджата на 4–9 px вверх, чтобы крупный спрайт врага (до 108 px) не налезал на текст.
     this.intentBox = this.add.container(ENEMY_X, 36);
     this.intentIcon = this.add.image(-4, 0, 'icon-intent-attack').setScale(2).setOrigin(1, 0.5);
@@ -189,29 +224,35 @@ export class BattleScene extends Phaser.Scene {
     this.enemyShieldBar = this.add.rectangle(ENEMY_X - BAR_W / 2, 100, BAR_W, 6, 0x5a9ae0).setOrigin(0, 0.5);
     this.enemyShieldText = txt(this, ENEMY_X, 101, '', FS.body, '#d8ecff').setStroke('#000000', 2);
     this.phaseText = txt(this, ENEMY_X, 112, '', FS.body, CURSE_COLOR).setStroke('#000000', 2);
+    this.enemyStatusText = txt(this, ENEMY_X, 122, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(196);
+    this.addTapZone(ENEMY_X, 130, 196, 40, () => this.openEnemyStatuses());
 
-    // Панель подсчёта
-    panel(this, W / 2, 150, 252, 80, 0.9);
+    // Панель подсчёта: фаза, реакция, «Сила × Множ. = ИТОГ», цена и исход
+    panel(this, W / 2, 150, 252, 88, 0.9);
     const ui = uiPalette(d);
-    this.comboText = txt(this, W / 2, 123, STR.selectHint, FS.title, ui.text);
-    // Плашки-счётчики: «⚔ [Сила] × [Множ.] = ИТОГ» и «⛨ [Сила] × [Множ.] = ИТОГ»
+    this.phaseLabel = txt(this, W / 2, 114, '', FS.body, ATK_COLOR).setStroke('#000000', 2);
+    this.reactionText = txt(this, W / 2, 127, STR.v2.selectHintV2, FS.title, ui.text).setWordWrapWidth(240);
     this.scoreHeads = [
-      txt(this, W / 2 - 56, 138, STR.power, FS.body, ui.textDim),
-      txt(this, W / 2 + 4, 138, STR.mult, FS.body, ui.textDim),
+      txt(this, W / 2 - 56, 140, STR.power, FS.body, ui.textDim),
+      txt(this, W / 2 + 4, 140, STR.mult, FS.body, ui.textDim),
     ];
     this.atkRow = new ScoreRow(this, W / 2, 153, 'icon-intent-attack', ATK_COLOR);
-    this.defRow = new ScoreRow(this, W / 2, 173, 'icon-intent-block', DEF_COLOR);
+    this.defRow = new ScoreRow(this, W / 2, 153, 'icon-intent-block', DEF_COLOR);
+    this.costLine = txt(this, W / 2, 168, '', FS.body, ENERGY_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
+    this.outcomeLine = txt(this, W / 2, 180, '', FS.body, GOOD_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
+    this.hintText = txt(this, W / 2, 198, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
+    this.warnText = txt(this, W / 2, 222, '', FS.body, '#ff8a8a', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
 
-    // Колода и кнопки
+    // Колода и кнопки: Переплавка (до Атаки), Пропустить фазу, Ударить / Защититься
     this.add.image(36, HAND_Y, 'card-back').setScale(0.8);
     this.deckText = txt(this, 36, HAND_Y + 40, '', FS.body, '#fff4d0').setStroke('#000000', 2);
-    this.discardBtn = button(this, 200, 380, 124, 28, '', () => this.discardSelected());
-    this.playBtn = button(this, 440, 380, 124, 28, STR.play, () => void this.playSelected());
-    this.hintText = txt(this, W / 2, 202, '', FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(320);
+    this.reforgeBtn = button(this, 96, 380, 140, 28, STR.v2.reforge, () => this.onReforgeButton());
+    this.skipBtn = button(this, 252, 380, 140, 28, STR.v2.skipPhase, () => void this.onSkip());
+    this.confirmBtn = button(this, 470, 380, 176, 28, STR.v2.confirmAttack, () => void this.onConfirm());
     this.turnText = txt(this, 36, 250, '', FS.body, '#fff4d0').setStroke('#000000', 2);
-    // Справочник комбинаций (≥ 28px, левый верхний угол — там пусто)
+    // Справочник реакций (≥ 28px, левый верхний угол — там пусто)
     button(this, 26, 46, 30, 30, STR.combosButton, () => {
-      if (!this.busy) openCombosOverlay(this); // оверлей не перекрывает анимацию подсчёта
+      if (!this.busy) openReactionsOverlay(this); // оверлей не перекрывает анимацию подсчёта
     });
     // Подсказка ускорения: в просвете между сыгранными рунами (y≈250) и уехавшей вниз рукой
     this.speedHint = txt(this, W / 2, 299, STR.tapToSpeedUp, FS.body, '#fff4d0').setStroke('#000000', 2).setDepth(130).setVisible(false);
@@ -223,10 +264,12 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerdown', this.onTapSpeedUp, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.off('pointerdown', this.onTapSpeedUp, this));
 
-    this.updateEnemyUi();
-    this.updateIntent(false);
-    this.drawUp();
+    const start = this.b.start();
+    this.shownShield = this.b.heroShield;
+    this.syncHand();
+    this.refreshUi();
     this.updatePreview();
+    void this.runEvents(start).then(() => this.afterEvents());
   }
 
   update(time: number): void {
@@ -247,18 +290,51 @@ export class BattleScene extends Phaser.Scene {
     this.enemyAura.setPosition(Math.round(e.x), Math.round(e.y - this.enemyLift - 48 * sk));
   }
 
+  /** Невидимая зона касания (≥ 24 px по высоте) — открывает окно описаний. */
+  private addTapZone(x: number, y: number, w: number, h: number, onTap: () => void): void {
+    const z = this.add.rectangle(x, y, w, h, 0x000000, 0.001).setDepth(40).setInteractive();
+    z.on('pointerup', () => {
+      if (!this.busy) onTap();
+    });
+  }
+
+  private openEnemyStatuses(): void {
+    const ids = ENEMY_STATUS_ORDER.filter((id) => this.b.enemy.st(id) > 0);
+    openStatusOverlay(this, ids, this.b.enemy.traits);
+  }
+
+  private openHeroStatuses(): void {
+    openStatusOverlay(this, this.heroStatusIds());
+  }
+
   // ---------------- рука ----------------
 
-  private drawUp(): void {
-    const need = game.handSize - this.hand.length;
-    const cards = this.deck.draw(need);
-    cards.forEach((c, i) => {
+  /** Согласовать виды карт с рукой ядра: убрать ушедшие, раздать новые, обновить Силу/цену/проклятия. */
+  private syncHand(): void {
+    const b = this.b;
+    const inHand = new Set(b.hand.map((c) => c.uid));
+    const gone = this.hand.filter((v) => !inHand.has(v.card.uid));
+    if (gone.length) this.dropViews(gone);
+    const have = new Set(this.hand.map((v) => v.card.uid));
+    let dealt = 0;
+    for (const c of b.hand) {
+      if (have.has(c.uid)) continue;
       const v = cardView(this, 36, HAND_Y, c);
       v.setInteractive();
       v.on('pointerup', () => this.toggle(v));
       this.hand.push(v);
-      Sound.cardDeal(i);
-    });
+      Sound.cardDeal(dealt++);
+    }
+    const order = new Map(b.hand.map((c, i) => [c.uid, i]));
+    this.hand.sort((x, y) => (order.get(x.card.uid) ?? 0) - (order.get(y.card.uid) ?? 0));
+    for (const uid of [...this.selected]) if (!inHand.has(uid)) this.selected.delete(uid);
+    for (const v of this.hand) {
+      const cursed = b.isCursed(v.card.uid);
+      decorateCard(v, { cost: runeCost(v.card), power: b.runePowerNow(v.card), cursed });
+      v.glow.setVisible(this.selected.has(v.card.uid));
+      if (cursed && !this.curseMarks.has(v)) this.markCursed(v);
+      else if (!cursed && this.curseMarks.has(v)) this.unmarkCursed(v);
+    }
     this.layoutHand();
   }
 
@@ -268,95 +344,213 @@ export class BattleScene extends Phaser.Scene {
     this.hand.forEach((v, i) => {
       const x = W / 2 + 20 + (i - (n - 1) / 2) * spacing;
       // во время подсчёта рука уезжает вниз и тускнеет, чтобы не мешать сыгранным рунам
-      const y = this.busy ? HAND_Y + 48 : HAND_Y - (this.isSelected(v) ? 14 : 0);
+      const y = this.busy ? HAND_Y + 48 : HAND_Y - (this.selected.has(v.card.uid) ? 14 : 0);
       v.setDepth(10 + i);
       this.tweens.add({ targets: v, x, y, alpha: this.busy ? 0.55 : 1, duration: 180, ease: 'Back.easeOut' });
     });
-    this.deckText.setText(String(this.deck.remaining));
+    this.deckText.setText(String(this.b.deck.remaining));
   }
 
-  private selected = new Set<CardView>();
-  private isSelected(v: CardView): boolean {
-    return this.selected.has(v);
-  }
-
-  private toggle(v: CardView): void {
-    if (this.busy) return;
-    if (this.selected.has(v)) this.selected.delete(v);
-    else if (this.selected.size < RULES.maxPlay) this.selected.add(v);
-    else return;
-    const up = this.selected.has(v);
-    v.glow.setVisible(up);
-    Sound.cardSelect(up);
-    this.layoutHand();
-    this.updatePreview();
-  }
-
-  private selectedCards(): Card[] {
-    return this.hand.filter((v) => this.selected.has(v)).map((v) => v.card);
-  }
-
-  private updatePreview(): void {
-    const cards = this.selectedCards();
-    this.playBtn.setEnabled(cards.length > 0 && !this.busy);
-    this.discardBtn.setLabel(`${STR.discard} (${this.discards})`).setEnabled(cards.length > 0 && this.discards > 0 && !this.busy);
-    if (cards.length === 0) {
-      this.comboText.setText(STR.selectHint).setScale(1);
-      this.setRowsVisible(false);
-      this.hintText.setText('');
-      return;
-    }
-    const r = scorePlay(cards, this.hand.length - cards.length, game.spells, this.cursed);
-    this.showScore(r.combo.name, r.atk, r.def);
-    // Подсветка: созвучие учитывает все выбранные руны → золотое свечение; без созвучия — тусклое.
-    const lone = r.combo.requirement.type === 'any';
-    for (const v of this.selected) v.glow.setTint(lone ? 0x8a8a9a : 0xffe070).setAlpha(lone ? 0.6 : 1);
-    this.hintText.setText(lone ? STR.noHarmony : r.combo.desc);
-  }
-
-  private showScore(name: string, atk: Track, def: Track): void {
-    this.comboText.setText(name);
-    this.setRowsVisible(true);
-    this.atkRow.set(atk);
-    this.defRow.set(def);
-  }
-
-  private setRowsVisible(on: boolean): void {
-    this.atkRow.setVisible(on);
-    this.defRow.setVisible(on);
-    this.scoreHeads.forEach((t) => t.setVisible(on));
-  }
-
-  private discardSelected(): void {
-    if (this.busy || this.discards <= 0 || this.selected.size === 0) return;
-    this.discards--;
-    const gone = this.hand.filter((v) => this.selected.has(v));
-    for (const v of gone) this.cursed.delete(v.card.uid);
-    this.deck.discard(gone.map((v) => v.card));
-    this.removeViews(gone);
-    this.drawUp();
-    this.updatePreview();
-  }
-
-  private removeViews(views: CardView[]): void {
+  private dropViews(views: CardView[]): void {
     for (const v of views) {
-      this.selected.delete(v);
+      this.selected.delete(v.card.uid);
       this.curseMarks.delete(v);
       this.tweens.add({ targets: v, y: H + 60, alpha: 0, duration: 220, onComplete: () => v.destroy() });
     }
     this.hand = this.hand.filter((v) => !views.includes(v));
   }
 
-  // ---------------- розыгрыш ----------------
+  private selectedViews(): CardView[] {
+    return this.hand.filter((v) => this.selected.has(v.card.uid));
+  }
 
-  private async playSelected(): Promise<void> {
-    if (this.busy || this.selected.size === 0) return;
+  private selectedCards(): Card[] {
+    return this.selectedViews().map((v) => v.card);
+  }
+
+  private toggle(v: CardView): void {
+    if (this.busy || this.b.over) return;
+    const uid = v.card.uid;
+    if (this.selected.has(uid)) this.selected.delete(uid);
+    else {
+      const reforge = this.mode === 'reforge';
+      if (this.selected.size >= (reforge ? REFORGE.maxRunes : PHASES.maxRunes)) {
+        this.texts.float(W / 2, HAND_Y - 70, STR.v2.maxRunes, '#ff8a8a', 8);
+        return;
+      }
+      if (!reforge && this.b.canAdd(this.selectedCards(), v.card) === 'energy') {
+        this.texts.float(v.x, v.y - 50, STR.v2.noEnergy, '#ff8a8a', 8);
+        this.tweens.add({ targets: v, angle: { from: -4, to: 4 }, duration: 50, yoyo: true, repeat: 1, onComplete: () => v.setAngle(0) });
+        return;
+      }
+      this.selected.add(uid);
+    }
+    this.armedSelf = false;
+    const up = this.selected.has(uid);
+    v.glow.setVisible(up);
+    Sound.cardSelect(up);
+    this.layoutHand();
+    this.updatePreview();
+  }
+
+  // ---------------- панели: энергия, превью, кнопки ----------------
+
+  private refreshUi(): void {
+    this.updateEnergy();
+    this.updateEnemyUi();
+    this.updateHeroUi();
+    this.updateIntent(false);
+  }
+
+  private updateEnergy(cost = 0): void {
+    this.energyText.setText(String(Math.max(0, this.b.energy - cost)));
+    this.energyText.setColor(cost > 0 ? '#ffffff' : ENERGY_COLOR);
+  }
+
+  private setRowsVisible(on: boolean, phase: 'atk' | 'def' = 'atk'): void {
+    this.atkRow.setVisible(on && phase === 'atk');
+    this.defRow.setVisible(on && phase === 'def');
+    this.scoreHeads.forEach((t) => t.setVisible(on));
+  }
+
+  /** Превью выбранных рун, подсказки и состояние кнопок. Во время анимаций — только блокировка кнопок. */
+  private updatePreview(): void {
+    const b = this.b;
+    const live = !this.busy && !b.over && (b.phase === 'atk' || b.phase === 'def');
+    const phase: 'atk' | 'def' = b.phase === 'def' ? 'def' : 'atk';
+    const color = phase === 'atk' ? ATK_COLOR : DEF_COLOR;
+    this.phaseLabel.setText(fmt(STR.v2.phaseTurn, { phase: phase === 'atk' ? STR.v2.phaseAttack : STR.v2.phaseDefense, n: b.turn })).setColor(color);
+    this.confirmBtn.setLabel(this.mode === 'reforge' ? STR.v2.reforgeDo : phase === 'atk' ? STR.v2.confirmAttack : STR.v2.confirmDefense);
+    this.skipBtn.setLabel(this.mode === 'reforge' ? STR.cancel : STR.v2.skipPhase);
+    this.reforgeBtn.setLabel(`${STR.v2.reforge} (${b.reforgeCost})`);
+    this.reforgeBtn.setEnabled(live && this.mode === 'play' && b.canReforge);
+    this.skipBtn.setEnabled(live);
+    if (!live) {
+      this.confirmBtn.setEnabled(false);
+      this.hintText.setText('');
+      this.warnText.setText('');
+      if (this.busy) {
+        this.costLine.setText('');
+        this.outcomeLine.setText('');
+      }
+      return;
+    }
+    const cards = this.selectedCards();
+    this.hintText.setText('');
+    this.warnText.setText('');
+    this.outcomeLine.setText('');
+    if (this.mode === 'reforge') {
+      this.setRowsVisible(false);
+      this.reactionText.setText(STR.v2.reforge);
+      this.costLine.setText(fmt(STR.v2.reforgeCostLine, { c: b.reforgeCost }));
+      this.hintText.setText(fmt(STR.v2.reforgeHint, { c: b.reforgeCost > 0 ? b.reforgeCost : STR.v2.reforgeFree }));
+      this.confirmBtn.setEnabled(cards.length >= 1 && cards.length <= REFORGE.maxRunes);
+      this.updateEnergy();
+      return;
+    }
+    const p = cards.length > 0 ? b.preview(cards.map((c) => c.uid)) : null;
+    if (!p) {
+      this.setRowsVisible(false);
+      this.reactionText.setText(b.hand.length > 0 ? STR.v2.selectHintV2 : STR.v2.noRunesLeft).setScale(1);
+      this.costLine.setText(b.carry > 0 ? fmt(STR.v2.carryNote, { v: b.carry }) : '');
+      this.confirmBtn.setEnabled(false);
+      this.updateEnergy();
+      return;
+    }
+    const sc = p.score;
+    this.setRowsVisible(true, phase);
+    (phase === 'atk' ? this.atkRow : this.defRow).set(sc.track, sc.total);
+    this.reactionText.setText(`${sc.name} ${fmt(STR.v2.reactionLevel, { n: sc.level })}`);
+    this.updateEnergy(p.cost);
+    this.costLine.setText(p.affordable ? fmt(STR.v2.energyLeft, { v: p.energyLeft }) : STR.v2.noEnergy);
+    if (phase === 'atk') {
+      if (p.lethal) this.outcomeLine.setText(STR.v2.lethal).setColor(GOOD_COLOR);
+    } else {
+      const parts = [fmt(STR.v2.willTake, { v: p.willTake })];
+      if (p.heal > 0) parts.push(fmt(STR.v2.fxHeal, { v: p.heal }));
+      this.outcomeLine.setText(parts.join(' ')).setColor(p.willTake >= b.hero.hp ? '#ff8a8a' : p.willTake > 0 ? '#ffd0a0' : GOOD_COLOR);
+    }
+    const good = p.notes.filter((n) => !n.bad).map((n) => n.text);
+    const bad = p.notes.filter((n) => n.bad).map((n) => n.text);
+    if (p.hpLoss > 0) bad.push(fmt(STR.v2.hpLoss, { v: p.hpLoss }));
+    if (sc.silenced) bad.push(STR.v2.silencedNote);
+    if (p.selfLethal) bad.push(fmt(STR.v2.selfLethal, { v: p.hpLoss }));
+    this.hintText.setText([sc.desc, good.join(' · ')].filter(Boolean).join('\n'));
+    this.warnText.setText(bad.join(' · '));
+    this.confirmBtn.setEnabled(p.affordable);
+  }
+
+  // ---------------- кнопки ----------------
+
+  private onReforgeButton(): void {
+    if (this.busy || !this.b.canReforge) return;
+    this.mode = 'reforge';
+    this.selected.clear();
+    this.hand.forEach((v) => v.glow.setVisible(false));
+    this.armedSelf = false;
+    this.layoutHand();
+    this.updatePreview();
+  }
+
+  private async onSkip(): Promise<void> {
+    if (this.busy || this.b.over) return;
+    if (this.mode === 'reforge') {
+      this.mode = 'play';
+      this.selected.clear();
+      this.hand.forEach((v) => v.glow.setVisible(false));
+      this.layoutHand();
+      this.updatePreview();
+      return;
+    }
     this.busy = true;
+    this.selected.clear();
+    this.hand.forEach((v) => v.glow.setVisible(false));
     this.startPlay();
     this.updatePreview();
-    const views = this.hand.filter((v) => this.selected.has(v));
-    const result = scorePlay(views.map((v) => v.card), this.hand.length - views.length, game.spells, this.cursed);
+    await this.runEvents(this.b.skip());
+    await this.afterPhase();
+  }
 
+  private async onConfirm(): Promise<void> {
+    if (this.busy || this.b.over || this.selected.size === 0) return;
+    if (this.mode === 'reforge') {
+      const uids = this.selectedViews().map((v) => v.card.uid);
+      this.busy = true;
+      this.selected.clear();
+      this.mode = 'play';
+      this.updatePreview();
+      const ev = this.b.reforge(uids);
+      await this.runEvents(ev);
+      this.afterEvents();
+      return;
+    }
+    const views = this.selectedViews();
+    const uids = views.map((v) => v.card.uid);
+    const p = this.b.preview(uids);
+    if (!p || !p.affordable) return;
+    if (p.selfLethal && !this.armedSelf) {
+      this.armedSelf = true;
+      this.warnText.setText(fmt(STR.v2.selfLethal, { v: p.hpLoss }));
+      return;
+    }
+    await this.playSelected(views, uids);
+  }
+
+  // ---------------- розыгрыш фазы ----------------
+
+  private async playSelected(views: CardView[], uids: number[]): Promise<void> {
+    this.busy = true;
+    this.armedSelf = false;
+    this.startPlay();
+    const { score, events } = this.b.commit(uids);
+    if (!score) {
+      this.busy = false;
+      this.endPlay();
+      this.updatePreview();
+      return;
+    }
+    this.selected.clear();
+    this.updatePreview();
     // Сыгранные руны выезжают в центр стола
     views.forEach((v, i) => {
       v.glow.setVisible(false);
@@ -364,44 +558,41 @@ export class BattleScene extends Phaser.Scene {
       v.setDepth(60 + i);
     });
     this.hand = this.hand.filter((v) => !views.includes(v));
-    this.selected.clear();
     this.layoutHand();
     await this.wait(260);
-    await this.animateScore(result, views);
+    await this.animateScore(score, views);
+    this.resolveViews(views);
+    await this.runEvents(events);
+    await this.afterPhase();
+  }
 
-    // Применение
-    if (result.hpLoss > 0) {
-      game.heal(-result.hpLoss);
-      this.texts.float(this.hero.x, this.hero.y - 56, `−${result.hpLoss}`, '#d080ff');
-      this.refreshBar();
+  /** После подсчёта: вернувшиеся в руку руны (Тлеющая, Эхо) встают на место, остальные уходят в сброс. */
+  private resolveViews(views: CardView[]): void {
+    const inHand = new Set(this.b.hand.map((c) => c.uid));
+    const back = views.filter((v) => inHand.has(v.card.uid));
+    const gone = views.filter((v) => !inHand.has(v.card.uid));
+    this.hand.push(...back);
+    this.dropViews(gone);
+  }
+
+  /** Итог фазы: победа/поражение, ход врага, начало следующего хода или переход к Защите. */
+  private async afterPhase(): Promise<void> {
+    if (!this.outcome && this.b.phase === 'enemy') {
+      await this.wait(200);
+      await this.runEvents(this.b.finishTurn());
     }
-    this.shield = result.shield;
-    this.shieldText.setText(this.shield > 0 ? `${STR.shield} ${this.shield}` : '');
-    if (this.shield > 0) Sound.block();
-    if (result.attack > 0) await this.heroStrike(result.attack);
+    this.afterEvents();
+  }
 
-    this.deck.discard(views.map((v) => v.card));
-    this.removeViews(views);
-    this.clearCurses(); // проклятие действует ровно один розыгрыш
-    await this.wait(200);
-
-    if (this.foe.isDead) return this.victory();
-    if (game.hp <= 0) return this.defeat();
-    await this.enemyTurn();
-    if (game.hp <= 0) return this.defeat();
-
-    this.drawUp();
-    if (this.pendingCurse > 0) {
-      await this.wait(260);
-      this.applyCurse(this.pendingCurse);
-      this.pendingCurse = 0;
-    }
-    const phase = this.foe.endTurn();
-    if (phase) await this.phaseBanner(phase);
-    this.updateEnemyUi();
+  /** Разблокировать ввод или показать итог боя. */
+  private afterEvents(): void {
+    this.syncHand();
+    this.refreshUi();
+    if (this.outcome === 'win') return this.victory();
+    if (this.outcome === 'lose') return this.defeat();
     this.endPlay();
-    this.updateIntent(true);
     this.busy = false;
+    this.mode = 'play';
     this.layoutHand();
     this.updatePreview();
   }
@@ -410,76 +601,75 @@ export class BattleScene extends Phaser.Scene {
    * «Сок» подсчёта: плашки Сила/Множ. тикают и подпрыгивают, искры летят от рун и слотов к счётчикам,
    * финал «Сила × Множ. = ИТОГ» бьёт крупным числом. Общая длительность ≲ 3 с при любом числе шагов.
    */
-  private async animateScore(r: ScoreResult, views: CardView[]): Promise<void> {
-    const steps = r.steps;
+  private async animateScore(s: PhaseScore, views: CardView[]): Promise<void> {
+    const steps = s.steps;
     const total = steps.length;
-    const weight = (k: string) => (k === 'spell' ? 1.4 : k === 'base' ? 1.2 : 1);
+    const weight = (k: string) => (k === 'spell' ? 1.4 : k === 'reaction' ? 1.2 : 1);
     const sumW = steps.reduce((acc, st) => acc + weight(st.kind), 0);
-    const unit = Phaser.Math.Clamp(1700 / sumW, 85, 230);
+    const unit = Phaser.Math.Clamp(1700 / Math.max(1, sumW), 85, 230);
     const zero: Track = { power: 0, mult: 0 };
+    const row = s.phase === 'atk' ? this.atkRow : this.defRow;
+    const rowColor = s.phase === 'atk' ? 0xff7a5a : 0x7ab8ff;
 
-    this.comboText.setText(r.combo.name);
-    this.setRowsVisible(true);
-    this.atkRow.set(zero);
-    this.defRow.set(zero);
-    this.atkRow.total.setText('…');
-    this.defRow.total.setText('…');
-    let prevAtk: Track = zero;
-    let prevDef: Track = zero;
+    this.setRowsVisible(true, s.phase);
+    this.reactionText.setText(`${s.name} ${fmt(STR.v2.reactionLevel, { n: s.level })}`);
+    row.set(zero);
+    row.total.setText('...');
+    let prev: Track = zero;
 
     for (let i = 0; i < total; i++) {
       const step = steps[i];
       const dt = unit * weight(step.kind);
       const travel = Math.round(dt * 0.45);
       Sound.scoreRiser(i, total);
-      // какие плашки изменились на этом шаге
       const changed: { plaque: Plaque; value: number }[] = [];
-      if (step.atk.power !== prevAtk.power) changed.push({ plaque: this.atkRow.power, value: step.atk.power });
-      if (step.atk.mult !== prevAtk.mult) changed.push({ plaque: this.atkRow.mult, value: step.atk.mult });
-      if (step.def.power !== prevDef.power) changed.push({ plaque: this.defRow.power, value: step.def.power });
-      if (step.def.mult !== prevDef.mult) changed.push({ plaque: this.defRow.mult, value: step.def.mult });
-      prevAtk = step.atk;
-      prevDef = step.def;
-
-      if (step.kind === 'base') {
-        this.comboText.setScale(1.5);
-        this.tweens.add({ targets: this.comboText, scale: 1, duration: 200, ease: 'Back.easeOut' });
+      if (step.kind !== 'mult') {
+        if (step.track.power !== prev.power) changed.push({ plaque: row.power, value: step.track.power });
+        if (step.track.mult !== prev.mult) changed.push({ plaque: row.mult, value: step.track.mult });
+        prev = step.track;
+      }
+      if (step.kind === 'reaction') {
+        this.reactionText.setScale(1.4);
+        this.tweens.add({ targets: this.reactionText, scale: 1, duration: 200, ease: 'Back.easeOut' });
+        if (step.echo) this.texts.float(W / 2, 100, STR.v2.echoDouble, '#ffe070', FS.body);
         changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.6));
       } else if (step.kind === 'card') {
         const v = views.find((x) => x.card === step.card);
-        const row = step.toAtk ? this.atkRow : this.defRow;
         if (v) this.tweens.add({ targets: v, y: v.y - 10, duration: 90, yoyo: true });
-        if (step.cursed) {
+        if (step.cursed && step.contrib <= 0) {
           if (v) this.extinguish(v, step.card.power);
           row.power.bump(0xa040e0, false);
         } else if (v) {
-          this.texts.float(v.x, v.y - 44, `+${step.power}`, step.toAtk ? ATK_COLOR : DEF_COLOR, 13);
-          const col = step.toAtk ? 0xff7a5a : 0x7ab8ff;
-          this.sparks({ x: v.x, y: v.y - 30 }, row.power.anchor, col, 5, travel);
+          this.texts.float(v.x, v.y - 44, `+${step.contrib}`, s.phase === 'atk' ? ATK_COLOR : DEF_COLOR, 13);
+          if (step.note) this.texts.float(v.x, v.y - 58, step.note, '#ffe070', FS.body);
+          this.sparks({ x: v.x, y: v.y - 30 }, row.power.anchor, rowColor, 5, travel);
           this.time.delayedCall(travel, () => changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5)));
         } else changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5));
-      } else {
+      } else if (step.kind === 'spell') {
         const slot = this.slots[step.slot];
         const rc = Phaser.Display.Color.HexStringToColor(RARITIES[step.spell.rarity].color).color;
-        this.slotFlash(slot, rc);
-        this.texts.float(slot.x, slot.y + 30, step.text, '#ffe070', FS.body);
-        Sound.cast(step.slot);
-        if (changed.length === 0) this.burst(slot.x, slot.y, rc, 8);
-        for (const c of changed) this.sparks({ x: slot.x, y: slot.y }, c.plaque.anchor, rc, 8, travel);
+        if (slot) {
+          this.slotFlash(slot, rc);
+          this.texts.float(slot.x, slot.y + 30, step.text, '#ffe070', FS.body);
+          Sound.cast(step.slot);
+          if (changed.length === 0) this.burst(slot.x, slot.y, rc, 8);
+          for (const c of changed) this.sparks({ x: slot.x, y: slot.y }, c.plaque.anchor, rc, 8, travel);
+        }
         this.time.delayedCall(travel, () => changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5, rc)));
+      } else {
+        // множитель фазы (Щит ×, Уязвимость, Раскол): итог пересчитан
+        this.texts.float(row.total.x, row.total.y - 16, step.text, '#ffe070', FS.body);
+        row.total.setText(String(step.total));
+        row.power.bump(rowColor, false);
       }
       await this.wait(dt);
     }
 
     // Финал: «Сила × Множ. = ИТОГ»
-    const main = Math.max(r.attack, r.shield);
-    const tier = scoreTier(main);
-    const mainRow = r.attack >= r.shield ? this.atkRow : this.defRow;
-    const sideRow = mainRow === this.atkRow ? this.defRow : this.atkRow;
-    Sound.scoreImpact(main);
-    if (main > 0) await this.bigTotal(main, mainRow, tier);
-    mainRow.slam(mainRow === this.atkRow ? r.atk : r.def, tier);
-    sideRow.slam(sideRow === this.atkRow ? r.atk : r.def, 0, 70);
+    const tier = scoreTier(s.total);
+    Sound.scoreImpact(s.total);
+    if (s.total > 0) await this.bigTotal(s.total, row, tier);
+    row.slam(s.track, tier, 0, s.total);
     await this.wait(200 + tier * 60);
   }
 
@@ -546,14 +736,208 @@ export class BattleScene extends Phaser.Scene {
     this.fx.burst(x, y, color, n, radius);
   }
 
+  // ---------------- события боя ----------------
+
+  /** Проиграть события ядра по очереди (состояние ядра уже финальное — анимация догоняет его). */
+  private async runEvents(events: BEvent[]): Promise<void> {
+    this.floatSlot = 0;
+    for (const ev of events) {
+      await this.playEvent(ev);
+      this.floatSlot++;
+    }
+  }
+
+  private enemyFloat(text: string, color: string, size = 8): void {
+    const dy = (this.floatSlot % 3) * 14;
+    this.texts.float(this.enemy.x, this.enemy.y - 116 - dy, text, color, size);
+  }
+
+  private heroFloat(text: string, color: string, size = 8): void {
+    const dy = (this.floatSlot % 3) * 12;
+    this.texts.float(this.hero.x, this.hero.y - 74 - dy, text, color, size);
+  }
+
+  private async playEvent(ev: BEvent): Promise<void> {
+    const b = this.b;
+    switch (ev.k) {
+      case 'turnStart':
+        this.syncHand();
+        this.shownShield = b.heroShield;
+        this.turnText.setText(`${STR.turn} ${ev.turn}`);
+        this.updateEnergy();
+        this.updateHeroUi();
+        this.updateIntent(ev.turn > 1);
+        break;
+      case 'energySpent':
+        this.updateEnergy();
+        break;
+      case 'energy':
+        this.updateEnergy();
+        this.texts.float(60, 100, fmt(ev.next ? STR.v2.fxEnergyNext : STR.v2.fxEnergy, { v: ev.amount }), ENERGY_COLOR, 8);
+        await this.wait(120);
+        break;
+      case 'heroHp':
+        this.refreshBar();
+        this.heroFloat(`${ev.delta > 0 ? '+' : '-'}${Math.abs(ev.delta)}`, ev.delta > 0 ? GOOD_COLOR : CURSE_COLOR, 16);
+        if (ev.delta < 0) Sound.hurt();
+        await this.wait(160);
+        break;
+      case 'shieldBreak':
+        Sound.shieldBreak();
+        this.enemyFloat(fmt(STR.v2.shieldBreak, { v: ev.amount }), '#d8ecff', 16);
+        this.updateEnemyUi();
+        await this.wait(160);
+        break;
+      case 'strike':
+        await this.heroStrike(ev);
+        break;
+      case 'enemyDamage':
+        if (ev.amount > 0) {
+          Sound.hit(0.7);
+          this.enemy.setTintFill(ev.source === 'burn' ? 0xff9a4a : 0xffffff);
+          this.time.delayedCall(90, () => this.enemy.clearTint());
+          const col = ev.source === 'burn' ? STATUS_COLOR.burn : ev.source === 'blast' ? '#ffffff' : STATUS_COLOR.thorns;
+          this.texts.float(this.enemy.x + (this.floatSlot % 2) * 16 - 8, this.enemy.y - 100, `-${ev.amount}`, col, 16);
+          this.burst(this.enemy.x, this.enemy.y - 40, ev.source === 'burn' ? 0xff9a4a : 0xffffff, 6, 26);
+        }
+        this.updateEnemyUi(ev.hp);
+        await this.wait(260);
+        break;
+      case 'status':
+        if (ev.target === 'enemy') {
+          this.enemyFloat(ev.amount > 0 ? fmt(STR.v2.fxStatus, { name: statusName(ev.id), v: ev.amount }) : `${statusName(ev.id)} ${ev.total}`, STATUS_COLOR[ev.id] ?? '#ffffff');
+          this.updateEnemyUi();
+        } else {
+          this.heroFloat(fmt(STR.v2.fxStatus, { name: statusName(ev.id), v: ev.amount }), STATUS_COLOR[ev.id] ?? '#ffffff');
+          this.updateHeroUi();
+        }
+        await this.wait(140);
+        break;
+      case 'statusFail':
+        this.enemyFloat(ev.reason === 'stunImmune' ? fmt(STR.v2.stunImmune, { n: b.enemy.st('stunImmune') }) : STR.v2.immune, '#c8b8a8');
+        await this.wait(200);
+        break;
+      case 'statusRemoved':
+        this.enemyFloat(`-${statusName(ev.id)}`, '#c8b8a8');
+        this.updateEnemyUi();
+        await this.wait(120);
+        break;
+      case 'detonation':
+        this.enemyFloat(`${ev.name}!`, '#ffffff', 16);
+        this.cameras.main.shake(140, 0.006);
+        this.cameras.main.flash(90, 255, 240, 200, false);
+        Sound.hit(1.2);
+        this.updateEnemyUi();
+        await this.wait(300);
+        break;
+      case 'heroShield':
+        this.shownShield = ev.total;
+        this.updateHeroUi();
+        if (ev.amount > 0) Sound.block();
+        await this.wait(100);
+        break;
+      case 'frozen':
+        this.heroFloat(fmt(STR.v2.fxFrozen, { v: ev.amount }), STATUS_COLOR.frozenShield);
+        this.updateHeroUi();
+        await this.wait(120);
+        break;
+      case 'draw':
+        this.syncHand();
+        this.texts.float(W / 2, HAND_Y - 70, fmt(STR.v2.fxDraw, { v: ev.count }), '#fff4d0', 8);
+        await this.wait(160);
+        break;
+      case 'cleanse':
+        this.syncHand();
+        this.texts.float(W / 2, HAND_Y - 70, STR.v2.fxCleanse, GOOD_COLOR, 8);
+        await this.wait(200);
+        break;
+      case 'spell': {
+        const slot = this.slots[ev.slot];
+        if (slot) {
+          const sp = b.spells[ev.slot];
+          const rc = sp ? Phaser.Display.Color.HexStringToColor(RARITIES[sp.rarity].color).color : 0xffe070;
+          this.slotFlash(slot, rc);
+          this.texts.float(slot.x, slot.y + 30, ev.text, '#ffe070', FS.body);
+          Sound.cast(ev.slot);
+        }
+        this.updateEnemyUi();
+        this.updateHeroUi();
+        await this.wait(260);
+        break;
+      }
+      case 'rune': {
+        const v = this.hand.find((x) => x.card.uid === ev.uid);
+        if (v) this.texts.float(v.x, v.y - 50, ev.text, '#ffe070', FS.body);
+        break;
+      }
+      case 'curse':
+        this.syncHand();
+        Sound.curseRune();
+        this.texts.float(W / 2, HAND_Y - 60, STR.cursedRune, CURSE_COLOR, 16);
+        await this.wait(260);
+        break;
+      case 'enemy':
+        await this.playEnemyEvent(ev.ev);
+        break;
+      case 'action':
+        Sound.enemyIntent(INTENT_SOUND[ev.type]);
+        break;
+      case 'hit':
+        await this.playHit(ev);
+        break;
+      case 'steal':
+        if (ev.gold > 0) {
+          Sound.stealGold();
+          this.heroFloat(fmt(STR.goldStolen, { g: ev.gold }), '#ffd860', 8);
+          this.refreshBar();
+          await this.wait(300);
+        }
+        break;
+      case 'stealFailed':
+        this.heroFloat(STR.stealFailed, '#ffd860', 8);
+        await this.wait(300);
+        break;
+      case 'silence':
+        this.heroFloat(statusName('silence'), CURSE_COLOR, 8);
+        await this.wait(200);
+        break;
+      case 'drain':
+        this.heroFloat(fmt(STR.v2.drainedNote, { v: ev.energy }), ENERGY_COLOR, 8);
+        this.updateHeroUi();
+        await this.wait(200);
+        break;
+      case 'phaseChange':
+        await this.phaseBanner(ev.ev);
+        break;
+      case 'gold':
+        Sound.coin();
+        this.heroFloat(fmt(STR.v2.fxGold, { v: ev.amount }), '#ffd860', 8);
+        this.refreshBar();
+        break;
+      case 'growth':
+        this.syncHand();
+        for (const u of ev.uids) {
+          const v = this.hand.find((x) => x.card.uid === u);
+          if (v) this.tweens.add({ targets: v, scale: 1.12, duration: 120, yoyo: true });
+        }
+        break;
+      case 'victory':
+        this.outcome = 'win';
+        break;
+      case 'defeat':
+        this.outcome = 'lose';
+        break;
+    }
+  }
+
   /** Удар героя: тряска, хит-стоп и вспышка пропорционально итогу; крупное число урона. */
-  private async heroStrike(attack: number): Promise<void> {
+  private async heroStrike(r: { attack: number; absorbed: number; damage: number; broke: boolean; hp: number }): Promise<void> {
+    const attack = r.attack;
     const tier = scoreTier(attack);
     const w = Phaser.Math.Clamp((Math.log10(Math.max(1, attack)) - 1) / 2, 0, 1); // 10→0, 50→0.35, 300→0.74, 1000→1
     // Выпад «вглубь»: герой уходит к врагу — выше к горизонту и мельче
     await this.tweenP({ targets: this.heroPose, x: HERO_X + 92, y: HERO_Y - 26, s: HERO_SCALE * 0.82, duration: 150, ease: 'Cubic.easeIn' });
     this.slash(tier);
-    const r = this.foe.takeAttack(attack);
     if (r.absorbed > 0) this.texts.float(this.enemy.x + 34, this.enemy.y - 110, `${STR.shield} -${r.absorbed}`, DEF_COLOR, 16);
     if (r.broke) {
       Sound.shieldBreak();
@@ -576,7 +960,7 @@ export class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: this.enemyPose, y: ENEMY_Y - 3 - tier * 2, s: ENEMY_SCALE * (0.95 - tier * 0.02), duration: 70, yoyo: true, ease: 'Cubic.easeOut' });
       this.tweens.add({ targets: this.enemyPose, x: { from: ENEMY_X + 3 + tier * 2, to: ENEMY_X }, duration: 50, repeat: 1 + tier });
     } else Sound.block();
-    this.updateEnemyUi();
+    this.updateEnemyUi(r.hp);
     await this.tweenP({ targets: this.heroPose, x: HERO_X, y: HERO_Y, s: HERO_SCALE, duration: 220, ease: 'Cubic.easeOut' });
   }
 
@@ -600,22 +984,30 @@ export class BattleScene extends Phaser.Scene {
     };
   }
 
-  /** Действие врага: события из core/enemyAI проигрываются по очереди. */
-  private async enemyTurn(): Promise<void> {
-    const res = this.foe.act(this.shield, game.gold);
-    Sound.enemyIntent(res.action.type);
-    let shieldLeft = this.shield;
-    for (const ev of res.events) {
-      await this.playEnemyEvent(ev, res.events, () => shieldLeft, (v) => (shieldLeft = v));
-      if (game.hp <= 0) break;
+  /** Удар врага по герою (одно попадание серии). */
+  private async playHit(ev: { index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }): Promise<void> {
+    const multi = ev.hits > 1;
+    // Атака «на камеру»: враг надвигается — крупнее и ниже (ноги уходят за край стола)
+    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X - 34, y: ENEMY_Y + 26, s: ENEMY_SCALE * 1.3, duration: multi ? 100 : 160, ease: 'Cubic.easeIn' });
+    if (ev.blocked > 0) {
+      this.texts.float(this.hero.x + 30, this.hero.y - 70, `${STR.shield} ${ev.blocked}`, DEF_COLOR, 16);
     }
-    this.pendingCurse = res.curse;
-    this.shield = 0;
-    this.shieldText.setText('');
-    this.updateEnemyUi();
+    this.shownShield = ev.shieldLeft;
+    this.updateHeroUi();
+    if (ev.taken > 0) {
+      Sound.hurt();
+      this.hero.setTintFill(0xff4040);
+      this.cameras.main.shake(140, 0.008);
+      this.tweens.add({ targets: this.heroPose, y: HERO_Y + 6, duration: 70, yoyo: true, ease: 'Cubic.easeOut' });
+      this.texts.float(this.hero.x - 8 + ev.index * 14, this.hero.y - 56 - ev.index * 8, `-${ev.taken}`, '#ff5050', 18);
+      this.time.delayedCall(120, () => this.hero.clearTint());
+    } else Sound.block();
+    this.refreshBar();
+    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE, duration: multi ? 140 : 220, ease: 'Cubic.easeOut' });
   }
 
-  private async playEnemyEvent(ev: EnemyEvent, all: EnemyEvent[], getShield: () => number, setShield: (v: number) => void): Promise<void> {
+  /** События самого врага (Щит сгорает, Ярость, Щит/усиление/лечение). */
+  private async playEnemyEvent(ev: EnemyEvent): Promise<void> {
     const ex = this.enemy.x;
     const ey = this.enemy.y;
     switch (ev.kind) {
@@ -627,28 +1019,10 @@ export class BattleScene extends Phaser.Scene {
         this.updateRage();
         await this.wait(160);
         break;
-      case 'hit': {
-        const multi = all.filter((e) => e.kind === 'hit').length > 1;
-        // Атака «на камеру»: враг надвигается — крупнее и ниже (ноги уходят за край стола)
-        await this.tweenP({ targets: this.enemyPose, x: ENEMY_X - 34, y: ENEMY_Y + 26, s: ENEMY_SCALE * 1.3, duration: multi ? 100 : 160, ease: 'Cubic.easeIn' });
-        if (ev.blocked > 0) {
-          setShield(getShield() - ev.blocked);
-          this.texts.float(this.hero.x + 30, this.hero.y - 70, `${STR.shield} ${ev.blocked}`, DEF_COLOR, 16);
-          this.shieldText.setText(getShield() > 0 ? `${STR.shield} ${getShield()}` : '');
-        }
-        if (ev.taken > 0) {
-          game.heal(-ev.taken);
-          Sound.hurt();
-          this.hero.setTintFill(0xff4040);
-          this.cameras.main.shake(140, 0.008);
-          this.tweens.add({ targets: this.heroPose, y: HERO_Y + 6, duration: 70, yoyo: true, ease: 'Cubic.easeOut' });
-          this.texts.float(this.hero.x - 8 + ev.index * 14, this.hero.y - 56 - ev.index * 8, `−${ev.taken}`, '#ff5050', 18);
-          this.time.delayedCall(120, () => this.hero.clearTint());
-        } else Sound.block();
-        this.refreshBar();
-        await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE, duration: multi ? 140 : 220, ease: 'Cubic.easeOut' });
+      case 'rageHeld':
+        this.texts.float(ex, ey - 130, statusName('mire'), STATUS_COLOR.mire, 8);
+        await this.wait(120);
         break;
-      }
       case 'block':
         this.texts.float(ex, ey - 110, `${STR.shield} ${ev.shield}`, DEF_COLOR, 16);
         this.tweens.add({ targets: this.enemyPose, s: ENEMY_SCALE * 1.06, duration: 120, yoyo: true });
@@ -665,41 +1039,13 @@ export class BattleScene extends Phaser.Scene {
         this.texts.float(ex, ey - 110, fmt(STR.enemyHealed, { v: ev.amount }), INTENT_COLOR.heal, 14);
         this.enemy.setTintFill(0x70e080);
         this.time.delayedCall(140, () => this.enemy.clearTint());
-        this.updateEnemyUi();
+        this.updateEnemyUi(ev.hp);
         await this.wait(380);
         break;
-      case 'steal':
-        if (ev.gold > 0) {
-          game.gold = Math.max(0, game.gold - ev.gold);
-          Sound.stealGold();
-          this.texts.float(this.hero.x, this.hero.y - 84, fmt(STR.goldStolen, { g: ev.gold }), '#ffd860', 13);
-          this.refreshBar();
-          await this.wait(300);
-        }
-        break;
-      case 'stealFailed':
-        this.texts.float(this.hero.x + 20, this.hero.y - 84, STR.stealFailed, '#ffd860', 16);
-        await this.wait(300);
-        break;
-      case 'curse':
-        break; // проклятие применяется после добора (applyCurse)
     }
   }
 
   // ---------------- проклятие рун ----------------
-
-  private applyCurse(count: number): void {
-    const uids = pickCurseTargets(this.hand.map((v) => v.card.uid), this.cursed, count);
-    if (uids.length === 0) return;
-    Sound.curseRune();
-    for (const v of this.hand) {
-      if (!uids.includes(v.card.uid)) continue;
-      this.cursed.add(v.card.uid);
-      this.markCursed(v);
-    }
-    this.texts.float(W / 2, HAND_Y - 60, STR.cursedRune, CURSE_COLOR, 16);
-    this.updatePreview();
-  }
 
   private markCursed(v: CardView): void {
     const veil = this.add.rectangle(0, 0, CARD_W, CARD_H, 0x1a0628, 0.55);
@@ -713,19 +1059,16 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: v, angle: { from: -4, to: 0 }, duration: 260, ease: 'Back.easeOut' });
   }
 
-  private clearCurses(): void {
-    for (const [v, marks] of this.curseMarks) {
-      marks.forEach((m) => m.destroy());
-      if (v.active) v.powerText.setColor('#fff4d0');
-    }
-    this.curseMarks.clear();
-    this.cursed.clear();
+  private unmarkCursed(v: CardView): void {
+    this.curseMarks.get(v)?.forEach((m) => m.destroy());
+    this.curseMarks.delete(v);
+    if (v.active) v.powerText.setColor('#fff6dc');
   }
 
-  // ---------------- UI врага ----------------
+  // ---------------- UI врага и героя ----------------
 
   private updateIntent(announce: boolean): void {
-    const it = this.foe.describeIntent();
+    const it = this.b.enemy.describeIntent();
     this.intentIcon.setTexture(`icon-intent-${it.type}`);
     this.intentText.setText(it.label).setColor(INTENT_COLOR[it.type]);
     this.intentHint.setText(it.hint);
@@ -744,32 +1087,61 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private updateRage(): void {
-    const r = this.foe.projectedRage;
-    this.turnText.setText(`${STR.turn} ${this.foe.turn + 1}`);
+    const f = this.b.enemy;
+    const r = f.projectedRage;
+    this.turnText.setText(`${STR.turn} ${f.turn + 1}`);
     if (r > 0) this.rageText.setText(`${STR.rage} +${r}`).setColor('#ff6a4a');
-    else this.rageText.setText(fmt(STR.rageHint, { t: this.foe.rageFrom, v: this.foe.rageStep })).setColor('#c8b8a8');
+    else this.rageText.setText(fmt(STR.rageHint, { t: f.rageFrom, v: f.rageStep })).setColor('#c8b8a8');
   }
 
-  private updateEnemyUi(): void {
-    const f = this.foe;
-    this.enemyBar.width = Math.max(0, BAR_W * (f.hp / f.maxHp));
-    this.enemyHpText.setText(`${f.hp}/${f.maxHp}`);
+  private updateEnemyUi(hpOverride?: number): void {
+    const f = this.b.enemy;
+    const hp = Math.max(0, hpOverride ?? f.hp);
+    this.enemyBar.width = Math.max(0, BAR_W * (hp / f.maxHp));
+    this.enemyHpText.setText(`${hp}/${f.maxHp}`);
     const sh = f.shield;
     this.enemyShieldBg.setVisible(sh > 0);
     this.enemyShieldBar.setVisible(sh > 0).width = Math.max(4, BAR_W * Math.min(1, sh / f.maxHp));
     this.enemyShieldText.setText(sh > 0 ? `${STR.shield} ${sh}` : '');
     this.phaseText.setText(f.phaseTitle ?? '');
+    const parts: string[] = f.traits.map((t) => traitById(t)?.name ?? t);
+    for (const id of ENEMY_STATUS_ORDER) {
+      const n = f.st(id);
+      if (n <= 0) continue;
+      parts.push(id === 'stun' ? statusName(id) : id === 'stunImmune' ? fmt(STR.v2.stunImmune, { n }) : `${statusName(id)} ${n}`);
+    }
+    this.enemyStatusText.setText(parts.join(' · '));
   }
 
-  private async phaseBanner(p: PhaseEvent): Promise<void> {
+  private heroStatusIds(): string[] {
+    const b = this.b;
+    const ids: string[] = [];
+    if (b.thorns > 0) ids.push('thorns');
+    if (b.evade > 0) ids.push('evade');
+    if (b.fog > 0) ids.push('fog');
+    if (b.frozen > 0) ids.push('frozenShield');
+    if (b.silenced) ids.push('silence');
+    if (b.drained > 0) ids.push('drained');
+    return ids;
+  }
+
+  private updateHeroUi(): void {
+    const b = this.b;
+    this.shieldText.setText(this.shownShield > 0 ? `${STR.shield} ${this.shownShield}` : '');
+    const val: Record<string, number> = { thorns: b.thorns, evade: b.evade, fog: b.fog, frozenShield: b.frozen, silence: 0, drained: b.drained };
+    const lines = this.heroStatusIds().map((id) => (val[id] > 0 ? `${statusName(id)} ${val[id]}` : statusName(id)));
+    this.heroStatusText.setText(lines.join('\n'));
+  }
+
+  private async phaseBanner(ev: PhaseEvent): Promise<void> {
     Sound.enemyIntent('curse');
     const strip = this.add.rectangle(W / 2, 196, W, 44, 0x12061c, 0.85).setDepth(150).setAlpha(0);
     const t1 = txt(this, W / 2, 184, STR.phaseChange, FS.body, '#c8b8d8').setDepth(151).setAlpha(0);
-    const t2 = txt(this, W / 2, 202, p.title, FS.title, CURSE_COLOR).setStroke('#000000', 2).setDepth(151).setAlpha(0);
+    const t2 = txt(this, W / 2, 202, ev.title, FS.title, CURSE_COLOR).setStroke('#000000', 2).setDepth(151).setAlpha(0);
     this.cameras.main.flash(200, 120, 40, 160, false);
     await this.tweenP({ targets: [strip, t1, t2], alpha: 1, duration: 220 });
     this.updateEnemyUi();
-    for (const ev of p.events) await this.playEnemyEvent(ev, p.events, () => 0, () => undefined);
+    for (const e of ev.events) await this.playEnemyEvent(e);
     await this.wait(900);
     await this.tweenP({ targets: [strip, t1, t2], alpha: 0, duration: 260 });
     [strip, t1, t2].forEach((o) => o.destroy());
@@ -784,7 +1156,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.enemy, alpha: 0, scaleY: 0.1, duration: 500 });
     this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 500 });
     const final = game.isLastNode;
-    const reward = game.applyVictory();
+    const reward = game.applyVictory(this.b.turn);
     this.refreshBar();
     this.resultPanel(final ? STR.runWon : STR.victory, fmt(STR.rewardGold, { g: reward.gold }) + (reward.heal ? fmt(STR.rewardHeal, { h: reward.heal }) : ''), final ? STR.newRun : STR.toShop, () => {
       if (final) {
