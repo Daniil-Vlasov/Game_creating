@@ -3,7 +3,10 @@
   "pacing": {
     "type": "rage",
     "_doc": "Ярость: начиная с хода rage.from (ход = номер розыгрыша игрока, с 1) перед каждым действием врага его ярость растёт на rage.step и прибавляется к КАЖДОМУ удару (attack, heavy, multi — к каждому хиту, curse/steal — к их value). Не сбрасывается до конца боя.",
-    "default": {"from": 5, "step": 10}
+    "default": {
+      "from": 5,
+      "step": 10
+    }
   },
   "enemies": [
     {
@@ -12,18 +15,36 @@
       "trait": "Прячется в слизи и затягивает раны",
       "traits": [],
       "hp": 200,
-      "attack": [30, 36],
+      "attack": [
+        30,
+        36
+      ],
       "reward": 6,
       "sprite": "slime",
       "boss": false,
-      "rage": {"from": 5, "step": 6},
+      "rage": {
+        "from": 5,
+        "step": 3
+      },
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "attack", "value": 30},
-          {"type": "block", "value": 40},
-          {"type": "attack", "value": 36},
-          {"type": "heal", "value": 30}
+          {
+            "type": "attack",
+            "value": 15
+          },
+          {
+            "type": "block",
+            "value": 40
+          },
+          {
+            "type": "attack",
+            "value": 18
+          },
+          {
+            "type": "heal",
+            "value": 30
+          }
         ]
       }
     },
@@ -33,17 +54,36 @@
       "trait": "Режет ножом и шарит по карманам",
       "traits": [],
       "hp": 380,
-      "attack": [25, 70],
+      "attack": [
+        25,
+        70
+      ],
       "reward": 7,
       "sprite": "goblin",
       "boss": false,
-      "rage": {"from": 5, "step": 12},
+      "rage": {
+        "from": 5,
+        "step": 6
+      },
       "actions": {
         "mode": "weighted",
         "list": [
-          {"type": "attack", "value": 35, "weight": 3},
-          {"type": "steal", "gold": 3, "value": 25, "weight": 2},
-          {"type": "heavy", "value": 70, "weight": 1}
+          {
+            "type": "attack",
+            "value": 18,
+            "weight": 3
+          },
+          {
+            "type": "steal",
+            "gold": 3,
+            "value": 12,
+            "weight": 2
+          },
+          {
+            "type": "heavy",
+            "value": 35,
+            "weight": 1
+          }
         ]
       }
     },
@@ -51,20 +91,42 @@
       "id": "wolf",
       "name": "Сумрачный волк",
       "trait": "Густая шерсть не мокнет; рвёт сериями",
-      "traits": ["dry"],
+      "traits": [
+        "dry"
+      ],
       "hp": 560,
-      "attack": [20, 50],
+      "attack": [
+        20,
+        50
+      ],
       "reward": 8,
       "sprite": "wolf",
       "boss": false,
-      "rage": {"from": 5, "step": 10},
+      "rage": {
+        "from": 5,
+        "step": 5
+      },
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "multi", "hits": 2, "value": 25},
-          {"type": "buff", "value": 5},
-          {"type": "multi", "hits": 3, "value": 20},
-          {"type": "attack", "value": 50}
+          {
+            "type": "multi",
+            "hits": 2,
+            "value": 12
+          },
+          {
+            "type": "buff",
+            "value": 5
+          },
+          {
+            "type": "multi",
+            "hits": 3,
+            "value": 10
+          },
+          {
+            "type": "attack",
+            "value": 25
+          }
         ]
       }
     },
@@ -72,21 +134,50 @@
       "id": "wraith",
       "name": "Призрак кургана",
       "trait": "Холод кургана гасит огонь, шепчет проклятия",
-      "traits": ["fireproof"],
-      "hp": 900,
-      "attack": [30, 110],
+      "traits": [
+        "fireproof"
+      ],
+      "hp": 720,
+      "attack": [
+        30,
+        110
+      ],
       "reward": 10,
       "sprite": "wraith",
       "boss": false,
-      "rage": {"from": 5, "step": 12},
+      "rage": {
+        "from": 5,
+        "step": 6
+      },
       "actions": {
         "mode": "weighted",
         "list": [
-          {"type": "curse", "count": 2, "value": 35, "weight": 3},
-          {"type": "attack", "value": 65, "weight": 2},
-          {"type": "block", "value": 180, "weight": 1},
-          {"type": "heavy", "value": 110, "weight": 1},
-          {"type": "silence", "value": 30, "weight": 1}
+          {
+            "type": "curse",
+            "count": 2,
+            "value": 18,
+            "weight": 3
+          },
+          {
+            "type": "attack",
+            "value": 32,
+            "weight": 2
+          },
+          {
+            "type": "block",
+            "value": 180,
+            "weight": 1
+          },
+          {
+            "type": "heavy",
+            "value": 55,
+            "weight": 1
+          },
+          {
+            "type": "silence",
+            "value": 15,
+            "weight": 1
+          }
         ]
       }
     },
@@ -95,12 +186,18 @@
       "name": "Лич Пепельной башни",
       "trait": "Проклятия, немота, затем пепел и ярость",
       "traits": [],
-      "hp": 1600,
-      "attack": [28, 120],
+      "hp": 1300,
+      "attack": [
+        28,
+        120
+      ],
       "reward": 20,
       "sprite": "lich",
       "boss": true,
-      "rage": {"from": 8, "step": 12},
+      "rage": {
+        "from": 8,
+        "step": 6
+      },
       "phases": [
         {
           "from": 1.0,
@@ -108,10 +205,23 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "curse", "count": 2, "value": 35},
-              {"type": "attack", "value": 60},
-              {"type": "silence", "value": 30},
-              {"type": "block", "value": 220}
+              {
+                "type": "curse",
+                "count": 2,
+                "value": 18
+              },
+              {
+                "type": "attack",
+                "value": 30
+              },
+              {
+                "type": "silence",
+                "value": 15
+              },
+              {
+                "type": "block",
+                "value": 220
+              }
             ]
           },
           "traits": []
@@ -122,25 +232,57 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "attack", "value": 60},
-              {"type": "heavy", "value": 100},
-              {"type": "curse", "count": 2, "value": 40},
-              {"type": "heavy", "value": 120}
+              {
+                "type": "attack",
+                "value": 30
+              },
+              {
+                "type": "heavy",
+                "value": 50
+              },
+              {
+                "type": "curse",
+                "count": 2,
+                "value": 20
+              },
+              {
+                "type": "heavy",
+                "value": 60
+              }
             ]
           },
-          "traits": ["dry"]
+          "traits": [
+            "dry"
+          ]
         },
         {
           "from": 0.33,
           "title": "Ярость Лича",
-          "onEnter": {"type": "buff", "value": 15},
+          "onEnter": {
+            "type": "buff",
+            "value": 15
+          },
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "multi", "hits": 3, "value": 28},
-              {"type": "heavy", "value": 110},
-              {"type": "drain", "value": 40, "energy": 1},
-              {"type": "heal", "value": 200}
+              {
+                "type": "multi",
+                "hits": 3,
+                "value": 14
+              },
+              {
+                "type": "heavy",
+                "value": 55
+              },
+              {
+                "type": "drain",
+                "value": 20,
+                "energy": 1
+              },
+              {
+                "type": "heal",
+                "value": 200
+              }
             ]
           },
           "traits": []

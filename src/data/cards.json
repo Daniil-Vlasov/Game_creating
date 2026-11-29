@@ -22,7 +22,7 @@
   "rules": {
     "handSize": 8,
     "maxSpellSlots": 5,
-    "heroMaxHp": 90,
+    "heroMaxHp": 300,
     "startGold": 4,
     "interestPer": 5,
     "interestMax": 5,
