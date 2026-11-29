@@ -12,3 +12,10 @@
 
 Осталось: проверка на планшете; мастерство нигде не растёт; иконки статусов; звуки; v0.6 — бустер-паки, золото за бой, покер, события с кубиком.
 Dev-хуки: на dev-сервере доступны window.__game / window.__run (для Playwright).
+
+## Незавершённое после v0.5.0 (WIP, не закоммичено)
+Сделано: `src/visual/statusIcons.ts` (13 иконок статусов 9×9, ключи `status-<id>`) и их регистрация в `textures.ts`.
+Осталось:
+1. Иконки статусов в бою: заменить `enemyStatusText`/`heroStatusText` в BattleScene (`updateEnemyUi`, `updateHeroUi`) рядом «иконка + число»; черты врага остаются текстом.
+2. Мастерство: после победы (не на финале) — выбор 1 из 3 треков (`mastery.json → pack`: offers 3, pick 1, affinityWeight 0.5), +1 уровень до `maxLevel`; методы в GameState (`rollMasteryOffers`, `raiseMastery`), оверлей в `src/ui`, показ перед `resultPanel` в `victory()`. Подключить в `scripts/simulate.ts`.
+3. Звуки статусов (наложение/тик/снятие) и повышения мастерства в `SoundEngine.ts`; вызвать в case 'status' / 'statusRemoved'.
