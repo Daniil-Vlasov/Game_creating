@@ -29,8 +29,9 @@ import statusesJson from '../src/data/statuses.json';
 import economyJson from '../src/data/economy.json';
 import { Battle } from '../src/core/battle';
 import { GameState } from '../src/core/GameState';
+import { rollOption } from '../src/core/dice';
 import { PHASES, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
-import type { Card, EventDef, GoldLineKey, PackCard, PackOffer, RouteNode, SpellDef } from '../src/core/types';
+import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -189,7 +190,8 @@ const nodeKey = (n: RouteNode) => (n.type === 'campfire' ? 'campfire' : `${n.typ
 const naiveRun = {
   fork: (_st: GameState, opts: number[]) => opts[rint(opts.length)],
   event: (st: GameState, ev: EventDef) => {
-    const ok = ev.options.map((o, i) => ({ o, i })).filter(({ o }) => !o.cost || st.gold >= o.cost);
+    // мини-игру (покер) наивные политики пропускают — за стол не садятся (minigames-v0.6.md §4)
+    const ok = ev.options.map((o, i) => ({ o, i })).filter(({ o }) => !o.minigame && (!o.cost || st.gold >= o.cost));
     return ok[rint(ok.length)].i;
   },
   campfire: () => 'rest' as const,
@@ -308,16 +310,53 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
 const DANGER: Record<string, number> = { slime: 12, goblin: 25, wolf: 40, wraith: 45, lich: 999 };
 const rareLeft = (st: GameState, r: string) => SPELLS.some((s) => s.rarity === r && !st.spells.some((x) => x.id === s.id));
 
+/** Оценка исхода события в у.е. (minigames-v0.6.md §1.5): 1 зол. = 1, 1 HP = 0.5 (×2 при низком HP), Сила +1.2, мастерство 5. */
+const SPELL_VALUE: Record<string, number> = { common: 5, uncommon: 7, rare: 10, legendary: 12, cursed: 6 };
+function outcomeValue(st: GameState, o: EventOutcome, allowSpells: boolean): number {
+  let v = o.gold ?? 0;
+  if (o.hp) {
+    const hpW = st.hp < st.maxHp * 0.5 ? 1 : 0.5;
+    v += o.hp > 0 ? Math.min(o.hp, st.maxHp - st.hp) * hpW : o.hp * hpW;
+    if (st.hp + o.hp <= 0) v -= 1000;
+  }
+  v += (o.upgradeRandom ?? 0) * 1.2 + (o.mastery ?? 0) * 5;
+  if (o.spell) v += allowSpells && st.spells.length < RULES.maxSpellSlots ? SPELL_VALUE[o.spell] ?? 5 : 2;
+  return v;
+}
+
+/** Ожидаемая ценность опции: среднее по граням кубика (или шанс × исход) минус плата. */
+function optionEV(st: GameState, o: EventOption, allowSpells: boolean): number {
+  let v: number;
+  if (o.dice) v = o.dice.reduce((a, d) => a + (d.range[1] - d.range[0] + 1) * outcomeValue(st, d.result, allowSpells), 0) / 6;
+  else {
+    const p = o.chance ?? 1;
+    v = p * outcomeValue(st, o.result ?? {}, allowSpells) + (1 - p) * outcomeValue(st, o.fail ?? {}, allowSpells);
+  }
+  return v - (o.cost ?? 0);
+}
+
 function smartEvent(st: GameState, ev: EventDef, allowSpells: boolean): number {
-  const idx = (pred: (label: string, i: number) => boolean) => ev.options.findIndex((o, i) => pred(o.label, i));
-  const can = (i: number) => i >= 0 && (!ev.options[i].cost || st.gold >= ev.options[i].cost!);
+  const can = (i: number) => i >= 0 && !ev.options[i].minigame && (!ev.options[i].cost || st.gold >= ev.options[i].cost!);
   const last = ev.options.length - 1;
   switch (ev.id) {
-    case 'tavern': return st.hp <= st.maxHp - 15 && can(0) ? 0 : 1;
+    case 'tavern':
+    case 'tavern_lantern': {
+      const heal = ev.options[0].result?.hp ?? 0;
+      return st.hp <= st.maxHp - heal && can(0) ? 0 : last; // покер — пропуск
+    }
     case 'bard': return st.hp < st.maxHp * 0.7 || !can(1) ? 0 : 1;
     case 'altar': return allowSpells && st.hp > 40 && st.spells.length < RULES.maxSpellSlots && rareLeft(st, 'rare') ? 0 : last;
     case 'idol': return allowSpells ? 0 : st.hp > 8 ? 1 : 0;
-    default: return idx((_l, i) => can(i));
+    default: {
+      let best = -1;
+      let bv = -Infinity;
+      ev.options.forEach((o, i) => {
+        if (!can(i)) return;
+        const v = optionEV(st, o, allowSpells);
+        if (v > bv) { bv = v; best = i; }
+      });
+      return best >= 0 ? best : last;
+    }
   }
 }
 
@@ -335,7 +374,7 @@ function smartFork(st: GameState, opts: number[], mode: 'smart' | 'avoid' | 'fig
     let v = 2;
     if (n.id === 'altar') v = allowSpells && st.hp > 40 && st.spells.length < RULES.maxSpellSlots && rareLeft(st, 'rare') ? 8 : 0;
     if (n.id === 'idol') v = allowSpells && st.spells.length < RULES.maxSpellSlots ? 6 : 2;
-    if (n.id === 'tavern') v = 3;
+    if (n.id === 'tavern' || n.id === 'tavern_lantern') v = st.hp < st.maxHp * 0.6 ? 6 : 3;
     if (n.id === 'bard') v = 3;
     return mode === 'fight' ? v - 50 : v;
   };
@@ -545,8 +584,7 @@ function runOnce(p: Policy, S: Stats): void {
       const ev = eventById(node.id);
       const o = ev.options[p.event(st, ev)];
       if (o.cost) st.gold -= o.cost;
-      const success = o.chance === undefined || Math.random() < o.chance;
-      st.applyOutcome(success ? o.result : o.fail ?? {});
+      st.applyOutcome(rollOption(o, Math.random).result); // кубик / шанс — сидированный Math.random
       noteSpells();
       if (st.hp <= 0) { deathAt = `${layer}:event:${ev.id}`; S.eventDeaths++; break; }
     } else {

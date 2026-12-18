@@ -58,3 +58,18 @@
 | `env-battle-shadow-{w}` | w×7 | 1 | #0a0410 | дизеринговый эллипс тени под врагом (процедурный, генерировать не нужно) |
 
 Для фонов боя — те же 3 варианта по тьме (`*-light`, `*-dusk`, `*-dark`).
+
+## Покер в таверне: соперники (v0.6)
+
+Портреты-бюсты лицом к экрану, по пояс; низ закрыт краем стола. Генерация — `src/visual/pokerSprites.ts` (подключён в `generateStaticTextures`).
+В сцене: центр (320, 96), масштаб ×2 → 96×96. Свет: сверху-слева + тёплый источник справа (очаг / свеча). Фон прозрачный.
+Кадр `*-1` — «примета блефа» (показывается 0.6 с только при блефе, см. `docs/design/minigames-v0.6.md` §2.3).
+
+**Негативный промпт:** `blurry, anti-aliasing, 3d render, photo, text, watermark, side view, profile, full body, cropped head, multiple characters, background scenery, cards in hands`
+
+| Ключ | Размер (px, с обводкой) | Кадры | Палитра | Промпт (EN) |
+|---|---|---|---|---|
+| `npc-wagoner` | 48×48 | 1 | кафтан #5e3e28, заплата #5a6a3a, платок #b05a2a, кожа #c8906a, борода #8a7c6c, шляпа #5a4634, латунь #d8a830 | `pixel art bust portrait of a one-eyed old wagoner facing the viewer at a tavern card table, battered wide-brim felt hat with brass buckle and a black crow feather, leather eyepatch over his left eye with a scar, bushy grey beard and moustache, red nose, clay pipe with a wisp of smoke, worn brown coat with an olive shoulder patch and rough stitches, rust neckerchief, wooden ale tankard with foam in the right foreground, warm hearth rim light from the right, 1px dark outline, transparent background` |
+| `npc-wagoner-1` | 48×48 | 1 (примета) | как `npc-wagoner` | то же + `eyepatch twitching upward, good eye squinting shut, eyebrow jerked up, bead of sweat on the temple` |
+| `npc-seer` | 48×48 | 1 | шаль #5e2c62, подклад #2a1430, платье #2a6a66, кожа #e4bca4, волосы #2e1a2c, бирюза #3ad0b0, серебро #b8c0cc, пламя #ffd060 | `pixel art bust portrait of a fortune-teller woman facing the viewer at a tavern card table, deep purple hooded shawl with gold star embroidery, dark hair, pale face, half-lidded kohl-lined eyes with glowing teal irises, sly half smile, beauty mark, silver coin headband with turquoise gem, gold hoop earrings, bead necklace with silver crescent pendant, a black raven perched on her shoulder, lit candle stub on a brass dish in the right foreground casting warm light on her face, 1px dark outline, transparent background` |
+| `npc-seer-1` | 48×48 | 1 (примета) | как `npc-seer`, пламя #3a6aff/#80b0ff | то же + `candle flame flickering, leaning left and turning cold blue, cold blue light on her face` |

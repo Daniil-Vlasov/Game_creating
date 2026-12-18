@@ -5,6 +5,7 @@ import { WalkScene } from './scenes/WalkScene';
 import { BattleScene } from './scenes/BattleScene';
 import { ShopScene } from './scenes/ShopScene';
 import { EncounterScene } from './scenes/EncounterScene';
+import { PokerScene } from './scenes/PokerScene';
 import { game as runState } from './core/GameState';
 import { FONT_FAMILY, H, W } from './ui/widgets';
 import '@fontsource/press-start-2p/400.css';
@@ -32,7 +33,7 @@ void loadFonts().then(() => {
   roundPixels: true,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
-  scene: [BootScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene],
+  scene: [BootScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene, PokerScene],
   });
   // QA (только dev-сервер): window.__game / window.__run для плейтеста
   if (import.meta.env.DEV) Object.assign(window, { __game: g, __run: runState });

@@ -100,7 +100,7 @@ export class WalkScene extends Phaser.Scene {
   }
 
   private poiSprite(n: RouteNode): string {
-    return n.type === 'event' && n.id === 'tavern' ? 'poi-tavern' : ROUTE_CFG.poi[this.poiKind(n)].sprite;
+    return n.type === 'event' && eventById(n.id).kind === 'tavern' ? 'poi-tavern' : ROUTE_CFG.poi[this.poiKind(n)].sprite;
   }
 
   /** Точка интереса в конце пути. */

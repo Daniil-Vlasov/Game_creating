@@ -126,6 +126,17 @@ export function trackTitle(track: string): string {
   return fmt(E.masteryCardTitle, { reaction: re?.name ?? track, phase: tr?.phase === 'def' ? E.masteryPhaseDef : E.masteryPhaseAtk });
 }
 
+/**
+ * Случайный packable-трек мастерства ниже maxLevel для исходов событий (minigames-v0.6.md §1.3):
+ * трек, сыгранный в этом забеге, — с весом economy.mastery.playedWeight. null — все треки на пределе.
+ */
+export function randomMasteryTrack(h: EconHero, rnd: Rnd): string | null {
+  const cands = MASTERY.tracks
+    .filter((t) => t.packable && masteryLevel(h.mastery, t.id) < MASTERY.maxLevel)
+    .map((t) => ({ id: t.id, w: (h.runTrackPlays.get(t.id) ?? 0) > 0 ? ECONOMY.mastery.playedWeight : 1 }));
+  return pickWeighted(cands, (x) => x.w, rnd)?.id ?? null;
+}
+
 function masteryCandidates(h: EconHero): { id: string; w: number }[] {
   const out: { id: string; w: number }[] = [];
   for (const t of MASTERY.tracks) {

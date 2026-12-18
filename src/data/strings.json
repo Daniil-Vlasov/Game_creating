@@ -53,7 +53,15 @@
       "range": "{a}–{b}",
       "rangeOne": "{a}",
       "costNote": "Плата {c} зол. — до броска",
-      "nothing": "ничего"
+      "nothing": "ничего",
+      "fxGold": "{v} зол.",
+      "fxHp": "{v} HP",
+      "fxPower": "{v} Силы руне",
+      "fxSpell": "закл. ({r})",
+      "fxMastery": "{v} мастерство",
+      "masteryLog": "Мастерство: {t} ур. {n}",
+      "masteryMaxed": "Мастерство уже на пределе",
+      "runeWeakened": "Руна ослабла до {p}"
     },
     "poker": {
       "title": "Стол в таверне",
@@ -91,7 +99,14 @@
       "summaryWin": "За столом: +{v} зол.",
       "summaryLose": "За столом: −{v} зол.",
       "summaryEven": "Ушёл при своих",
-      "notEnoughGold": "Нужно {v} зол., чтобы сесть"
+      "notEnoughGold": "Нужно {v} зол., чтобы сесть",
+      "intro": "{who} тасует колоду. Пять раздач, ставки — медью. Проиграть можно не больше {cap} зол.",
+      "youHand": "Ты: {h}",
+      "oppHand": "{who}: {h}",
+      "youFold": "Ты пасуешь",
+      "yourMove": "Твой ход",
+      "drawn": "Сменено карт: {n}",
+      "drawMark": "обмен"
     }
   },
   "title": "Тропа Рун",

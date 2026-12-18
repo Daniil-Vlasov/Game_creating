@@ -17,7 +17,7 @@ const GOLD = P(0xd8a830);
 const STEEL = P(0xb8c0cc);
 
 /** Тёплый отсвет справа (фонарь героя / огонь) на крайних пикселях каждой строки. */
-function rimRight(r: Raster, y0: number, y1: number, warm: number, k: number, minX = 0): void {
+export function rimRight(r: Raster, y0: number, y1: number, warm: number, k: number, minX = 0): void {
   for (let y = y0; y <= y1; y++) {
     for (let x = r.w - 1; x >= minX; x--) {
       if (!r.has(x, y)) continue;

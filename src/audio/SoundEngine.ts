@@ -516,9 +516,12 @@ class SoundEngineImpl {
     this.voice(up ? 587 : 440, 0.07, 'triangle', 0.09);
   }
 
+  /** Раздача карты: бумажный свуш + мягкий шлепок по сукну. i — номер карты в серии (задержка/питч), можно без аргумента. */
   cardDeal(i = 0): void {
     if (!this.gate(`deal${i}`, 0.02)) return;
-    this.noise(0.05, 0.09, 1700 + i * 60, i * 0.04, 'bandpass', 900 + i * 40, 0.006, 0.9);
+    const w = i * 0.04;
+    this.noise(0.05, 0.09, 1700 + i * 60, w, 'bandpass', 900 + i * 40, 0.006, 0.9);
+    this.noise(0.03, 0.05, 700, w + 0.045, 'lowpass', undefined, 0.002, 0.7);
   }
 
   coin(): void {
@@ -713,6 +716,69 @@ class SoundEngineImpl {
     if (!this.ctx || !this.gate('stealGold', 0.1)) return;
     [1318, 1047, 880, 659].forEach((f, i) => this.voice(f, 0.1, 'triangle', 0.07, { when: i * 0.06 }));
     this.noise(0.25, 0.05, 3000, 0.15, 'bandpass', 900);
+  }
+
+  // ---------------- Мини-игры таверны (v0.6) ----------------
+
+  /** Бросок кубика: деревянный стук по столу, 2–3 затухающих отскока и короткий докат. */
+  dice(): void {
+    if (!this.ctx || !this.gate('dice', 0.12)) return;
+    const bounces = rnd() < 0.5 ? 2 : 3;
+    let t = 0;
+    let gap = 0.15 + rnd() * 0.03;
+    for (let k = 0; k <= bounces; k++) {
+      const a = Math.pow(0.55, k);                         // каждый отскок тише
+      const pitch = (720 + rnd() * 120) * (1 + k * 0.06);  // и чуть выше (короче контакт)
+      // корпус «тока» по дереву: короткий тон с быстрым спадом + щелчок грани
+      this.voice(pitch, 0.05, 'triangle', 0.09 * a, { when: t, attack: 0.002, slideTo: pitch * 0.85 });
+      this.voice(pitch * 0.5, 0.06, 'sine', 0.07 * a, { when: t, attack: 0.002 });
+      this.noise(0.03, 0.08 * a, 2600 + rnd() * 600, t, 'bandpass', undefined, 0.002, 1.4);
+      t += gap;
+      gap *= 0.62;
+    }
+    // докат по столешнице: тихий шорох с парой мелких щелчков
+    this.noise(0.12, 0.025, 1400, t, 'bandpass', 700, 0.01, 1.2);
+    this.noise(0.02, 0.02, 3000, t + 0.04, 'bandpass', undefined, 0.002, 2);
+  }
+
+  /** Ставка: глиняные фишки/монеты ложатся стопкой на стол — 3–4 сухих «клака» и звон. */
+  chips(): void {
+    if (!this.ctx || !this.gate('chips', 0.06)) return;
+    const n = 3 + (rnd() < 0.5 ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const t = k * (0.045 + rnd() * 0.02);
+      const a = 1 - k * 0.15;
+      this.noise(0.025, 0.07 * a, 3200 + rnd() * 900, t, 'bandpass', undefined, 0.002, 2.2);
+      this.voice(2100 + rnd() * 500, 0.04, 'triangle', 0.035 * a, { when: t, attack: 0.002 });
+    }
+    // лёгкий металлический отзвук монеты сверху
+    this.voice(1568, 0.18, 'triangle', 0.035, { when: n * 0.05 });
+    this.voice(2349, 0.12, 'sine', 0.018, { when: n * 0.05 + 0.01 });
+  }
+
+  /** Выигрыш раздачи: тёплое мажорное арпеджио лютней + звон монет. Короче и тише victory(). */
+  pokerWin(): void {
+    if (!this.ctx || !this.gate('pokerWin', 0.3)) return;
+    [67, 71, 74, 79].forEach((m, i) => {
+      this.voice(NOTE(m), 0.26, 'triangle', 0.075, { when: i * 0.08, attack: 0.004 });
+      this.voice(NOTE(m), 0.12, 'square', 0.018, { when: i * 0.08, filter: 1800 });
+    });
+    this.voice(NOTE(83), 0.6, 'triangle', 0.06, { when: 0.34, attack: 0.01 });
+    this.voice(NOTE(55), 0.6, 'sine', 0.05, { when: 0.34, attack: 0.01 });
+    [1760, 2093, 1976].forEach((f, i) => this.voice(f, 0.12, 'triangle', 0.03, { when: 0.4 + i * 0.05 }));
+    this.duck(0.25, 0.6);
+  }
+
+  /** Проигрыш раздачи: мягкое нисходящее «эх» (минор) и глухой стук по столу — без драмы defeat(). */
+  pokerLose(): void {
+    if (!this.ctx || !this.gate('pokerLose', 0.3)) return;
+    this.voice(NOTE(64), 0.22, 'triangle', 0.07, { attack: 0.01 });
+    this.voice(NOTE(63), 0.22, 'triangle', 0.065, { when: 0.16, attack: 0.01 });
+    this.voice(NOTE(60), 0.5, 'triangle', 0.06, { when: 0.32, attack: 0.015, slideTo: NOTE(59) });
+    this.voice(NOTE(48), 0.5, 'sine', 0.05, { when: 0.32, attack: 0.02 });
+    this.voice(140, 0.1, 'sine', 0.08, { when: 0.32, slideTo: 70, attack: 0.003 });
+    this.noise(0.06, 0.04, 500, 0.32, 'lowpass', undefined, 0.003);
+    this.duck(0.2, 0.6);
   }
 
   // ---------------- Музыка: инструменты ----------------

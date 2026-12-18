@@ -272,21 +272,34 @@ export interface EventOutcome {
   gold?: number;
   hp?: number;
   spell?: Rarity;
+  /** ±Сила случайной руне (отрицательное — ослабление, Сила не ниже 1). */
   upgradeRandom?: number;
+  /** +N уровня случайному packable-треку мастерства (ниже maxLevel). */
+  mastery?: number;
+}
+
+/** Грань(и) кубика 1–6 → исход (events.json, kind: dice). */
+export interface DiceOutcome {
+  range: [number, number];
+  result: EventOutcome;
+  outcome: string;
 }
 
 export interface EventOption {
   label: string;
   cost?: number;
   chance?: number;
-  result: EventOutcome;
-  outcome: string;
+  result?: EventOutcome;
+  outcome?: string;
   fail?: EventOutcome;
   failOutcome?: string;
+  dice?: DiceOutcome[];
+  minigame?: { type: 'poker'; table: string };
 }
 
 export interface EventDef {
   id: string;
+  kind?: 'dice' | 'tavern';
   title: string;
   text: string;
   options: EventOption[];
@@ -381,4 +394,41 @@ export interface VictoryResult {
   lines: GoldLine[];
   gold: number;
   practice?: { track: string; level: number };
+}
+
+// ---------------------------------------------------------------- покер в таверне v0.6 (docs/design/minigames-v0.6.md, §2)
+
+export interface PokerAiProfile {
+  bluff: number;
+  callAt: number;
+  betAt: number;
+  raiseAt: number;
+  post: number;
+  tell: number;
+}
+
+export interface PokerTable {
+  name: string;
+  portrait: string;
+  ante: number;
+  lossCap: number;
+  bank: number;
+  ai: string;
+}
+
+export interface PokerDef {
+  deck: { suits: ElementId[]; ranks: number[]; rankLabels: Record<string, string> };
+  hands: { list: { cat: number; id: string; name: string }[] };
+  rules: {
+    maxHands: number;
+    firstToAct: 'opponent' | 'player';
+    maxDraw: number;
+    betMult: number[];
+    maxRaises: number;
+    minGoldAntes: number;
+    jackpot: { list: { cat: number; gold: number }[] };
+  };
+  tables: Record<string, PokerTable>;
+  ai: Record<string, PokerAiProfile | unknown> & { draw: { list: { if: string; keep: string }[] } };
+  strength: { pre: { base: number[]; span: number[] }; post: { base: number[]; span: number[] } };
 }

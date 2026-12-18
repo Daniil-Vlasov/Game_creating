@@ -9,8 +9,9 @@ import routeJson from '../data/route.json';
 import eventsJson from '../data/events.json';
 import stringsJson from '../data/strings.json';
 import economyJson from '../data/economy.json';
+import pokerJson from '../data/poker.json';
 import type {
-  Affinity, ArchetypeDef, DetonationDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
+  Affinity, ArchetypeDef, PokerDef, DetonationDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
   RouteNode, RunePropertyDef, SpellDef, StatusDef, TraitDef,
 } from './types';
 
@@ -49,7 +50,19 @@ export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageD
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */
 export const ROUTE_LAYERS = routeJson.layers as unknown as RouteNode[][];
 export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, poi: routeJson.poi, campfire: routeJson.campfire };
-export const EVENTS = eventsJson.events as EventDef[];
+export const EVENTS = eventsJson.events as unknown as EventDef[];
+/** Покер в таверне (poker.json): правила, столы, профили ИИ. */
+export const POKER = pokerJson as unknown as PokerDef;
+
+/** Проверка данных событий с кубиком: диапазоны покрывают 1–6 без дыр и пересечений (minigames-v0.6.md §1.1). */
+for (const ev of EVENTS) {
+  ev.options.forEach((o, i) => {
+    if (!o.dice) return;
+    const hit = [0, 0, 0, 0, 0, 0];
+    for (const d of o.dice) for (let f = d.range[0]; f <= d.range[1]; f++) if (f >= 1 && f <= 6) hit[f - 1]++;
+    console.assert(hit.every((n) => n === 1), `events.json: ${ev.id}[${i}] — диапазоны кубика должны покрывать 1–6 ровно по разу`);
+  });
+}
 export const STR = stringsJson;
 /** Экономика v0.6: золото за победу, витрина паков, рост мастерства (economy.json). */
 export const ECONOMY = economyJson as unknown as EconomyDef;

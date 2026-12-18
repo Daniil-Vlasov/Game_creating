@@ -5,14 +5,14 @@
     [ { "type": "event", "id": "tavern", "next": [0, 1] } ],
     [ { "type": "enemy", "id": "slime", "next": [0, 1] }, { "type": "event", "id": "bard", "next": [1, 2] } ],
     [ { "type": "campfire", "next": [0] }, { "type": "enemy", "id": "slime", "next": [1, 2] }, { "type": "enemy", "id": "goblin", "next": [1, 2] } ],
-    [ { "type": "enemy", "id": "goblin", "next": [0, 2] }, { "type": "event", "id": "altar", "next": [0, 1] }, { "type": "campfire", "next": [0, 1] } ],
-    [ { "type": "enemy", "id": "wolf", "next": [0, 1] }, { "type": "enemy", "id": "goblin", "next": [1, 2] }, { "type": "event", "id": "bard", "next": [1] } ],
-    [ { "type": "campfire", "next": [0] }, { "type": "enemy", "id": "wolf", "next": [1, 2] }, { "type": "event", "id": "altar", "next": [0] } ],
-    [ { "type": "enemy", "id": "wolf", "next": [0, 1] }, { "type": "event", "id": "idol", "next": [0, 2] }, { "type": "campfire", "next": [0, 2] } ],
+    [ { "type": "enemy", "id": "goblin", "next": [0, 2] }, { "type": "event", "id": "hermit", "next": [0, 1] }, { "type": "campfire", "next": [0, 1] } ],
+    [ { "type": "enemy", "id": "wolf", "next": [0, 1] }, { "type": "enemy", "id": "goblin", "next": [1, 2] }, { "type": "event", "id": "tavern_lantern", "next": [1] } ],
+    [ { "type": "campfire", "next": [0] }, { "type": "enemy", "id": "wolf", "next": [1, 2] }, { "type": "event", "id": "ford", "next": [0] } ],
+    [ { "type": "enemy", "id": "wolf", "next": [0, 1] }, { "type": "event", "id": "crows", "next": [0, 2] }, { "type": "campfire", "next": [0, 2] } ],
     [ { "type": "enemy", "id": "wraith", "next": [0, 1] }, { "type": "campfire", "next": [1] }, { "type": "enemy", "id": "wolf", "next": [1, 2] } ],
     [ { "type": "event", "id": "idol", "next": [0] }, { "type": "enemy", "id": "wraith", "next": [0, 1] }, { "type": "event", "id": "altar", "next": [0] } ],
     [ { "type": "enemy", "id": "wraith", "next": [0, 1] }, { "type": "campfire", "next": [2] } ],
-    [ { "type": "campfire", "next": [0] }, { "type": "event", "id": "idol", "next": [0] }, { "type": "enemy", "id": "wraith", "next": [0] } ],
+    [ { "type": "campfire", "next": [0] }, { "type": "event", "id": "chapel", "next": [0] }, { "type": "enemy", "id": "wraith", "next": [0] } ],
     [ { "type": "enemy", "id": "lich", "next": [] } ]
   ],
   "poi": {
@@ -21,15 +21,5 @@
     "enemy":    { "name": "Враг",     "sprite": "poi-skull" },
     "boss":     { "name": "Босс",     "sprite": "poi-skull" }
   },
-  "campfire": { "healPercent": 30, "upgradeAmount": 3 },
-  "v06": {
-    "_doc": "v0.6 — ПОДГОТОВЛЕНО (docs/design/minigames-v0.6.md), движок ещё не читает. При реализации событий с кубиком и покера coder заменяет id в указанных точках и удаляет этот ключ. Меняются только id событий, типы и next не трогаются — ПРАВИЛО ГРАФА сохраняется (событие → только враги). Слой 0 «tavern» остаётся (покер с возницей, ставка 1); вторая таверна — слой 4 (покер с ворожеей, ставка 2). mushrooms и smith на маршрут не ставятся — приходят подменой повторных событий (kind tavern в подмене не участвует).",
-    "replace": [
-      { "layer": 3,  "index": 1, "was": "altar", "id": "hermit" },
-      { "layer": 4,  "index": 2, "was": "bard",  "id": "tavern_lantern" },
-      { "layer": 5,  "index": 2, "was": "altar", "id": "ford" },
-      { "layer": 6,  "index": 1, "was": "idol",  "id": "crows" },
-      { "layer": 10, "index": 1, "was": "idol",  "id": "chapel" }
-    ]
-  }
+  "campfire": { "healPercent": 30, "upgradeAmount": 3 }
 }

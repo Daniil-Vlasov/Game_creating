@@ -1,6 +1,7 @@
-import { ECONOMY, ENEMIES, EVENTS, RARITIES, ROUTE_LAYERS, RULES, SHOP, SPELLS, actOf, enemyById } from './data';
+import { ECONOMY, ENEMIES, EVENTS, MASTERY, RARITIES, ROUTE_LAYERS, RULES, SHOP, STR, SPELLS, actOf, enemyById } from './data';
 import { createDeck } from './deck';
-import { openPackCards, packAvailable, practiceTrack, rerollCostOf, rollShopPacks, victoryGoldLines } from './economy';
+import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
+import { fmt } from './format';
 import { handSizeOf } from './spells';
 import type { BattleStats, Card, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
@@ -61,10 +62,11 @@ export class GameState {
   /**
    * Событие не чаще одного раза за забег: уже посещённое событие подменяется ещё не посещённым из events.json
    * (выбор детерминирован от сида забега, слоя, индекса точки и списка посещённых), а если все посещены — костром.
+   * Таверны (kind: tavern) в подмене не участвуют: вторая таверна не возникнет вместо другого события.
    */
   resolve(n: RouteNode, slot: number): RouteNode {
     if (n.type !== 'event' || !this.visitedEvents.includes(n.id)) return n;
-    const fresh = EVENTS.filter((e) => !this.visitedEvents.includes(e.id));
+    const fresh = EVENTS.filter((e) => e.kind !== 'tavern' && !this.visitedEvents.includes(e.id));
     if (fresh.length === 0) return { type: 'campfire', next: n.next };
     const h = hashStr(`${this.runSeed}:${this.node}:${slot}:${this.visitedEvents.join(',')}`);
     return { type: 'event', id: fresh[h % fresh.length].id, next: n.next };
@@ -257,7 +259,7 @@ export class GameState {
 
   upgradeCard(uid: number, amount: number): void {
     const c = this.deck.find((x) => x.uid === uid);
-    if (c) c.power = Math.min(RULES.maxRunePower, c.power + amount);
+    if (c) c.power = Math.max(1, Math.min(RULES.maxRunePower, c.power + amount));
   }
 
   removeCard(uid: number): void {
@@ -273,7 +275,13 @@ export class GameState {
     if (o.upgradeRandom) {
       const c = this.deck[Math.floor(rnd() * this.deck.length)];
       this.upgradeCard(c.uid, o.upgradeRandom);
-      log.push(`Руна усилена до ${c.power}`);
+      log.push(o.upgradeRandom > 0 ? fmt(STR.runeTempered, { p: c.power }) : fmt(STR.minigames.dice.runeWeakened, { p: c.power }));
+    }
+    for (let i = 0; i < (o.mastery ?? 0); i++) {
+      const t = randomMasteryTrack(this, rnd);
+      if (!t) { log.push(STR.minigames.dice.masteryMaxed); break; }
+      this.mastery[t] = Math.min(MASTERY.maxLevel, masteryLevel(this.mastery, t) + 1);
+      log.push(fmt(STR.minigames.dice.masteryLog, { t: trackTitle(t), n: this.mastery[t] }));
     }
     if (o.spell) {
       const s = this.randomSpell(o.spell, rnd);
