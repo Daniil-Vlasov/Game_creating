@@ -31,7 +31,7 @@
         "list": [
           {
             "type": "attack",
-            "value": 45
+            "value": 56
           },
           {
             "type": "block",
@@ -39,7 +39,7 @@
           },
           {
             "type": "heavy",
-            "value": 60
+            "value": 75
           },
           {
             "type": "heal",
@@ -70,18 +70,18 @@
         "list": [
           {
             "type": "attack",
-            "value": 55,
+            "value": 69,
             "weight": 3
           },
           {
             "type": "steal",
             "gold": 3,
-            "value": 40,
+            "value": 50,
             "weight": 2
           },
           {
             "type": "heavy",
-            "value": 110,
+            "value": 138,
             "weight": 1
           }
         ]
@@ -112,7 +112,7 @@
           {
             "type": "multi",
             "hits": 2,
-            "value": 36
+            "value": 45
           },
           {
             "type": "buff",
@@ -121,11 +121,11 @@
           {
             "type": "multi",
             "hits": 3,
-            "value": 30
+            "value": 38
           },
           {
             "type": "attack",
-            "value": 75
+            "value": 94
           }
         ]
       }
@@ -135,7 +135,7 @@
       "name": "Призрак кургана",
       "trait": "Холод кургана гасит огонь, шепчет проклятия",
       "traits": [
-        "fireproof"
+        "ashen"
       ],
       "hp": 3200,
       "attack": [
@@ -155,12 +155,12 @@
           {
             "type": "curse",
             "count": 2,
-            "value": 46,
+            "value": 58,
             "weight": 3
           },
           {
             "type": "attack",
-            "value": 81,
+            "value": 101,
             "weight": 2
           },
           {
@@ -170,12 +170,12 @@
           },
           {
             "type": "heavy",
-            "value": 141,
+            "value": 176,
             "weight": 1
           },
           {
             "type": "silence",
-            "value": 39,
+            "value": 49,
             "weight": 1
           }
         ]
@@ -208,15 +208,15 @@
               {
                 "type": "curse",
                 "count": 2,
-                "value": 46
+                "value": 58
               },
               {
                 "type": "attack",
-                "value": 76
+                "value": 95
               },
               {
                 "type": "silence",
-                "value": 39
+                "value": 49
               },
               {
                 "type": "block",
@@ -234,20 +234,20 @@
             "list": [
               {
                 "type": "attack",
-                "value": 76
+                "value": 95
               },
               {
                 "type": "heavy",
-                "value": 128
+                "value": 160
               },
               {
                 "type": "curse",
                 "count": 2,
-                "value": 51
+                "value": 64
               },
               {
                 "type": "heavy",
-                "value": 153
+                "value": 191
               }
             ]
           },
@@ -268,15 +268,15 @@
               {
                 "type": "multi",
                 "hits": 3,
-                "value": 36
+                "value": 45
               },
               {
                 "type": "heavy",
-                "value": 141
+                "value": 176
               },
               {
                 "type": "drain",
-                "value": 51,
+                "value": 64,
                 "energy": 1
               },
               {
