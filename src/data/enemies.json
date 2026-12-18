@@ -14,36 +14,36 @@
       "name": "Луговой слизень",
       "trait": "Прячется в слизи и затягивает раны",
       "traits": [],
-      "hp": 800,
+      "hp": 450,
       "attack": [
-        30,
-        36
+        45,
+        60
       ],
       "reward": 6,
       "sprite": "slime",
       "boss": false,
       "rage": {
-        "from": 5,
-        "step": 3
+        "from": 3,
+        "step": 5
       },
       "actions": {
         "mode": "cycle",
         "list": [
           {
             "type": "attack",
-            "value": 39
+            "value": 45
           },
           {
             "type": "block",
-            "value": 160
+            "value": 90
           },
           {
-            "type": "attack",
-            "value": 46
+            "type": "heavy",
+            "value": 60
           },
           {
             "type": "heal",
-            "value": 120
+            "value": 80
           }
         ]
       }
@@ -53,16 +53,16 @@
       "name": "Гоблин с тракта",
       "trait": "Режет ножом и шарит по карманам",
       "traits": [],
-      "hp": 1500,
+      "hp": 1000,
       "attack": [
-        25,
-        70
+        40,
+        110
       ],
       "reward": 7,
       "sprite": "goblin",
       "boss": false,
       "rage": {
-        "from": 5,
+        "from": 4,
         "step": 6
       },
       "actions": {
@@ -70,18 +70,18 @@
         "list": [
           {
             "type": "attack",
-            "value": 46,
+            "value": 55,
             "weight": 3
           },
           {
             "type": "steal",
             "gold": 3,
-            "value": 30,
+            "value": 40,
             "weight": 2
           },
           {
             "type": "heavy",
-            "value": 90,
+            "value": 110,
             "weight": 1
           }
         ]
@@ -94,17 +94,17 @@
       "traits": [
         "dry"
       ],
-      "hp": 2300,
+      "hp": 1500,
       "attack": [
-        20,
-        50
+        30,
+        75
       ],
       "reward": 8,
       "sprite": "wolf",
       "boss": false,
       "rage": {
-        "from": 5,
-        "step": 5
+        "from": 4,
+        "step": 6
       },
       "actions": {
         "mode": "cycle",
@@ -112,7 +112,7 @@
           {
             "type": "multi",
             "hits": 2,
-            "value": 30
+            "value": 36
           },
           {
             "type": "buff",
@@ -121,11 +121,11 @@
           {
             "type": "multi",
             "hits": 3,
-            "value": 26
+            "value": 30
           },
           {
             "type": "attack",
-            "value": 63
+            "value": 75
           }
         ]
       }
