@@ -139,7 +139,8 @@ function announce(scene: Phaser.Scene, c: PackCard): void {
   if (c.kind === 'spell') { text = fmt(E.packSpellGot, { name: c.spell.name }); Sound.cast(Math.max(0, game.spells.length - 1)); }
   else if (c.kind === 'mastery') { text = fmt(E.packMasteryGot, { name: trackTitle(c.track), n: c.to }); Sound.cast(2); }
   else { text = fmt(E.packRuneGot, { name: `${elementById(c.card.element).name} ${runeByRank(c.card.rank).name} ${c.card.power}` }); Sound.cast(1); }
-  floatText(scene, W / 2, 200, text, '#ffd860', 8);
+  // в зазоре между паками (низ y=240) и панелью заклинаний (верх y=263): не наезжает на описание среднего пака
+  floatText(scene, W / 2, 252, text, '#ffd860', 8, 8);
 }
 
 /** Окно замены: все 5 слотов заняты — продать одно заклинание, новое встаёт на его место. */

@@ -190,7 +190,8 @@ export class EncounterScene extends Phaser.Scene {
   /** Применить исход, звук и окно итога (для кубика — «Выпало: N» в заголовке). */
   private applyAndShow(text: string, res: EventOutcome, roll?: number): void {
     const log = game.applyOutcome(res);
-    if (res.spell || res.mastery) Sound.cast(3);
+    if (game.hp <= 0) { /* звук поражения — в done() */ }
+    else if (res.spell || res.mastery) Sound.cast(3);
     else if ((res.gold ?? 0) > 0) Sound.coin();
     else if ((res.hp ?? 0) < 0 || (res.upgradeRandom ?? 0) < 0) Sound.hurt();
     if (roll !== undefined) this.done(fmt(STR.minigames.dice.rolled, { n: roll }), [text, '', ...log], roll);
@@ -224,9 +225,11 @@ export class EncounterScene extends Phaser.Scene {
 
   private done(title: string, log: string[], roll?: number): void {
     this.refreshBar();
-    const y = this.frame(title, log.join('\n') || '…');
-    if (roll !== undefined) this.layer.add(this.add.image(W / 2 - 160, 58, `die-${roll}`).setScale(2));
-    if (game.hp <= 0) {
+    const dead = game.hp <= 0;
+    // гибель в событии: заголовок как у поражения в бою, исход события — строкой ниже
+    const y = dead ? this.frame(STR.defeat, [title, '', ...log].join('\n')) : this.frame(title, log.join('\n') || '…');
+    if (roll !== undefined && !dead) this.layer.add(this.add.image(W / 2 - 160, 58, `die-${roll}`).setScale(2));
+    if (dead) {
       Sound.defeat();
       this.layer.add(button(this, W / 2, y, 200, 30, STR.newRun, () => {
         game.reset();

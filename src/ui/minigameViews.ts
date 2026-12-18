@@ -91,7 +91,8 @@ export function playingCard(scene: Phaser.Scene, x: number, y: number, card: PCa
     face.add(txt(scene, -PCARD_W / 2 + 5, -PCARD_H / 2 + 5, rankLabel(pc.r), FS.title, col, [0, 0]));
     face.add(scene.add.image(0, 10, `icon-${ELEMENT_ICON[el]}`).setScale(2));
     face.add(scene.add.image(PCARD_W / 2 - 8, -PCARD_H / 2 + 11, `icon-${ELEMENT_ICON[el]}`));
-    face.add(txt(scene, PCARD_W / 2 - 5, PCARD_H / 2 - 4, rankLabel(pc.r), FS.body, col, [1, 1]));
+    // нижний индекс 8 px при уменьшении (карты соперника ×0.55) превращается в нечитаемую «кашу» — только у полноразмерных
+    if (scale >= 1) face.add(txt(scene, PCARD_W / 2 - 5, PCARD_H / 2 - 4, rankLabel(pc.r), FS.body, col, [1, 1]));
   };
   c.setMarked = (on: boolean) => {
     mark.setVisible(on);

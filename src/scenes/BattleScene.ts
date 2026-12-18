@@ -1195,7 +1195,7 @@ export class BattleScene extends Phaser.Scene {
       switch (l.key) {
         case 'reward': return E.goldReward;
         case 'tempo': return l.n ? fmt(E.goldTempo, { n: l.n }) : E.goldTempoCalm;
-        case 'unhurt': return fmt(E.goldUnhurt, { n: l.n ?? 0 });
+        case 'unhurt': return l.n ? fmt(E.goldUnhurt, { n: l.n }) : E.goldUnhurtClean;
         case 'overkill': return fmt(E.goldOverkill, { n: l.n ?? 0 });
         case 'variety': return fmt(E.goldVariety, { n: l.n ?? 0 });
         case 'spells': return E.goldSpells;

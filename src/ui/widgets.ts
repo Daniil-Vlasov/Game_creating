@@ -170,9 +170,9 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
 }
 
 /** Плавающий текст (урон, +золото и т.п.). */
-export function floatText(scene: Phaser.Scene, x: number, y: number, text: string, color: string, size = 16): void {
+export function floatText(scene: Phaser.Scene, x: number, y: number, text: string, color: string, size = 16, rise = 30): void {
   const t = txt(scene, x, y, text, size, color).setStroke('#000000', 2).setDepth(100);
-  scene.tweens.add({ targets: t, y: y - 30, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  scene.tweens.add({ targets: t, y: y - rise, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
 }
 
 export function fadeTo(scene: Phaser.Scene, key: string, data?: object): void {

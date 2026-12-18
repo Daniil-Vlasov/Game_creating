@@ -270,8 +270,13 @@ export class GameState {
   /** Применяет исход события, возвращает список изменений для показа. */
   applyOutcome(o: EventOutcome, rnd: () => number = Math.random): string[] {
     const log: string[] = [];
+    // HP — первым: если исход убивает героя, остальные награды (золото, заклинание…) не применяются
+    if (o.hp) {
+      const d = this.heal(o.hp);
+      log.push(`${d >= 0 ? '+' : ''}${d} HP`);
+      if (this.hp <= 0) return log;
+    }
     if (o.gold) { this.gold = Math.max(0, this.gold + o.gold); log.push(`${o.gold > 0 ? '+' : ''}${o.gold} золота`); }
-    if (o.hp) { const d = this.heal(o.hp); log.push(`${d >= 0 ? '+' : ''}${d} HP`); }
     if (o.upgradeRandom) {
       const c = this.deck[Math.floor(rnd() * this.deck.length)];
       this.upgradeCard(c.uid, o.upgradeRandom);

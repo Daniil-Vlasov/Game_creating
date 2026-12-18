@@ -99,7 +99,7 @@ export class PokerScene extends Phaser.Scene {
     this.refreshBar = topBar(this, P.title);
     this.bankLabel = txt(this, W / 2, L.nameY, '', FS.body, '#f0e4cc').setStroke('#000000', 2).setDepth(10);
     this.handNo = txt(this, L.infoX, 34, '', FS.body, '#f0e4cc', [0, 0.5]).setStroke('#000000', 2).setDepth(10);
-    this.lossLeft = txt(this, L.infoX, 48, '', FS.body, '#ffb0a0', [0, 0.5]).setStroke('#000000', 2).setDepth(10);
+    this.lossLeft = txt(this, L.infoX, 43, '', FS.body, '#ffb0a0', [0, 0]).setAlign('left').setStroke('#000000', 2).setDepth(10);
     this.oppLabel = txt(this, W / 2, L.oppActionY, '', FS.body, '#ffe8a0').setStroke('#000000', 2).setDepth(10);
     this.potCoin = this.add.image(W / 2 - 40, L.potY, 'icon-coin').setScale(2).setDepth(8);
     this.potLabel = txt(this, W / 2 - 28, L.potY, '', FS.body, '#ffd860', [0, 0.5]).setStroke('#000000', 2).setDepth(10);
@@ -172,9 +172,12 @@ export class PokerScene extends Phaser.Scene {
   private updateInfo(): void {
     const s = this.s;
     this.bankLabel.setText(`${s.table.name} · ${fmt(P.bank, { v: s.bankLeft })}`);
-    const last = s.hand === s.maxHands && s.state !== 'visitEnd' ? ` · ${P.lastHand}` : '';
-    this.handNo.setText(s.hand > 0 ? fmt(P.handNo, { n: s.hand, m: s.maxHands }) + last : '');
-    this.lossLeft.setText(fmt(P.lossLeft, { v: s.lossLeft }));
+    // «Последняя раздача» — второй строкой слева: в строке номера раздачи она наезжала на «Соперник · Кошель» по центру
+    // конец визита по лимиту/кошелю — тоже здесь, чтобы строка соперника по центру осталась с его комбинацией
+    const why = s.state === 'visitEnd' ? (s.endReason === 'bank' ? P.bankEmpty : s.endReason === 'cap' ? P.capReached : '') : '';
+    const last = why ? `\n${why}` : s.hand === s.maxHands && s.state !== 'visitEnd' ? `\n${P.lastHand}` : '';
+    this.handNo.setText(s.hand > 0 ? fmt(P.handNo, { n: s.hand, m: s.maxHands }) : '');
+    this.lossLeft.setText(fmt(P.lossLeft, { v: s.lossLeft }) + last);
     const showPot = s.hand > 0 && s.state !== 'intro';
     if (!s.result) {
       this.potCoin.setVisible(showPot);
@@ -357,8 +360,9 @@ export class PokerScene extends Phaser.Scene {
         break;
       case 'visitEnd': {
         this.showResultLabels();
-        const why = s.endReason === 'bank' ? P.bankEmpty : s.endReason === 'cap' ? P.capReached : '';
-        if (why) this.oppLabel.setText(why);
+        // визит окончен до первой раздачи (не хватило золота) — показать причину и по центру
+        if (!s.result && s.endReason === 'cap') this.oppLabel.setText(P.capReached);
+        this.updateInfo();
         this.setButtons([{ label: STR.ok, on: () => this.exit() }]);
         break;
       }
