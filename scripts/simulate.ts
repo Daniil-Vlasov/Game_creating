@@ -30,7 +30,8 @@ import economyJson from '../src/data/economy.json';
 import { Battle } from '../src/core/battle';
 import { GameState } from '../src/core/GameState';
 import { rollOption } from '../src/core/dice';
-import { PHASES, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
+import { PokerSession, aiDraw, strength as pokerStrength } from '../src/core/poker';
+import { PHASES, POKER, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
 import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
@@ -164,12 +165,15 @@ interface Stats {
   packRerolls: number;
   masteryUp: number;
   practiceUp: number;
+  /** Покер в таверне: визитов и суммарный итог (золото). */
+  pokerVisits: number;
+  pokerNet: number;
 }
 const newStats = (name: string): Stats => ({
   name, runs: 0, wins: 0, deathLayer: new Map(), battles: [], combos: new Map(), plays: 0, spellRuns: new Map(), spellAtLich: new Map(),
   lichFights: 0, lichWins: 0, forks: new Map(), nodeVisits: new Map(), fightsPerRun: [], winFights: [], eventRepeats: 0,
   runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
-  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0,
+  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0,
 });
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
 
@@ -335,6 +339,29 @@ function optionEV(st: GameState, o: EventOption, allowSpells: boolean): number {
   return v - (o.cost ?? 0);
 }
 
+/**
+ * Визит за стол покера (smart): «внимательный» игрок (minigames-v0.6.md §2.2) — обмен как у ИИ, ставка с силой ≥ 0.66,
+ * против ставки: примета блефа → уравнять/повысить, сила ≥ 0.78 → повысить, ≥ 0.45 → уравнять, иначе пас; играет все раздачи.
+ */
+function pokerVisit(st: GameState, table: string, S: Stats): void {
+  const s = new PokerSession(POKER.tables[table], st.gold, Math.random);
+  s.nextHand();
+  for (let guard = 0; s.state !== 'visitEnd' && guard < 200; guard++) {
+    if (s.state === 'handEnd') { s.nextHand(); continue; }
+    if (s.state === 'draw') { s.draw(aiDraw(s.player)); continue; }
+    const acts = s.legalActions().map((a) => a.kind);
+    const v = pokerStrength(s.player, s.state === 'bet2');
+    if (acts.includes('call')) {
+      if (s.lastOppAction?.tell) s.act(v >= 0.5 && acts.includes('raise') ? 'raise' : 'call');
+      else if (v >= 0.78 && acts.includes('raise')) s.act('raise');
+      else s.act(v >= 0.45 ? 'call' : 'fold');
+    } else s.act(v >= 0.66 && acts.includes('bet') ? 'bet' : 'check');
+  }
+  st.gold = Math.max(0, st.gold + s.total);
+  S.pokerVisits++;
+  S.pokerNet += s.total;
+}
+
 function smartEvent(st: GameState, ev: EventDef, allowSpells: boolean): number {
   const can = (i: number) => i >= 0 && !ev.options[i].minigame && (!ev.options[i].cost || st.gold >= ev.options[i].cost!);
   const last = ev.options.length - 1;
@@ -342,7 +369,11 @@ function smartEvent(st: GameState, ev: EventDef, allowSpells: boolean): number {
     case 'tavern':
     case 'tavern_lantern': {
       const heal = ev.options[0].result?.hp ?? 0;
-      return st.hp <= st.maxHp - heal && can(0) ? 0 : last; // покер — пропуск
+      if (st.hp <= st.maxHp - heal && can(0)) return 0;
+      // HP почти полное — за стол (внимательный игрок, pokerVisit), если хватает золота сесть
+      const pi = ev.options.findIndex((o) => o.minigame?.type === 'poker');
+      const tb = pi >= 0 ? POKER.tables[ev.options[pi].minigame!.table] : undefined;
+      return tb && st.gold >= POKER.rules.minGoldAntes * tb.ante ? pi : last;
     }
     case 'bard': return st.hp < st.maxHp * 0.7 || !can(1) ? 0 : 1;
     case 'altar': return allowSpells && st.hp > 40 && st.spells.length < RULES.maxSpellSlots && rareLeft(st, 'rare') ? 0 : last;
@@ -376,6 +407,12 @@ function smartFork(st: GameState, opts: number[], mode: 'smart' | 'avoid' | 'fig
     if (n.id === 'idol') v = allowSpells && st.spells.length < RULES.maxSpellSlots ? 6 : 2;
     if (n.id === 'tavern' || n.id === 'tavern_lantern') v = st.hp < st.maxHp * 0.6 ? 6 : 3;
     if (n.id === 'bard') v = 3;
+    const ev = eventById(n.id);
+    if (ev.kind === 'dice') {
+      // событие с кубиком: 2 + лучшая ожидаемая ценность варианта (у.е., optionEV) — обычно 3…6, ниже безопасного боя
+      const can = (o: EventOption) => !o.cost || st.gold >= o.cost;
+      v = 2 + Math.max(0, ...ev.options.filter(can).map((o) => optionEV(st, o, allowSpells)));
+    }
     return mode === 'fight' ? v - 50 : v;
   };
   let best = opts[0];
@@ -584,6 +621,7 @@ function runOnce(p: Policy, S: Stats): void {
       const ev = eventById(node.id);
       const o = ev.options[p.event(st, ev)];
       if (o.cost) st.gold -= o.cost;
+      if (o.minigame?.type === 'poker') pokerVisit(st, o.minigame.table, S);
       st.applyOutcome(rollOption(o, Math.random).result); // кубик / шанс — сидированный Math.random
       noteSpells();
       if (st.hp <= 0) { deathAt = `${layer}:event:${ev.id}`; S.eventDeaths++; break; }
@@ -764,7 +802,7 @@ function econLine(S: Stats): string {
   const part = (k: GoldLineKey) => f1((S.goldParts.get(k) ?? 0) / Math.max(1, S.goldWinsCounted));
   const per = (n: number) => f1(n / Math.max(1, S.runs));
   const buy = (id: string) => per(S.buys.get(id) ?? 0);
-  return `gold/win ${f1(mean(S.goldWin))} [reward ${part('reward')} tempo ${part('tempo')} unhurt ${part('unhurt')} over ${part('overkill')} variety ${part('variety')} spells ${part('spells')} interest ${part('interest')}] | packs/run spell ${buy('spell')} rare ${buy('spellRare')} mastery ${buy('mastery')} rune ${buy('rune')} reroll ${per(S.packRerolls)} | masteryUp ${per(S.masteryUp)} practice ${per(S.practiceUp)} gold@end ${f1(mean(S.goldAtEnd))}`;
+  return `gold/win ${f1(mean(S.goldWin))} [reward ${part('reward')} tempo ${part('tempo')} unhurt ${part('unhurt')} over ${part('overkill')} variety ${part('variety')} spells ${part('spells')} interest ${part('interest')}] | packs/run spell ${buy('spell')} rare ${buy('spellRare')} mastery ${buy('mastery')} rune ${buy('rune')} reroll ${per(S.packRerolls)} | masteryUp ${per(S.masteryUp)} practice ${per(S.practiceUp)} gold@end ${f1(mean(S.goldAtEnd))} | poker ${per(S.pokerVisits)}/run net ${f1(S.pokerNet / Math.max(1, S.pokerVisits))}`;
 }
 
 const SUMMARY_HEAD = ['| Политика | Винрейт | Боёв за забег | Слизень ход. | Гоблин | Волк | Призрак | Лич | Дошли до Лича | Победа над Личем | Закл. в конце |', '|---|---|---|---|---|---|---|---|---|---|---|'];
