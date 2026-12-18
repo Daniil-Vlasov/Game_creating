@@ -474,5 +474,5 @@
       {"id": "affinity.water", "element": "water", "start": 1}
     ]
   },
-  "pack": {"_doc": "Пак «Мастерство»: показываются offers случайных карточек из packable-треков, не достигших maxLevel (и треков родства), игрок выбирает одну: уровень +1. Цена и частота пака — @systems-designer.", "offers": 3, "pick": 1, "affinityWeight": 0.5, "trackWeight": 1}
+  "pack": {"_doc": "Пак «Мастерство»: показываются offers случайных карточек из packable-треков, не достигших maxLevel (и треков родства), игрок выбирает одну: уровень +1. Цена, частота в лавке и рост «Практикой» — economy.json (packs → mastery, mastery).", "offers": 3, "pick": 1, "affinityWeight": 0.5, "trackWeight": 1}
 }

@@ -10,7 +10,7 @@
 | `src/data/spells-v1.json` | точная копия `spells.json` (архив старых эффектов) |
 | `src/data/strings.json → v2` | `itemArchetypes`, `itemSlotHint`, `itemSynergy`, `spellRepeat`, `spellStored` |
 
-Числа предварительные, их замерит @balance-simulator.
+Числа предварительные, их замерит @balance-simulator. **v0.6:** числа пересчитаны под масштаб v0.5 (Атака 150–400), добавлено 7 заклинаний — источник истины `src/data/spells.json`; примеры чисел в разделе 7 устарели. Экономика и паки — `docs/systems/economy-v0.6.md`.
 
 ## 0. Совместимость (выбранный безопасный вариант)
 

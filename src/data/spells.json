@@ -182,7 +182,7 @@
     {
       "id": "hearthTongs", "name": "Каминные щипцы", "rarity": "uncommon", "price": 6, "icon": "tongs",
       "archetypes": ["echo"],
-      "desc": "Тлеющие руны (Очаг) при возврате растут на +1 Силы",
+      "desc": "Тлеющие руны (Очаг) при каждом возврате: +1 Силы",
       "effect": [
         {"trigger": "passive", "do": [{"type": "propParam", "prop": "smolder", "param": "wear", "value": -1}]}
       ]
@@ -406,7 +406,7 @@
     {
       "id": "witchCandle", "name": "Свеча ведьмы", "rarity": "cursed", "price": 7, "icon": "candle",
       "archetypes": ["hex"],
-      "desc": "+4 Множ. за проклятую в руке. Проклятие: 1 в ход",
+      "desc": "+4 Множ. за проклятую в руке. Проклятие: проклинает 1 в ход",
       "effect": [
         {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 4, "per": "cursedInHand"}]}
       ],
