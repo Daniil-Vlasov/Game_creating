@@ -3,6 +3,11 @@ import type { Card } from './types';
 
 let uidCounter = 1;
 
+/** Новый уникальный uid руны (общий счётчик: стартовая колода, руны из паков). */
+export function nextUid(): number {
+  return uidCounter++;
+}
+
 /** Стартовая колода: по одной руне каждого ранга для каждой стихии (40 рун); rank = power, props = [свойство ранга]. */
 export function createDeck(): Card[] {
   const deck: Card[] = [];

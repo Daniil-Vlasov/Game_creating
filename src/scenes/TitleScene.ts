@@ -60,7 +60,7 @@ export class TitleScene extends Phaser.Scene {
       game.reset();
       // QA: ?node=N — начать забег с N-й точки маршрута (проверка тёмных этапов на планшете)
       const n = Number(new URLSearchParams(location.search).get('node'));
-      if (Number.isInteger(n) && n > 0) { game.node = n; game.gold = 30; }
+      if (Number.isInteger(n) && n > 0) game.qaStartAt(n);
       Sound.startMusic(game.darkness);
       fadeTo(this, 'Walk');
     };

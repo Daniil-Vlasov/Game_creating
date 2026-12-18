@@ -1,13 +1,14 @@
-import { ENEMIES, EVENTS, RARITIES, ROUTE_LAYERS, RULES, SHOP, SPELLS, actOf, enemyById } from './data';
+import { ECONOMY, ENEMIES, EVENTS, RARITIES, ROUTE_LAYERS, RULES, SHOP, SPELLS, actOf, enemyById } from './data';
 import { createDeck } from './deck';
-import { battleEndGold, handSizeOf } from './spells';
-import type { Card, EnemyDef, EventOutcome, Rarity, RouteNode, SpellDef } from './types';
+import { openPackCards, packAvailable, practiceTrack, rerollCostOf, rollShopPacks, victoryGoldLines } from './economy';
+import { handSizeOf } from './spells';
+import type { BattleStats, Card, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
 /** Состояние забега (без Phaser-зависимостей). */
 export class GameState {
   hp = RULES.heroMaxHp;
   maxHp = RULES.heroMaxHp;
-  gold = RULES.startGold;
+  gold = ECONOMY.startGold;
   /** Слой маршрута-графа (глубина), к которому идём / на котором стоим. */
   node = 0;
   /** Индекс выбранной точки в слое node (−1 — ещё не выбрана на развилке). */
@@ -18,7 +19,14 @@ export class GameState {
   spells: SpellDef[] = [];
   /** Мастерство: «реакция.фаза» и «affinity.стихия» → уровень (нет ключа — 1). Сбрасывается вместе с забегом. */
   mastery: Record<string, number> = {};
+  /** Обновлений витрины в текущей лавке. */
   rerolls = 0;
+  /** Витрина паков текущей лавки (null — продано); живёт до advance(). */
+  packs: (PackDef | null)[] = [];
+  /** Слой, для которого витрина уже выложена (повторный вход в лавку не перекатывает). */
+  packsNode = -1;
+  /** Сумма trackPlays за забег («реакция.фаза» → розыгрышей). */
+  runTrackPlays = new Map<string, number>();
   /** id событий, уже пройденных в этом забеге (каждое событие — не чаще раза за забег). */
   visitedEvents: string[] = [];
   /** Сид забега для детерминированной подмены повторных событий (новый при reset()). */
@@ -114,6 +122,8 @@ export class GameState {
     this.choice = -1;
     this.node++;
     this.rerolls = 0;
+    this.packs = [];
+    this.packsNode = -1;
   }
 
   heal(n: number): number {
@@ -123,14 +133,17 @@ export class GameState {
   }
 
   /**
-   * Награды после победы: награда врага + правила onBattleEnd заклинаний (Кошель пилигрима, Долговая расписка)
-   * + «проценты» за накопленное золото. turns — номер хода, в котором враг погиб.
+   * Награда за победу (economy-v0.6.md, раздел 2): построчная раскладка золота от статистики боя
+   * (все слагаемые — от золота до награды), затем Практика (раздел 5).
    */
-  applyVictory(turns: number): { gold: number; heal: number } {
-    let gold = this.enemy.reward + battleEndGold(this.spells, true, turns);
-    gold += Math.min(RULES.interestMax, Math.floor(this.gold / RULES.interestPer));
+  applyVictory(s: BattleStats): VictoryResult {
+    const lines = victoryGoldLines(this.gold, this.enemy.reward, this.spells, s);
+    const gold = lines.reduce((a, l) => a + l.gold, 0);
     this.gold = Math.max(0, this.gold + gold);
-    return { gold, heal: 0 };
+    for (const [k, v] of s.trackPlays) this.runTrackPlays.set(k, (this.runTrackPlays.get(k) ?? 0) + v);
+    const practice = practiceTrack(this.mastery, s);
+    if (practice) this.mastery[practice.track] = practice.level;
+    return { lines, gold, practice };
   }
 
   randomSpell(rarity?: Rarity, rnd: () => number = Math.random): SpellDef | null {
@@ -139,20 +152,85 @@ export class GameState {
     return this.weightedPick(pool, rnd);
   }
 
-  rollShop(rnd: () => number = Math.random): SpellDef[] {
-    const owned = new Set(this.spells.map((s) => s.id));
-    const pool = SPELLS.filter((s) => !owned.has(s.id));
-    const out: SpellDef[] = [];
-    while (out.length < SHOP.offers && pool.length > 0) {
-      const pick = this.weightedPick(pool, rnd)!;
-      out.push(pick);
-      pool.splice(pool.indexOf(pick), 1);
-    }
-    return out;
+  // ---------------------------------------------------------------- лавка паков (раздел 4)
+
+  /** Выложить витрину при входе в лавку (если ещё не выложена на этом слое). */
+  enterShop(rnd: () => number = Math.random): void {
+    if (this.packsNode === this.node && this.packs.length > 0) return;
+    this.rerolls = 0;
+    this.rollPacks(rnd);
+  }
+
+  /** Перекатить непроданные слоты (при входе — все). */
+  rollPacks(rnd: () => number = Math.random): void {
+    const fresh = rollShopPacks(this.node, rnd);
+    const first = this.packsNode !== this.node || this.packs.length === 0;
+    this.packs = first ? fresh : this.packs.map((p, i) => (p ? fresh[i] ?? p : null));
+    this.packsNode = this.node;
   }
 
   get rerollCost(): number {
-    return SHOP.rerollBase + this.rerolls * SHOP.rerollStep;
+    return rerollCostOf(this.rerolls);
+  }
+
+  /** «Обновить паки»: списать цену и перекатить непроданные слоты. */
+  rerollPacks(rnd: () => number = Math.random): boolean {
+    if (this.gold < this.rerollCost || !this.packs.some((p) => p)) return false;
+    this.gold -= this.rerollCost;
+    this.rerolls++;
+    this.rollPacks(rnd);
+    return true;
+  }
+
+  /** Пак в слоте i можно купить (не продан и пул не пуст). */
+  packOnSale(i: number): boolean {
+    const p = this.packs[i];
+    return !!p && packAvailable(this, p);
+  }
+
+  /** Купить пак: списать цену, сгенерировать карты, слот → «Продано». null — нельзя (нет денег / пустой пул). */
+  buyPack(i: number, rnd: () => number = Math.random): PackOffer | null {
+    const pack = this.packs[i];
+    if (!pack || this.gold < pack.price || !packAvailable(this, pack)) return null;
+    const cards = openPackCards(this, pack, rnd);
+    if (cards.length === 0) return null;
+    this.gold -= pack.price;
+    this.packs[i] = null;
+    return { pack, cards };
+  }
+
+  /** Нужна ли замена заклинания для карты idx (все слоты заняты). */
+  needsReplace(o: PackOffer, idx: number): boolean {
+    return o.cards[idx]?.kind === 'spell' && this.spells.length >= RULES.maxSpellSlots;
+  }
+
+  /**
+   * Взять карту idx из открытого пака. Заклинание при полных слотах — только с replaceSlot:
+   * то заклинание продаётся по sellRatio, новое встаёт на его место. Возвращает false, если взять нельзя.
+   */
+  takeFromPack(o: PackOffer, idx: number, replaceSlot?: number): boolean {
+    const c = o.cards[idx];
+    if (!c) return false;
+    if (c.kind === 'spell') {
+      if (this.spells.length < RULES.maxSpellSlots) this.spells.push(c.spell);
+      else {
+        if (replaceSlot === undefined || replaceSlot < 0 || replaceSlot >= this.spells.length) return false;
+        this.gold += this.sellPrice(this.spells[replaceSlot]);
+        this.spells[replaceSlot] = c.spell;
+      }
+    } else if (c.kind === 'mastery') {
+      this.mastery[c.track] = c.to;
+    } else {
+      this.deck.push(c.card);
+    }
+    return true;
+  }
+
+  /** QA ?node=N: старт со слоя N с золотом startGold + goldPerFight × (слоёв с боем до N). */
+  qaStartAt(n: number): void {
+    this.node = n;
+    const fights = ROUTE_LAYERS.slice(0, n).filter((l) => l.some((x) => x.type === 'enemy')).length;
+    this.gold = ECONOMY.startGold + ECONOMY.qa.goldPerFight * fights;
   }
 
   sellPrice(s: SpellDef): number {

@@ -9,9 +9,6 @@
     "cursed": {"name": "Проклятое", "color": "#b03ad0", "weight": 4}
   },
   "shop": {
-    "offers": 3,
-    "rerollBase": 2,
-    "rerollStep": 1,
     "upgradeCost": 3,
     "upgradeAmount": 2,
     "removeCost": 3,

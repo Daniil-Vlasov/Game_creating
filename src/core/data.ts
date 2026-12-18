@@ -8,8 +8,9 @@ import enemiesJson from '../data/enemies.json';
 import routeJson from '../data/route.json';
 import eventsJson from '../data/events.json';
 import stringsJson from '../data/strings.json';
+import economyJson from '../data/economy.json';
 import type {
-  Affinity, ArchetypeDef, DetonationDef, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
+  Affinity, ArchetypeDef, DetonationDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
   RouteNode, RunePropertyDef, SpellDef, StatusDef, TraitDef,
 } from './types';
 
@@ -34,6 +35,7 @@ export const MASTERY = masteryJson as unknown as {
   maxLevel: number;
   tracks: MasteryTrack[];
   affinity: { maxLevel: number; ratios: number[]; tracks: { id: string; element: ElementId; start: number }[] };
+  pack: { offers: number; pick: number; affinityWeight: number; trackWeight: number };
 };
 
 export const SPELLS = spellsJson.spells as unknown as SpellDef[];
@@ -46,9 +48,16 @@ export const ENEMIES = enemiesJson.enemies as unknown as EnemyDef[];
 export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageDef };
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */
 export const ROUTE_LAYERS = routeJson.layers as unknown as RouteNode[][];
-export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, walkCoins: routeJson.walkCoins, poi: routeJson.poi, campfire: routeJson.campfire };
+export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, poi: routeJson.poi, campfire: routeJson.campfire };
 export const EVENTS = eventsJson.events as EventDef[];
 export const STR = stringsJson;
+/** Экономика v0.6: золото за победу, витрина паков, рост мастерства (economy.json). */
+export const ECONOMY = economyJson as unknown as EconomyDef;
+export const packById = (id: PackId): PackDef => {
+  const p = ECONOMY.packs.find((x) => x.id === id);
+  if (!p) throw new Error(`Unknown pack ${id}`);
+  return p;
+};
 
 export const elementById = (id: ElementId) => ELEMENTS.find((e) => e.id === id)!;
 export const isAttackElement = (id: ElementId) => elementById(id).affinity === 'attack';

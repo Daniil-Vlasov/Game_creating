@@ -1,7 +1,7 @@
 /**
  * Симулятор баланса «Тропы Рун» (Монте-Карло, без Phaser).
  * Импортирует только src/core/* и JSON из src/data/. Бой v2 ведёт тот же core/battle.ts, что и BattleScene
- * (энергия, две фазы, реакции, статусы, заклинания v2); здесь только политики выбора рун. Walk (монеты сегмента — route.walkCoins), Shop, Encounter (события/костёр; повторные события подменяет GameState.resolve, как в игре).
+ * (энергия, две фазы, реакции, статусы, заклинания v2); здесь только политики выбора рун. Walk (монет нет — золото только за победы, economy.json), Shop (бустер-паки через API GameState: enterShop/buyPack/takeFromPack), Encounter (события/костёр; повторные события подменяет GameState.resolve, как в игре).
  *
  * Запуск:  npm run sim -- --runs 2000 --policy all --seed 1 [--report docs/balance-report.md]
  * Флаги:
@@ -26,10 +26,11 @@ import routeJson from '../src/data/route.json';
 import runePropsJson from '../src/data/runeProperties.json';
 import spellsJson from '../src/data/spells.json';
 import statusesJson from '../src/data/statuses.json';
+import economyJson from '../src/data/economy.json';
 import { Battle } from '../src/core/battle';
 import { GameState } from '../src/core/GameState';
 import { PHASES, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
-import type { Card, EventDef, RouteNode, SpellDef } from '../src/core/types';
+import type { Card, EventDef, GoldLineKey, PackCard, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,7 +61,7 @@ const POLICY_NAMES = policyArg === 'all' ? ['random', 'greedy', 'smart'] : polic
 
 const DATA: Record<string, unknown> = {
   cards: cardsJson, enemies: enemiesJson, events: eventsJson, route: routeJson, spells: spellsJson,
-  reactions: reactionsJson, statuses: statusesJson, runeProperties: runePropsJson, mastery: masteryJson,
+  reactions: reactionsJson, statuses: statusesJson, runeProperties: runePropsJson, mastery: masteryJson, economy: economyJson,
 };
 
 function stepInto(cur: unknown, seg: string): unknown {
@@ -154,11 +155,20 @@ interface Stats {
   battleDeaths: number;
   eventDeaths: number;
   hpAtLich: number[];
+  /** Экономика: золото за победу (кроме Лича) и по слагаемым, покупки паков. */
+  goldWin: number[];
+  goldParts: Map<GoldLineKey, number>;
+  goldWinsCounted: number;
+  buys: Map<string, number>;
+  packRerolls: number;
+  masteryUp: number;
+  practiceUp: number;
 }
 const newStats = (name: string): Stats => ({
   name, runs: 0, wins: 0, deathLayer: new Map(), battles: [], combos: new Map(), plays: 0, spellRuns: new Map(), spellAtLich: new Map(),
   lichFights: 0, lichWins: 0, forks: new Map(), nodeVisits: new Map(), fightsPerRun: [], winFights: [], eventRepeats: 0,
   runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
+  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0,
 });
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
 
@@ -170,7 +180,7 @@ interface Policy {
   fork(st: GameState, opts: number[]): number;
   event(st: GameState, ev: EventDef): number;
   campfire(st: GameState): 'rest' | 'temper';
-  shop(st: GameState, offers: SpellDef[]): void;
+  shop(st: GameState, S: Stats): void;
 }
 
 const nodeKey = (n: RouteNode) => (n.type === 'campfire' ? 'campfire' : `${n.type}:${n.id}`);
@@ -183,9 +193,15 @@ const naiveRun = {
     return ok[rint(ok.length)].i;
   },
   campfire: () => 'rest' as const,
-  shop: (st: GameState, offers: SpellDef[]) => {
-    for (const s of offers) {
-      if (st.spells.length < RULES.maxSpellSlots && st.gold >= s.price) { st.gold -= s.price; st.spells.push(s); }
+  shop: (st: GameState, S: Stats) => {
+    // Паки слева направо, пока хватает денег; берёт первую карту (заклинание при полных слотах — не берёт).
+    for (let i = 0; i < st.packs.length; i++) {
+      const pk = st.packs[i];
+      if (!pk || st.gold < pk.price) continue;
+      const o = st.buyPack(i);
+      if (!o) continue;
+      inc(S.buys, pk.id);
+      if (!st.needsReplace(o, 0)) takeCard(st, o, 0, S);
     }
   },
 };
@@ -202,42 +218,83 @@ function attackRunes(st: GameState): Card[] {
   return st.deck.filter((c) => (c.element === 'fire' || c.element === 'air') && c.power < RULES.maxRunePower);
 }
 
-function smartShop(st: GameState, offers: SpellDef[], allowSpells: boolean): void {
-  const pool: (SpellDef | null)[] = [...offers];
-  const buyBest = (): boolean => {
-    if (!allowSpells) return false;
-    let best = -1;
-    pool.forEach((s, i) => {
-      if (!s || st.gold < s.price || prio(s, st) < 3) return;
-      if (best < 0 || prio(s, st) > prio(pool[best]!, st)) best = i;
-    });
-    if (best < 0) return false;
-    const s = pool[best]!;
-    if (st.spells.length >= RULES.maxSpellSlots) {
-      // Слоты полны — продать худшее, если предложение заметно лучше.
+/** Взять карту из пака (с учётом статистики мастерства). */
+function takeCard(st: GameState, o: PackOffer, idx: number, S: Stats, replaceSlot?: number): void {
+  if (st.takeFromPack(o, idx, replaceSlot) && o.cards[idx].kind === 'mastery') S.masteryUp++;
+}
+
+/** Ценность руны из пака для smart: Сила (×1.3 у Огня/Воздуха) + 3 за доп. свойство − 4 за Кровь. */
+function runeValue(c: Card): number {
+  const atk = c.element === 'fire' || c.element === 'air';
+  return c.power * (atk ? 1.3 : 1) + (c.props.length - 1) * 3 + (c.props.includes('blood') ? -4 : 0);
+}
+
+/** Выбор smart в открытом паке (economy-v0.6.md, раздел 7). */
+function smartPick(st: GameState, o: PackOffer, S: Stats): void {
+  const cards = o.cards;
+  if (cards.length === 0) return;
+  const kind = cards[0].kind;
+  if (kind === 'spell') {
+    const sp = (c: PackCard) => (c.kind === 'spell' ? prio(c.spell, st) : -1);
+    let bi = 0;
+    cards.forEach((c, i) => { if (sp(c) > sp(cards[bi])) bi = i; });
+    if (sp(cards[bi]) < 3) return;
+    if (st.needsReplace(o, bi)) {
       let wi = 0;
       st.spells.forEach((x, i) => { if (prio(x, st) < prio(st.spells[wi], st)) wi = i; });
-      const worst = st.spells[wi];
-      if (prio(s, st) < prio(worst, st) + 2 || st.gold + st.sellPrice(worst) < s.price) return false;
-      st.gold += st.sellPrice(worst);
-      st.spells.splice(wi, 1);
-    }
-    st.gold -= s.price;
-    st.spells.push(s);
-    pool[best] = null;
-    return true;
-  };
-  while (buyBest()) { /* покупаем, пока есть что */ }
-  // Реролл, если слоты свободны и денег с запасом.
-  let guard = 0;
-  while (allowSpells && guard++ < 3 && st.spells.length < RULES.maxSpellSlots && st.gold >= st.rerollCost + 6) {
-    st.gold -= st.rerollCost;
-    st.rerolls++;
-    pool.splice(0, pool.length, ...st.rollShop());
-    while (buyBest()) { /* */ }
+      if (sp(cards[bi]) <= prio(st.spells[wi], st)) return;
+      takeCard(st, o, bi, S, wi);
+    } else takeCard(st, o, bi, S);
+  } else if (kind === 'mastery') {
+    const w = (c: PackCard) => (c.kind === 'mastery' ? st.runTrackPlays.get(c.track) ?? (c.track.startsWith('affinity') ? 0.5 : 0) : -1);
+    let bi = 0;
+    cards.forEach((c, i) => { if (w(c) > w(cards[bi])) bi = i; });
+    takeCard(st, o, bi, S);
+  } else {
+    const v = (c: PackCard) => (c.kind === 'rune' ? runeValue(c.card) : -1);
+    let bi = 0;
+    cards.forEach((c, i) => { if (v(c) > v(cards[bi])) bi = i; });
+    if (v(cards[bi]) < 7) return;
+    takeCard(st, o, bi, S);
   }
-  // Остаток: копим на заклинание, пока есть свободный слот; иначе — удаление слабых рун / улучшение атакующих.
-  const reserve = allowSpells && st.spells.length < RULES.maxSpellSlots ? 8 : 0;
+}
+
+function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
+  const isSpell = (id: string) => id === 'spell' || id === 'spellRare';
+  const free = () => st.spells.length < RULES.maxSpellSlots;
+  const value = (id: string): number => {
+    if (isSpell(id)) return allowSpells ? (free() ? 10 : st.gold > 25 ? 3 : -1) + (id === 'spellRare' ? 1 : 0) : -1;
+    if (id === 'mastery') return 6;
+    if (id === 'rune') return 3;
+    return 0;
+  };
+  let rerolls = 0;
+  for (let guard = 0; guard < 12; guard++) {
+    let bi = -1;
+    st.packs.forEach((pk, i) => {
+      if (!pk || st.gold < pk.price || !st.packOnSale(i) || value(pk.id) <= 0) return;
+      if (bi < 0 || value(pk.id) > value(st.packs[bi]!.id)) bi = i;
+    });
+    if (bi >= 0) {
+      const pk = st.packs[bi]!;
+      // не тратить последние деньги на руны/мастерство, если копим на пак заклинаний
+      if (!isSpell(pk.id) && allowSpells && free() && st.gold - pk.price < 7 && st.node < 6) break;
+      const o = st.buyPack(bi);
+      if (!o) break;
+      inc(S.buys, pk.id);
+      smartPick(st, o, S);
+      continue;
+    }
+    if (allowSpells && free() && rerolls < 2 && !st.packs.some((x) => x && isSpell(x.id)) && st.gold >= st.rerollCost + 7) {
+      if (!st.rerollPacks()) break;
+      rerolls++;
+      S.packRerolls++;
+      continue;
+    }
+    break;
+  }
+  // Остаток: копим на пак заклинаний, пока есть свободный слот; иначе — удаление слабых рун / улучшение атакующих.
+  const reserve = allowSpells && free() ? 7 : 0;
   while (st.gold - reserve >= SHOP.removeCost) {
     const weak = st.deck.filter((c) => c.power <= 2).sort((a, b) => a.power - b.power)[0];
     if (weak && st.deck.length > RULES.handSize + 24) { st.gold -= SHOP.removeCost; st.removeCard(weak.uid); continue; }
@@ -293,7 +350,7 @@ function makeSmart(name: string, mode: 'smart' | 'avoid' | 'fight', allowSpells:
     fork: (st, opts) => smartFork(st, opts, mode, allowSpells),
     event: (st, ev) => smartEvent(st, ev, allowSpells),
     campfire: (st) => (st.hp < st.maxHp * 0.5 ? 'rest' : 'temper'),
-    shop: (st, offers) => smartShop(st, offers, allowSpells),
+    shop: (st, S) => smartShop(st, S, allowSpells),
   };
 }
 
@@ -391,7 +448,7 @@ function maybeReforge(b: Battle, S: Stats): void {
   S.reforgesUsed++;
 }
 
-interface BattleOut { won: boolean; turns: number; heroDmg: number; maxHit: number }
+interface BattleOut { won: boolean; turns: number; heroDmg: number; maxHit: number; b: Battle }
 
 function battle(st: GameState, p: Policy, S: Stats): BattleOut {
   const b = new Battle(st, st.enemy, () => rng());
@@ -425,7 +482,7 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
     }
   }
   if (!b.over) st.hp = 0; // страховка от бесконечного боя
-  return { won: b.won, turns: b.turn, heroDmg: b.damageTaken, maxHit };
+  return { won: b.won, turns: b.turn, heroDmg: b.damageTaken, maxHit, b };
 }
 
 // ---------------------------------------------------------------- забег
@@ -439,8 +496,6 @@ function runOnce(p: Policy, S: Stats): void {
   const noteSpells = () => st.spells.forEach((s) => everSpells.add(s.id));
 
   for (let layer = 0; layer < st.routeLength; layer++) {
-    // Walk: монеты сегмента (как в WalkScene)
-    st.gold += ROUTE_CFG.walkCoins.count * ROUTE_CFG.walkCoins.value;
     if (st.needsChoice) {
       const opts = st.options;
       st.choose(p.fork(st, opts));
@@ -472,8 +527,20 @@ function runOnce(p: Policy, S: Stats): void {
         S.lichWins++;
         spellsNow.forEach((id) => { S.spellAtLich.get(id)!.wins++; });
       }
-      st.applyVictory(out.turns);
-      if (!st.isLastNode) { st.rerolls = 0; p.shop(st, st.rollShop()); noteSpells(); }
+      const b = out.b;
+      const vr = st.applyVictory({
+        turns: b.turn, damageTaken: b.damageTaken, rageStacks: b.enemy.rageStacks, overkill: b.overkill, enemyMaxHp: b.enemy.maxHp,
+        distinctReactions: b.reactionsPlayed.size, trackPlays: b.trackPlays, trackLast: b.trackLast,
+      });
+      if (vr.practice) S.practiceUp++;
+      if (!st.isLastNode) {
+        S.goldWin.push(vr.gold);
+        S.goldWinsCounted++;
+        for (const l of vr.lines) inc(S.goldParts, l.key, l.gold);
+        st.enterShop();
+        p.shop(st, S);
+        noteSpells();
+      }
     } else if (node.type === 'event') {
       const ev = eventById(node.id);
       const o = ev.options[p.event(st, ev)];
@@ -654,6 +721,14 @@ function summaryRow(S: Stats): string {
   const t = (id: string) => f1(mean(S.battles.filter((b) => b.enemy === id).map((b) => b.turns)));
   return `| ${S.name} | ${pct(S.wins, S.runs)} | ${f1(mean(S.fightsPerRun))} | ${t('slime')} | ${t('goblin')} | ${t('wolf')} | ${t('wraith')} | ${t('lich')} | ${pct(S.lichFights, S.runs)} | ${pct(S.lichWins, S.lichFights)} | ${f1(mean(S.spellsAtEnd))} |`;
 }
+/** Экономика: золото за победу (по слагаемым) и покупки паков на забег. */
+function econLine(S: Stats): string {
+  const part = (k: GoldLineKey) => f1((S.goldParts.get(k) ?? 0) / Math.max(1, S.goldWinsCounted));
+  const per = (n: number) => f1(n / Math.max(1, S.runs));
+  const buy = (id: string) => per(S.buys.get(id) ?? 0);
+  return `gold/win ${f1(mean(S.goldWin))} [reward ${part('reward')} tempo ${part('tempo')} unhurt ${part('unhurt')} over ${part('overkill')} variety ${part('variety')} spells ${part('spells')} interest ${part('interest')}] | packs/run spell ${buy('spell')} rare ${buy('spellRare')} mastery ${buy('mastery')} rune ${buy('rune')} reroll ${per(S.packRerolls)} | masteryUp ${per(S.masteryUp)} practice ${per(S.practiceUp)} gold@end ${f1(mean(S.goldAtEnd))}`;
+}
+
 const SUMMARY_HEAD = ['| Политика | Винрейт | Боёв за забег | Слизень ход. | Гоблин | Волк | Призрак | Лич | Дошли до Лича | Победа над Личем | Закл. в конце |', '|---|---|---|---|---|---|---|---|---|---|---|'];
 
 // ---------------------------------------------------------------- main
@@ -680,6 +755,7 @@ if (opt.brief === 'true') {
     const t = (id: string) => f1(mean(S.battles.filter((b) => b.enemy === id).map((b) => b.turns)));
     const d = (id: string) => { const b = S.battles.filter((x) => x.enemy === id); return pct(b.filter((x) => !x.won).length, b.length); };
     console.log(`${S.name.padEnd(14)} win ${pct(S.wins, S.runs).padStart(6)} | turns sl ${t('slime')} gob ${t('goblin')} wolf ${t('wolf')} wr ${t('wraith')} lich ${t('lich')} | death% sl ${d('slime')} gob ${d('goblin')} wolf ${d('wolf')} wr ${d('wraith')} lich ${d('lich')} | reachLich ${pct(S.lichFights, S.runs)} fights ${f1(mean(S.fightsPerRun))} spells@wolf ${f1(mean(S.battles.filter((b) => b.enemy === 'wolf').map((b) => b.spells)))} @lich ${f1(mean(S.battles.filter((b) => b.enemy === 'lich').map((b) => b.spells)))} dmg@lich ${f1(mean(S.battles.filter((b) => b.enemy === 'lich').map((b) => b.heroDmg)))}`);
+    console.log(`${''.padEnd(14)} ${econLine(S)}`);
   }
   if (sets.length || BANNED.length) console.log(`  --set ${sets.join(' ')} ${BANNED.length ? '--ban ' + BANNED.join(',') : ''}`);
 } else {
@@ -693,6 +769,7 @@ if (opt.brief === 'true') {
   for (const S of results) {
     lines.push(`## Политика \`${S.name}\``, '');
     lines.push(`Винрейт **${pct(S.wins, S.runs)}** · боёв за забег ${f1(mean(S.fightsPerRun))} (у победителей ${f1(mean(S.winFights))}) · смертей в бою ${S.battleDeaths}, на событиях ${S.eventDeaths} · Переплавок на бой ${f1(S.reforgesUsed / Math.max(1, S.battles.length))} · пропусков фаз на бой ${f1(S.skips / Math.max(1, S.battles.length))} · HP перед Личем ${f1(mean(S.hpAtLich))} · подмены повторных событий: ${pct(S.runsWithRepeat, S.runs)} забегов (винрейт в них ${pct(S.winsWithRepeat, S.runsWithRepeat)}).`, '');
+    lines.push(`Экономика: ${econLine(S)}`, '');
     lines.push('### Где умирают', '', ...deathHist(S), '');
     lines.push('### Враги', '', ...enemyTable(S), '');
     lines.push('### Реакции', '', ...comboTable(S), '');

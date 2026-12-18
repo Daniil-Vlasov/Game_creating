@@ -69,6 +69,8 @@ export class EnemyState {
   buff = 0;
   /** Накопленная ярость (прибавляется к каждому удару). */
   rage = 0;
+  /** Сколько раз за бой Ярость действительно выросла (Увяз не считается) — для Темпа (economy.json → battleGold.tempo). */
+  rageStacks = 0;
   /** Число выполненных действий = номер последнего хода игрока. */
   turn = 0;
   /** Индекс активной фазы (только у боссов с phases). */
@@ -113,6 +115,18 @@ export class EnemyState {
   /** Иммунитет к статусу по чертам (Огнеупорный → burn, Сухой → soak). */
   isImmune(status: string): boolean {
     return this.traits.some((t) => traitById(t)!.immune.includes(status));
+  }
+
+  /** Множитель наложения статуса по чертам (произведение statusMult; 1 — без ослабления). */
+  statusMult(status: string): number {
+    return this.traits.reduce((m, t) => m * (traitById(t)!.statusMult?.[status] ?? 1), 1);
+  }
+
+  /** Итог наложения статуса с учётом ослабления чертами: floor(amount × mult), не ниже 1, если было > 0. */
+  scaleStatus(status: string, amount: number): number {
+    const m = this.statusMult(status);
+    if (m === 1 || amount <= 0) return amount;
+    return Math.max(1, Math.floor(amount * m));
   }
 
   st(id: string): number {
@@ -238,6 +252,7 @@ export class EnemyState {
       if (this.st('mire') > 0) events.push({ kind: 'rageHeld' });
       else {
         this.rage += this.rageDef.step;
+        this.rageStacks++;
         events.push({ kind: 'rage', added: this.rageDef.step, total: this.rage });
       }
     }

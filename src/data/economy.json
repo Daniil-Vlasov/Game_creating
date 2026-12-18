@@ -34,6 +34,7 @@
   "shop": {
     "_doc": "Витрина лавки: slots пак-слотов. Слот 1 — всегда пак заклинаний (с актa rareFromAct с шансом rareChance — Редкий пак заклинаний). Слот 2 — мастерство или руны (50/50). Остальные слоты — по weights. Один пак = одна покупка; купленный слот пустеет («Продано»). Обновить витрину: rerollBase + rerollStep × обновлений в этой лавке. Услуги upgrade/remove и продажа заклинаний — spells.json → shop.",
     "slots": 3,
+    "secondSlot": { "mastery": 50, "rune": 50 },
     "weights": { "spell": 40, "mastery": 30, "rune": 30 },
     "rareFromAct": 2,
     "rareChance": 0.3,
@@ -65,9 +66,21 @@
       "desc": "4 руны — выбери 1 в колоду",
       "rarityWeights": { "common": 45, "uncommon": 32, "rare": 15, "legendary": 4, "cursed": 4 },
       "rankWeights": [4, 6, 8, 9, 9, 9, 8, 7, 5, 4],
+      "rarityRules": {
+        "_doc": "Числа к runeProperties.json → _packRarity: uncommon — с шансом sparkChance +spark, иначе ранг +1 (до maxRank); rare — второе свойство: с шансом wardChance ward, иначе случайное свойство ранга (не своё, не excludeProps); legendary — два вторых свойства, первое с шансом twinChance twin; cursed — +cursedProp.",
+        "sparkChance": 0.5, "sparkProp": "spark", "maxRank": 10,
+        "wardChance": 0.25, "wardProp": "ward",
+        "twinChance": 0.3, "twinProp": "twin",
+        "cursedProp": "blood",
+        "excludeProps": ["source"]
+      },
       "_doc": "Каждая руна: стихия — равновероятно; ранг 1..10 — по rankWeights; редкость — по rarityWeights, свойства по runeProperties.json → _packRarity. Выбранная руна добавляется в колоду. Можно закрыть пак без выбора (деньги не возвращаются)."
     }
   ],
+  "qa": {
+    "_doc": "QA ?node=N: стартовое золото = startGold + goldPerFight × (число слоёв с боем до N), чтобы проверка тёмных этапов имела паки.",
+    "goldPerFight": 10
+  },
   "mastery": {
     "_doc": "Откуда растёт мастерство: (1) Пак мастерства — +1 уровень выбранного трека до mastery.json → maxLevel; (2) Практика — после победы трек (реакция.фаза, packable), сыгранный в этом бою чаще всех и не меньше practiceMin раз, получает +1, но только до practiceCap. Уровни выше practiceCap — только паками. При равенстве — трек, сыгранный последним.",
     "practiceMin": 6,

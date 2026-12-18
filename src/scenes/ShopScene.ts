@@ -1,18 +1,17 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { RARITIES, RULES, SHOP, STR, archetypeById } from '../core/data';
+import { RULES, SHOP, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import type { SpellDef } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { SpellRow } from '../ui/itemWindow';
-import { cardTable, spellView } from '../ui/views';
+import { openPackOverlay, packIconKey } from '../ui/packOverlay';
+import { cardTable } from '../ui/views';
 import { FS, H, W, button, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
 
-/** Лавка после победы: покупка заклинаний, реролл, улучшение и удаление рун; продажа и порядок — через окно предмета. */
+/** Лавка после победы (economy-v0.6.md, 4.4): бустер-паки, обновление витрины, улучшение и удаление рун; продажа и порядок — через окно предмета. */
 export class ShopScene extends Phaser.Scene {
-  private offers: (SpellDef | null)[] = [];
   private offerLayer!: Phaser.GameObjects.Container;
   private ownedLayer!: Phaser.GameObjects.Container;
   private refreshBar!: () => void;
@@ -29,7 +28,7 @@ export class ShopScene extends Phaser.Scene {
     Sound.playTheme('tavern', Math.max(0, game.darkness - 0.25)); // в лавке уютно, как в таверне
     cardTable(this, game.darkness, 22, H);
     this.refreshBar = topBar(this, STR.shopTitle);
-    this.offers = game.rollShop();
+    game.enterShop();
     this.offerLayer = this.add.container(0, 0);
     this.ownedLayer = this.add.container(0, 0);
     this.ownedLayer.add(panel(this, W / 2, 304, 320, 82));
@@ -38,10 +37,10 @@ export class ShopScene extends Phaser.Scene {
     this.ownedLayer.add(this.deckLabel);
     this.spellRow = new SpellRow(this, { x: W / 2, y: 303, mode: 'shop', onChanged: () => this.renderAll() });
 
-    this.rerollBtn = button(this, 80, 370, 136, 30, '', () => this.reroll());
-    button(this, 230, 370, 156, 30, `${STR.upgrade} (${SHOP.upgradeCost})`, () => this.upgrade());
-    button(this, 396, 370, 168, 30, `${STR.remove} (${SHOP.removeCost})`, () => this.remove());
-    button(this, 560, 370, 140, 30, STR.continue, () => {
+    this.rerollBtn = button(this, 82, 370, 150, 30, '', () => this.reroll());
+    button(this, 239, 370, 156, 30, `${STR.upgrade} (${SHOP.upgradeCost})`, () => this.upgrade());
+    button(this, 405, 370, 168, 30, `${STR.remove} (${SHOP.removeCost})`, () => this.remove());
+    button(this, 563, 370, 140, 30, STR.continue, () => {
       game.advance();
       fadeTo(this, 'Walk');
     }, uiPalette(game.darkness).good);
@@ -51,57 +50,34 @@ export class ShopScene extends Phaser.Scene {
   private renderAll(): void {
     this.renderOffers();
     this.renderOwned();
-    this.rerollBtn.setLabel(`${STR.reroll} (${game.rerollCost})`);
+    this.rerollBtn.setLabel(fmt(STR.economy.packRerollV2, { c: game.rerollCost })).setEnabled(game.packs.some((p) => p));
     this.refreshBar();
   }
 
   private renderOffers(): void {
     this.offerLayer.removeAll(true);
     const ui = uiPalette(game.darkness);
-    this.offers.forEach((s, i) => {
+    game.packs.forEach((p, i) => {
       const x = 112 + i * 208;
-      const y = 140;
-      const items: Phaser.GameObjects.GameObject[] = [panel(this, x, y, 196, 216)];
-      if (s) {
-        const rar = RARITIES[s.rarity];
-        const rc = Phaser.Display.Color.HexStringToColor(rar.color).color;
+      const y = 138;
+      const items: Phaser.GameObjects.GameObject[] = [panel(this, x, y, 196, 204)];
+      if (p && game.packOnSale(i)) {
         items.push(
-          this.add.rectangle(x, y - 96, 184, 14, 0x120a0e),
-          this.add.rectangle(x, y - 96, 182, 12, rc),
-          txt(this, x, y - 95, rar.name, FS.body, '#120a0e'),
-          spellView(this, x, y - 60, s),
-          txt(this, x, y - 30, s.name, FS.body, ui.text).setWordWrapWidth(184),
-          ...this.archetypeChips(s, x, y - 17),
-          txt(this, x, y - 2, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1a9a' : '#d890ff') : ui.text, [0.5, 0]).setWordWrapWidth(180),
-          button(this, x, y + 84, 132, 28, fmt(STR.price, { p: s.price }), () => this.buy(i)),
+          this.add.image(x, y - 58, packIconKey(this, p.icon)).setScale(4),
+          txt(this, x, y - 14, p.name, FS.body, ui.text).setWordWrapWidth(180),
+          txt(this, x, y + 6, p.desc, FS.body, ui.textDim, [0.5, 0]).setWordWrapWidth(176),
+          button(this, x, y + 76, 168, 28, fmt(STR.economy.packBuy, { p: p.price }), () => this.buyPack(i)).setEnabled(game.gold >= p.price),
         );
       } else {
-        items.push(txt(this, x, y, STR.sold, FS.title, ui.textDim));
+        items.push(txt(this, x, y, STR.economy.packSoldOut, FS.title, ui.textDim));
       }
       this.offerLayer.add(items);
     });
   }
 
-  /** Цветные подписи архетипов («Пожарище · Гроза») и метка «Пассивка» — видно, к какой сборке тянется заклинание. */
-  private archetypeChips(s: SpellDef, x: number, y: number): Phaser.GameObjects.GameObject[] {
-    const out: Phaser.GameObjects.GameObject[] = [];
-    const tags: { name: string; color: string }[] = s.archetypes.map((id) => archetypeById(id)).filter((a): a is NonNullable<typeof a> => !!a).map((a) => ({ name: a.name, color: a.color }));
-    if (s.effect.some((r) => r.trigger === 'passive')) tags.push({ name: STR.passiveTag, color: '#c8c8c8' });
-    const gap = 8;
-    const labels = tags.map((t) => txt(this, 0, y, t.name, FS.body, t.color).setStroke('#120a0e', 2));
-    const total = labels.reduce((w, l) => w + l.width, 0) + gap * Math.max(0, labels.length - 1);
-    let cx = x - total / 2;
-    labels.forEach((l) => {
-      l.setOrigin(0, 0.5).setX(cx);
-      cx += l.width + gap;
-      out.push(l);
-    });
-    return out;
-  }
-
   private renderOwned(): void {
     this.spellRow.render();
-    this.deckLabel.setText(`${STR.deck}: ${game.deck.length}`);
+    this.deckLabel.setText(fmt(STR.economy.deckSize, { n: game.deck.length }));
   }
 
   private pay(cost: number): boolean {
@@ -115,24 +91,21 @@ export class ShopScene extends Phaser.Scene {
     return true;
   }
 
-  private buy(i: number): void {
-    const s = this.offers[i];
-    if (!s) return;
-    if (game.spells.length >= RULES.maxSpellSlots) {
-      floatText(this, W / 2, 200, STR.slotsFull, '#ff8080', 16);
-      return;
-    }
-    if (!this.pay(s.price)) return;
-    game.spells.push(s);
-    Sound.cast(game.spells.length - 1);
-    this.offers[i] = null;
+  private buyPack(i: number): void {
+    const p = game.packs[i];
+    if (!p) return;
+    if (game.gold < p.price) return void this.pay(p.price);
+    const offer = game.buyPack(i);
+    if (!offer) return;
+    Sound.coin();
     this.renderAll();
+    openPackOverlay(this, offer, () => this.renderAll());
   }
 
   private reroll(): void {
-    if (!this.pay(game.rerollCost)) return;
-    game.rerolls++;
-    this.offers = game.rollShop();
+    if (game.gold < game.rerollCost) return void this.pay(game.rerollCost);
+    if (!game.rerollPacks()) return;
+    Sound.coin();
     this.renderAll();
   }
 

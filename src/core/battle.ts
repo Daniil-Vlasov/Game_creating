@@ -124,6 +124,15 @@ export class Battle {
   lost = false;
   /** Итог последней Атаки (для overkill / статистики). */
   lastAttack = 0;
+  /** Перебор добивающей Атаки: урон сверх оставшегося HP врага (после его Щита); добивание не Атакой — 0. */
+  overkill = 0;
+  /** Разные реакции, сыгранные героем за бой (без Одиночной). */
+  readonly reactionsPlayed = new Set<string>();
+  /** «реакция.фаза» → сколько раз сыграна за бой (без Одиночной) — для Практики. */
+  readonly trackPlays = new Map<string, number>();
+  /** «реакция.фаза» → порядковый номер последнего розыгрыша (при равенстве Практика берёт сыгранный последним). */
+  readonly trackLast = new Map<string, number>();
+  private playSeq = 0;
   private readonly rs = new Map<number, RuneState>();
   private readonly turnCount = new Map<string, number>();
   private readonly battleCount = new Map<string, number>();
@@ -340,7 +349,7 @@ export class Battle {
       const add = (id: string, v: number) => notes.push({ text: fmt(STR.v2.fxStatus, { name: statusName(id), v }), bad: false });
       switch (e.type) {
         case 'burn': {
-          const v = Math.floor((e.ratio ?? 1) * sumOf(e.elements)) + (this.rules.statusBonus.burn ?? 0);
+          const v = this.enemy.scaleStatus('burn', Math.floor((e.ratio ?? 1) * sumOf(e.elements)) + (this.rules.statusBonus.burn ?? 0));
           if (v <= 0) break;
           if (this.enemy.isImmune('burn')) fail(traitName('burn'));
           else if ((snap.soak ?? 0) > 0 && !dets.some((d) => d.id === 'steamBlast')) notes.push({ text: STR.v2.fxHiss, bad: true });
@@ -349,7 +358,7 @@ export class Battle {
         }
         case 'soak':
           if (this.enemy.isImmune('soak')) fail(traitName('soak'));
-          else add('soak', (e.turns ?? 0) + (this.rules.statusBonus.soak ?? 0));
+          else add('soak', this.enemy.scaleStatus('soak', (e.turns ?? 0) + (this.rules.statusBonus.soak ?? 0)));
           break;
         case 'stun':
           if (e.ifEnemy === 'shieldBroken' && score.broken <= 0) break;
@@ -432,6 +441,7 @@ export class Battle {
     this.fire('onEnergySpent', ev, { phase, cond: { enemy: this.enemy.status } });
     if (this.checkEnd(ev)) return { score, events: ev };
 
+    this.notePlay(score, phase);
     const playedSet = new Set(played.map((c) => c.uid));
     this.hand = this.hand.filter((c) => !playedSet.has(c.uid));
     for (const id of score.clearStored) this.stored[id] = 0;
@@ -442,8 +452,10 @@ export class Battle {
         this.enemy.shield = 0;
         ev.push({ k: 'shieldBreak', amount: score.broken });
       }
+      const hpBefore = this.enemy.hp;
       const r = this.enemy.takeAttack(score.total, score.pierce);
       this.lastAttack = score.total;
+      if (this.enemy.isDead) this.overkill = Math.max(0, score.total - r.absorbed - hpBefore);
       ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, pierce: score.pierce, hp: this.enemy.hp });
       if ((snap.vuln ?? 0) > 0 && score.total > 0) this.enemy.setSt('vuln', this.enemy.st('vuln') - 1);
     } else {
@@ -468,6 +480,16 @@ export class Battle {
     for (const c of played) this.playedThisTurn.add(c.uid);
     if (!this.checkEnd(ev)) this.nextPhase(phase);
     return { score, events: ev };
+  }
+
+  /** Статистика розыгрыша для экономики (Разнообразие, Практика). Одиночная (и всё под Немотой) не считается. */
+  private notePlay(score: PhaseScore, phase: Phase): void {
+    const id = score.reaction.id;
+    if (id === 'lone') return;
+    this.reactionsPlayed.add(id);
+    const key = `${id}.${phase}`;
+    this.trackPlays.set(key, (this.trackPlays.get(key) ?? 0) + 1);
+    this.trackLast.set(key, ++this.playSeq);
   }
 
   /** Переход после фазы: у Защиты свой запас энергии (9 + 9 за ход). */
@@ -629,6 +651,7 @@ export class Battle {
     }
     if (id !== 'stun') amount += this.rules.statusBonus[id] ?? 0;
     if (amount <= 0) return 0;
+    amount = en.scaleStatus(id, amount);
     if (id === 'burn' && en.st('soak') > 0) {
       // Шипение: огонь по мокрому гаснет
       const hiss = DETONATIONS.find((d) => d.id === 'hiss');
@@ -929,7 +952,7 @@ export class Battle {
       }
       case 'burnTick': {
         const n = this.enemy.st('burn');
-        if (n <= 0) break;
+        if (n <= 0 || this.enemy.isDead) break;
         const d = this.enemy.damageDirect(n);
         say(fmt(STR.v2.fxTick, { v: d }));
         ev.push({ k: 'enemyDamage', amount: d, hp: this.enemy.hp, source: 'burn' });

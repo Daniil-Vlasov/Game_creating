@@ -7,7 +7,7 @@ import type { RouteNode } from '../core/types';
 import { backdrop } from '../ui/views';
 import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
-import { FS, H, W, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
+import { FS, H, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
 
 /**
  * Сколько мира после развилки до выбранной точки (≈ 2 с ходьбы). Путь сегмента:
@@ -35,8 +35,6 @@ export class WalkScene extends Phaser.Scene {
   private walkTime = 0;
   private arrived = false;
   private forkOpen = false;
-  private coins: Phaser.GameObjects.Image[] = [];
-  private refreshBar!: () => void;
   private dStart = 0;
   private dEnd = 0;
   private progressFill!: Phaser.GameObjects.Rectangle;
@@ -75,15 +73,6 @@ export class WalkScene extends Phaser.Scene {
       txt(this, sign.x, 352 - sign.displayHeight - 12, STR.forkTitle, FS.body, '#fff4d0').setStroke('#000000', 2);
     } else this.buildPoi(game.current);
 
-    this.coins = [];
-    const coinCount = ROUTE_CFG.walkCoins.count;
-    for (let i = 0; i < coinCount; i++) {
-      const x = 180 + i * ((this.stopX - 220) / coinCount) + Math.random() * 60;
-      const c = this.add.image(x, 338, 'icon-coin').setScale(1.5);
-      this.tweens.add({ targets: c, y: 333, duration: 500, yoyo: true, repeat: -1, delay: i * 120 });
-      this.coins.push(c);
-    }
-
     this.lantern = this.add.image(60, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc060).setScale(1.6).setAlpha(0.35 + this.dStart * 0.4);
     this.tweens.add({ targets: this.lantern, scale: 1.75, duration: 160, yoyo: true, repeat: -1, repeatDelay: 90 });
     this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.dStart));
@@ -91,7 +80,7 @@ export class WalkScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.hero, true, 0.15, 0.15, -80, 0);
 
     const depth = fmt(STR.routeDepth, { n: game.node + 1, t: game.routeLength });
-    this.refreshBar = topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
+    topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
     const hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
     this.tweens.add({ targets: hint, alpha: 0, delay: 3500, duration: 800 });
 
@@ -150,17 +139,6 @@ export class WalkScene extends Phaser.Scene {
     const frac = this.hero.x / this.poiX;
     this.progressFill.width = Math.max(1, 298 * frac);
     this.shade.fillAlpha = Math.max(0, (this.dEnd - this.dStart) * 0.5 * frac);
-
-    for (const c of this.coins) {
-      if (c.active && Math.abs(c.x - this.hero.x) < 14) {
-        const value = ROUTE_CFG.walkCoins.value;
-        game.gold += value;
-        Sound.coin();
-        floatText(this, c.x, c.y - 10, `+${value}`, '#ffd860', 16);
-        c.destroy();
-        this.refreshBar();
-      }
-    }
 
     if (this.hero.x >= this.stopX - 1) {
       if (this.stopX === this.forkX && !this.forkOpen) this.openFork();

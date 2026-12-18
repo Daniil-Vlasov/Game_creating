@@ -83,6 +83,8 @@ export interface TraitDef {
   name: string;
   icon: string;
   immune: string[];
+  /** Ослабление статуса: при наложении amount = floor(amount × mult), не ниже 1 (Пепельный: burn 0.5). */
+  statusMult?: Record<string, number>;
   desc: string;
 }
 
@@ -288,4 +290,95 @@ export interface EventDef {
   title: string;
   text: string;
   options: EventOption[];
+}
+
+// ---------------------------------------------------------------- экономика v0.6 (docs/systems/economy-v0.6.md)
+
+export type PackId = 'spell' | 'spellRare' | 'mastery' | 'rune';
+
+export interface RunePackRules {
+  sparkChance: number;
+  sparkProp: string;
+  maxRank: number;
+  wardChance: number;
+  wardProp: string;
+  twinChance: number;
+  twinProp: string;
+  cursedProp: string;
+  excludeProps: string[];
+}
+
+export interface PackDef {
+  id: PackId;
+  name: string;
+  icon: string;
+  price: number;
+  show: number;
+  pick: number;
+  desc: string;
+  rarities?: Rarity[];
+  rarityWeights?: Record<Rarity, number>;
+  rankWeights?: number[];
+  rarityRules?: RunePackRules;
+}
+
+export type PackCard =
+  | { kind: 'spell'; spell: SpellDef }
+  | { kind: 'mastery'; track: string; from: number; to: number }
+  | { kind: 'rune'; card: Card };
+
+export interface PackOffer {
+  pack: PackDef;
+  cards: PackCard[];
+}
+
+export interface EconomyDef {
+  startGold: number;
+  battleGold: {
+    rewardMult: number;
+    tempo: { max: number; perStack: number };
+    unhurt: { max: number; step: number };
+    overkill: { max: number; step: number };
+    variety: { max: number; per: number };
+    interest: { per: number; max: number };
+  };
+  shop: {
+    slots: number;
+    secondSlot: Record<string, number>;
+    weights: Record<string, number>;
+    rareFromAct: number;
+    rareChance: number;
+    rerollBase: number;
+    rerollStep: number;
+  };
+  packs: PackDef[];
+  mastery: { practiceMin: number; practiceCap: number; playedWeight: number };
+  qa: { goldPerFight: number };
+}
+
+/** Статистика боя для золота и Практики (GameState.applyVictory). */
+export interface BattleStats {
+  turns: number;
+  damageTaken: number;
+  rageStacks: number;
+  overkill: number;
+  enemyMaxHp: number;
+  distinctReactions: number;
+  trackPlays: Map<string, number>;
+  /** «реакция.фаза» → порядковый номер последнего розыгрыша (равенство в Практике). */
+  trackLast?: Map<string, number>;
+}
+
+export type GoldLineKey = 'reward' | 'tempo' | 'unhurt' | 'overkill' | 'variety' | 'spells' | 'interest';
+
+export interface GoldLine {
+  key: GoldLineKey;
+  n?: number;
+  gold: number;
+}
+
+export interface VictoryResult {
+  lines: GoldLine[];
+  gold: number;
+  practice?: { track: string; level: number };
 }

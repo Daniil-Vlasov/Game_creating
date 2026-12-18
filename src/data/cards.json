@@ -23,9 +23,6 @@
     "handSize": 8,
     "maxSpellSlots": 5,
     "heroMaxHp": 100,
-    "startGold": 4,
-    "interestPer": 5,
-    "interestMax": 5,
     "maxRunePower": 20
   },
   "energy": {

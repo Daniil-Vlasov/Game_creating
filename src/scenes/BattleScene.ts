@@ -6,7 +6,8 @@ import type { EnemyEvent, PhaseEvent } from '../core/enemyAI';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { type PhaseScore, type Track, runeCost } from '../core/scoring';
-import type { Card, EnemyActionType } from '../core/types';
+import { trackTitle } from '../core/economy';
+import type { Card, EnemyActionType, GoldLine, VictoryResult } from '../core/types';
 import { openReactionsOverlay, openStatusOverlay } from '../ui/reactionsOverlay';
 import { type Plaque, ScoreRow, scoreTier } from '../ui/scoreBoard';
 import { SpellRow } from '../ui/itemWindow';
@@ -1164,14 +1165,72 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.enemy, alpha: 0, scaleY: 0.1, duration: 500 });
     this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 500 });
     const final = game.isLastNode;
-    const reward = game.applyVictory(this.b.turn);
+    const b = this.b;
+    const reward = game.applyVictory({
+      turns: b.turn, damageTaken: b.damageTaken, rageStacks: b.enemy.rageStacks, overkill: b.overkill, enemyMaxHp: b.enemy.maxHp,
+      distinctReactions: b.reactionsPlayed.size, trackPlays: b.trackPlays, trackLast: b.trackLast,
+    });
     this.refreshBar();
-    this.resultPanel(final ? STR.runWon : STR.victory, fmt(STR.rewardGold, { g: reward.gold }) + (reward.heal ? fmt(STR.rewardHeal, { h: reward.heal }) : ''), final ? STR.newRun : STR.toShop, () => {
-      if (final) {
+    if (final) {
+      this.resultPanel(STR.runWon, fmt(STR.economy.goldTotal, { g: reward.gold }), STR.newRun, () => {
         game.reset();
         fadeTo(this, 'Title');
-      } else fadeTo(this, 'Shop');
-    });
+      });
+      return;
+    }
+    void this.goldPanel(reward);
+  }
+
+  /** Окно победы с раскладкой золота (economy-v0.6.md, 2.3): строки по одной, касание — ×3, звон на каждой. */
+  private async goldPanel(r: VictoryResult): Promise<void> {
+    this.busy = true;
+    const ui = uiPalette(game.darkness);
+    const E = STR.economy;
+    const D = 201;
+    this.add.rectangle(0, 0, W, H, 0x000000, 0.55).setOrigin(0).setDepth(200).setInteractive();
+    panel(this, W / 2, H / 2, 440, 256).setDepth(D);
+    txt(this, W / 2, 92, STR.victory, FS.title, ui.text).setDepth(D + 1);
+    txt(this, W / 2, 114, E.goldTitle, FS.body, ui.textDim).setDepth(D + 1);
+    const label = (l: GoldLine): string => {
+      switch (l.key) {
+        case 'reward': return E.goldReward;
+        case 'tempo': return l.n ? fmt(E.goldTempo, { n: l.n }) : E.goldTempoCalm;
+        case 'unhurt': return fmt(E.goldUnhurt, { n: l.n ?? 0 });
+        case 'overkill': return fmt(E.goldOverkill, { n: l.n ?? 0 });
+        case 'variety': return fmt(E.goldVariety, { n: l.n ?? 0 });
+        case 'spells': return E.goldSpells;
+        case 'interest': return fmt(E.goldInterest, { n: l.n ?? 0 });
+      }
+    };
+    const L = W / 2 - 180;
+    const R = W / 2 + 180;
+    const light = ui.style === 'light';
+    const cGold = light ? '#8a5a00' : '#ffd860';
+    const cMinus = light ? '#a01818' : '#ff8080';
+    const cGood = light ? '#2a6a1a' : '#9ae07a';
+    this.startPlay();
+    this.speedHint.setPosition(W / 2, 316).setDepth(D + 2);
+    let y = 132;
+    for (const l of r.lines) {
+      await this.wait(260);
+      const val = l.gold >= 0 ? fmt(E.goldLine, { g: l.gold }) : fmt(E.goldLineMinus, { g: -l.gold });
+      const a = txt(this, L, y, label(l), FS.body, ui.text, [0, 0.5]).setDepth(D + 1).setAlpha(0);
+      const v = txt(this, R, y, val, FS.body, l.gold >= 0 ? cGold : cMinus, [1, 0.5]).setDepth(D + 1).setAlpha(0);
+      this.tweens.add({ targets: [a, v], alpha: 1, duration: 140 });
+      Sound.coin();
+      y += 12;
+    }
+    await this.wait(300);
+    txt(this, W / 2, 228, fmt(E.goldTotal, { g: r.gold }), FS.body, cGold).setDepth(D + 1);
+    Sound.coin();
+    if (r.practice) {
+      await this.wait(300);
+      const name = trackTitle(r.practice.track);
+      txt(this, W / 2, 244, fmt(E.practiceUp, { name, n: r.practice.level }), FS.body, cGood).setDepth(D + 1);
+      Sound.cast(2);
+    }
+    this.endPlay();
+    button(this, W / 2, 284, 160, 30, STR.toShop, () => fadeTo(this, 'Shop')).setDepth(D + 1);
   }
 
   private defeat(): void {
