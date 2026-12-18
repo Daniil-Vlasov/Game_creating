@@ -47,7 +47,7 @@ export interface ReactionDef {
   id: string;
   name: string;
   icon: string;
-  requirement: { type: string; element?: ElementId; a?: ElementId; b?: ElementId };
+  requirement: { type: string; element?: ElementId; a?: ElementId; b?: ElementId; count?: number };
   levels: { atk: [number, number][]; def: [number, number][] };
   atk: ReactionPhaseDef;
   def: ReactionPhaseDef;

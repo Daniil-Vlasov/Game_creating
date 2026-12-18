@@ -123,23 +123,17 @@ export function runeRatio(c: Card, phase: Phase, cursed: boolean, mastery: Recor
   return affinityRatio(mastery, c.element);
 }
 
-/** Определение реакции по стихиям (с учётом Двойника и выбранных стихий Истоков). */
+/**
+ * Определение реакции (v0.7, cards-v2-spec.md 3.0): по числу РАЗНЫХ стихий розыгрыша.
+ * 1 руна (Двойник = 2) или Немота → single; иначе requirement {type: 'distinct', count: k}.
+ */
 export function detectReaction(runes: { element: ElementId; twin: boolean }[], silenced: boolean): ReactionDef {
-  const byId = (id: string) => REACTIONS.find((r) => r.id === id)!;
-  if (silenced || runes.length === 0) return byId('lone');
-  const counts = new Map<ElementId, number>();
-  const first = new Map<ElementId, number>();
-  runes.forEach((r, i) => {
-    counts.set(r.element, (counts.get(r.element) ?? 0) + (r.twin ? 2 : 1));
-    if (!first.has(r.element)) first.set(r.element, i);
-  });
-  const total = [...counts.values()].reduce((a, b) => a + b, 0);
-  if (total <= 1) return byId('lone');
-  const els = [...counts.keys()];
-  if (els.length >= 4) return byId('circle');
-  if (els.length === 1) return REACTIONS.find((r) => r.requirement.type === 'pure' && r.requirement.element === els[0]) ?? byId('lone');
-  const top = els.sort((a, b) => counts.get(b)! - counts.get(a)! || first.get(a)! - first.get(b)!).slice(0, 2);
-  return REACTIONS.find((r) => r.requirement.type === 'pair' && top.includes(r.requirement.a!) && top.includes(r.requirement.b!)) ?? byId('lone');
+  const lone = REACTIONS.find((r) => r.requirement.type === 'single')!;
+  if (silenced || runes.length === 0) return lone;
+  const total = runes.reduce((s, r) => s + (r.twin ? 2 : 1), 0);
+  if (total <= 1) return lone;
+  const k = new Set(runes.map((r) => r.element)).size;
+  return REACTIONS.find((r) => r.requirement.type === 'distinct' && r.requirement.count === k) ?? lone;
 }
 
 /** Эффекты фазы: база реакции + печати открытых уровней, затем удвоение Эхом. */
@@ -188,7 +182,12 @@ function echoDouble(e: ReactionEffect): ReactionEffect {
       d.ratio = Math.min(1, (e.ratio ?? 0) * 2);
       break;
     case 'shieldMult':
+    case 'totalMult':
+    case 'runePowerMult':
       d.value = 1 + 2 * ((e.value ?? 1) - 1);
+      break;
+    case 'repeatTop':
+      d.count = (e.count ?? 1) * 2;
       break;
   }
   return d;
@@ -285,6 +284,18 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
     steps.push({ kind: 'card', card: c, cursed: s.cursed, contrib, ratio, element: el, note, track: snap() });
   }
 
+  // Триада: сильнейшая руна засчитывается ещё count раз (после Сплочения и runePowerMult)
+  const repeatN = effects.filter((e) => e.type === 'repeatTop').reduce((n, e) => n + (e.count ?? 1), 0);
+  if (repeatN > 0) {
+    const top = runes.filter((r) => !r.cursed).sort((a, b) => b.contrib - a.contrib)[0];
+    if (top && top.contrib > 0) {
+      const add = top.contrib * repeatN;
+      track.power += add;
+      sums[top.element] += add;
+      steps.push({ kind: 'card', card: top.card, cursed: false, contrib: add, ratio: top.ratio, element: top.element, note: fmt(STR.v2.repeatTop, { n: repeatN }), track: snap() });
+    }
+  }
+
   // Заклинания onScore слева направо (repeatLeft повторяет левее)
   const clearStored: string[] = [];
   const refs = rulesFor(ctx.spells, 'onScore', phase);
@@ -322,6 +333,12 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   // Множители фазы
   const raw = Math.round(track.power * track.mult);
   let total = raw;
+  let reactionMult = 1;
+  for (const e of effects) if (e.type === 'totalMult') reactionMult *= e.value ?? 1;
+  if (reactionMult !== 1) {
+    total = Math.floor(total * reactionMult);
+    steps.push({ kind: 'mult', text: fmt(STR.v2.multReaction, { v: reactionMult, name: reaction.name }), total });
+  }
   const broken = effects.some((e) => e.type === 'shieldBreak') ? Math.max(0, ctx.enemyShield) : 0;
   let shieldMult = 1;
   if (phase === 'def') {
@@ -351,7 +368,7 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   }
   let stoneFrozen = 0;
   if (phase === 'def') {
-    for (const r of runes) if (!r.cursed && has(r.card, 'stone')) stoneFrozen += Math.floor(r.contrib * track.mult * shieldMult);
+    for (const r of runes) if (!r.cursed && has(r.card, 'stone')) stoneFrozen += Math.floor(r.contrib * track.mult * shieldMult * reactionMult);
   }
 
   return {
