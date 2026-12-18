@@ -215,13 +215,20 @@ export class PokerScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- вход
 
+  /** Реплики соперника (strings.json → minigames.poker.voices.<wagoner|seer>), ключ — по портрету стола. */
+  private voice(key: 'greet' | 'tell' | 'win' | 'lose'): string {
+    const voices = (P as unknown as { voices?: Record<string, Record<string, string>> }).voices ?? {};
+    const id = String(this.s.table.portrait ?? '').replace(/^npc-/, '');
+    return voices[id]?.[key] ?? '';
+  }
+
   private showIntro(): void {
     const s = this.s;
     const ui = uiPalette(game.darkness);
     const layer = this.add.container(0, 0).setDepth(15);
     layer.add(panel(this, 316, 270, 300, 110));
     const text = s.canSit
-      ? fmt(P.intro, { who: s.table.name, cap: Math.min(s.table.lossCap, game.gold) })
+      ? [this.voice('greet'), fmt(P.intro, { who: s.table.name, cap: Math.min(s.table.lossCap, game.gold) })].filter(Boolean).join('\n')
       : fmt(P.notEnoughGold, { v: s.minGold });
     layer.add(txt(this, 316, 270, text, FS.body, ui.text).setWordWrapWidth(276));
     this.introLayer = layer;
@@ -291,6 +298,8 @@ export class PokerScene extends Phaser.Scene {
       };
       if (oa.tell) {
         this.portrait.tell(true);
+        const tellLine = this.voice('tell');
+        if (tellLine) this.oppLabel.setText(tellLine);
         this.tweens.add({ targets: this.portrait, x: W / 2 + 2, duration: 50, yoyo: true, repeat: 3 });
         this.wait(600, show);
       } else show();
@@ -444,6 +453,8 @@ export class PokerScene extends Phaser.Scene {
     else if (r.folded === 'player') this.myLabel.setText(P.youFold);
     let line = r.winner === 'player' ? fmt(P.youWin, { v: r.delta }) : r.winner === 'opp' ? P.youLose : P.split;
     if (r.jackpot > 0) line += `\n${fmt(P.jackpot, { v: r.jackpot })}`;
+    const quip = r.winner === 'player' ? this.voice('win') : r.winner === 'opp' ? this.voice('lose') : '';
+    if (quip) line += `\n${quip}`;
     this.potCoin.setVisible(false);
     this.potLabel.setVisible(true).setOrigin(0.5, 0.5).setX(W / 2).setText(line);
   }
