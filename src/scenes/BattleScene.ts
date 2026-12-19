@@ -75,6 +75,8 @@ export class BattleScene extends Phaser.Scene {
   private b!: Battle;
   private hand: CardView[] = [];
   private slots: SpellView[] = [];
+  /** Подпись «Заклинания»: на время подсчёта гаснет, её место занимают точные прибавки слотов. */
+  private spellsLabel!: PixText;
   private spellRow!: SpellRow;
   /** uid выбранных рун. */
   private selected = new Set<number>();
@@ -188,7 +190,7 @@ export class BattleScene extends Phaser.Scene {
     this.refreshBar = topBar(this, e.name);
 
     // Слоты заклинаний: касание → окно предмета (описание, архетипы, перестановка); во время подсчёта недоступны
-    txt(this, W / 2, 84, STR.spells, FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.spellsLabel = txt(this, W / 2, 84, STR.spells, FS.body, '#fff4d0').setStroke('#000000', 2);
     this.spellRow = new SpellRow(this, {
       x: W / 2, y: 52, mode: 'battle',
       canInteract: () => !this.busy,
@@ -625,6 +627,8 @@ export class BattleScene extends Phaser.Scene {
     const rowColor = s.phase === 'atk' ? 0xff7a5a : 0x7ab8ff;
 
     this.setRowsVisible(true, s.phase);
+    this.tweens.killTweensOf(this.spellsLabel);
+    this.spellsLabel.setAlpha(0);
     this.setReaction(`${s.name} ${fmt(STR.v2.reactionLevel, { n: s.level })}`);
     row.set(zero);
     row.total.setText('...');
@@ -666,6 +670,7 @@ export class BattleScene extends Phaser.Scene {
         if (slot) {
           this.slotFlash(slot, rc);
           this.spellPopup(slot, step.popup, dt);
+          this.slotNote(slot, step.text, dt);
           const isMul = /^[x×]/.test(step.popup) || /^[x×]/.test(step.text);
           Sound.spellTrigger(isMul ? 'mult' : 'add', spellStep++);
           if (step.spell.element) this.elementFlash(slot, step.spell.element);
@@ -683,6 +688,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Финал: «Сила × Множ. = ИТОГ»
+    this.tweens.add({ targets: this.spellsLabel, alpha: 1, delay: 500, duration: 200 });
     const tier = scoreTier(s.total);
     Sound.scoreImpact(s.total);
     if (s.total > 0) await this.bigTotal(s.total, row, tier);
@@ -731,6 +737,25 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Подпись срабатывания (popup) над иконкой: выпрыгивает, чуть поднимается и гаснет, не выходя за верх кадра. */
+  /**
+   * Точная прибавка под слотом («+10 Множ.», «x2.5 Множ.»): число и слово двумя строками шрифтом 8 px
+   * в ширину своего слота (шаг 46 px), на месте погашенной подписи «Заклинания».
+   */
+  private slotNote(slot: SpellView, text: string, ms: number): void {
+    if (!text) return;
+    const sp = text.lastIndexOf(' ');
+    const lines = sp > 0 && text.length > 6 ? [text.slice(0, sp), text.slice(sp + 1)] : [text];
+    const mul = /^[x×]/.test(text);
+    lines.forEach((ln, k) => {
+      const t = this.texts.get(slot.x, slot.y + 28 + k * 10, ln, FS.body, mul ? '#ffb060' : '#ffe070', 2, 90);
+      if (t.width > SLOT + 4) t.setScale((SLOT + 4) / t.width);
+      this.tweens.add({
+        targets: t, alpha: 0, delay: Math.max(380, ms * 1.6), duration: 240,
+        onComplete: () => this.texts.release(t),
+      });
+    });
+  }
+
   private spellPopup(slot: SpellView, text: string, ms: number): void {
     if (!text) return;
     // две строки в пределах своего слота: число крупно сверху («×2» — оранжевое и крупнее «+40»), слово мелко снизу
