@@ -14,7 +14,7 @@ import { SpellRow } from '../ui/itemWindow';
 import { cardTable, cardView, decorateCard, type CardView, type SpellView } from '../ui/views';
 import { SparkFx } from '../ui/sparkFx';
 import { TextPool } from '../ui/textPool';
-import { type Button, FS, H, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
+import { type Button, type PixText, FS, H, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
 import { buildBattleBackdrop, shadowTexture } from '../visual/battleScenery';
 import { addVignette, ambientTint, type Scenery } from '../visual/scenery';
@@ -50,6 +50,7 @@ const FAST_SPEED = 3;
 const SCORE_STEPS_MS = 1500;
 /** Масштаб времени твинов во время хит-стопа. */
 const HIT_STOP_SCALE = 0.02;
+const ELEMENT_FLASH: Record<string, number> = { fire: 0xff7a3a, water: 0x4aa0ff, earth: 0xc0a050, air: 0xa8f0ff };
 const INTENT_COLOR: Record<EnemyActionType, string> = {
   attack: '#ffb0a0', heavy: '#ff4a3a', multi: '#ffb0a0', steal: '#ffd860', silence: CURSE_COLOR, drain: ENERGY_COLOR,
   block: DEF_COLOR, curse: CURSE_COLOR, buff: '#ffb030', heal: '#70e080',
@@ -346,10 +347,10 @@ export class BattleScene extends Phaser.Scene {
     const spacing = Math.min(CARD_W + 6, 500 / Math.max(1, n));
     this.hand.forEach((v, i) => {
       const x = W / 2 + 20 + (i - (n - 1) / 2) * spacing;
-      // во время подсчёта рука уезжает вниз и тускнеет, чтобы не мешать сыгранным рунам
-      const y = this.busy ? HAND_Y + 48 : HAND_Y - (this.selected.has(v.card.uid) ? 14 : 0);
+      // во время подсчёта рука уходит вниз и гаснет: не наезжает на кнопки и сыгранные руны
+      const y = this.busy ? HAND_Y + 40 : HAND_Y - (this.selected.has(v.card.uid) ? 14 : 0);
       v.setDepth(10 + i);
-      this.tweens.add({ targets: v, x, y, alpha: this.busy ? 0.55 : 1, duration: 180, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: v, x, y, alpha: this.busy ? 0 : 1, duration: 180, ease: 'Back.easeOut' });
     });
     this.deckText.setText(String(this.b.deck.remaining));
   }
@@ -392,6 +393,7 @@ export class BattleScene extends Phaser.Scene {
     const up = this.selected.has(uid);
     v.glow.setVisible(up);
     Sound.cardSelect(up);
+    if (up && this.mode !== 'reforge' && this.selected.size === 5) Sound.fifthRune();
     this.layoutHand();
     this.updatePreview();
   }
@@ -627,6 +629,7 @@ export class BattleScene extends Phaser.Scene {
     row.set(zero);
     row.total.setText('...');
     let prev: Track = zero;
+    let spellStep = 0;
 
     for (let i = 0; i < total; i++) {
       const step = steps[i];
@@ -640,8 +643,9 @@ export class BattleScene extends Phaser.Scene {
         prev = step.track;
       }
       if (step.kind === 'reaction') {
-        this.reactionText.setScale(1.4);
-        this.tweens.add({ targets: this.reactionText, scale: 1, duration: 200, ease: 'Back.easeOut' });
+        const fit = this.reactionText.scaleX;
+        this.reactionText.setScale(fit * 1.25);
+        this.tweens.add({ targets: this.reactionText, scale: fit, duration: 200, ease: 'Back.easeOut' });
         if (step.echo) this.texts.float(W / 2, 100, STR.v2.echoDouble, '#ffe070', FS.body);
         changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.6));
       } else if (step.kind === 'card') {
@@ -662,8 +666,9 @@ export class BattleScene extends Phaser.Scene {
         if (slot) {
           this.slotFlash(slot, rc);
           this.spellPopup(slot, step.popup, dt);
-          if (step.popup !== step.text) this.texts.float(slot.x, slot.y + 30, step.text, '#ffe070', FS.body);
-          Sound.cast(step.slot);
+          const isMul = /^[x×]/.test(step.popup) || /^[x×]/.test(step.text);
+          Sound.spellTrigger(isMul ? 'mult' : 'add', spellStep++);
+          if (step.spell.element) this.elementFlash(slot, step.spell.element);
           if (changed.length === 0) this.burst(slot.x, slot.y, rc, 8);
           for (const c of changed) this.sparks({ x: slot.x, y: slot.y }, c.plaque.anchor, rc, 8, travel);
         }
@@ -728,14 +733,41 @@ export class BattleScene extends Phaser.Scene {
   /** Подпись срабатывания (popup) над иконкой: выпрыгивает, чуть поднимается и гаснет, не выходя за верх кадра. */
   private spellPopup(slot: SpellView, text: string, ms: number): void {
     if (!text) return;
-    // на верхней половине иконки: над слотом только верхняя полоса, туда подпись не помещается
-    const y = slot.y - 8;
-    const t = this.texts.get(slot.x, y, text, 11, '#ffe070', 3, 90).setScale(1.6);
-    this.tweens.add({ targets: t, scale: 1, duration: 140, ease: 'Back.easeOut' });
-    this.tweens.add({
-      targets: t, y: y - 6, alpha: 0, delay: Math.max(120, ms * 0.8), duration: 220,
-      onComplete: () => this.texts.release(t),
-    });
+    // две строки в пределах своего слота: число крупно сверху («×2» — оранжевое и крупнее «+40»), слово мелко снизу
+    const sp = text.indexOf(' ');
+    const head = sp > 0 ? text.slice(0, sp) : text;
+    const tail = sp > 0 ? text.slice(sp + 1) : '';
+    const mul = /^[x×]/.test(head);
+    const parts: PixText[] = [];
+    const hy = tail ? slot.y - 8 : slot.y - 4;
+    parts.push(this.texts.get(slot.x, hy, head, mul ? 15 : 11, mul ? '#ff9a3a' : '#ffe070', 3, 90));
+    if (tail) parts.push(this.texts.get(slot.x, slot.y + 10, tail, FS.body, mul ? '#ffc070' : '#ffe070', 2, 90));
+    for (const t of parts) {
+      const fit = Math.min(1, (SLOT + 4) / Math.max(1, t.width));
+      t.setScale(fit * 1.5);
+      this.tweens.add({ targets: t, scale: fit, duration: 140, ease: 'Back.easeOut' });
+      this.tweens.add({
+        targets: t, y: t.y - 6, alpha: 0, delay: Math.max(120, ms * 0.8) + 120, duration: 220,
+        onComplete: () => this.texts.release(t),
+      });
+    }
+  }
+
+  /** Стихийный артефакт: вспышка иконки цветом стихии + звук стихии. */
+  private elementFlash(slot: SpellView, el: string): void {
+    const col = ELEMENT_FLASH[el] ?? 0xffe070;
+    const fx = this.slotFx[this.slots.indexOf(slot)];
+    if (fx) {
+      this.tweens.killTweensOf(fx.glow);
+      fx.glow.setTint(col).setScale(0.9).setAlpha(1).setVisible(true);
+      this.tweens.add({ targets: fx.glow, scale: 1.8, alpha: 0, duration: 420, onComplete: () => fx.glow.setVisible(false) });
+    }
+    const icon = slot.list.find((o) => o instanceof Phaser.GameObjects.Image && o.texture.key.startsWith('sicon-')) as Phaser.GameObjects.Image | undefined;
+    if (icon) {
+      icon.setTintFill(col);
+      this.time.delayedCall(90, () => icon.active && icon.clearTint());
+    }
+    if (el === 'fire' || el === 'water' || el === 'earth' || el === 'air') Sound.elementPassive(el);
   }
 
   /** Вспышка рамки слота цветом редкости. */
@@ -875,8 +907,8 @@ export class BattleScene extends Phaser.Scene {
           const rc = sp ? Phaser.Display.Color.HexStringToColor(RARITIES[sp.rarity].color).color : 0xffe070;
           this.slotFlash(slot, rc);
           this.spellPopup(slot, ev.popup, 260);
-          if (ev.popup !== ev.text) this.texts.float(slot.x, slot.y + 30, ev.text, '#ffe070', FS.body);
           Sound.cast(ev.slot);
+          if (sp?.element) this.elementFlash(slot, sp.element);
         }
         this.updateEnemyUi();
         this.updateHeroUi();

@@ -97,9 +97,14 @@ export function spellView(scene: Phaser.Scene, x: number, y: number, spell: Spel
   c.add(scene.add.image(0, 0, 'slot'));
   if (spell) {
     const color = Phaser.Display.Color.HexStringToColor(RARITIES[spell.rarity].color).color;
-    c.add(scene.add.image(0, 0, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.55).setAlpha(0.55));
-    c.add(scene.add.image(0, 0, slotFrameTexture(scene, color)));
-    c.add(scene.add.image(0, 0, scene.textures.exists(`icon-${spell.icon}`) ? `icon-${spell.icon}` : 'icon-unknown').setScale(3));
+    if (scene.textures.exists(`sicon-${spell.id}`)) {
+      // арт v0.7: иконка 20×20 в рамке редкости с медальоном стихии (левый нижний угол не занимаем)
+      c.add(scene.add.image(0, 0, `sicon-${spell.id}`).setScale(2));
+    } else {
+      c.add(scene.add.image(0, 0, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.55).setAlpha(0.55));
+      c.add(scene.add.image(0, 0, slotFrameTexture(scene, color)));
+      c.add(scene.add.image(0, 0, scene.textures.exists(`icon-${spell.icon}`) ? `icon-${spell.icon}` : 'icon-unknown').setScale(3));
+    }
     // буква редкости на камешке цвета редкости
     c.add(scene.add.rectangle(h - 6, h - 6, 12, 12, 0x120a0e));
     c.add(scene.add.rectangle(h - 6, h - 6, 10, 10, color));

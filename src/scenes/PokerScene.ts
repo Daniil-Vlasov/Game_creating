@@ -203,12 +203,19 @@ export class PokerScene extends Phaser.Scene {
     return seat === 0 ? P.you : HOLDEM.opponents[HOLDEM.tables[this.tableId].seats[seat - 1].opp].name;
   }
 
-  /** Реплика соперника: lines.<стиль> (lore-writer) → voices.<id>. */
+  /** Реплика соперника: случайная из pools.<стиль>.<key> → lines.<стиль> → voices.<id>. */
   private voice(seat: number, key: 'greet' | 'tell' | 'win' | 'lose'): string {
     const st = HOLDEM.tables[this.tableId].seats[seat - 1];
     if (!st) return '';
-    const S = P as unknown as { lines?: Record<string, Record<string, string>>; voices?: Record<string, Record<string, string>> };
-    return S.lines?.[HOLDEM.opponents[st.opp].style]?.[key] ?? S.voices?.[st.opp]?.[key] ?? '';
+    const S = P as unknown as {
+      pools?: Record<string, Record<string, string[]>>;
+      lines?: Record<string, Record<string, string>>;
+      voices?: Record<string, Record<string, string>>;
+    };
+    const style = HOLDEM.opponents[st.opp].style;
+    const pool = S.pools?.[style]?.[key];
+    if (pool && pool.length > 0) return pool[Math.floor(Math.random() * pool.length)];
+    return S.lines?.[style]?.[key] ?? S.voices?.[st.opp]?.[key] ?? '';
   }
 
   // ---------------------------------------------------------------- служебное
@@ -423,10 +430,14 @@ export class PokerScene extends Phaser.Scene {
           s.cards.forEach((c) => c.setAlpha(0.3));
           s.portrait?.setAlpha(0.6);
           if (ev.seat === 0) { this.fast = true; this.setSpeed(3); }
-        } else if (ev.kind !== 'check') {
+          Sound.holdemFold();
+        } else if (ev.kind === 'check') {
+          Sound.holdemCheck();
+        } else {
           this.dStack[ev.seat] -= ev.to - prev;
           this.dBet[ev.seat] = ev.to;
-          Sound.chips();
+          if (ev.allIn) Sound.holdemAllIn();
+          else Sound.holdemBet(ev.kind === 'raise' || ev.kind === 'bet');
         }
         this.drawAll();
         return 300;
@@ -438,8 +449,8 @@ export class PokerScene extends Phaser.Scene {
         return 200;
       case 'street': {
         const from = ev.street === 'flop' ? 0 : ev.street === 'turn' ? 3 : 4;
+        if (ev.street === 'flop' || ev.street === 'turn' || ev.street === 'river') Sound.holdemStreet(ev.street);
         ev.cards.forEach((card, k) => this.wait(ms('deal') * k, () => {
-          Sound.cardDeal(k);
           const c = this.board[from + k];
           c.setFace(card);
           this.flyIn(c, -20);

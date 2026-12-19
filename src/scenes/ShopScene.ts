@@ -5,7 +5,8 @@ import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { openDeckPicker } from '../ui/deckPicker';
 import { SpellRow } from '../ui/itemWindow';
-import { openPackOverlay, packIconKey } from '../ui/packOverlay';
+import { openPackOverlay, packIconKey, packKindOf } from '../ui/packOverlay';
+import { PACK_GLOW } from '../visual/packArt';
 import { cardTable } from '../ui/views';
 import { FS, H, W, button, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
@@ -63,7 +64,7 @@ export class ShopScene extends Phaser.Scene {
       const items: Phaser.GameObjects.GameObject[] = [panel(this, x, y, 196, 204)];
       if (p && game.packOnSale(i)) {
         items.push(
-          this.add.image(x, y - 58, packIconKey(this, p.icon)).setScale(4),
+          this.packIcon(x, y - 58, p.icon),
           txt(this, x, y - 14, p.name, FS.body, ui.text).setWordWrapWidth(180),
           txt(this, x, y + 6, p.desc, FS.body, ui.textDim, [0.5, 0]).setWordWrapWidth(176),
           button(this, x, y + 76, 168, 28, fmt(STR.economy.packBuy, { p: p.price }), () => this.buyPack(i)).setEnabled(game.gold >= p.price),
@@ -73,6 +74,19 @@ export class ShopScene extends Phaser.Scene {
       }
       this.offerLayer.add(items);
     });
+  }
+
+  /** Арт пака ×2 (68×84) со свечением цвета пака и лёгким покачиванием. */
+  private packIcon(x: number, y: number, icon: string): Phaser.GameObjects.Container {
+    const c = this.add.container(x, y);
+    const key = packIconKey(this, icon);
+    const big = key.startsWith('pack-');
+    const glow = this.add.image(0, 2, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(PACK_GLOW[packKindOf(icon)][1]).setScale(1.1).setAlpha(0.35);
+    const img = this.add.image(0, 0, key).setScale(big ? 2 : 4);
+    c.add([glow, img]);
+    this.tweens.add({ targets: img, y: -2, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: glow, alpha: 0.6, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    return c;
   }
 
   private renderOwned(): void {

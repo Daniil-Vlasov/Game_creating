@@ -4,18 +4,28 @@ import { RARITIES, STR, elementById, propById, runeByRank } from '../core/data';
 import { masteryCardInfo, trackTitle } from '../core/economy';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import type { PackCard, PackOffer } from '../core/types';
+import type { PackCard, PackOffer, Rarity } from '../core/types';
+import { SparkFx } from './sparkFx';
+import { addRarityGlow, playPackOpen } from '../visual/packFx';
 import { cardView, decorateCard, spellView } from './views';
 import { FS, H, W, button, floatText, panel, txt } from './widgets';
-import { uiPalette } from '../visual/palette';
+import { shade, uiPalette } from '../visual/palette';
 import { runeCost } from '../core/scoring';
+import { PACK_KINDS, type PackKind } from '../visual/packArt';
 
 const DEPTH = 500;
 const E = STR.economy;
 
 /** Иконка пака (icon-pack-*), пока её нет — заглушка icon-unknown. */
 export function packIconKey(scene: Phaser.Scene, icon: string): string {
+  if (scene.textures.exists(`${icon}-0`)) return `${icon}-0`; // арт v0.7: pack-<kind>-0 (закрытый)
   return scene.textures.exists(`icon-${icon}`) ? `icon-${icon}` : 'icon-unknown';
+}
+
+/** Вид арта пака по иконке из economy.json (pack-spell → spell). */
+export function packKindOf(icon: string): PackKind {
+  const k = icon.replace(/^pack-/, '');
+  return (PACK_KINDS as string[]).includes(k) ? (k as PackKind) : 'spell';
 }
 
 /** Тач-зона: срабатывает на pointerup внутри после pointerdown внутри. */
@@ -43,33 +53,50 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   const blocker = scene.add.rectangle(0, 0, W, H, 0x000000, 0.7).setOrigin(0).setInteractive();
   root.add([blocker, panel(scene, W / 2, H / 2 + 6, 620, 360)]);
   root.add(txt(scene, W / 2, 44, offer.pack.name, FS.title, ui.text));
-  root.add(txt(scene, W / 2, 64, fmt(E.packPick, { m: offer.pack.pick, n: offer.cards.length }), FS.body, ui.textDim));
+  const hint = txt(scene, W / 2, 64, STR.tapToSpeedUp, FS.body, ui.textDim);
+  root.add(hint);
+  const fx = new SparkFx(scene, DEPTH + 5);
 
   const n = offer.cards.length;
   const cw = n >= 4 ? 140 : 190;
   const ch = 228;
   const cy = 190;
   let selected = -1;
+  let revealed = false;
   const frames: Phaser.GameObjects.Rectangle[] = [];
+  const kind = packKindOf(offer.pack.icon);
+  const px = W / 2;
+  // тёмная «бархатная» подложка: свечение редкости читается и на светлом пергаменте
+  root.add(scene.add.rectangle(W / 2, cy, Math.min(608, n * (cw + 8) + 20), ch + 10, 0x120a14, 0.94).setStrokeStyle(2, ui.panelBorder));
 
-  offer.cards.forEach((c, i) => {
-    const x = W / 2 + (i - (n - 1) / 2) * (cw + 8);
-    const frame = scene.add.rectangle(x, cy, cw, ch, 0x000000, 0.25).setStrokeStyle(2, 0x6a5040);
-    frames.push(frame);
-    root.add(frame);
-    root.add(cardContent(scene, c, x, cy, cw));
-    root.add(tapZone(scene, x, cy, cw, ch, () => {
-      selected = i;
-      frames.forEach((f, j) => f.setStrokeStyle(j === i ? 3 : 2, j === i ? 0xffd860 : 0x6a5040).setFillStyle(0x000000, j === i ? 0.45 : 0.25));
-      takeBtn.setEnabled(true);
-      Sound.click();
-    }));
+  // ---- ускорение: 1-е касание ×2,5, 2-е — до выбора почти мгновенно ----
+  let taps = 0;
+  const setSpeed = (v: number) => { scene.tweens.timeScale = v; scene.time.timeScale = v; fx.setTimeScale(v); };
+  blocker.on('pointerup', () => {
+    if (revealed) return;
+    taps++;
+    setSpeed(taps === 1 ? 2.5 : 12);
   });
 
-  const close = () => {
-    root.destroy();
-    onDone();
-  };
+  // ---- карты: рубашка со свечением редкости → лицо ----
+  const cards = offer.cards.map((c, i) => {
+    const x = W / 2 + (i - (n - 1) / 2) * (cw + 8);
+    const rar = cardRarity(c);
+    const glow = addRarityGlow(scene, x, cy, cw, ch, rar, 2).setVisible(false);
+    const back = scene.add.container(px, cy).setScale(0.2).setVisible(false);
+    const rc = Phaser.Display.Color.HexStringToColor(RARITIES[rar].color).color;
+    back.add([
+      scene.add.rectangle(0, 0, cw, ch, 0x140c18).setStrokeStyle(3, rc),
+      scene.add.rectangle(0, 0, cw - 14, ch - 14, 0x1e1424).setStrokeStyle(1, 0x5a4060),
+      scene.add.image(0, 0, 'card-back').setScale(2),
+    ]);
+    const face = scene.add.container(x, cy).setVisible(false);
+    const frame = scene.add.rectangle(0, 0, cw, ch, ui.panel, 1).setStrokeStyle(2, rc);
+    frames.push(frame);
+    face.add([frame, ...cardContent(scene, c, 0, 0, cw)]);
+    root.add([glow, back, face]);
+    return { c, x, rar, rc, glow, back, face };
+  });
 
   const takeBtn = button(scene, 170, 338, 160, 30, E.packTake, () => {
     if (selected < 0) return;
@@ -77,7 +104,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     if (!game.takeFromPack(offer, selected)) return;
     announce(scene, offer.cards[selected]);
     close();
-  }, ui.good).setEnabled(false);
+  }, ui.good).setEnabled(false).setVisible(false);
   let skipArmed = false;
   const skipBtn = button(scene, 430, 338, 264, 30, E.packSkip, () => {
     if (!skipArmed) {
@@ -86,9 +113,92 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
       return;
     }
     close();
-  });
+  }).setVisible(false);
   root.add([takeBtn, skipBtn]);
+
+  const close = () => {
+    setSpeed(1);
+    fx.emitter.destroy();
+    root.destroy();
+    onDone();
+  };
+
+  const finish = () => {
+    revealed = true;
+    setSpeed(1);
+    hint.setText(fmt(E.packPick, { m: offer.pack.pick, n }));
+    takeBtn.setVisible(true);
+    skipBtn.setVisible(true);
+    cards.forEach((k, i) => {
+      root.add(tapZone(scene, k.x, cy, cw, ch, () => {
+        selected = i;
+        frames.forEach((f, j) => f.setStrokeStyle(j === i ? 3 : 2, j === i ? 0xffd860 : cards[j].rc).setFillStyle(j === i ? shade(ui.panel, -0.12) : ui.panel, 1));
+        takeBtn.setEnabled(true);
+        Sound.click();
+      }));
+    });
+  };
+
+  // ---- переворот одной карты ----
+  const flip = (i: number) => {
+    const k = cards[i];
+    scene.tweens.add({
+      targets: k.back, scaleX: 0, duration: 90, ease: 'Quad.easeIn',
+      onComplete: () => {
+        k.back.setVisible(false);
+        k.face.setVisible(true).setScale(0, 1.04);
+        Sound.cardFlip(i);
+        Sound.packRarity(k.rar);
+        scene.tweens.add({ targets: k.face, scaleX: 1.04, duration: 90, ease: 'Quad.easeOut', onComplete: () => {
+          scene.tweens.add({ targets: k.face, scale: 1, duration: 120 });
+        } });
+        if (k.rar === 'epic') {
+          fx.burst(k.x, cy - 40, 0xb060ff, 18, 70);
+          flash(scene, root, k.x, cy, cw, ch, 0xb060ff);
+        } else if (k.rar === 'legendary') {
+          fx.burst(k.x, cy - 40, 0xffd860, 22, 80);
+          fx.burst(k.x, cy + 30, 0xfff0a0, 10, 50);
+          flash(scene, root, k.x, cy, cw, ch, 0xffd860);
+        } else if (k.rar === 'cursed') {
+          fx.smoke(k.x, cy + 60, [0x8a1020, 0x1a0408], 10);
+          fx.smoke(k.x, cy - 20, [0x5a0a14, 0x0a0204], 8);
+        } else if (k.rar === 'rare') fx.burst(k.x, cy - 40, k.rc, 8, 50);
+      },
+    });
+  };
+
+  // ---- таймлайн: пак дрожит → печать трескается → вспышка → карты выезжают → переворот по одной ----
+  Sound.packOpen();
+  playPackOpen(scene, px, cy - 10, kind, 3, () => {
+    cards.forEach((k, i) => {
+      k.back.setVisible(true);
+      scene.tweens.add({
+        targets: k.back, x: k.x, scale: 1, delay: i * 50, duration: 260, ease: 'Back.easeOut',
+        onComplete: () => k.glow.setVisible(true).setAlpha(0),
+      });
+    });
+    const outEnd = (n - 1) * 50 + 260;
+    // свечение рубашек проступает до переворота; редкие+ видно заранее
+    scene.time.delayedCall(outEnd, () => cards.forEach((k) => scene.tweens.add({ targets: k.glow, alpha: 1, duration: 160 })));
+    const gap = 210;
+    cards.forEach((_, i) => scene.time.delayedCall(outEnd + 220 + i * gap, () => flip(i)));
+    scene.time.delayedCall(outEnd + 220 + (n - 1) * gap + 320, finish);
+  }).setDepth(DEPTH + 4);
   return root;
+}
+
+/** Редкость карты пака для свечения рубашки. */
+function cardRarity(c: PackCard): Rarity {
+  if (c.kind === 'spell') return c.spell.rarity;
+  if (c.kind === 'rune') return c.card.rarity ?? 'common';
+  return 'uncommon';
+}
+
+/** Короткая заливка карты цветом редкости (эпик/легендарка). */
+function flash(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, color: number): void {
+  const r = scene.add.rectangle(x, y, w, h, color, 0.8).setBlendMode(Phaser.BlendModes.ADD);
+  root.add(r);
+  scene.tweens.add({ targets: r, alpha: 0, scale: 1.1, duration: 280, onComplete: () => r.destroy() });
 }
 
 /** Содержимое карты пака: заклинание / мастерство / руна. */
@@ -103,7 +213,7 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
     const rar = RARITIES[s.rarity];
     out.push(
       txt(scene, x, top + 12, rar.name, FS.body, rar.ink).setStroke('#120a0e', 2),
-      spellView(scene, x, top + 46, s),
+      spellView(scene, x, top + 46, s).setScale(1.5),
       txt(scene, x, top + 80, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
       txt(scene, x, top + 96, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
     );
