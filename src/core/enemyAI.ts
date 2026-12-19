@@ -1,5 +1,5 @@
 import { ENEMY_PACING, STR, statusById, traitById } from './data';
-import { fmt } from './format';
+import { fmt, pluralRu } from './format';
 import type { EnemyAction, EnemyActions, EnemyActionType, EnemyDef, RageDef } from './types';
 
 /**
@@ -213,7 +213,7 @@ export class EnemyState {
     const baseLabel = mk(raw, Math.max(0, a.value ?? 0));
     const v = isDamaging(a) ? per : inst;
     const n = a.type === 'multi' ? hits : a.type === 'drain' ? a.energy ?? 0 : a.count ?? 0;
-    const hint = fmt(s.hint, { v, n, g: a.gold ?? 0 });
+    const hint = fmt(s.hint, { v, n, g: a.gold ?? 0, r: pluralRu(n, STR.intents.curse.runeForms) });
     return { type: a.type, label, baseLabel, hint, name: s.name, perHit: per, hits };
   }
 

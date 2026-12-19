@@ -36,8 +36,8 @@ const SEATS: Record<number, { x: number; y: number; dir: number; betX: number; b
 const HERO = { infoX: 258, nameY: 292, stackY: 304, bubbleY: 316, betX: 236, betY: 334, cardX: [292, 348], cardY: 314, handY: 358 };
 const BOARD = { y: 200, step: 44, scale: 0.75 };
 const OPP_CARD = 0.6;
-const ROW_Y = 382;
-const ROW_H = 28;
+const ROW_Y = 377; // низ ряда 390: метка билда (y 391–398) не накрывает кнопки
+const ROW_H = 26;
 
 interface SeatView {
   portrait?: Portrait;
@@ -125,7 +125,8 @@ export class PokerScene extends Phaser.Scene {
     this.info = label(8, 30, '#f0e4cc', [0, 0]).setAlign('left');
     this.potIcon = this.add.image(0, 238, 'icon-coin').setScale(2).setDepth(10).setVisible(false);
     this.potText = label(W / 2, 238, '#ffd860', [0.5, 0]).setLineSpacing(4);
-    this.status = label(W / 2, 270, '#ffe8a0');
+    // низ строки фиксирован (y 274): лишние строки («… встаёт из-за стола») растут вверх, а не на карты героя
+    this.status = label(W / 2, 274, '#ffe8a0', [0.5, 1]);
     this.add.existing(button(this, 576, 300, 112, 26, P.combos, () => openCombosOverlay(this)).setDepth(20));
 
     this.skip = this.add.rectangle(0, 0, W, 400, 0, 0.001).setOrigin(0).setDepth(30).setInteractive().setVisible(false);

@@ -47,7 +47,7 @@ interface Pose { x: number; y: number; s: number }
 /** Во сколько раз касание ускоряет анимацию текущего розыгрыша (подсчёт, удар, ход врага). */
 const FAST_SPEED = 3;
 /** Бюджет шагов подсчёта фазы, мс (финальный удар — сверх него; вся фаза ≤ 2,5 с без ускорения). */
-const SCORE_STEPS_MS = 1500;
+const SCORE_STEPS_MS = 1050;
 /** Масштаб времени твинов во время хит-стопа. */
 const HIT_STOP_SCALE = 0.02;
 const ELEMENT_FLASH: Record<string, number> = { fire: 0xff7a3a, water: 0x4aa0ff, earth: 0xc0a050, air: 0xa8f0ff };
@@ -236,16 +236,16 @@ export class BattleScene extends Phaser.Scene {
     // Панель подсчёта: фаза, реакция, «Сила × Множ. = ИТОГ», цена и исход
     panel(this, W / 2, 150, 252, 88, 0.9);
     const ui = uiPalette(d);
-    this.phaseLabel = txt(this, W / 2, 116, '', FS.body, ATK_COLOR).setStroke('#000000', 2);
-    this.reactionText = txt(this, W / 2, 128, STR.v2.selectHintV2, FS.title, ui.text);
+    this.phaseLabel = txt(this, W / 2, 118, '', FS.body, ATK_COLOR).setStroke('#000000', 2);
+    this.reactionText = txt(this, W / 2, 131, STR.v2.selectHintV2, FS.title, ui.text);
     this.scoreHeads = [
-      txt(this, W / 2 - 56, 140, STR.power, FS.body, ui.textDim),
-      txt(this, W / 2 + 4, 140, STR.mult, FS.body, ui.textDim),
+      txt(this, W / 2 - 56, 144, STR.power, FS.body, ui.textDim),
+      txt(this, W / 2 + 4, 144, STR.mult, FS.body, ui.textDim),
     ];
-    this.atkRow = new ScoreRow(this, W / 2, 153, 'icon-intent-attack', ATK_COLOR);
-    this.defRow = new ScoreRow(this, W / 2, 153, 'icon-intent-block', DEF_COLOR);
-    this.costLine = txt(this, W / 2, 168, '', FS.body, ENERGY_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
-    this.outcomeLine = txt(this, W / 2, 180, '', FS.body, GOOD_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
+    this.atkRow = new ScoreRow(this, W / 2, 157, 'icon-intent-attack', ATK_COLOR);
+    this.defRow = new ScoreRow(this, W / 2, 157, 'icon-intent-block', DEF_COLOR);
+    this.costLine = txt(this, W / 2, 171, '', FS.body, ENERGY_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
+    this.outcomeLine = txt(this, W / 2, 182, '', FS.body, GOOD_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
     this.hintText = txt(this, W / 2, 198, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
     this.warnText = txt(this, W / 2, 222, '', FS.body, '#ff8a8a', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
 
@@ -578,7 +578,7 @@ export class BattleScene extends Phaser.Scene {
     });
     this.hand = this.hand.filter((v) => !views.includes(v));
     this.layoutHand();
-    await this.wait(260);
+    await this.wait(220);
     await this.animateScore(score, views);
     this.resolveViews(views);
     await this.runEvents(events);
@@ -625,7 +625,7 @@ export class BattleScene extends Phaser.Scene {
     const total = steps.length;
     const weight = (k: string) => (k === 'spell' ? 1.4 : k === 'reaction' ? 1.2 : 1);
     const sumW = steps.reduce((acc, st) => acc + weight(st.kind), 0);
-    const unit = Phaser.Math.Clamp(SCORE_STEPS_MS / Math.max(1, sumW), 60, 200);
+    const unit = Phaser.Math.Clamp(SCORE_STEPS_MS / Math.max(1, sumW), 60, 150);
     const zero: Track = { power: 0, mult: 0 };
     const row = s.phase === 'atk' ? this.atkRow : this.defRow;
     const rowColor = s.phase === 'atk' ? 0xff7a5a : 0x7ab8ff;
@@ -661,7 +661,7 @@ export class BattleScene extends Phaser.Scene {
         if (v) this.tweens.add({ targets: v, y: v.y - 10, duration: 90, yoyo: true });
         if (step.cursed && step.contrib <= 0) {
           if (v) this.extinguish(v, step.card.power);
-          row.power.bump(0xa040e0, false);
+          row.power.bump(0xc0283c, false);
         } else if (v) {
           this.texts.float(v.x, v.y - 44, `+${step.contrib}`, s.phase === 'atk' ? ATK_COLOR : DEF_COLOR, 13);
           if (step.note) this.texts.float(v.x, v.y - 58, step.note, '#ffe070', FS.body);
@@ -695,14 +695,15 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.spellsLabel, alpha: 1, delay: 500, duration: 200 });
     const tier = scoreTier(s.total);
     Sound.scoreImpact(s.total);
+    row.total.setText(''); // «...» не просвечивает под крупным числом
     if (s.total > 0) await this.bigTotal(s.total, row, tier);
     row.slam(s.track, tier, 0, s.total);
-    await this.wait(200 + tier * 60);
+    await this.wait(140 + tier * 60);
   }
 
   /** Крупное число итога на месте «= ИТОГ»: удар, выдержка (длиннее на больших итогах), оседание в ряд. */
   private async bigTotal(v: number, row: ScoreRow, tier: 0 | 1 | 2): Promise<void> {
-    const cx = row.total.x + 6;
+    const cx = row.total.x;
     const cy = row.total.y;
     const col = Phaser.Display.Color.HexStringToColor(row.color).color;
     const glow = this.totalGlow;
@@ -712,18 +713,20 @@ export class BattleScene extends Phaser.Scene {
     const size = [22, 30, 38][tier];
     const t = this.texts.get(cx, cy, String(v), size, tier === 2 ? '#fff4d0' : row.color, 4, 80);
     if (tier === 2) t.setTint(0xffe070, 0xffe070, 0xff7a5a, 0xff7a5a);
-    t.setScale(0.3);
+    // не выходить за «=» и правую рамку панели даже на отскоке Back.easeOut (≈ +10 %)
+    const peak = Math.min(1, row.fitScale(t.width, cx) / 1.1);
+    t.setScale(0.3 * peak);
     this.burst(cx, cy, col, 8 + tier * 10, 40 + tier * 30);
     this.cameras.main.shake(120 + tier * 80, 0.002 + tier * 0.003);
     if (tier === 2) this.cameras.main.flash(120, 255, 230, 160, false);
-    await this.tweenP({ targets: t, scale: 1, duration: 140, ease: 'Back.easeOut' });
+    await this.tweenP({ targets: t, scale: peak, duration: 140, ease: 'Back.easeOut' });
     if (tier > 0) this.tweens.add({ targets: t, angle: { from: -3, to: 3 }, duration: 50, yoyo: true, repeat: tier * 2 });
     await this.wait(100 + tier * 130);
-    await this.tweenP({ targets: t, x: row.total.x, y: row.total.y, scale: 0.4, alpha: 0.2, duration: 120, ease: 'Cubic.easeIn' });
+    await this.tweenP({ targets: t, x: row.total.x, y: row.total.y, scale: 0.4 * peak, alpha: 0.2, duration: 120, ease: 'Cubic.easeIn' });
     this.texts.release(t);
   }
 
-  /** Проклятая руна: её Сила вспыхивает фиолетовым и «гаснет» в 0, вверх уходит дымок. */
+  /** Проклятая руна: её Сила вспыхивает багровым и «гаснет» в 0, вверх уходит дымок. */
   private extinguish(v: CardView, power: number): void {
     const x = v.x;
     const y = v.y - 44;
@@ -737,7 +740,7 @@ export class BattleScene extends Phaser.Scene {
         this.tweens.add({ targets: z, y: y - 18, alpha: 0, delay: 360, duration: 400, onComplete: () => this.texts.release(z) });
       },
     });
-    this.fx.smoke(x, v.y - 10, [0xa040e0, 0x5a1a7a]);
+    this.fx.smoke(x, v.y - 10, [0xc0283c, 0x5a0f1e]);
   }
 
   /** Подпись срабатывания (popup) над иконкой: выпрыгивает, чуть поднимается и гаснет, не выходя за верх кадра. */

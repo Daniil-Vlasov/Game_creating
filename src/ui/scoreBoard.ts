@@ -115,6 +115,18 @@ export class ScoreRow {
     const eq = txt(scene, cx + 32, y + 1, '=', FS.body, '#fff4d0').setStroke('#000000', 2);
     this.total = txt(scene, cx + 74, y + 1, '', FS.title, color).setStroke('#000000', 2);
     this.parts = [ic, this.power.box, x1, this.mult.box, eq, this.total];
+    this.left = cx + 38;
+    this.right = cx + 118;
+  }
+
+  /** Границы места итога: правее «=» и левее внутренней рамки панели (ширина 252). */
+  private readonly left: number;
+  private readonly right: number;
+
+  /** Наибольший масштаб, при котором текст шириной w (при scale 1), центрированный в x, не вылезает за «=» и рамку. */
+  fitScale(w: number, x: number = this.total.x): number {
+    const room = 2 * Math.min(x - this.left, this.right - x);
+    return room / Math.max(1, w);
   }
 
   setVisible(on: boolean): void {
@@ -138,8 +150,10 @@ export class ScoreRow {
     const v = total ?? Math.round(t.power * t.mult);
     this.total.setText('').setScale(1);
     this.scene.time.delayedCall(delay, () => {
-      this.total.setText(String(v)).setAlpha(1).setScale(1.5 + tier).setY(this.baseY);
-      this.scene.tweens.add({ targets: this.total, scale: 1, duration: 200 + tier * 60, ease: 'Back.easeOut' });
+      this.total.setText(String(v)).setAlpha(1).setScale(1).setY(this.baseY);
+      const fit = this.fitScale(this.total.width);
+      this.total.setScale(Math.min(1.5 + tier, fit / 1.1));
+      this.scene.tweens.add({ targets: this.total, scale: Math.min(1, fit / 1.1), duration: 200 + tier * 60, ease: 'Back.easeOut' });
     });
   }
 }
