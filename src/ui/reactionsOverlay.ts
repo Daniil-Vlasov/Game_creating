@@ -4,14 +4,13 @@ import { REACTIONS, STR, statusById, traitById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { Phase, ReactionDef } from '../core/types';
-import { ELEMENT_ICON } from '../visual/textures';
 import { uiPalette } from '../visual/palette';
 import { FS, H, W, button, panel, txt } from './widgets';
 
 const ATK_COLOR = '#ff7a5a';
 const DEF_COLOR = '#7ab8ff';
-const PER_PAGE = 4;
-const ROW_H = 64;
+const PER_PAGE = 5;
+const ROW_H = 50;
 
 /** Строка фазы: «Атака 10×2 · Поджог: Враг горит…» — одна строка, без переносов (≤ 64 символов). */
 function phaseLine(r: ReactionDef, phase: Phase): string {
@@ -21,24 +20,13 @@ function phaseLine(r: ReactionDef, phase: Phase): string {
   return `${head} ${p}x${m}  ${r[phase].name}: ${r[phase].desc}`;
 }
 
-/** Рецепт реакции иконками стихий: одна, пара «A + B», все четыре или «1 руна». Возвращает ширину в px. */
+/** Рецепт реакции (v0.7): «Одна руна» или «N стихии» по числу разных стихий. Возвращает ширину в px. */
 function recipeIcons(scene: Phaser.Scene, body: Phaser.GameObjects.Container, x: number, y: number, r: ReactionDef, dim: string): number {
   const q = r.requirement;
-  const ids: string[] = q.type === 'pure' ? [q.element as string] : q.type === 'pair' ? [q.a as string, q.b as string] : q.type === 'circle' ? ['fire', 'air', 'earth', 'water'] : [];
-  if (ids.length === 0) {
-    body.add(txt(scene, x, y + 6, STR.v2.reqSingle, FS.body, dim, [0, 0.5]));
-    return 76;
-  }
-  let cx = x;
-  ids.forEach((id, i) => {
-    if (i > 0 && q.type === 'pair') {
-      body.add(txt(scene, cx + 5, y + 6, '+', FS.body, dim));
-      cx += 14;
-    }
-    body.add(scene.add.image(cx + 6, y + 6, `icon-${ELEMENT_ICON[id]}`).setScale(1));
-    cx += 14;
-  });
-  return cx - x;
+  const label = q.type === 'distinct' ? (STR.v2.reqDistinct as string[])[q.count ?? 0] ?? '' : STR.v2.reqSingle;
+  const t = txt(scene, x, y + 6, label, FS.body, dim, [0, 0.5]);
+  body.add(t);
+  return Math.max(60, Math.ceil(t.width) + 4);
 }
 
 /** Модальный фон: закрытие касанием (pointerdown → pointerup на фоне). */

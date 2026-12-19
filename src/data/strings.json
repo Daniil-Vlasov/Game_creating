@@ -319,16 +319,14 @@
     "fxThorns": "Шипы {v}",
     "fxHiss": "Шипение: Горения нет",
     "reactionsTitle": "Реакции рун",
-    "reactionsHint": "Стихии сыгранных рун = реакция. Выше уровень — сильнее",
+    "reactionsHint": "Сколько разных стихий в фазе — такая реакция",
     "statusTapHint": "Коснись значка — описание",
     "phaseShort": {
       "atk": "Атака",
       "def": "Защита"
     },
     "reqSingle": "Одна руна",
-    "reqPure": "Только {a}",
-    "reqPair": "{a} + {b}",
-    "reqCircle": "Все 4 стихии",
+    "reqDistinct": ["", "1 стихия", "2 стихии", "3 стихии", "4 стихии"],
     "reactionsNext": "Далее",
     "reactionsPrev": "Назад",
     "reactionsPage": "{n}/{m}",

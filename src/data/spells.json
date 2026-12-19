@@ -22,7 +22,7 @@
   },
   "archetypes": [
     {"id": "burn", "name": "Пожарище", "color": "#e0603a", "icon": "flame", "desc": "Копи Горение и заставляй его жечь чаще"},
-    {"id": "storm", "name": "Гроза", "color": "#5a9ae0", "icon": "bolt", "desc": "Промокание → Разряд: Оглушение чаще и выгоднее"},
+    {"id": "storm", "name": "Гроза", "color": "#5a9ae0", "icon": "bolt", "desc": "Оглушение и Уязвимость: бей по беззащитному"},
     {"id": "bulwark", "name": "Твердыня", "color": "#a07a3a", "icon": "rock", "desc": "Щит и Шипы, которые сами бьют врага"},
     {"id": "echo", "name": "Отзвук", "color": "#c8a0f0", "icon": "star", "desc": "Повторы рун и порядок заклинаний"},
     {"id": "thrift", "name": "Запасливость", "color": "#e0b030", "icon": "coin", "desc": "Энергия, добор и золото"},
@@ -32,18 +32,18 @@
     {
       "id": "kindling", "name": "Растопка", "rarity": "common", "price": 4, "icon": "flame",
       "archetypes": ["burn"],
-      "desc": "Атака Огнём, Пожаром или Магмой: ещё Горение +25",
+      "desc": "Атака Одиночной или Чистой: ещё Горение +25",
       "effect": [
-        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"reaction": ["fire", "blaze", "magma"]}, "do": [{"type": "applyStatus", "status": "burn", "amount": 25}]}
+        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"reaction": ["lone", "pure"]}, "do": [{"type": "applyStatus", "status": "burn", "amount": 25}]}
       ]
     },
     {
       "id": "rainBarrel", "name": "Дождевая бочка", "rarity": "common", "price": 4, "icon": "drop",
       "archetypes": ["storm"],
-      "desc": "Промокание +1 ход. Атака по мокрому: +1 Множ.",
+      "desc": "Уязвимость +1 Атака. По уязвимому: +1 Множ.",
       "effect": [
-        {"trigger": "passive", "do": [{"type": "statusBonus", "status": "soak", "amount": 1}]},
-        {"trigger": "onScore", "phase": "atk", "if": {"enemyAny": ["soak"]}, "do": [{"type": "addMult", "value": 1}]}
+        {"trigger": "passive", "do": [{"type": "statusBonus", "status": "vuln", "amount": 1}]},
+        {"trigger": "onScore", "phase": "atk", "if": {"enemyAny": ["vuln"]}, "do": [{"type": "addMult", "value": 1}]}
       ]
     },
     {
@@ -106,9 +106,9 @@
     {
       "id": "ironKettle", "name": "Походный котёл", "rarity": "common", "price": 4, "icon": "kettle",
       "archetypes": ["bulwark"],
-      "desc": "Защита 3+ рунами: Туман — следующий удар врага −50 %",
+      "desc": "Защита 3+ рунами: Шипы 6 до конца хода",
       "effect": [
-        {"trigger": "onPhaseEnd", "phase": "def", "if": {"runes": {"min": 3}}, "do": [{"type": "applyStatus", "status": "fog", "amount": 1}]}
+        {"trigger": "onPhaseEnd", "phase": "def", "if": {"runes": {"min": 3}}, "do": [{"type": "applyStatus", "status": "thorns", "amount": 6}]}
       ]
     },
     {
@@ -122,10 +122,10 @@
     {
       "id": "dewLeaf", "name": "Роса на листе", "rarity": "common", "price": 4, "icon": "leaf",
       "archetypes": ["storm", "bulwark"],
-      "desc": "Защита: враг Промок на 2 хода. По мокрому Щит +1 Множ.",
+      "desc": "Защита: Уязвимость 1. По уязвимому Щит +1 Множ.",
       "effect": [
-        {"trigger": "onScore", "phase": "def", "if": {"enemyAny": ["soak"]}, "do": [{"type": "addMult", "value": 1}]},
-        {"trigger": "onPhaseEnd", "phase": "def", "if": {"runes": {"min": 1}}, "do": [{"type": "applyStatus", "status": "soak", "amount": 2}]}
+        {"trigger": "onScore", "phase": "def", "if": {"enemyAny": ["vuln"]}, "do": [{"type": "addMult", "value": 1}]},
+        {"trigger": "onPhaseEnd", "phase": "def", "if": {"runes": {"min": 1}}, "do": [{"type": "applyStatus", "status": "vuln", "amount": 1}]}
       ]
     },
     {
@@ -139,17 +139,17 @@
     {
       "id": "stoneSkin", "name": "Каменная кожа", "rarity": "common", "price": 4, "icon": "skin",
       "archetypes": ["bulwark"],
-      "desc": "Защита Землёй, Магмой, Бурей или Трясиной: +7 Силы",
+      "desc": "Защита Чистой стихией: +7 Силы",
       "effect": [
-        {"trigger": "onScore", "phase": "def", "if": {"reaction": ["earth", "magma", "sand", "mire"]}, "do": [{"type": "addPower", "value": 7}]}
+        {"trigger": "onScore", "phase": "def", "if": {"reaction": ["pure"]}, "do": [{"type": "addPower", "value": 7}]}
       ]
     },
     {
       "id": "lightningRod", "name": "Громоотвод", "rarity": "common", "price": 4, "icon": "rod",
       "archetypes": ["storm"],
-      "desc": "Атака Грозой (Воздух + Вода): +2 Множ.",
+      "desc": "Атака Триадой (3 стихии): +2 Множ.",
       "effect": [
-        {"trigger": "onScore", "phase": "atk", "if": {"reaction": ["storm"]}, "do": [{"type": "addMult", "value": 2}]}
+        {"trigger": "onScore", "phase": "atk", "if": {"reaction": ["triad"]}, "do": [{"type": "addMult", "value": 2}]}
       ]
     },
     {
@@ -163,9 +163,9 @@
     {
       "id": "tideBell", "name": "Приливный колокол", "rarity": "uncommon", "price": 6, "icon": "moon",
       "archetypes": ["storm"],
-      "desc": "Враг Промок или Оглушён: +4 Множ. Атаки",
+      "desc": "Враг Уязвим или Оглушён: +4 Множ. Атаки",
       "effect": [
-        {"trigger": "onScore", "phase": "atk", "if": {"enemyAny": ["soak", "stun"]}, "do": [{"type": "addMult", "value": 4}]}
+        {"trigger": "onScore", "phase": "atk", "if": {"enemyAny": ["vuln", "stun"]}, "do": [{"type": "addMult", "value": 4}]}
       ]
     },
     {
@@ -220,9 +220,9 @@
       "id": "glassPrism", "name": "Хрустальная призма", "rarity": "uncommon", "price": 6, "icon": "prism",
       "archetypes": ["echo"],
       "slotHint": "Левее множителей «×»",
-      "desc": "Любая парная реакция (две стихии): +2 Множ.",
+      "desc": "Слияние (две стихии): +2 Множ.",
       "effect": [
-        {"trigger": "onScore", "phase": "both", "if": {"reaction": ["blaze", "steam", "magma", "storm", "sand", "mire"]}, "do": [{"type": "addMult", "value": 2}]}
+        {"trigger": "onScore", "phase": "both", "if": {"reaction": ["duo"]}, "do": [{"type": "addMult", "value": 2}]}
       ]
     },
     {
@@ -261,9 +261,9 @@
     {
       "id": "boilerValve", "name": "Клапан котла", "rarity": "rare", "price": 8, "icon": "steam",
       "archetypes": ["burn", "storm"],
-      "desc": "Паровой взрыв бьёт вдвое сильнее",
+      "desc": "Каждое наложение Горения +10",
       "effect": [
-        {"trigger": "passive", "do": [{"type": "detonationMult", "id": "steamBlast", "value": 2}]}
+        {"trigger": "passive", "do": [{"type": "statusBonus", "status": "burn", "amount": 10}]}
       ]
     },
     {
@@ -314,9 +314,9 @@
     {
       "id": "lightningJar", "name": "Банка с молнией", "rarity": "rare", "price": 8, "icon": "jar",
       "archetypes": ["storm", "thrift"],
-      "desc": "Враг Промок: +2 энергии на след. ход (раз в ход)",
+      "desc": "Наложил Уязвимость: +2 энергии на след. ход (раз в ход)",
       "effect": [
-        {"trigger": "onStatusApplied", "if": {"status": "soak"}, "limit": {"perTurn": 1}, "do": [{"type": "energyNext", "value": 2}]}
+        {"trigger": "onStatusApplied", "if": {"status": "vuln"}, "limit": {"perTurn": 1}, "do": [{"type": "energyNext", "value": 2}]}
       ]
     },
     {
@@ -331,9 +331,9 @@
       "id": "thunderStaff", "name": "Громовой посох", "rarity": "rare", "price": 8, "icon": "staff",
       "archetypes": ["storm"],
       "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
-      "desc": "Атака Грозой (Воздух + Вода): Множ. ×2",
+      "desc": "Атака Кругом стихий: Множ. ×2",
       "effect": [
-        {"trigger": "onScore", "phase": "atk", "if": {"reaction": ["storm"]}, "do": [{"type": "mulMult", "value": 2}]}
+        {"trigger": "onScore", "phase": "atk", "if": {"reaction": ["circle"]}, "do": [{"type": "mulMult", "value": 2}]}
       ]
     },
     {
