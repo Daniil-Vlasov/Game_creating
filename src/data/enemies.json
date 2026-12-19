@@ -5,7 +5,7 @@
     "_doc": "Ярость: начиная с хода rage.from (ход = номер розыгрыша игрока, с 1) перед каждым действием врага его ярость растёт на rage.step и прибавляется к КАЖДОМУ удару (attack, heavy, multi — к каждому хиту, curse/steal — к их value). Не сбрасывается до конца боя.",
     "default": {
       "from": 5,
-      "step": 10
+      "step": 11
     }
   },
   "enemies": [
@@ -14,10 +14,10 @@
       "name": "Луговой слизень",
       "trait": "Прячется в слизи и затягивает раны",
       "traits": [],
-      "hp": 810,
+      "hp": 907,
       "attack": [
-        54,
-        72
+        57,
+        76
       ],
       "reward": 6,
       "sprite": "slime",
@@ -31,19 +31,19 @@
         "list": [
           {
             "type": "attack",
-            "value": 67
+            "value": 71
           },
           {
             "type": "block",
-            "value": 162
+            "value": 181
           },
           {
             "type": "heavy",
-            "value": 90
+            "value": 95
           },
           {
             "type": "heal",
-            "value": 144
+            "value": 161
           }
         ]
       }
@@ -53,10 +53,10 @@
       "name": "Гоблин с тракта",
       "trait": "Режет ножом и шарит по карманам",
       "traits": [],
-      "hp": 1800,
+      "hp": 2016,
       "attack": [
-        48,
-        132
+        51,
+        140
       ],
       "reward": 7,
       "sprite": "goblin",
@@ -70,18 +70,18 @@
         "list": [
           {
             "type": "attack",
-            "value": 83,
+            "value": 88,
             "weight": 3
           },
           {
             "type": "steal",
             "gold": 3,
-            "value": 60,
+            "value": 64,
             "weight": 2
           },
           {
             "type": "heavy",
-            "value": 166,
+            "value": 176,
             "weight": 1
           }
         ]
@@ -94,10 +94,10 @@
       "traits": [
         "dry"
       ],
-      "hp": 2700,
+      "hp": 3024,
       "attack": [
-        36,
-        90
+        38,
+        95
       ],
       "reward": 8,
       "sprite": "wolf",
@@ -112,7 +112,7 @@
           {
             "type": "multi",
             "hits": 2,
-            "value": 54
+            "value": 57
           },
           {
             "type": "buff",
@@ -121,11 +121,11 @@
           {
             "type": "multi",
             "hits": 3,
-            "value": 46
+            "value": 49
           },
           {
             "type": "attack",
-            "value": 113
+            "value": 120
           }
         ]
       }
@@ -137,10 +137,10 @@
       "traits": [
         "ashen"
       ],
-      "hp": 5760,
+      "hp": 6451,
       "attack": [
-        36,
-        132
+        38,
+        140
       ],
       "reward": 10,
       "sprite": "wraith",
@@ -155,27 +155,27 @@
           {
             "type": "curse",
             "count": 2,
-            "value": 70,
+            "value": 74,
             "weight": 3
           },
           {
             "type": "attack",
-            "value": 121,
+            "value": 128,
             "weight": 2
           },
           {
             "type": "block",
-            "value": 1296,
+            "value": 1452,
             "weight": 1
           },
           {
             "type": "heavy",
-            "value": 211,
+            "value": 224,
             "weight": 1
           },
           {
             "type": "silence",
-            "value": 59,
+            "value": 63,
             "weight": 1
           }
         ]
@@ -186,10 +186,10 @@
       "name": "Лич Пепельной башни",
       "trait": "Проклятия, немота, затем пепел и ярость",
       "traits": [],
-      "hp": 9000,
+      "hp": 10080,
       "attack": [
-        34,
-        144
+        36,
+        153
       ],
       "reward": 20,
       "sprite": "lich",
@@ -208,19 +208,19 @@
               {
                 "type": "curse",
                 "count": 2,
-                "value": 70
+                "value": 74
               },
               {
                 "type": "attack",
-                "value": 114
+                "value": 121
               },
               {
                 "type": "silence",
-                "value": 59
+                "value": 63
               },
               {
                 "type": "block",
-                "value": 1584
+                "value": 1774
               }
             ]
           },
@@ -234,20 +234,20 @@
             "list": [
               {
                 "type": "attack",
-                "value": 114
+                "value": 121
               },
               {
                 "type": "heavy",
-                "value": 192
+                "value": 204
               },
               {
                 "type": "curse",
                 "count": 2,
-                "value": 77
+                "value": 82
               },
               {
                 "type": "heavy",
-                "value": 229
+                "value": 243
               }
             ]
           },
@@ -260,7 +260,7 @@
           "title": "Ярость Лича",
           "onEnter": {
             "type": "buff",
-            "value": 15
+            "value": 16
           },
           "actions": {
             "mode": "cycle",
@@ -268,20 +268,20 @@
               {
                 "type": "multi",
                 "hits": 3,
-                "value": 54
+                "value": 57
               },
               {
                 "type": "heavy",
-                "value": 211
+                "value": 224
               },
               {
                 "type": "drain",
-                "value": 77,
+                "value": 82,
                 "energy": 1
               },
               {
                 "type": "heal",
-                "value": 1440
+                "value": 1613
               }
             ]
           },
