@@ -10,7 +10,7 @@ import eventsJson from '../data/events.json';
 import stringsJson from '../data/strings.json';
 import economyJson from '../data/economy.json';
 import type {
-  Affinity, ArchetypeDef, DetonationDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
+  Affinity, ArchetypeDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
   RouteNode, RunePropertyDef, SpellDef, StatusDef, TraitDef,
 } from './types';
 
@@ -28,7 +28,6 @@ export const REFORGE = cardsJson.reforge;
 // JSON-литералы типизируются как string, а не как union-литералы — поэтому каст через unknown.
 export const REACTIONS = reactionsJson.reactions as unknown as ReactionDef[];
 export const STATUSES = statusesJson.statuses as unknown as StatusDef[];
-export const DETONATIONS = statusesJson.detonations as unknown as DetonationDef[];
 export const TRAITS = statusesJson.traits as unknown as TraitDef[];
 export const RUNE_PROPS = runePropsJson.properties as unknown as RunePropertyDef[];
 export const MASTERY = masteryJson as unknown as {

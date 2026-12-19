@@ -1,6 +1,6 @@
 import { ELEMENT_ORDER, elementById, MASTERY, REACTIONS, STR, masteryTrack, nativePhase, propById, runeByRank, statusById } from './data';
 import { fmt } from './format';
-import { type BattleRules, condOk, perValue, rulesFor } from './spells';
+import { type BattleRules, type ElemCtx, condOk, elemCtx, elementsOf, mulFactor, perValue, rulesFor, spellPopup } from './spells';
 import type { Card, ElementId, MasterySeal, Phase, ReactionDef, ReactionEffect, SpellDef } from './types';
 
 /**
@@ -11,12 +11,19 @@ import type { Card, ElementId, MasterySeal, Phase, ReactionDef, ReactionEffect, 
 
 export interface Track { power: number; mult: number }
 
-/** Шаг подсчёта — для анимации (руна/слот подсвечивается, звук с растущим питчем). */
+/**
+ * Шаг подсчёта — для анимации (руна/слот подсвечивается, звук с растущим питчем).
+ * before / track — Сила и Множ. до и после шага (UI показывает, как ×2 удвоил накопленное);
+ * у шага mult — итог фазы до (from) и после (total).
+ */
 export type ScoreStep =
-  | { kind: 'reaction'; reaction: ReactionDef; name: string; level: number; echo: boolean; track: Track }
-  | { kind: 'card'; card: Card; cursed: boolean; contrib: number; ratio: number; element: ElementId; note: string; track: Track }
-  | { kind: 'spell'; slot: number; spell: SpellDef; text: string; repeat: boolean; track: Track }
-  | { kind: 'mult'; text: string; total: number };
+  | { kind: 'reaction'; reaction: ReactionDef; name: string; level: number; echo: boolean; before: Track; track: Track }
+  | { kind: 'card'; card: Card; cursed: boolean; contrib: number; ratio: number; element: ElementId; note: string; before: Track; track: Track }
+  | { kind: 'spell'; slot: number; spell: SpellDef; text: string; popup: string; repeat: boolean; before: Track; track: Track }
+  | { kind: 'mult'; text: string; from: number; total: number };
+
+type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+type StepIn = DistOmit<Exclude<ScoreStep, { kind: 'mult' }>, 'before' | 'track'>;
 
 export interface RuneScore {
   card: Card;
@@ -67,6 +74,8 @@ export interface PhaseScore {
   echoPlay: boolean;
   /** Потеря HP от Крови. */
   bloodLoss: number;
+  /** Стихийный контекст (условия elem/first/last, per elem.*) — для onPhaseEnd. */
+  elem: ElemCtx;
 }
 
 export interface RuneBattleState {
@@ -93,6 +102,10 @@ export interface ScoreCtx {
   rune: (c: Card) => RuneBattleState;
   /** Руна уже была сыграна в этом ходу (повтор → Отзвук). */
   replayed: (c: Card) => boolean;
+  /** HP героя / макс. HP (условие heroHpBelow). */
+  heroHpRatio: number;
+  /** Стеки заклинаний за бой (addStack): id → count. */
+  stacks: Record<string, number>;
 }
 
 const has = (c: Card, prop: string) => c.props.includes(prop);
@@ -116,9 +129,9 @@ export function affinityRatio(mastery: Record<string, number>, el: ElementId): n
   return MASTERY.affinity.ratios[lvl - 1] ?? 0.5;
 }
 
-/** Доля Силы руны в фазе (1 — родная фаза, Странник, Исток). */
-export function runeRatio(c: Card, phase: Phase, cursed: boolean, mastery: Record<string, number>): number {
-  if (nativePhase(c.element) === phase) return 1;
+/** Доля Силы руны в фазе (1 — родная фаза, Странник, Исток, affinityAll). */
+export function runeRatio(c: Card, phase: Phase, cursed: boolean, mastery: Record<string, number>, affinityAll = false): number {
+  if (affinityAll || nativePhase(c.element) === phase) return 1;
   if (!cursed && (has(c, 'wanderer') || has(c, 'source'))) return 1;
   return affinityRatio(mastery, c.element);
 }
@@ -126,13 +139,17 @@ export function runeRatio(c: Card, phase: Phase, cursed: boolean, mastery: Recor
 /**
  * Определение реакции (v0.7, cards-v2-spec.md 3.0): по числу РАЗНЫХ стихий розыгрыша.
  * 1 руна (Двойник = 2) или Немота → single; иначе requirement {type: 'distinct', count: k}.
+ * rules: elementAlias добавляет стихии рун, reactionStep поднимает k (не выше максимума).
  */
-export function detectReaction(runes: { element: ElementId; twin: boolean }[], silenced: boolean): ReactionDef {
+export function detectReaction(runes: { element: ElementId; twin: boolean }[], silenced: boolean, rules?: BattleRules): ReactionDef {
   const lone = REACTIONS.find((r) => r.requirement.type === 'single')!;
   if (silenced || runes.length === 0) return lone;
   const total = runes.reduce((s, r) => s + (r.twin ? 2 : 1), 0);
   if (total <= 1) return lone;
-  const k = new Set(runes.map((r) => r.element)).size;
+  const set = new Set<ElementId>();
+  for (const r of runes) for (const el of rules ? elementsOf(r.element, rules) : [r.element]) set.add(el);
+  const maxK = Math.max(...REACTIONS.map((r) => (r.requirement.type === 'distinct' ? r.requirement.count ?? 0 : 0)));
+  const k = Math.min(maxK, set.size + (rules?.reactionStep ?? 0));
   return REACTIONS.find((r) => r.requirement.type === 'distinct' && r.requirement.count === k) ?? lone;
 }
 
@@ -163,20 +180,9 @@ function echoDouble(e: ReactionEffect): ReactionEffect {
     case 'healPerRune':
       d.value = (e.value ?? 0) * 2;
       break;
-    case 'evade':
-      d.perRune = (e.perRune ?? 0) * 2;
-      break;
-    case 'soak':
-      d.turns = (e.turns ?? 0) * 2;
-      break;
-    case 'weak':
     case 'vuln':
-    case 'mire':
     case 'draw':
       d.count = (e.count ?? 0) * 2;
-      break;
-    case 'fog':
-      d.hits = (e.hits ?? 0) * 2;
       break;
     case 'carryShield':
       d.ratio = Math.min(1, (e.ratio ?? 0) * 2);
@@ -217,7 +223,9 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   const phase = ctx.phase;
   const st = played.map((c) => ctx.rune(c));
   const elOf = (c: Card): ElementId => choice[c.uid] ?? c.element;
-  const reaction = detectReaction(played.map((c, i) => ({ element: elOf(c), twin: !st[i].cursed && has(c, 'twin') })), ctx.silenced);
+  const elRunes = played.map((c, i) => ({ element: elOf(c), twin: !st[i].cursed && has(c, 'twin') }));
+  const reaction = detectReaction(elRunes, ctx.silenced, ctx.rules);
+  const elem = elemCtx(elRunes, ctx.rules);
   const physical = played.length;
   const echo = played.some((c, i) => !st[i].cursed && has(c, 'echo'));
   const echoPlay = echo || played.some((c) => ctx.replayed(c));
@@ -226,11 +234,12 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   let levelBonus = 0;
   let level = 1;
   const spellSteps: { slot: number; spell: SpellDef; text: string }[] = [];
+  const baseCond = { reaction: reaction.id, runes: physical, enemy: ctx.enemy, echoPlay, heroHpRatio: ctx.heroHpRatio, ...elem };
   if (!ctx.silenced) {
     const crowns = played.filter((c, i) => !st[i].cursed && has(c, 'crown')).length * (PROP('crown')?.levels ?? 1);
     levelBonus += crowns;
     for (const ref of rulesFor(ctx.spells, 'onReaction', phase)) {
-      if (!condOk(ref.rule.if, { reaction: reaction.id, runes: physical, enemy: ctx.enemy, echoPlay })) continue;
+      if (!condOk(ref.rule.if, baseCond)) continue;
       for (const a of ref.rule.do) {
         if (a.type !== 'levelBonus') continue;
         levelBonus += a.value ?? 0;
@@ -245,8 +254,15 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   const { effects, seals } = phaseEffects(reaction, phase, level, echo, ctx.silenced);
   const steps: ScoreStep[] = [];
   const snap = (): Track => ({ ...track });
-  steps.push({ kind: 'reaction', reaction, name: reaction[phase].name, level, echo, track: snap() });
-  for (const s of spellSteps) steps.push({ kind: 'spell', slot: s.slot, spell: s.spell, text: s.text, repeat: false, track: snap() });
+  let before: Track = { power: 0, mult: 0 };
+  /** Шаг с Силой/Множ. до и после; before сдвигается на текущее состояние. */
+  const push = (st: StepIn): void => {
+    const after = snap();
+    steps.push({ ...st, before, track: after } as unknown as ScoreStep);
+    before = after;
+  };
+  push({ kind: 'reaction', reaction, name: reaction[phase].name, level, echo });
+  for (const s of spellSteps) push({ kind: 'spell', slot: s.slot, spell: s.spell, text: s.text, popup: spellPopup(s.spell) || s.text, repeat: false });
 
   // Руны слева направо
   const runePowerMult = effects.filter((e) => e.type === 'runePowerMult').reduce((m, e) => m * (e.value ?? 1), 1);
@@ -261,7 +277,7 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
     const s = st[i];
     const el = elOf(c);
     if (has(c, 'blood')) bloodLoss += PROP('blood')?.penalty?.value ?? 0;
-    const ratio = runeRatio(c, phase, s.cursed, ctx.mastery);
+    const ratio = runeRatio(c, phase, s.cursed, ctx.mastery, ctx.rules.affinityAll);
     let contrib: number;
     let note = '';
     if (s.cursed) {
@@ -281,7 +297,7 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
     sums[el] += contrib;
     counts[el] += 1;
     runes.push({ card: c, element: el, contrib, ratio, cursed: s.cursed });
-    steps.push({ kind: 'card', card: c, cursed: s.cursed, contrib, ratio, element: el, note, track: snap() });
+    push({ kind: 'card', card: c, cursed: s.cursed, contrib, ratio, element: el, note });
   }
 
   // Триада: сильнейшая руна засчитывается ещё count раз (после Сплочения и runePowerMult)
@@ -292,22 +308,23 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
       const add = top.contrib * repeatN;
       track.power += add;
       sums[top.element] += add;
-      steps.push({ kind: 'card', card: top.card, cursed: false, contrib: add, ratio: top.ratio, element: top.element, note: fmt(STR.v2.repeatTop, { n: repeatN }), track: snap() });
+      push({ kind: 'card', card: top.card, cursed: false, contrib: add, ratio: top.ratio, element: top.element, note: fmt(STR.v2.repeatTop, { n: repeatN }) });
     }
   }
 
   // Заклинания onScore слева направо (repeatLeft повторяет левее)
   const clearStored: string[] = [];
   const refs = rulesFor(ctx.spells, 'onScore', phase);
-  const condCtx = { reaction: reaction.id, runes: physical, enemy: ctx.enemy, echoPlay };
   const run = (ref: (typeof refs)[number], repeat: boolean): void => {
-    if (!condOk(ref.rule.if, condCtx)) return;
+    if (!condOk(ref.rule.if, baseCond)) return;
     const per = {
       runesPlayed: physical, energyLeft: ctx.energyLeft, spellsRight: Math.max(0, ctx.spells.length - 1 - ref.slot),
       enemy: ctx.enemy, cursedInHand: ctx.cursedInHand, stored: ctx.stored[ref.spell.id] ?? 0,
+      elems: elem.elems, spellCount: ctx.spells.length, stacks: ctx.stacks[ref.spell.id] ?? 0,
     };
     for (const a of ref.rule.do) {
       let text = '';
+      let n: number | undefined;
       if (a.type === 'addPower') {
         const v = perValue(a, per);
         if (v !== 0) { track.power += v; text = fmt(STR.v2.fxPower, { v }); }
@@ -315,8 +332,19 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
         const v = perValue(a, per);
         if (v !== 0) { track.mult += v; text = fmt(STR.v2.fxMult, { v }); }
       } else if (a.type === 'mulMult') {
-        track.mult *= a.value ?? 1;
-        text = fmt(STR.v2.fxMulMult, { v: a.value ?? 1 });
+        n = mulFactor(a, per);
+        if (n !== 1) {
+          track.mult = Math.round(track.mult * n * 100) / 100;
+          text = fmt(STR.v2.fxMulMult, { v: Math.round(n * 100) / 100 });
+        }
+      } else if (a.type === 'repeatSlot') {
+        const r = runes[a.slot ?? 0];
+        if (r && r.contrib > 0) {
+          const add = r.contrib * (a.count ?? 1);
+          track.power += add;
+          sums[r.element] += add;
+          text = fmt(STR.v2.fxPower, { v: add });
+        }
       } else if (a.type === 'clearStored') {
         if (!clearStored.includes(ref.spell.id)) clearStored.push(ref.spell.id);
       } else if (a.type === 'repeatLeft' && !repeat) {
@@ -325,7 +353,10 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
           run(r2, true);
         }
       }
-      if (text) steps.push({ kind: 'spell', slot: ref.slot, spell: ref.spell, text: repeat ? `${STR.v2.spellRepeat} ${text}` : text, repeat, track: snap() });
+      if (text) {
+        const popup = spellPopup(ref.spell, n) || text;
+        push({ kind: 'spell', slot: ref.slot, spell: ref.spell, text: repeat ? `${STR.v2.spellRepeat} ${text}` : text, popup, repeat });
+      }
     }
   };
   for (const ref of refs) run(ref, false);
@@ -336,34 +367,39 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   let reactionMult = 1;
   for (const e of effects) if (e.type === 'totalMult') reactionMult *= e.value ?? 1;
   if (reactionMult !== 1) {
+    const from = total;
     total = Math.floor(total * reactionMult);
-    steps.push({ kind: 'mult', text: fmt(STR.v2.multReaction, { v: reactionMult, name: reaction.name }), total });
+    steps.push({ kind: 'mult', text: fmt(STR.v2.multReaction, { v: reactionMult, name: reaction.name }), from, total });
   }
   const broken = effects.some((e) => e.type === 'shieldBreak') ? Math.max(0, ctx.enemyShield) : 0;
   let shieldMult = 1;
   if (phase === 'def') {
     for (const e of effects) if (e.type === 'shieldMult') shieldMult *= e.value ?? 1;
     if (shieldMult !== 1) {
+      const from = total;
       total = Math.floor(total * shieldMult);
-      steps.push({ kind: 'mult', text: fmt(STR.v2.multShield, { v: shieldMult }), total });
+      steps.push({ kind: 'mult', text: fmt(STR.v2.multShield, { v: shieldMult }), from, total });
     }
   } else {
     for (const e of effects) {
       if (e.type !== 'attackMultIf') continue;
       if (e.ifEnemy && (ctx.enemy[e.ifEnemy] ?? 0) <= 0) continue;
+      const from = total;
       total = Math.floor(total * (e.value ?? 1));
-      steps.push({ kind: 'mult', text: fmt(STR.v2.multIf, { v: e.value ?? 1, name: statusById(e.ifEnemy ?? '')?.name ?? '' }), total });
+      steps.push({ kind: 'mult', text: fmt(STR.v2.multIf, { v: e.value ?? 1, name: statusById(e.ifEnemy ?? '')?.name ?? '' }), from, total });
     }
     if ((ctx.enemy.vuln ?? 0) > 0) {
       const v = VULN?.mult ?? 1.25;
+      const from = total;
       total = Math.floor(total * v);
-      steps.push({ kind: 'mult', text: fmt(STR.v2.multVuln, { v }), total });
+      steps.push({ kind: 'mult', text: fmt(STR.v2.multVuln, { v }), from, total });
     }
     for (const e of effects) {
       if (e.type !== 'breakBonus' || broken <= 0) continue;
       const add = Math.floor(broken * (e.ratio ?? 0));
+      const from = total;
       total += add;
-      steps.push({ kind: 'mult', text: fmt(STR.v2.breakBonus, { v: add }), total });
+      steps.push({ kind: 'mult', text: fmt(STR.v2.breakBonus, { v: add }), from, total });
     }
   }
   let stoneFrozen = 0;
@@ -374,6 +410,6 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   return {
     phase, reaction, name: reaction[phase].name, desc: reaction[phase].desc, level, levelBonus, echo, silenced: ctx.silenced,
     base: [base[0], base[1]], steps, track: { ...track }, raw, total, effects, seals, sums, counts, runes,
-    pierce: effects.some((e) => e.type === 'pierce'), broken, stoneFrozen, sourceChoice: choice, clearStored, physical, echoPlay, bloodLoss,
+    pierce: effects.some((e) => e.type === 'pierce'), broken, stoneFrozen, sourceChoice: choice, clearStored, physical, echoPlay, bloodLoss, elem,
   };
 }

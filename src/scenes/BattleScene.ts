@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, type BEvent } from '../core/battle';
-import { PHASES, RARITIES, REFORGE, STR, statusById, traitById } from '../core/data';
+import { RARITIES, REFORGE, STR, statusById, traitById } from '../core/data';
 import type { EnemyEvent, PhaseEvent } from '../core/enemyAI';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
@@ -46,6 +46,8 @@ const FLOATING = new Set(['wraith']);
 interface Pose { x: number; y: number; s: number }
 /** Во сколько раз касание ускоряет анимацию текущего розыгрыша (подсчёт, удар, ход врага). */
 const FAST_SPEED = 3;
+/** Бюджет шагов подсчёта фазы, мс (финальный удар — сверх него; вся фаза ≤ 2,5 с без ускорения). */
+const SCORE_STEPS_MS = 1500;
 /** Масштаб времени твинов во время хит-стопа. */
 const HIT_STOP_SCALE = 0.02;
 const INTENT_COLOR: Record<EnemyActionType, string> = {
@@ -58,10 +60,10 @@ const INTENT_SOUND: Record<EnemyActionType, 'attack' | 'heavy' | 'block' | 'curs
   silence: 'curse', drain: 'steal',
 };
 const STATUS_COLOR: Record<string, string> = {
-  burn: '#ff9a4a', soak: '#7ab8ff', stun: '#ffe070', stunImmune: '#c8b8a8', weak: '#c8d8a0', vuln: '#ff7a7a', mire: '#b09060',
-  thorns: '#a0e090', fog: '#c8d8e8', evade: '#a8e8ff', frozenShield: '#b0c0d8', silence: CURSE_COLOR, drained: ENERGY_COLOR,
+  burn: '#ff9a4a', stun: '#ffe070', stunImmune: '#c8b8a8', vuln: '#ff7a7a',
+  thorns: '#a0e090', frozenShield: '#b0c0d8', silence: CURSE_COLOR, drained: ENERGY_COLOR,
 };
-const ENEMY_STATUS_ORDER = ['burn', 'soak', 'stun', 'stunImmune', 'weak', 'vuln', 'mire'];
+const ENEMY_STATUS_ORDER = ['burn', 'stun', 'stunImmune', 'vuln'];
 const statusName = (id: string): string => statusById(id)?.name ?? id;
 
 /**
@@ -202,7 +204,7 @@ export class BattleScene extends Phaser.Scene {
       glow: this.add.image(sl.x, sl.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(54).setVisible(false),
     }));
 
-    // Герой: Щит над капюшоном, под ним — статусы (Шипы, Уклон, Туман…)
+    // Герой: Щит над капюшоном, под ним — статусы (Шипы, Застывший щит…)
     this.shieldText = txt(this, HERO_X, 104, '', FS.body, DEF_COLOR).setStroke('#000000', 2);
     this.heroStatusText = txt(this, HERO_X, 118, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(150);
     this.addTapZone(HERO_X, 128, 150, 52, () => this.openHeroStatuses());
@@ -375,7 +377,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.selected.has(uid)) this.selected.delete(uid);
     else {
       const reforge = this.mode === 'reforge';
-      if (this.selected.size >= (reforge ? REFORGE.maxRunes : PHASES.maxRunes)) {
+      if (this.selected.size >= (reforge ? REFORGE.maxRunes : this.b.maxRunes)) {
         this.texts.float(W / 2, HAND_Y - 70, STR.v2.maxRunes, '#ff8a8a', 8);
         return;
       }
@@ -615,7 +617,7 @@ export class BattleScene extends Phaser.Scene {
     const total = steps.length;
     const weight = (k: string) => (k === 'spell' ? 1.4 : k === 'reaction' ? 1.2 : 1);
     const sumW = steps.reduce((acc, st) => acc + weight(st.kind), 0);
-    const unit = Phaser.Math.Clamp(1700 / Math.max(1, sumW), 85, 230);
+    const unit = Phaser.Math.Clamp(SCORE_STEPS_MS / Math.max(1, sumW), 60, 200);
     const zero: Track = { power: 0, mult: 0 };
     const row = s.phase === 'atk' ? this.atkRow : this.defRow;
     const rowColor = s.phase === 'atk' ? 0xff7a5a : 0x7ab8ff;
@@ -659,7 +661,8 @@ export class BattleScene extends Phaser.Scene {
         const rc = Phaser.Display.Color.HexStringToColor(RARITIES[step.spell.rarity].color).color;
         if (slot) {
           this.slotFlash(slot, rc);
-          this.texts.float(slot.x, slot.y + 30, step.text, '#ffe070', FS.body);
+          this.spellPopup(slot, step.popup, dt);
+          if (step.popup !== step.text) this.texts.float(slot.x, slot.y + 30, step.text, '#ffe070', FS.body);
           Sound.cast(step.slot);
           if (changed.length === 0) this.burst(slot.x, slot.y, rc, 8);
           for (const c of changed) this.sparks({ x: slot.x, y: slot.y }, c.plaque.anchor, rc, 8, travel);
@@ -720,6 +723,19 @@ export class BattleScene extends Phaser.Scene {
       },
     });
     this.fx.smoke(x, v.y - 10, [0xa040e0, 0x5a1a7a]);
+  }
+
+  /** Подпись срабатывания (popup) над иконкой: выпрыгивает, чуть поднимается и гаснет, не выходя за верх кадра. */
+  private spellPopup(slot: SpellView, text: string, ms: number): void {
+    if (!text) return;
+    // на верхней половине иконки: над слотом только верхняя полоса, туда подпись не помещается
+    const y = slot.y - 8;
+    const t = this.texts.get(slot.x, y, text, 11, '#ffe070', 3, 90).setScale(1.6);
+    this.tweens.add({ targets: t, scale: 1, duration: 140, ease: 'Back.easeOut' });
+    this.tweens.add({
+      targets: t, y: y - 6, alpha: 0, delay: Math.max(120, ms * 0.8), duration: 220,
+      onComplete: () => this.texts.release(t),
+    });
   }
 
   /** Вспышка рамки слота цветом редкости. */
@@ -831,14 +847,6 @@ export class BattleScene extends Phaser.Scene {
         this.updateEnemyUi();
         await this.wait(120);
         break;
-      case 'detonation':
-        this.enemyFloat(`${ev.name}!`, '#ffffff', 16);
-        this.cameras.main.shake(140, 0.006);
-        this.cameras.main.flash(90, 255, 240, 200, false);
-        Sound.hit(1.2);
-        this.updateEnemyUi();
-        await this.wait(300);
-        break;
       case 'heroShield':
         this.shownShield = ev.total;
         this.updateHeroUi();
@@ -866,7 +874,8 @@ export class BattleScene extends Phaser.Scene {
           const sp = b.spells[ev.slot];
           const rc = sp ? Phaser.Display.Color.HexStringToColor(RARITIES[sp.rarity].color).color : 0xffe070;
           this.slotFlash(slot, rc);
-          this.texts.float(slot.x, slot.y + 30, ev.text, '#ffe070', FS.body);
+          this.spellPopup(slot, ev.popup, 260);
+          if (ev.popup !== ev.text) this.texts.float(slot.x, slot.y + 30, ev.text, '#ffe070', FS.body);
           Sound.cast(ev.slot);
         }
         this.updateEnemyUi();
@@ -1028,10 +1037,6 @@ export class BattleScene extends Phaser.Scene {
         this.updateRage();
         await this.wait(160);
         break;
-      case 'rageHeld':
-        this.texts.float(ex, ey - 130, statusName('mire'), STATUS_COLOR.mire, 8);
-        await this.wait(120);
-        break;
       case 'block':
         this.texts.float(ex, ey - 110, `${STR.shield} ${ev.shield}`, DEF_COLOR, 16);
         this.tweens.add({ targets: this.enemyPose, s: ENEMY_SCALE * 1.06, duration: 120, yoyo: true });
@@ -1126,8 +1131,6 @@ export class BattleScene extends Phaser.Scene {
     const b = this.b;
     const ids: string[] = [];
     if (b.thorns > 0) ids.push('thorns');
-    if (b.evade > 0) ids.push('evade');
-    if (b.fog > 0) ids.push('fog');
     if (b.frozen > 0) ids.push('frozenShield');
     if (b.silenced) ids.push('silence');
     if (b.drained > 0) ids.push('drained');
@@ -1137,7 +1140,7 @@ export class BattleScene extends Phaser.Scene {
   private updateHeroUi(): void {
     const b = this.b;
     this.shieldText.setText(this.shownShield > 0 ? `${STR.shield} ${this.shownShield}` : '');
-    const val: Record<string, number> = { thorns: b.thorns, evade: b.evade, fog: b.fog, frozenShield: b.frozen, silence: 0, drained: b.drained };
+    const val: Record<string, number> = { thorns: b.thorns, frozenShield: b.frozen, silence: 0, drained: b.drained };
     const lines = this.heroStatusIds().map((id) => (val[id] > 0 ? `${statusName(id)} ${val[id]}` : statusName(id)));
     this.heroStatusText.setText(lines.join('\n'));
   }

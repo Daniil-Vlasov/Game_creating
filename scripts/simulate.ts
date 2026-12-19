@@ -28,10 +28,11 @@ import spellsJson from '../src/data/spells.json';
 import statusesJson from '../src/data/statuses.json';
 import economyJson from '../src/data/economy.json';
 import { Battle } from '../src/core/battle';
+import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
-import { PHASES, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
+import { REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
 import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
@@ -441,23 +442,24 @@ const POLICIES: Record<string, Policy> = {
 
 // ---------------------------------------------------------------- бой v2
 
-/** Подмножества индексов руки размером 1..maxRunes (кэш по размеру руки). */
-const subsetCache = new Map<number, number[][]>();
-function subsets(n: number): number[][] {
-  let s = subsetCache.get(n);
+/** Подмножества индексов руки размером 1..max (кэш по размеру руки и пределу: maxRunes даёт 5-ю руну). */
+const subsetCache = new Map<string, number[][]>();
+function subsets(n: number, max: number): number[][] {
+  const key = `${n}:${max}`;
+  let s = subsetCache.get(key);
   if (s) return s;
   s = [];
   for (let m = 1; m < 1 << n; m++) {
     const idx: number[] = [];
     for (let i = 0; i < n; i++) if (m & (1 << i)) idx.push(i);
-    if (idx.length <= PHASES.maxRunes) s.push(idx);
+    if (idx.length <= max) s.push(idx);
   }
-  subsetCache.set(n, s);
+  subsetCache.set(key, s);
   return s;
 }
 
 /** Ценность эффектов реакции для оценки розыгрыша (в «очках HP героя»). */
-const EFFECT_VALUE: Record<string, number> = { stun: 10, weak: 3, vuln: 3, mire: 2, soak: 2, draw: 2, cleanse: 1, energyNext: 3 };
+const EFFECT_VALUE: Record<string, number> = { stun: 10, vuln: 3, draw: 2, cleanse: 1, energyNext: 3 };
 
 interface Move { uids: number[]; val: number; lethal: boolean; skip: boolean }
 
@@ -470,7 +472,8 @@ function bestMove(b: Battle, st: GameState): Move {
     val: phase === 'def' ? -b.projectIncoming() : 0,
   };
   if (phase === 'def' && b.projectIncoming() >= st.hp) best.val -= 1e6;
-  for (const idx of subsets(hand.length)) {
+  const mirror = phase === 'def' ? rulesFor(b.spells, 'onPhaseEnd', 'def').filter((r) => r.rule.do.some((a) => a.type === 'damageEnemy' && a.from === 'result')) : [];
+  for (const idx of subsets(hand.length, b.maxRunes)) {
     const cards = idx.map((i) => hand[i]);
     if (b.cost(cards) > b.energy) continue;
     const uids = cards.map((c) => c.uid);
@@ -482,7 +485,8 @@ function bestMove(b: Battle, st: GameState): Move {
       else {
         const shield = p.score.pierce || p.score.broken > 0 ? 0 : b.enemy.shield;
         const eff = Math.min(Math.max(0, p.score.total - shield), b.enemy.hp);
-        val = AGGR * eff - p.hpLoss - 0.6 * p.cost;
+        // energyCarry: несыгранная энергия Атаки уходит в Защиту — цена рун Атаки выше
+        val = AGGR * eff - p.hpLoss - (b.rules.energyCarry ? 1.2 : 0.6) * p.cost;
         for (const e of p.score.effects) {
           if (e.type === 'burn') val += 0.4 * Math.floor((e.ratio ?? 1) * (e.elements ?? []).reduce((a, el) => a + p.score.sums[el], 0));
           else val += EFFECT_VALUE[e.type] ?? 0;
@@ -491,6 +495,12 @@ function bestMove(b: Battle, st: GameState): Move {
     } else {
       val = -p.willTake + p.heal - p.hpLoss - 0.6 * p.cost;
       if (p.willTake >= st.hp) val -= 1e6;
+      // Приливное зеркало: часть Щита бьёт врага (damageEnemy from: result)
+      for (const r of mirror) {
+        const sc = p.score;
+        if (!condOk(r.rule.if, { reaction: sc.reaction.id, runes: sc.physical, enemy: b.enemy.status, echoPlay: sc.echoPlay, heroHpRatio: st.hp / st.maxHp, ...sc.elem })) continue;
+        for (const a of r.rule.do) if (a.type === 'damageEnemy' && a.from === 'result') val += AGGR * Math.min(b.enemy.hp, Math.floor(sc.total * (a.ratio ?? 0)));
+      }
       for (const e of p.score.effects) val += (e.type === 'thorns' ? 0.3 : 0) * p.score.total + (EFFECT_VALUE[e.type] ?? 0) * 0.5;
     }
     if (val > best.val) best = { uids, val, lethal: phase === 'atk' && p.lethal, skip: false };
@@ -502,7 +512,7 @@ function bestMove(b: Battle, st: GameState): Move {
 function randomMove(b: Battle): Move {
   const pool = b.hand.map((c) => c);
   const picked: Card[] = [];
-  const k = 1 + rint(PHASES.maxRunes);
+  const k = 1 + rint(b.maxRunes);
   if (rng() < 0.1) return { uids: [], val: 0, lethal: false, skip: true };
   for (let i = 0; i < k && pool.length > 0; i++) {
     const c = pool.splice(rint(pool.length), 1)[0];

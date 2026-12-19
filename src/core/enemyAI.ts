@@ -12,7 +12,6 @@ import type { EnemyAction, EnemyActions, EnemyActionType, EnemyDef, RageDef } fr
 export type EnemyEvent =
   | { kind: 'shieldExpired'; amount: number }
   | { kind: 'rage'; added: number; total: number }
-  | { kind: 'rageHeld' }
   | { kind: 'block'; shield: number }
   | { kind: 'buff'; value: number; total: number }
   | { kind: 'heal'; amount: number; hp: number };
@@ -56,7 +55,6 @@ export const isDamaging = (a: EnemyAction): boolean => DAMAGING.has(a.type) && (
 export const hitsOf = (a: EnemyAction): number => (a.type === 'multi' ? Math.max(1, a.hits ?? 1) : isDamaging(a) ? 1 : 0);
 
 const STUN = statusById('stun');
-const WEAK = statusById('weak');
 const BURN = statusById('burn');
 
 export class EnemyState {
@@ -75,7 +73,7 @@ export class EnemyState {
   turn = 0;
   /** Индекс активной фазы (только у боссов с phases). */
   phase = 0;
-  /** Статусы на враге: burn, soak, stun (0/1), stunImmune, weak, vuln, mire. */
+  /** Статусы на враге: burn, stun (0/1), stunImmune, vuln. */
   status: Record<string, number> = {};
   /** decayFactor текущего Горения от печати «Раздувай» (0 — нет); снимается, когда Горение гаснет. */
   burnDecay = 0;
@@ -112,7 +110,7 @@ export class EnemyState {
     return (p?.traits ?? this.def.traits ?? []).filter((t) => !!traitById(t));
   }
 
-  /** Иммунитет к статусу по чертам (Огнеупорный → burn, Сухой → soak). */
+  /** Иммунитет к статусу по чертам (Огнеупорный → burn). */
   isImmune(status: string): boolean {
     return this.traits.some((t) => traitById(t)!.immune.includes(status));
   }
@@ -160,18 +158,14 @@ export class EnemyState {
     return this.rageDef.step;
   }
 
-  /** Ярость в момент следующего действия (Увяз — без прироста). */
+  /** Ярость в момент следующего действия. */
   get projectedRage(): number {
-    const grows = this.turn + 1 >= this.rageDef.from && this.st('mire') <= 0;
+    const grows = this.turn + 1 >= this.rageDef.from;
     return this.rage + (grows ? this.rageDef.step : 0);
   }
 
   get stunMult(): number {
     return this.st('stun') > 0 ? STUN?.mult ?? 0.5 : 1;
-  }
-
-  get weakMult(): number {
-    return this.st('weak') > 0 ? WEAK?.mult ?? 0.75 : 1;
   }
 
   /** Урон одного удара без статусов (value + buff + ярость). */
@@ -180,9 +174,9 @@ export class EnemyState {
     return (a.value ?? 0) + this.buff + rage;
   }
 
-  /** Урон одного удара с Оглушением и Ослаблением (до Тумана, Уклона и Щита героя). */
+  /** Урон одного удара с Оглушением (до Щита героя). */
   perHit(a: EnemyAction = this.intent, rage = this.projectedRage): number {
-    return Math.floor(Math.floor(this.rawPerHit(a, rage) * this.stunMult) * this.weakMult);
+    return Math.floor(Math.floor(this.rawPerHit(a, rage) * this.stunMult));
   }
 
   /** Величина block/buff/heal с Оглушением. */
@@ -249,12 +243,9 @@ export class EnemyState {
       this.shield = 0;
     }
     if (this.turn >= this.rageDef.from && this.rageDef.step > 0) {
-      if (this.st('mire') > 0) events.push({ kind: 'rageHeld' });
-      else {
-        this.rage += this.rageDef.step;
-        this.rageStacks++;
-        events.push({ kind: 'rage', added: this.rageDef.step, total: this.rage });
-      }
+      this.rage += this.rageDef.step;
+      this.rageStacks++;
+      events.push({ kind: 'rage', added: this.rageDef.step, total: this.rage });
     }
     return events;
   }
@@ -264,14 +255,12 @@ export class EnemyState {
     return this.perHit(a, this.rage);
   }
 
-  /** Шаг 4.5: Оглушение снимается (→ Стойкость в Тиках), Ослабление и Увяз −1. */
+  /** Шаг 4.5: Оглушение снимается (→ Стойкость в Тиках). */
   endAct(): void {
     if (this.st('stun') > 0) {
       this.stunFired = true;
       this.setSt('stun', 0);
     }
-    this.setSt('weak', this.st('weak') - 1);
-    this.setSt('mire', this.st('mire') - 1);
   }
 
   /** Мгновенные действия без урона: block / buff / heal (также onEnter фазы — без Оглушения). */

@@ -69,15 +69,6 @@ export interface StatusDef {
   cut?: number;
 }
 
-export interface DetonationDef {
-  id: string;
-  name: string;
-  status: string;
-  triggers: string[];
-  desc: string;
-  effect: ReactionEffect[];
-}
-
 export interface TraitDef {
   id: string;
   name: string;
@@ -143,7 +134,7 @@ export interface ArchetypeDef {
 
 export type SpellHook =
   | 'passive' | 'onBattleStart' | 'onTurnStart' | 'onReforge' | 'onEnergySpent' | 'onReaction' | 'onRunePlayed'
-  | 'onScore' | 'onStatusApplied' | 'onDetonation' | 'onEnemyHit' | 'onThorns' | 'onBurnTick' | 'onEnemyTurnEnd'
+  | 'onScore' | 'onStatusApplied' | 'onEnemyHit' | 'onThorns' | 'onBurnTick' | 'onEnemyTurnEnd'
   | 'onPhaseEnd' | 'onTurnEnd' | 'onBattleEnd';
 
 export interface SpellCond {
@@ -211,6 +202,14 @@ export interface SpellDef {
   slotHint?: string;
   effect: SpellRule[];
   penalty?: SpellRule[];
+  /** v0.7: стихийная пассивка (значок стихии на иконке). */
+  element?: ElementId | 'circle';
+  /** v0.7: mult (×Множ.) или rule (ломка правил). */
+  kind?: 'mult' | 'rule';
+  /** v0.7: подпись срабатывания ≤ 6 символов; «N» → фактический множитель. */
+  popup?: string;
+  /** v0.7: ключ новой иконки (до неё — icon). */
+  iconNew?: string;
 }
 
 // ---------------------------------------------------------------- враги
