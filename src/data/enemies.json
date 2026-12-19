@@ -14,10 +14,10 @@
       "name": "Луговой слизень",
       "trait": "Прячется в слизи и затягивает раны",
       "traits": [],
-      "hp": 450,
+      "hp": 810,
       "attack": [
-        45,
-        60
+        54,
+        72
       ],
       "reward": 6,
       "sprite": "slime",
@@ -31,19 +31,19 @@
         "list": [
           {
             "type": "attack",
-            "value": 56
+            "value": 67
           },
           {
             "type": "block",
-            "value": 90
+            "value": 162
           },
           {
             "type": "heavy",
-            "value": 75
+            "value": 90
           },
           {
             "type": "heal",
-            "value": 80
+            "value": 144
           }
         ]
       }
@@ -53,10 +53,10 @@
       "name": "Гоблин с тракта",
       "trait": "Режет ножом и шарит по карманам",
       "traits": [],
-      "hp": 1000,
+      "hp": 1800,
       "attack": [
-        40,
-        110
+        48,
+        132
       ],
       "reward": 7,
       "sprite": "goblin",
@@ -70,18 +70,18 @@
         "list": [
           {
             "type": "attack",
-            "value": 69,
+            "value": 83,
             "weight": 3
           },
           {
             "type": "steal",
             "gold": 3,
-            "value": 50,
+            "value": 60,
             "weight": 2
           },
           {
             "type": "heavy",
-            "value": 138,
+            "value": 166,
             "weight": 1
           }
         ]
@@ -94,10 +94,10 @@
       "traits": [
         "dry"
       ],
-      "hp": 1500,
+      "hp": 2700,
       "attack": [
-        30,
-        75
+        36,
+        90
       ],
       "reward": 8,
       "sprite": "wolf",
@@ -112,20 +112,20 @@
           {
             "type": "multi",
             "hits": 2,
-            "value": 45
+            "value": 54
           },
           {
             "type": "buff",
-            "value": 5
+            "value": 6
           },
           {
             "type": "multi",
             "hits": 3,
-            "value": 38
+            "value": 46
           },
           {
             "type": "attack",
-            "value": 94
+            "value": 113
           }
         ]
       }
@@ -137,10 +137,10 @@
       "traits": [
         "ashen"
       ],
-      "hp": 3200,
+      "hp": 5760,
       "attack": [
-        30,
-        110
+        36,
+        132
       ],
       "reward": 10,
       "sprite": "wraith",
@@ -155,27 +155,27 @@
           {
             "type": "curse",
             "count": 2,
-            "value": 58,
+            "value": 70,
             "weight": 3
           },
           {
             "type": "attack",
-            "value": 101,
+            "value": 121,
             "weight": 2
           },
           {
             "type": "block",
-            "value": 720,
+            "value": 1296,
             "weight": 1
           },
           {
             "type": "heavy",
-            "value": 176,
+            "value": 211,
             "weight": 1
           },
           {
             "type": "silence",
-            "value": 49,
+            "value": 59,
             "weight": 1
           }
         ]
@@ -186,10 +186,10 @@
       "name": "Лич Пепельной башни",
       "trait": "Проклятия, немота, затем пепел и ярость",
       "traits": [],
-      "hp": 5000,
+      "hp": 9000,
       "attack": [
-        28,
-        120
+        34,
+        144
       ],
       "reward": 20,
       "sprite": "lich",
@@ -208,19 +208,19 @@
               {
                 "type": "curse",
                 "count": 2,
-                "value": 58
+                "value": 70
               },
               {
                 "type": "attack",
-                "value": 95
+                "value": 114
               },
               {
                 "type": "silence",
-                "value": 49
+                "value": 59
               },
               {
                 "type": "block",
-                "value": 880
+                "value": 1584
               }
             ]
           },
@@ -234,20 +234,20 @@
             "list": [
               {
                 "type": "attack",
-                "value": 95
+                "value": 114
               },
               {
                 "type": "heavy",
-                "value": 160
+                "value": 192
               },
               {
                 "type": "curse",
                 "count": 2,
-                "value": 64
+                "value": 77
               },
               {
                 "type": "heavy",
-                "value": 191
+                "value": 229
               }
             ]
           },
@@ -268,20 +268,20 @@
               {
                 "type": "multi",
                 "hits": 3,
-                "value": 45
+                "value": 54
               },
               {
                 "type": "heavy",
-                "value": 176
+                "value": 211
               },
               {
                 "type": "drain",
-                "value": 64,
+                "value": 77,
                 "energy": 1
               },
               {
                 "type": "heal",
-                "value": 800
+                "value": 1440
               }
             ]
           },
