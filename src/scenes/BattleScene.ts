@@ -434,8 +434,12 @@ export class BattleScene extends Phaser.Scene {
     const live = !this.busy && !b.over && (b.phase === 'atk' || b.phase === 'def');
     const phase: 'atk' | 'def' = b.phase === 'def' ? 'def' : 'atk';
     const color = phase === 'atk' ? ATK_COLOR : DEF_COLOR;
-    this.phaseLabel.setText(fmt(STR.v2.phaseTurn, { phase: phase === 'atk' ? STR.v2.phaseAttack : STR.v2.phaseDefense, n: b.turn })).setColor(color);
-    this.confirmBtn.setLabel(this.mode === 'reforge' ? STR.v2.reforgeDo : phase === 'atk' ? STR.v2.confirmAttack : STR.v2.confirmDefense);
+    // во время розыгрыша подпись фазы не меняем: ядро уже перешло к Защите, а на экране ещё подсчёт Атаки
+    const relabel = !this.busy || this.phaseLabel.text === '';
+    if (relabel) {
+      this.phaseLabel.setText(fmt(STR.v2.phaseTurn, { phase: phase === 'atk' ? STR.v2.phaseAttack : STR.v2.phaseDefense, n: b.turn })).setColor(color);
+    }
+    if (relabel) this.confirmBtn.setLabel(this.mode === 'reforge' ? STR.v2.reforgeDo : phase === 'atk' ? STR.v2.confirmAttack : STR.v2.confirmDefense);
     this.skipBtn.setLabel(this.mode === 'reforge' ? STR.cancel : STR.v2.skipPhase);
     this.reforgeBtn.setLabel(`${STR.v2.reforge} (${b.reforgeCost})`);
     this.reforgeBtn.setEnabled(live && this.mode === 'play' && b.canReforge);
