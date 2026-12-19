@@ -781,6 +781,228 @@ class SoundEngineImpl {
     this.duck(0.2, 0.6);
   }
 
+  // ---------------- v0.7: подсчёт заклинаний ----------------
+
+  /**
+   * Срабатывание заклинания в фазе. kind: 'add' — +Сила (сухой щелчок), 'mult' — ×Множ. (звонкий удар, тяжелее).
+   * step — номер срабатывания в текущей фазе (0, 1, 2…): питч растёт по пентатонике, как в Balatro.
+   * Полифония ограничена гейтом: при ускорении ×3 звуки не сливаются в кашу.
+   */
+  spellTrigger(kind: 'add' | 'mult', step: number): void {
+    if (!this.ctx) return;
+    const semis = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+    const s = semis[Math.min(Math.max(0, Math.floor(step)), semis.length - 1)];
+    if (kind === 'add') {
+      if (!this.gate('spellAdd', 0.035)) return;
+      const f = NOTE(69 + s);                                // A4 → A6 максимум (≈1760 Гц)
+      this.voice(f, 0.07, 'triangle', 0.08, { attack: 0.002 });
+      this.voice(f * 2, 0.035, 'square', 0.014, { filter: 2400, attack: 0.002 });
+      this.noise(0.025, 0.045, 2200, 0, 'bandpass', undefined, 0.002, 1.6);
+    } else {
+      if (!this.gate('spellMult', 0.06)) return;
+      const f = NOTE(57 + s);                                // на октаву ниже +Силы: «вес»
+      // удар: низ + металлический корпус + квинта-звон
+      this.voice(f / 2, 0.22, 'sine', 0.13, { slideTo: f / 3, attack: 0.003 });
+      this.voice(f, 0.3, 'triangle', 0.09, { attack: 0.003 });
+      this.voice(f * 1.5, 0.38, 'triangle', 0.05, { when: 0.01, attack: 0.004 });
+      this.voice(f * 2.01, 0.45, 'sine', 0.03, { when: 0.015, attack: 0.006 });
+      this.voice(f, 0.12, 'square', 0.025, { filter: 1300, attack: 0.002 });
+      this.noise(0.06, 0.07, 1400, 0, 'bandpass', 500, 0.002, 1);
+      this.duck(0.12, 0.12);
+    }
+  }
+
+  /** Стихийная пассивка (артефакт сработал от стихии): короткий окрашенный акцент. */
+  elementPassive(el: 'fire' | 'water' | 'earth' | 'air'): void {
+    if (!this.ctx || !this.gate(`passive-${el}`, 0.08)) return;
+    switch (el) {
+      case 'fire': // треск углей + тёплый подъём
+        for (let k = 0; k < 3; k++) this.noise(0.02, 0.05, 1800 + rnd() * 900, k * 0.035 + rnd() * 0.01, 'bandpass', undefined, 0.002, 2);
+        this.voice(NOTE(62), 0.22, 'sawtooth', 0.04, { slideTo: NOTE(69), filter: 1100, attack: 0.02 });
+        this.noise(0.25, 0.04, 500, 0, 'lowpass', 1400, 0.05, 0.8);
+        break;
+      case 'water': // капля: синус с быстрым скольжением вверх + рябь
+        this.voice(NOTE(74), 0.12, 'sine', 0.08, { slideTo: NOTE(81), attack: 0.003 });
+        this.voice(NOTE(79), 0.1, 'sine', 0.045, { when: 0.09, slideTo: NOTE(86), attack: 0.003 });
+        this.noise(0.3, 0.02, 900, 0.03, 'bandpass', 1600, 0.08, 3);
+        break;
+      case 'earth': // глухой каменный стук и гул
+        this.voice(NOTE(38), 0.3, 'sine', 0.14, { slideTo: NOTE(33), attack: 0.004 });
+        this.voice(NOTE(45), 0.18, 'triangle', 0.06, { attack: 0.004 });
+        this.noise(0.12, 0.08, 450, 0, 'lowpass', 180, 0.003, 0.7);
+        break;
+      case 'air': // свист ветра: фильтрованный шум с движущейся полосой + флажолет
+        this.noise(0.32, 0.05, 700, 0, 'bandpass', 2200, 0.08, 4);
+        this.voice(NOTE(76), 0.25, 'triangle', 0.035, { when: 0.06, slideTo: NOTE(83), attack: 0.06 });
+        break;
+    }
+  }
+
+  // ---------------- v0.7: бустер-паки ----------------
+
+  /** Вскрытие пака: треск печати → шорох обёртки → мягкая вспышка. ~0.5 с. */
+  packOpen(): void {
+    if (!this.ctx || !this.gate('packOpen', 0.3)) return;
+    // треск сургучной печати
+    for (let k = 0; k < 4; k++) {
+      const t = k * 0.03 + rnd() * 0.012;
+      this.noise(0.022, 0.08 * (1 - k * 0.15), 1500 + rnd() * 1200, t, 'bandpass', undefined, 0.002, 1.8);
+    }
+    this.voice(180, 0.06, 'triangle', 0.06, { slideTo: 120, attack: 0.002 });
+    // шорох/разрыв бумаги
+    this.noise(0.22, 0.07, 1200, 0.12, 'bandpass', 2600, 0.02, 0.9);
+    this.noise(0.12, 0.04, 2000, 0.2, 'highpass', undefined, 0.01, 0.7);
+    // вспышка: мягкий восходящий шум + мажорная квинта
+    this.noise(0.3, 0.03, 600, 0.3, 'bandpass', 2400, 0.12, 1.2);
+    this.voice(NOTE(67), 0.4, 'triangle', 0.05, { when: 0.36, attack: 0.03 });
+    this.voice(NOTE(74), 0.4, 'triangle', 0.04, { when: 0.38, attack: 0.03 });
+  }
+
+  /** Переворот карты из пака: короткий бумажный «флип». i — номер карты в серии (задержка). */
+  cardFlip(i = 0): void {
+    if (!this.ctx || !this.gate(`flip${i}`, 0.03)) return;
+    const w = i * 0.06;
+    this.noise(0.06, 0.07, 900, w, 'bandpass', 2000, 0.01, 1.1);
+    this.noise(0.02, 0.04, 2400, w + 0.055, 'bandpass', undefined, 0.002, 1.5);
+  }
+
+  /**
+   * Звук редкости при раскрытии карты.
+   * common/uncommon/rare — короткий звон по ступени; epic (фиолет) — мерцающий аккорд;
+   * legendary — колокол с длинным хвостом; cursed — низкий диссонантный гул.
+   */
+  packRarity(r: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'cursed'): void {
+    if (!this.ctx || !this.gate('rarity', 0.12)) return;
+    switch (r) {
+      case 'common':
+        this.voice(NOTE(72), 0.16, 'triangle', 0.05);
+        break;
+      case 'uncommon':
+        this.voice(NOTE(72), 0.14, 'triangle', 0.05);
+        this.voice(NOTE(76), 0.2, 'triangle', 0.05, { when: 0.07 });
+        break;
+      case 'rare':
+        [72, 76, 79].forEach((m, i) => this.voice(NOTE(m), 0.25, 'triangle', 0.055, { when: i * 0.06 }));
+        this.voice(NOTE(84), 0.4, 'sine', 0.035, { when: 0.18, attack: 0.01 });
+        break;
+      case 'epic': { // мерцающий лидийский аккорд с тремоло (быстрые повторы), фиолетовый «блеск»
+        const chord = [62, 66, 69, 73, 76];                  // Dmaj7 + #11-окрас
+        chord.forEach((m, i) => {
+          this.voice(NOTE(m), 0.9, 'triangle', 0.04, { when: i * 0.04, attack: 0.03, detune: (i % 2 ? 6 : -6) });
+        });
+        for (let k = 0; k < 6; k++) {
+          this.voice(NOTE(k % 2 ? 81 : 78), 0.08, 'sine', 0.025, { when: 0.2 + k * 0.07, attack: 0.005 });
+        }
+        this.noise(0.7, 0.015, 1500, 0.1, 'bandpass', 2400, 0.2, 2);
+        this.duck(0.2, 0.6);
+        break;
+      }
+      case 'legendary': { // колокол: неровные обертоны, длинный хвост, глубокий низ
+        this.mBell(this.sfxBus, NOTE(60), this.ctx.currentTime + 0.02, 0.12, 3.2); // голос в музыкальном пуле, сам останавливается
+        this.voice(NOTE(48), 1.6, 'sine', 0.1, { attack: 0.01 });
+        this.voice(NOTE(72), 1.4, 'sine', 0.05, { when: 0.02, attack: 0.005 });
+        this.voice(NOTE(72) * 2.76, 0.9, 'sine', 0.015, { when: 0.02, attack: 0.005 });
+        [67, 72, 76, 79].forEach((m, i) => this.voice(NOTE(m), 0.6, 'triangle', 0.035, { when: 0.35 + i * 0.09, attack: 0.02 }));
+        this.duck(0.4, 1.2);
+        break;
+      }
+      case 'cursed': // мрачный аккорд: малая секунда + тритон в низу, медленная атака, «вдох»
+        this.noise(0.4, 0.04, 300, 0, 'bandpass', 900, 0.3, 1.5);
+        this.voice(NOTE(38), 1.4, 'sawtooth', 0.05, { filter: 420, attack: 0.2 });
+        this.voice(NOTE(39), 1.4, 'sawtooth', 0.04, { filter: 420, attack: 0.25, detune: -10 });
+        this.voice(NOTE(44), 1.2, 'triangle', 0.05, { when: 0.1, attack: 0.2 });
+        this.voice(NOTE(62), 1.0, 'sine', 0.025, { when: 0.3, slideTo: NOTE(61), attack: 0.2 });
+        this.duck(0.35, 1.1);
+        break;
+    }
+  }
+
+  // ---------------- v0.7: холдем ----------------
+
+  /** Окончания активных «фишечных» звуков: одновременно не больше 2 (3–4 игрока за столом). */
+  private chipEnds: number[] = [];
+  private chipSlot(dur: number): boolean {
+    const ctx = this.ctx;
+    if (!ctx || this.paused) return false;
+    const now = ctx.currentTime;
+    this.chipEnds = this.chipEnds.filter((e) => e > now);
+    if (this.chipEnds.length >= 2) { this.stats.sfxGated++; return false; }
+    this.chipEnds.push(now + dur);
+    return true;
+  }
+
+  /** Ставка/колл (raise=false) или рейз (raise=true, больше фишек + сдвиг стопки). Лимит полифонии фишек — 2. */
+  holdemBet(raise = false): void {
+    if (!this.ctx || !this.chipSlot(raise ? 0.35 : 0.25)) return;
+    const n = raise ? 5 : 3;
+    for (let k = 0; k < n; k++) {
+      const t = k * (0.04 + rnd() * 0.015);
+      const a = 1 - k * 0.12;
+      this.noise(0.022, 0.06 * a, 2600 + rnd() * 700, t, 'bandpass', undefined, 0.002, 2);
+      this.voice(1700 + rnd() * 400, 0.035, 'triangle', 0.028 * a, { when: t, attack: 0.002 });
+    }
+    if (raise) this.noise(0.1, 0.035, 900, n * 0.045, 'bandpass', 600, 0.01, 0.9); // стопку двигают по сукну
+  }
+
+  /** Олл-ин: стопка фишек с грохотом в банк + низкий акцент. */
+  holdemAllIn(): void {
+    if (!this.ctx || !this.gate('allIn', 0.4)) return;
+    this.noise(0.18, 0.06, 800, 0, 'bandpass', 500, 0.02, 0.8);   // толкают обеими руками
+    for (let k = 0; k < 8; k++) {
+      const t = 0.08 + k * 0.025 + rnd() * 0.012;
+      this.noise(0.02, 0.05 * (1 - k * 0.08), 2400 + rnd() * 900, t, 'bandpass', undefined, 0.002, 2);
+    }
+    this.voice(NOTE(40), 0.45, 'sine', 0.16, { when: 0.06, slideTo: NOTE(33), attack: 0.004 });
+    this.voice(NOTE(52), 0.4, 'sawtooth', 0.04, { when: 0.06, filter: 600, attack: 0.01 });
+    this.voice(NOTE(59), 0.5, 'triangle', 0.04, { when: 0.12, attack: 0.02 });
+    this.duck(0.3, 0.5);
+  }
+
+  /** Фолд: карты сбрасывают в сторону — два свуша и шлепок. */
+  holdemFold(): void {
+    if (!this.ctx || !this.gate('fold', 0.15)) return;
+    this.noise(0.08, 0.06, 1600, 0, 'bandpass', 700, 0.01, 0.9);
+    this.noise(0.08, 0.05, 1400, 0.03, 'bandpass', 600, 0.01, 0.9);
+    this.noise(0.04, 0.04, 500, 0.1, 'lowpass', undefined, 0.002, 0.7);
+  }
+
+  /** Чек: два стука костяшками по столу. */
+  holdemCheck(): void {
+    if (!this.ctx || !this.gate('check', 0.15)) return;
+    for (let k = 0; k < 2; k++) {
+      this.voice(190, 0.06, 'sine', 0.11, { when: k * 0.11, slideTo: 120, attack: 0.002 });
+      this.noise(0.03, 0.05, 900, k * 0.11, 'bandpass', undefined, 0.002, 1.2);
+    }
+  }
+
+  /** Раздача борда по улице: flop — 3 карты веером, turn/river — 1 карта с акцентом (river ниже и весомее). */
+  holdemStreet(street: 'flop' | 'turn' | 'river'): void {
+    if (!this.ctx || !this.gate('street', 0.2)) return;
+    if (street === 'flop') {
+      for (let i = 0; i < 3; i++) this.cardDeal(i);
+      this.voice(NOTE(64), 0.25, 'triangle', 0.035, { when: 0.2, attack: 0.01 });
+    } else {
+      this.cardDeal(0);
+      const m = street === 'turn' ? 67 : 62;
+      this.voice(NOTE(m), 0.3, 'triangle', 0.04, { when: 0.07, attack: 0.01 });
+      this.voice(NOTE(m - 12), 0.35, 'sine', street === 'river' ? 0.07 : 0.04, { when: 0.07, attack: 0.01 });
+    }
+  }
+
+  // ---------------- v0.7: пятая руна ----------------
+
+  /** Пятая руна, ломка правил: «сдвиг реальности» — расходящаяся пара тонов, обратный вдох, глухой щелчок. */
+  fifthRune(): void {
+    if (!this.ctx || !this.gate('fifthRune', 0.5)) return;
+    this.noise(0.3, 0.04, 300, 0, 'bandpass', 1600, 0.28, 2);        // обратный вдох
+    this.voice(NOTE(62), 0.5, 'triangle', 0.06, { slideTo: NOTE(69), attack: 0.06 });
+    this.voice(NOTE(62), 0.5, 'triangle', 0.05, { slideTo: NOTE(55), attack: 0.06, detune: 7 });
+    this.voice(NOTE(50), 0.5, 'sawtooth', 0.03, { slideTo: NOTE(57), filter: 700, attack: 0.08 });
+    this.voice(150, 0.12, 'sine', 0.14, { when: 0.32, slideTo: 60, attack: 0.003 });  // «щелчок» встающего на место
+    [74, 78, 81].forEach((m, i) => this.voice(NOTE(m), 0.3, 'sine', 0.03, { when: 0.36 + i * 0.05, attack: 0.01 }));
+    this.duck(0.25, 0.5);
+  }
+
   // ---------------- Музыка: инструменты ----------------
 
   /** Щипок лютни: треугольник + тихая пила через закрывающийся lowpass. */
