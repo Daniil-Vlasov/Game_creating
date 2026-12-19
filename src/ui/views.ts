@@ -103,7 +103,7 @@ export function spellView(scene: Phaser.Scene, x: number, y: number, spell: Spel
     // буква редкости на камешке цвета редкости
     c.add(scene.add.rectangle(h - 6, h - 6, 12, 12, 0x120a0e));
     c.add(scene.add.rectangle(h - 6, h - 6, 10, 10, color));
-    c.add(txt(scene, h - 5, h - 5, rarityMark(spell.rarity), FS.body, '#120a0e'));
+    c.add(txt(scene, h - 5, h - 5, rarityMark(spell.rarity), FS.body, spell.rarity === 'cursed' ? RARITIES.cursed.ink : '#120a0e'));
     if (spell.penalty) c.add(scene.add.image(h - 6, -h + 6, 'icon-skull'));
   }
   if (index >= 0) {

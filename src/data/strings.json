@@ -251,6 +251,7 @@
     "common": "О",
     "uncommon": "Н",
     "rare": "Р",
+    "epic": "Э",
     "legendary": "Л",
     "cursed": "П"
   },

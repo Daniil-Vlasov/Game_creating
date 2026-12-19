@@ -214,7 +214,7 @@ const naiveRun = {
 
 // Приоритет заклинаний для smart: по редкости + бонус за общий архетип с уже взятыми (сборка «склеивается»).
 // Проклятые берутся только как последний шанс (приоритет ниже порога покупки).
-const RARITY_PRIO: Record<string, number> = { common: 3, uncommon: 4, rare: 6, legendary: 8, cursed: 1 };
+const RARITY_PRIO: Record<string, number> = { common: 3, uncommon: 4, rare: 6, epic: 7, legendary: 8, cursed: 1 };
 const prio = (s: SpellDef, st: GameState): number => {
   const mates = st.spells.filter((o) => o.id !== s.id && o.archetypes.some((a) => s.archetypes.includes(a))).length;
   return (RARITY_PRIO[s.rarity] ?? 2) + Math.min(3, mates) * 1.5;
@@ -315,7 +315,7 @@ const DANGER: Record<string, number> = { slime: 12, goblin: 25, wolf: 40, wraith
 const rareLeft = (st: GameState, r: string) => SPELLS.some((s) => s.rarity === r && !st.spells.some((x) => x.id === s.id));
 
 /** Оценка исхода события в у.е. (minigames-v0.6.md §1.5): 1 зол. = 1, 1 HP = 0.5 (×2 при низком HP), Сила +1.2, мастерство 5. */
-const SPELL_VALUE: Record<string, number> = { common: 5, uncommon: 7, rare: 10, legendary: 12, cursed: 6 };
+const SPELL_VALUE: Record<string, number> = { common: 5, uncommon: 7, rare: 10, epic: 11, legendary: 12, cursed: 6 };
 function outcomeValue(st: GameState, o: EventOutcome, allowSpells: boolean): number {
   let v = o.gold ?? 0;
   if (o.hp) {

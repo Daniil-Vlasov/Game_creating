@@ -89,8 +89,8 @@ const ICONS: Record<string, { rows: string[]; colors: Record<string, string> }> 
   eye: { rows: ['.........', '..aaaaa..', '.a.....a.', 'a..bbb..a', 'a..bcb..a', 'a..bbb..a', '.a.....a.', '..aaaaa..', '.........'], colors: { a: '#e8d8b0', b: '#4a9ad0', c: '#000000' } },
   heart: { rows: ['.........', '.aa...aa.', 'abba.abba', 'abbbabbba', 'abbbbbbba', '.abbbbba.', '..abbba..', '...aba...', '....a....'], colors: { a: '#5a0a1a', b: '#e03040' } },
   tree: { rows: ['..aaaaa..', '.aabaaba.', 'aabaaaaba', 'aaaabaaaa', '.aaaaaaa.', '...ccc...', '....c....', '...ccc...', '..c.c.c..'], colors: { a: '#3a9a4a', b: '#8ae070', c: '#7a4e2b' } },
-  skull: { rows: ['..aaaaa..', '.aaaaaaa.', 'aaaaaaaaa', 'ab..a..ba', 'aa..a..aa', '.aaa.aaa.', '..aaaaa..', '..a.a.a..', '.........'], colors: { a: '#e8e0d0', b: '#b03ad0' } },
-  crown: { rows: ['.........', 'a...a...a', 'aa.aaa.aa', 'abaaaaaba', 'aaaaaaaaa', 'acacacaca', 'aaaaaaaaa', '.........', '.........'], colors: { a: '#e0b030', b: '#b03ad0', c: '#8a6010' } },
+  skull: { rows: ['..aaaaa..', '.aaaaaaa.', 'aaaaaaaaa', 'ab..a..ba', 'aa..a..aa', '.aaa.aaa.', '..aaaaa..', '..a.a.a..', '.........'], colors: { a: '#e8e0d0', b: '#8a1a2a' } },
+  crown: { rows: ['.........', 'a...a...a', 'aa.aaa.aa', 'abaaaaaba', 'aaaaaaaaa', 'acacacaca', 'aaaaaaaaa', '.........', '.........'], colors: { a: '#e0b030', b: '#8a1a2a', c: '#8a6010' } },
 };
 
 // ---------- Иконки намерений врага (9x9) → ключи icon-intent-* ----------
@@ -98,7 +98,7 @@ const INTENT_ICONS: Record<string, { rows: string[]; colors: Record<string, stri
   'intent-attack': { rows: ['........a', '.......ab', '......ab.', '.....ab..', 'c...ab...', '.cbab....', '..cb.....', '.c.c.....', 'c........'], colors: { a: '#e8e8f0', b: '#8a8aa0', c: '#a06a2a' } },
   'intent-heavy': { rows: ['.aaaaaaa.', 'abbbbbbba', 'abbcbbbba', 'abbbbbbba', '.aaaaaaa.', '....c....', '....c....', '....c....', '...ccc...'], colors: { a: '#6a0a0a', b: '#e03030', c: '#8a5a2a' } },
   'intent-block': { rows: ['aaaaaaaaa', 'abbbcbbba', 'abbbcbbba', 'abcccccba', 'abbbcbbba', '.abbcbba.', '.abbcbba.', '..abcba..', '...aaa...'], colors: { a: '#2a3a6a', b: '#5a8ad0', c: '#c0e0ff' } },
-  'intent-curse': { rows: ['...aaa...', '..a...a..', '.a.bbb.a.', 'a.b...b.a', 'a.b.c.b.a', 'a.b..b..a', '.a.bb..a.', '..a...a..', '...aaa...'], colors: { a: '#7a3aaa', b: '#d080ff', c: '#ffffff' } },
+  'intent-curse': { rows: ['...aaa...', '..a...a..', '.a.bbb.a.', 'a.b...b.a', 'a.b.c.b.a', 'a.b..b..a', '.a.bb..a.', '..a...a..', '...aaa...'], colors: { a: '#5a0f1e', b: '#e0485a', c: '#ffffff' } },
   'intent-buff': { rows: ['....a....', '...aba...', '..abbba..', '.abbbbba.', 'aaabbbaaa', '..abbba..', '..abbba..', '..abbba..', '..aaaaa..'], colors: { a: '#7a4a10', b: '#ffb030' } },
   'intent-heal': { rows: ['...aaa...', '...aba...', '...aba...', 'aaaabaaaa', 'abbbbbbba', 'aaaabaaaa', '...aba...', '...aba...', '...aaa...'], colors: { a: '#1a5a2a', b: '#60e070' } },
   'intent-steal': { rows: ['...a.a...', '....a....', '...aaa...', '..abbba..', '.abbcbba.', 'abbcccbba', 'abbbcbbba', 'abbbbbbba', '.aaaaaaa.'], colors: { a: '#4a2a10', b: '#a07040', c: '#ffd040' } },

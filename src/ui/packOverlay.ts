@@ -102,10 +102,10 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
     const s = c.spell;
     const rar = RARITIES[s.rarity];
     out.push(
-      txt(scene, x, top + 12, rar.name, FS.body, rar.color).setStroke('#120a0e', 2),
+      txt(scene, x, top + 12, rar.name, FS.body, rar.ink).setStroke('#120a0e', 2),
       spellView(scene, x, top + 46, s),
       txt(scene, x, top + 80, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
-      txt(scene, x, top + 96, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1a9a' : '#d890ff') : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
+      txt(scene, x, top + 96, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
     );
   } else if (c.kind === 'mastery') {
     const info = masteryCardInfo(c.track, c.from, c.to);
@@ -124,7 +124,7 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
     out.push(v);
     if (card.rarity) {
       const rar = RARITIES[card.rarity];
-      out.push(txt(scene, x, top + 118, rar.name, FS.body, rar.color).setStroke('#120a0e', 2));
+      out.push(txt(scene, x, top + 118, rar.name, FS.body, rar.ink).setStroke('#120a0e', 2));
     }
     card.props.slice(1).forEach((p, i) => {
       const def = propById(p);

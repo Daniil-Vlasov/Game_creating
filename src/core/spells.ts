@@ -110,6 +110,8 @@ export interface CondCtx {
 
 export function condOk(c: SpellCond | undefined, ctx: CondCtx): boolean {
   if (!c) return true;
+  // v0.7: условия стихий (docs/systems/jokers-v0.7.md) ещё не реализованы — правило не срабатывает, пока @coder их не добавит.
+  if (c.elem !== undefined || c.elemMin !== undefined || c.first !== undefined || c.last !== undefined) return false;
   if (c.reaction && (!ctx.reaction || !c.reaction.includes(ctx.reaction))) return false;
   if (c.runes) {
     const n = ctx.runes ?? 0;

@@ -39,7 +39,7 @@ export const MASTERY = masteryJson as unknown as {
 };
 
 export const SPELLS = spellsJson.spells as unknown as SpellDef[];
-export const RARITIES = spellsJson.rarities as Record<Rarity, { name: string; color: string; weight: number }>;
+export const RARITIES = spellsJson.rarities as Record<Rarity, { name: string; color: string; ink: string; outline?: string; weight: number }>;
 export const SHOP = spellsJson.shop;
 export const ARCHETYPES = spellsJson.archetypes as unknown as ArchetypeDef[];
 export const SPELL_PACK = spellsJson.pack;

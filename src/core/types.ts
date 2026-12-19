@@ -3,7 +3,7 @@ export type Affinity = 'attack' | 'defense';
 /** Фаза хода: Атака или Защита. */
 export type Phase = 'atk' | 'def';
 export type Target = 'atk' | 'def' | 'both';
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'cursed';
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'cursed';
 
 /** Руна колоды забега. rank — неизменный ранг (имя, цена, свойство), power — Сила (меняется улучшениями). */
 export interface Card {
@@ -156,6 +156,13 @@ export interface SpellCond {
   blocked?: { min: number };
   win?: boolean;
   heroHpBelow?: number;
+  /** v0.7 (jokers-v0.7.md): в фазе есть руна стихии (массив — все перечисленные). */
+  elem?: string | string[];
+  /** v0.7: рун стихии elem в фазе не меньше. */
+  elemMin?: number;
+  /** v0.7: стихия первой / последней руны фазы. */
+  first?: string;
+  last?: string;
 }
 
 /** Действие правила (раздел 4.3–4.4): параметры зависят от type. */
@@ -178,6 +185,11 @@ export interface SpellAction {
   prop?: string;
   id?: string;
   delta?: number;
+  /** v0.7 (jokers-v0.7.md): шаг растущего mulMult, вторая стихия elementAlias и т.п. */
+  step?: number;
+  also?: string;
+  to?: string;
+  slot?: number;
 }
 
 export interface SpellRule {
@@ -330,6 +342,8 @@ export interface PackDef {
   pick: number;
   desc: string;
   rarities?: Rarity[];
+  /** Редкий пак: хотя бы одна карта этих редкостей (v0.7). */
+  guarantee?: Rarity[];
   rarityWeights?: Record<Rarity, number>;
   rankWeights?: number[];
   rarityRules?: RunePackRules;

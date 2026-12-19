@@ -153,6 +153,7 @@
    При равенстве порядок fire, air, earth, water. Выбранная стихия видна в превью (значок на Истоке).
 
 ### 3.2 Формула
+> v0.7: заклинания слева направо; `addMult`: M += v, `mulMult`: **M := M × k на своём шаге** (k от накопленного Множ. в этот момент). Подробно — `docs/systems/jokers-v0.7.md`.
 ```
 level   = min(5, mastery[r][phase] + crowns)            // Немота: level = 1, Корона не действует
 [P, M]  = reactions[r].levels[phase][level − 1]

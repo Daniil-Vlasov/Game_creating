@@ -192,6 +192,13 @@ export function openPackCards(h: EconHero, pack: PackDef, rnd: Rnd): PackCard[] 
       out.push({ kind: 'spell', spell: s });
       pool.splice(pool.indexOf(s), 1);
     }
+    // Гарантия редкого пака (economy.json → packs.spellRare.guarantee): хотя бы одна карта эпик+ без проклятия.
+    const g = pack.guarantee;
+    if (g?.length && out.length && !out.some((c) => c.kind === 'spell' && g.includes(c.spell.rarity))) {
+      const gp = pool.filter((s) => g.includes(s.rarity));
+      const s = pickWeighted(gp, w, rnd);
+      if (s) out[out.length - 1] = { kind: 'spell', spell: s };
+    }
     return out;
   }
   if (pack.id === 'mastery') {
@@ -232,6 +239,9 @@ export function makePackRune(pack: PackDef, rnd: Rnd): Card {
   };
   const rareProp = (): string | null => (rnd() < rr.wardChance && !extra.includes(rr.wardProp) ? rr.wardProp : randomRankProp());
   if (rarity === 'rare') { const p = rareProp(); if (p) extra.push(p); }
+  if (rarity === 'epic') {
+    for (let i = 0; i < 2; i++) { const p = rareProp(); if (p) extra.push(p); }
+  }
   if (rarity === 'legendary') {
     const first = rnd() < rr.twinChance ? rr.twinProp : rareProp();
     if (first) extra.push(first);
