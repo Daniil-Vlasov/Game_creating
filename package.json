@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
+    "holdem-test": "esbuild scripts/holdem-test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.sim/holdem-test.mjs && node .sim/holdem-test.mjs",
     "sim": "esbuild scripts/simulate.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.sim/simulate.mjs && node .sim/simulate.mjs"
   },
   "dependencies": {

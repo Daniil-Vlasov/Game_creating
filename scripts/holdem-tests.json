@@ -1,0 +1,1965 @@
+{
+ "hands": [
+  {
+   "id": "H01",
+   "about": "Префлоп: все сбросили до большого блайнда",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "AfKf",
+    "7a2e",
+    "QwQe"
+   ],
+   "board": "2f5a9eJwKa",
+   "actions": [
+    "0:fold",
+    "1:fold"
+   ],
+   "expect": {
+    "stacks": [
+     100,
+     99,
+     101
+    ],
+    "showdown": false
+   }
+  },
+  {
+   "id": "H02",
+   "about": "Лимп малого блайнда, чек ББ, чек до вскрытия, старшая карта",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "8f8a",
+    "AfKa",
+    "QwJe"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "0:fold",
+    "1:call",
+    "2:check",
+    "1:check",
+    "2:check",
+    "1:check",
+    "2:check",
+    "1:check",
+    "2:check"
+   ],
+   "expect": {
+    "stacks": [
+     100,
+     102,
+     98
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 4,
+      "eligible": [
+       1,
+       2
+      ],
+      "winners": [
+       1
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H03",
+   "about": "Опция ББ: рейз после лимпов; несоколлированный бет возвращается",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "8f8a",
+    "AfKa",
+    "QwJe"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "0:call",
+    "1:call",
+    "2:raise 8",
+    "0:fold",
+    "1:call",
+    "1:check",
+    "2:bet 10",
+    "1:fold"
+   ],
+   "expect": {
+    "stacks": [
+     98,
+     92,
+     110
+    ],
+    "showdown": false
+   }
+  },
+  {
+   "id": "H04",
+   "about": "Хедз-ап: баттон = МБ, ходит первым префлоп и последним после флопа",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "AfKa",
+    "QwJe"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "0:raise 6",
+    "1:call",
+    "1:check",
+    "0:bet 6",
+    "1:call",
+    "1:check",
+    "0:check",
+    "1:bet 12",
+    "0:fold"
+   ],
+   "expect": {
+    "stacks": [
+     88,
+     112
+    ],
+    "showdown": false,
+    "query": {
+     "after": 1,
+     "toAct": 1,
+     "toCall": 4,
+     "canRaise": true,
+     "minRaiseTo": 10
+    }
+   }
+  },
+  {
+   "id": "H05",
+   "about": "Мин. рейз: после рейза до 6 (прирост 4) рейз до 9 запрещён",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "AfKa",
+    "QwJe",
+    "8f8a",
+    "5e5w"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "3:raise 6",
+    "0:raise 9"
+   ],
+   "expect": {
+    "illegalAt": 1
+   }
+  },
+  {
+   "id": "H06",
+   "about": "Мин. рейз растёт: рейз до 6, ре-рейз до 16 (прирост 10) → следующий мин. до 26",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "AfKa",
+    "QwJe",
+    "8f8a",
+    "5e5w"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "3:raise 6",
+    "0:raise 16"
+   ],
+   "expect": {
+    "query": {
+     "after": 2,
+     "toAct": 1,
+     "toCall": 15,
+     "canRaise": true,
+     "minRaiseTo": 26
+    }
+   }
+  },
+  {
+   "id": "H07",
+   "about": "Бет меньше ББ после флопа запрещён (стек больше ББ)",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "AfKa",
+    "QwJe",
+    "8f8a"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "0:call",
+    "1:call",
+    "2:check",
+    "1:bet 1"
+   ],
+   "expect": {
+    "illegalAt": 3
+   }
+  },
+  {
+   "id": "H08",
+   "about": "Неполный олл-ин: ещё не ходивший игрок может рейзить, мин. рейз от последнего полного",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    14
+   ],
+   "holes": [
+    "QfQa",
+    "KfKa",
+    "AeAw"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "0:call",
+    "1:call",
+    "2:check",
+    "1:bet 10",
+    "2:allin"
+   ],
+   "expect": {
+    "query": {
+     "after": 5,
+     "toAct": 0,
+     "toCall": 12,
+     "canRaise": true,
+     "minRaiseTo": 22
+    }
+   }
+  },
+  {
+   "id": "H09",
+   "about": "Неполный олл-ин не открывает торги заново: бетор может только колл/фолд; основной банк ББ",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    14
+   ],
+   "holes": [
+    "QfQa",
+    "KfKa",
+    "AeAw"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "0:call",
+    "1:call",
+    "2:check",
+    "1:bet 10",
+    "2:allin",
+    "0:call",
+    "1:call",
+    "1:check",
+    "0:check",
+    "1:bet 20",
+    "0:fold"
+   ],
+   "expect": {
+    "stacks": [
+     86,
+     86,
+     42
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 42,
+      "eligible": [
+       1,
+       2
+      ],
+      "winners": [
+       2
+      ]
+     },
+     {
+      "amount": 20,
+      "eligible": [
+       1
+      ],
+      "winners": [
+       1
+      ]
+     }
+    ],
+    "query": {
+     "after": 6,
+     "toAct": 1,
+     "toCall": 2,
+     "canRaise": false,
+     "minRaiseTo": 22
+    }
+   }
+  },
+  {
+   "id": "H10",
+   "about": "САЙД. Два неполных олл-ина вместе ≥ полного рейза → торги открыты; 3 банка, 4 участника",
+   "button": 0,
+   "stacks": [
+    200,
+    200,
+    18,
+    23
+   ],
+   "holes": [
+    "AfAw",
+    "QfQa",
+    "KaKe",
+    "JaJw"
+   ],
+   "board": "Kf8a5e2wJe",
+   "actions": [
+    "3:call",
+    "0:call",
+    "1:call",
+    "2:check",
+    "1:bet 10",
+    "2:allin",
+    "3:allin",
+    "0:call",
+    "1:raise 60",
+    "0:call",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     216,
+     138,
+     72,
+     15
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 72,
+      "eligible": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "winners": [
+       2
+      ]
+     },
+     {
+      "amount": 15,
+      "eligible": [
+       0,
+       1,
+       3
+      ],
+      "winners": [
+       3
+      ]
+     },
+     {
+      "amount": 78,
+      "eligible": [
+       0,
+       1
+      ],
+      "winners": [
+       0
+      ]
+     }
+    ],
+    "query": {
+     "after": 8,
+     "toAct": 1,
+     "toCall": 11,
+     "canRaise": true,
+     "minRaiseTo": 31
+    }
+   }
+  },
+  {
+   "id": "H11",
+   "about": "САЙД. Олл-ин втроём префлоп, стеки 50/100/150: основной + побочный",
+   "button": 0,
+   "stacks": [
+    50,
+    100,
+    150
+   ],
+   "holes": [
+    "AfAa",
+    "KfKa",
+    "QfQa"
+   ],
+   "board": "2e7w9e3w8a",
+   "actions": [
+    "0:allin",
+    "1:allin",
+    "2:call"
+   ],
+   "expect": {
+    "stacks": [
+     150,
+     100,
+     50
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 150,
+      "eligible": [
+       0,
+       1,
+       2
+      ],
+      "winners": [
+       0
+      ]
+     },
+     {
+      "amount": 100,
+      "eligible": [
+       1,
+       2
+      ],
+      "winners": [
+       1
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H12",
+   "about": "САЙД. Крупный стек открывает олл-ином сверх всех: излишек 50 возвращается",
+   "button": 0,
+   "stacks": [
+    150,
+    50,
+    100
+   ],
+   "holes": [
+    "QfQa",
+    "AfAa",
+    "KfKa"
+   ],
+   "board": "2e7w9e3w8a",
+   "actions": [
+    "0:allin",
+    "1:allin",
+    "2:allin"
+   ],
+   "expect": {
+    "stacks": [
+     50,
+     150,
+     100
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 150,
+      "eligible": [
+       0,
+       1,
+       2
+      ],
+      "winners": [
+       1
+      ]
+     },
+     {
+      "amount": 100,
+      "eligible": [
+       0,
+       2
+      ],
+      "winners": [
+       2
+      ]
+     },
+     {
+      "amount": 50,
+      "eligible": [
+       0
+      ],
+      "winners": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H13",
+   "about": "САЙД. Фишки сбросившего остаются в банке (мёртвые деньги), 4 игрока",
+   "button": 0,
+   "stacks": [
+    100,
+    30,
+    60,
+    100
+   ],
+   "holes": [
+    "QfQa",
+    "AfAa",
+    "KfKa",
+    "7e2w"
+   ],
+   "board": "2e7w9e3w8a",
+   "actions": [
+    "3:raise 10",
+    "0:call",
+    "1:allin",
+    "2:allin",
+    "3:fold",
+    "0:call"
+   ],
+   "expect": {
+    "stacks": [
+     40,
+     100,
+     60,
+     90
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 100,
+      "eligible": [
+       0,
+       1,
+       2
+      ],
+      "winners": [
+       1
+      ]
+     },
+     {
+      "amount": 60,
+      "eligible": [
+       0,
+       2
+      ],
+      "winners": [
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H14",
+   "about": "САЙД. Сплит основного банка, побочный — одному",
+   "button": 0,
+   "stacks": [
+    40,
+    80,
+    80
+   ],
+   "holes": [
+    "Ae3a",
+    "Aw4e",
+    "9f9a"
+   ],
+   "board": "TfJaQeKw2f",
+   "actions": [
+    "0:allin",
+    "1:call",
+    "2:call",
+    "1:bet 20",
+    "2:call",
+    "1:check",
+    "2:check",
+    "1:check",
+    "2:check"
+   ],
+   "expect": {
+    "stacks": [
+     60,
+     120,
+     20
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 120,
+      "eligible": [
+       0,
+       1,
+       2
+      ],
+      "winners": [
+       1,
+       0
+      ]
+     },
+     {
+      "amount": 40,
+      "eligible": [
+       1,
+       2
+      ],
+      "winners": [
+       1
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H15",
+   "about": "САЙД. Нечётная фишка: сплит 77 → 39 первому слева от баттона",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100,
+    25
+   ],
+   "holes": [
+    "Ae3a",
+    "Aw4e",
+    "5w6w",
+    "9f9a"
+   ],
+   "board": "TfJaQeKw2f",
+   "actions": [
+    "3:allin",
+    "0:call",
+    "1:call",
+    "2:fold",
+    "1:check",
+    "0:check",
+    "1:bet 10",
+    "0:call",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     113,
+     114,
+     98,
+     0
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 77,
+      "eligible": [
+       0,
+       1,
+       3
+      ],
+      "winners": [
+       1,
+       0
+      ]
+     },
+     {
+      "amount": 20,
+      "eligible": [
+       0,
+       1
+      ],
+      "winners": [
+       1,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H16",
+   "about": "САЙД. Четыре олл-ина 20/40/60/80: 3 банка + возврат",
+   "button": 3,
+   "stacks": [
+    20,
+    40,
+    60,
+    80
+   ],
+   "holes": [
+    "JfJa",
+    "AfAa",
+    "QfQa",
+    "KfKa"
+   ],
+   "board": "2e7w9e3w8a",
+   "actions": [
+    "2:allin",
+    "3:allin",
+    "0:allin",
+    "1:allin"
+   ],
+   "expect": {
+    "stacks": [
+     0,
+     140,
+     0,
+     60
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 80,
+      "eligible": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "winners": [
+       1
+      ]
+     },
+     {
+      "amount": 60,
+      "eligible": [
+       1,
+       2,
+       3
+      ],
+      "winners": [
+       1
+      ]
+     },
+     {
+      "amount": 40,
+      "eligible": [
+       2,
+       3
+      ],
+      "winners": [
+       3
+      ]
+     },
+     {
+      "amount": 20,
+      "eligible": [
+       3
+      ],
+      "winners": [
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H17",
+   "about": "САЙД. Короткий выигрывает основной, побочный делят двое",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100,
+    30
+   ],
+   "holes": [
+    "2a2w",
+    "9f4e",
+    "9a5w",
+    "Ae3a"
+   ],
+   "board": "TfJaQeKw2f",
+   "actions": [
+    "3:allin",
+    "0:call",
+    "1:call",
+    "2:call",
+    "1:bet 20",
+    "2:call",
+    "0:call",
+    "1:check",
+    "2:check",
+    "0:check",
+    "1:check",
+    "2:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     50,
+     80,
+     80,
+     120
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 120,
+      "eligible": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "winners": [
+       3
+      ]
+     },
+     {
+      "amount": 60,
+      "eligible": [
+       0,
+       1,
+       2
+      ],
+      "winners": [
+       1,
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H18",
+   "about": "САЙД. Олл-ин на флопе после префлоп-олл-ина короткого; сбросивший теряет вложенное",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100,
+    20
+   ],
+   "holes": [
+    "JfJa",
+    "QfQa",
+    "KfKa",
+    "AfAa"
+   ],
+   "board": "2e7w9e3w8a",
+   "actions": [
+    "3:allin",
+    "0:call",
+    "1:call",
+    "2:call",
+    "1:bet 30",
+    "2:allin",
+    "0:fold",
+    "1:call"
+   ],
+   "expect": {
+    "stacks": [
+     80,
+     0,
+     160,
+     80
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 80,
+      "eligible": [
+       1,
+       2,
+       3
+      ],
+      "winners": [
+       3
+      ]
+     },
+     {
+      "amount": 160,
+      "eligible": [
+       1,
+       2
+      ],
+      "winners": [
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H19",
+   "about": "Равные олл-ины: побочного банка нет; у оставшегося больше нет торгов",
+   "button": 0,
+   "stacks": [
+    60,
+    60,
+    100
+   ],
+   "holes": [
+    "QfQa",
+    "KfKa",
+    "AfAa"
+   ],
+   "board": "2e7w9e3w8a",
+   "actions": [
+    "0:allin",
+    "1:call",
+    "2:call"
+   ],
+   "expect": {
+    "stacks": [
+     0,
+     0,
+     220
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 180,
+      "eligible": [
+       0,
+       1,
+       2
+      ],
+      "winners": [
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H20",
+   "about": "САЙД. Короткий ББ (1 фишка): колл — полный ББ; основной 3 на троих",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    1
+   ],
+   "holes": [
+    "KfKa",
+    "QfQa",
+    "AfAa"
+   ],
+   "board": "2e7w9e3w8a",
+   "actions": [
+    "0:call",
+    "1:call",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     100,
+     98,
+     3
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 3,
+      "eligible": [
+       0,
+       1,
+       2
+      ],
+      "winners": [
+       2
+      ]
+     },
+     {
+      "amount": 2,
+      "eligible": [
+       0,
+       1
+      ],
+      "winners": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H21",
+   "about": "САЙД. Короткий МБ (3 из 5) олл-ин блайндом; сбросивший оставляет фишки побочному банку",
+   "sb": 5,
+   "bb": 10,
+   "button": 0,
+   "stacks": [
+    200,
+    3,
+    200
+   ],
+   "holes": [
+    "QwJw",
+    "AfAa",
+    "7e3a"
+   ],
+   "board": "Kf8a5e2wJe",
+   "actions": [
+    "0:raise 30",
+    "2:call",
+    "2:bet 40",
+    "0:fold"
+   ],
+   "expect": {
+    "stacks": [
+     170,
+     9,
+     224
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 9,
+      "eligible": [
+       1,
+       2
+      ],
+      "winners": [
+       1
+      ]
+     },
+     {
+      "amount": 94,
+      "eligible": [
+       2
+      ],
+      "winners": [
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H22",
+   "about": "Колесо A-2-3-4-5 бьёт тройку",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "Af5a",
+    "KfQa"
+   ],
+   "board": "2f3a4eKwKe",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     102,
+     98
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H23",
+   "about": "Колесо (старшая 5) проигрывает стриту до 6",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "Af9a",
+    "6fQa"
+   ],
+   "board": "2f3a4e5wKe",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     98,
+     102
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H24",
+   "about": "Кикер решает: пара королей, Д против В... (К К Д В 8 > К К В Т 8)",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "KaQw",
+    "KwTf"
+   ],
+   "board": "Kf8a5e2wJe",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     102,
+     98
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H25",
+   "about": "Играет стол (стрит на борде): сплит",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "2f3a",
+    "4e5w"
+   ],
+   "board": "AfKaQeJwTe",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     100,
+     100
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H26",
+   "about": "Сплит на троих с мёртвым МБ: 7 / 3 → нечётная фишка ББ (первый победитель слева от баттона)",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "2f3a",
+    "8e9w",
+    "4e5w",
+    "6f7a"
+   ],
+   "board": "AfKaQeJwTe",
+   "actions": [
+    "3:call",
+    "0:call",
+    "1:fold",
+    "2:check",
+    "2:check",
+    "3:check",
+    "0:check",
+    "2:check",
+    "3:check",
+    "0:check",
+    "2:check",
+    "3:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     100,
+     99,
+     101,
+     100
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 7,
+      "eligible": [
+       0,
+       2,
+       3
+      ],
+      "winners": [
+       2,
+       3,
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H27",
+   "about": "Флеш бьёт стрит",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "Af4f",
+    "8eTw"
+   ],
+   "board": "2f7f9fJaQe",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     102,
+     98
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H28",
+   "about": "Флеш против флеша: лучшие 5 карт масти (Т В 9 7 2 > К В 9 8 7)",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "Af3e",
+    "Kf8f"
+   ],
+   "board": "2f7f9fJfQa",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     102,
+     98
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H29",
+   "about": "Фулл-хаус против фулл-хауса: решает тройка",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "Ke3a",
+    "7fAa"
+   ],
+   "board": "KfKa7e7w2f",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     102,
+     98
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H30",
+   "about": "Три пары: берутся две старшие + лучший кикер",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "2a4w",
+    "Qe3w"
+   ],
+   "board": "KfKa7e7w2f",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     98,
+     102
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H31",
+   "about": "Каре на борде: кикер из руки (Т) бьёт кикер стола (К)",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "Af2a",
+    "QfJa"
+   ],
+   "board": "9f9a9e9wKe",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     102,
+     98
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H32",
+   "about": "Стрит-флеш бьёт каре",
+   "button": 0,
+   "stacks": [
+    100,
+    100
+   ],
+   "holes": [
+    "8f4f",
+    "9w9f"
+   ],
+   "board": "5f6f7f9a9e",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check",
+    "1:check",
+    "0:check"
+   ],
+   "expect": {
+    "stacks": [
+     102,
+     98
+    ],
+    "showdown": true
+   }
+  },
+  {
+   "id": "H33",
+   "about": "Рейз, все сбросили: рейзер забирает блайнды, рейз возвращается",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "AfKa",
+    "QwJe",
+    "8f8a",
+    "5e5w"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "3:raise 6",
+    "0:fold",
+    "1:fold",
+    "2:fold"
+   ],
+   "expect": {
+    "stacks": [
+     100,
+     99,
+     98,
+     103
+    ],
+    "showdown": false
+   }
+  },
+  {
+   "id": "H34",
+   "about": "Хедз-ап олл-ин: крупному стеку нельзя рейзить (нет фишек у соперника), колл на 48",
+   "button": 0,
+   "stacks": [
+    50,
+    200
+   ],
+   "holes": [
+    "AfAa",
+    "KfKa"
+   ],
+   "board": "2e7w9e3w8a",
+   "actions": [
+    "0:allin",
+    "1:call"
+   ],
+   "expect": {
+    "stacks": [
+     100,
+     150
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 100,
+      "eligible": [
+       0,
+       1
+      ],
+      "winners": [
+       0
+      ]
+     }
+    ],
+    "query": {
+     "after": 1,
+     "toAct": 1,
+     "toCall": 48,
+     "canRaise": false,
+     "minRaiseTo": 98
+    }
+   }
+  },
+  {
+   "id": "H35",
+   "about": "Чек против ставки запрещён (ББ — это ставка)",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "AfKa",
+    "QwJe",
+    "8f8a"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "0:check"
+   ],
+   "expect": {
+    "illegalAt": 0
+   }
+  },
+  {
+   "id": "H36",
+   "about": "Порядок 4-max после флопа: первым МБ (слева от баттона), баттон последним",
+   "button": 2,
+   "stacks": [
+    100,
+    100,
+    100,
+    100
+   ],
+   "holes": [
+    "AfKa",
+    "QwJe",
+    "8f8a",
+    "5e5w"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "1:call",
+    "2:call",
+    "3:call",
+    "0:check",
+    "3:check",
+    "0:check",
+    "1:check",
+    "2:bet 4",
+    "3:fold",
+    "0:fold",
+    "1:fold"
+   ],
+   "expect": {
+    "stacks": [
+     98,
+     98,
+     106,
+     98
+    ],
+    "showdown": false
+   }
+  },
+  {
+   "id": "H37",
+   "about": "Колл олл-ин на меньшую сумму после флопа: излишек бета возвращается",
+   "button": 0,
+   "stacks": [
+    100,
+    30
+   ],
+   "holes": [
+    "QfQa",
+    "AeAw"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "0:call",
+    "1:check",
+    "1:check",
+    "0:bet 50",
+    "1:call"
+   ],
+   "expect": {
+    "stacks": [
+     70,
+     60
+    ],
+    "showdown": true,
+    "pots": [
+     {
+      "amount": 60,
+      "eligible": [
+       0,
+       1
+      ],
+      "winners": [
+       1
+      ]
+     },
+     {
+      "amount": 22,
+      "eligible": [
+       0
+      ],
+      "winners": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "H38",
+   "about": "Неполный олл-ин-рейз префлоп: открывший рейзер не может ре-рейзить",
+   "button": 0,
+   "stacks": [
+    100,
+    100,
+    9
+   ],
+   "holes": [
+    "AfKa",
+    "QwJe",
+    "8f8a"
+   ],
+   "board": "2f7a9e3w4e",
+   "actions": [
+    "0:raise 6",
+    "1:fold",
+    "2:allin"
+   ],
+   "expect": {
+    "query": {
+     "after": 3,
+     "toAct": 0,
+     "toCall": 3,
+     "canRaise": false,
+     "minRaiseTo": 13
+    }
+   }
+  }
+ ],
+ "positions": [
+  {
+   "id": "P01",
+   "about": "4 игрока, все на месте: обычный сдвиг",
+   "seats": 4,
+   "active": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "prevButton": 0,
+   "prevBB": 2,
+   "expect": {
+    "button": 1,
+    "sb": 2,
+    "bb": 3,
+    "preflop": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "postflop": [
+     2,
+     3,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "P02",
+   "about": "4 места, выбыл прошлый МБ (1): кнопка остаётся на 0",
+   "seats": 4,
+   "active": [
+    0,
+    2,
+    3
+   ],
+   "prevButton": 0,
+   "prevBB": 2,
+   "expect": {
+    "button": 0,
+    "sb": 2,
+    "bb": 3,
+    "preflop": [
+     0,
+     2,
+     3
+    ],
+    "postflop": [
+     2,
+     3,
+     0
+    ]
+   }
+  },
+  {
+   "id": "P03",
+   "about": "4 места, выбыл прошлый ББ (2): МБ снова 1",
+   "seats": 4,
+   "active": [
+    0,
+    1,
+    3
+   ],
+   "prevButton": 0,
+   "prevBB": 2,
+   "expect": {
+    "button": 0,
+    "sb": 1,
+    "bb": 3,
+    "preflop": [
+     0,
+     1,
+     3
+    ],
+    "postflop": [
+     1,
+     3,
+     0
+    ]
+   }
+  },
+  {
+   "id": "P04",
+   "about": "3 места → хедз-ап, выбыл прошлый МБ (1): ББ = 0, баттон/МБ = 2",
+   "seats": 3,
+   "active": [
+    0,
+    2
+   ],
+   "prevButton": 0,
+   "prevBB": 2,
+   "expect": {
+    "button": 2,
+    "sb": 2,
+    "bb": 0,
+    "preflop": [
+     2,
+     0
+    ],
+    "postflop": [
+     0,
+     2
+    ]
+   }
+  },
+  {
+   "id": "P05",
+   "about": "3 места → хедз-ап, выбыл прошлый ББ (2): ББ = 0, баттон/МБ = 1",
+   "seats": 3,
+   "active": [
+    0,
+    1
+   ],
+   "prevButton": 0,
+   "prevBB": 2,
+   "expect": {
+    "button": 1,
+    "sb": 1,
+    "bb": 0,
+    "preflop": [
+     1,
+     0
+    ],
+    "postflop": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "P06",
+   "about": "3 игрока, все на месте",
+   "seats": 3,
+   "active": [
+    0,
+    1,
+    2
+   ],
+   "prevButton": 2,
+   "prevBB": 1,
+   "expect": {
+    "button": 0,
+    "sb": 1,
+    "bb": 2,
+    "preflop": [
+     0,
+     1,
+     2
+    ],
+    "postflop": [
+     1,
+     2,
+     0
+    ]
+   }
+  },
+  {
+   "id": "P07",
+   "about": "4 места, выбыл прошлый баттон (0)",
+   "seats": 4,
+   "active": [
+    1,
+    2,
+    3
+   ],
+   "prevButton": 0,
+   "prevBB": 2,
+   "expect": {
+    "button": 1,
+    "sb": 2,
+    "bb": 3,
+    "preflop": [
+     1,
+     2,
+     3
+    ],
+    "postflop": [
+     2,
+     3,
+     1
+    ]
+   }
+  }
+ ],
+ "cash": [
+  {
+   "id": "C01",
+   "table": "wagoner",
+   "gold": 4,
+   "expect": {
+    "canSit": true,
+    "buyInGold": 4,
+    "chips": 40,
+    "stackBB": 20,
+    "goldLeft": 0
+   }
+  },
+  {
+   "id": "C02",
+   "table": "wagoner",
+   "gold": 3,
+   "expect": {
+    "canSit": false
+   }
+  },
+  {
+   "id": "C03",
+   "table": "seer",
+   "gold": 30,
+   "expect": {
+    "canSit": true,
+    "buyInGold": 25,
+    "chips": 125,
+    "goldLeft": 5
+   }
+  },
+  {
+   "id": "C04",
+   "table": "seer",
+   "gold": 12,
+   "expect": {
+    "canSit": true,
+    "buyInGold": 12,
+    "chips": 60,
+    "goldLeft": 0
+   }
+  },
+  {
+   "id": "C05",
+   "table": "wagoner",
+   "cashOutChips": 57,
+   "expect": {
+    "gold": 5
+   }
+  },
+  {
+   "id": "C06",
+   "table": "seer",
+   "cashOutChips": 57,
+   "expect": {
+    "gold": 11
+   }
+  },
+  {
+   "id": "C07",
+   "table": "wagoner",
+   "cashOutChips": 9,
+   "expect": {
+    "gold": 0
+   }
+  }
+ ],
+ "chen": [
+  [
+   "AfAa",
+   20
+  ],
+  [
+   "KfKa",
+   16
+  ],
+  [
+   "2f2a",
+   5
+  ],
+  [
+   "7f7a",
+   7
+  ],
+  [
+   "AfKf",
+   12
+  ],
+  [
+   "AfKa",
+   10
+  ],
+  [
+   "AfQf",
+   11
+  ],
+  [
+   "KfQf",
+   10
+  ],
+  [
+   "QfJf",
+   9
+  ],
+  [
+   "JfTf",
+   9
+  ],
+  [
+   "7f6f",
+   7
+  ],
+  [
+   "Af2f",
+   7
+  ],
+  [
+   "7f2a",
+   -1
+  ],
+  [
+   "AfTa",
+   6
+  ]
+ ]
+}
