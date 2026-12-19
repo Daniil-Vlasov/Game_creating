@@ -73,3 +73,17 @@
 | `npc-wagoner-1` | 48×48 | 1 (примета) | как `npc-wagoner` | то же + `eyepatch twitching upward, good eye squinting shut, eyebrow jerked up, bead of sweat on the temple` |
 | `npc-seer` | 48×48 | 1 | шаль #5e2c62, подклад #2a1430, платье #2a6a66, кожа #e4bca4, волосы #2e1a2c, бирюза #3ad0b0, серебро #b8c0cc, пламя #ffd060 | `pixel art bust portrait of a fortune-teller woman facing the viewer at a tavern card table, deep purple hooded shawl with gold star embroidery, dark hair, pale face, half-lidded kohl-lined eyes with glowing teal irises, sly half smile, beauty mark, silver coin headband with turquoise gem, gold hoop earrings, bead necklace with silver crescent pendant, a black raven perched on her shoulder, lit candle stub on a brass dish in the right foreground casting warm light on her face, 1px dark outline, transparent background` |
 | `npc-seer-1` | 48×48 | 1 (примета) | как `npc-seer`, пламя #3a6aff/#80b0ff | то же + `candle flame flickering, leaning left and turning cold blue, cold blue light on her face` |
+
+## v0.7 — паки, иконки заклинаний, рыбак (процедурные заглушки, финальные PNG — те же ключи и размеры)
+Общий стиль: дарк-фэнтези, тёмная приглушённая палитра, 1px тёмный контур, свет сверху-слева, свечение рун — единственный яркий источник.
+Негативный промпт для всех: `cartoon, chibi, glossy, vector, smooth gradients, anti-aliasing, blur, 3d render, bright saturated colors, text, watermark`.
+
+| Ключ | Размер | Кадры | Палитра | Промпт (EN) |
+|---|---|---|---|---|
+| `pack-spell-0..3` | 34×42 | 4 (закрыт, печать треснула, открыт, вспышка) | бычья кожа #5a2a1e, латунь, красный сургуч, янтарь #e8862a | pixel art dark fantasy grimoire bound in cracked oxblood leather, brass corners, strap with red wax seal, faintly smouldering amber sigil, side frames: seal cracks, book opens, amber light bursts |
+| `pack-rare-0..3` | 34×42 | 4 | чёрное железо #2c2832, золото #d8a830 | pixel art blackened iron reliquary casket with gold bands, black wax seal with gold sigil, lid opens with golden glow |
+| `pack-mastery-0..3` | 34×42 | 4 | пергамент, тёмное дерево, зелёный сургуч, бирюза #3aa08a | pixel art rolled parchment scroll on dark wooden rollers tied with cord and green wax seal, unrolls to reveal glowing teal rune circle |
+| `pack-rune-0..3` | 34×42 | 4 | грубая кожа #5e5040, сизый сургуч, лёд #4ab0e0 | pixel art worn hide drawstring pouch with rune-stone tag and slate wax seal, mouth opens with icy blue light and rune stones |
+| `icon16-<key>` | 16×16 | 1 | общая палитра I16 (`spellIcons.ts`) | pixel art 16x16 dark fantasy item icon, <предмет>, blackened metal, bone, wax, ember glow |
+| `sicon-<spellId>` | 20×20 | 1 | рамка цвета редкости, медальон стихии 7×7 слева снизу | составная: рамка + `icon16` + значок стихии (не генерировать отдельно) |
+| `npc-fisher`, `npc-fisher-1` | 48×48 | 2 (кадр 1 — примета блефа: трубка задрана, уголёк вспыхнул) | горчичная зюйдвестка #9a7426, сланцевая куртка, седина | pixel art bust portrait of old weathered fisherman, mustard oilskin sou'wester with fish hook, grey chin beard, briar pipe, net with float over shoulder, warm tavern rim light |

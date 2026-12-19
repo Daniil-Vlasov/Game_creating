@@ -109,10 +109,7 @@ export class PokerScene extends Phaser.Scene {
     table.seats.forEach((st, i) => {
       const L = layout[i];
       const opp = HOLDEM.opponents[st.opp];
-      // npc-fisher пока не нарисован — переиспользуем возницу с холодным оттенком
-      const has = this.textures.exists(opp.portrait);
-      const pt = opponentPortrait(this, L.x, L.y, has ? opp.portrait : 'npc-wagoner').setScale(1.5).setDepth(2);
-      if (!has) (pt.list[0] as Phaser.GameObjects.Image).setTint(0xa8c0e8);
+      const pt = opponentPortrait(this, L.x, L.y, opp.portrait).setScale(1.5).setDepth(2);
       this.seats[i + 1] = this.seatView(L.x, L.y, L.dir, L.betX, L.betY, opp.name, pt);
     });
     this.drawTable(d);

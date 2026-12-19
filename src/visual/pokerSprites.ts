@@ -7,6 +7,7 @@ import { rimRight, type SpriteArt } from './battleSprites';
  * Портреты-бюсты 46×46 (+1px обводка = 48×48), в сцене масштаб ×2 → 96×96 (центр 320, 96).
  * Кадр 0 — спокойный; кадр 1 (`*-1`) — «примета блефа»:
  *   npc-wagoner-1 — повязка дёрнулась вверх, здоровый глаз прищурен, бровь подскочила, капля пота;
+ *   npc-fisher-1  — прикусил трубку: она задралась, уголёк вспыхнул, дым гуще, бровь опустилась;
  *   npc-seer-1    — пламя свечи вздрогнуло, склонилось и посинело, отсвет на лице стал холодным.
  * Финальные PNG подменят их с теми же ключами и размерами (docs/ASSETS.md).
  */
@@ -276,6 +277,110 @@ function seer(tell: boolean): Raster {
   return r;
 }
 
+
+// ------------------------------------------------------------------ Рыбак Ерёма
+
+/**
+ * Старый рыбак: зюйдвестка из промасленной парусины с крючком на тулье, обветренное лицо, седая борода-шкипер,
+ * глиняная трубка, грубый свитер под брезентовой курткой, сеть с поплавком и вяленой рыбой через плечо.
+ * Примета блефа (`npc-fisher-1`): прикусил трубку — она задралась, уголёк вспыхнул, клуб дыма гуще, бровь опустилась.
+ */
+function fisher(tell: boolean): Raster {
+  const r = new Raster(46, 46);
+  const hat = ramp(0x9a7426, 0xf0d890, 0x1a0c2c);
+  const coat = ramp(0x34444e, 0x9ac0c8, 0x140a2a);
+  const wool = P(0x8a7a62);
+  const skin = P(0xb47a58);
+  const nose = P(0xc06a50);
+  const beard = P(0xa8a49a);
+  const rope = P(0x8a7a5a);
+  const clay = P(0x5a3420);
+  const fish = P(0x8a8a7a);
+  const smoke = [0x8a8490, 0xaaa4b0, 0xccc8d0] as const;
+
+  // брезентовая куртка
+  r.poly([[2, 46], [3.5, 36], [10, 30.5], [36, 30.5], [42.5, 36], [44, 46]], coat, { round: 0.95, noHi: true, bias: -0.06 });
+  r.line(9, 38, 8, 46, coat[0]); r.line(37, 38, 38, 46, coat[0]);
+  for (const [bx, by] of [[30, 40], [30, 44]] as const) { r.set(bx, by, 0x2a2a2a); r.set(bx - 1, by - 1, 0x6a6a6a); }
+  // свитер под горло
+  r.poly([[15, 28], [31, 28], [32, 33], [23, 35], [14, 33]], wool, { round: 0.9 });
+  for (let x = 15; x <= 31; x += 2) r.paint(x, 31, wool[1]);
+  // уши, голова
+  r.ellipse(14.6, 21, 1.8, 2.6, skin, { bias: 0.05 });
+  r.ellipse(31.4, 21, 1.8, 2.6, skin, { bias: -0.1 });
+  r.ellipse(23, 20, 8, 9, skin);
+  // морщины на лбу и у глаз
+  for (const x of [19, 20, 21, 25, 26, 27]) r.paint(x, 14, skin[1]);
+  r.paint(16, 19, skin[1]); r.paint(16, 20, skin[1]); r.paint(30, 19, skin[1]); r.paint(30, 20, skin[1]);
+  // седая борода-шкипер (без усов над губой — подбородок и скулы)
+  r.poly([[14.5, 20], [17, 24], [20, 26.5], [26, 26.5], [29, 24], [31.5, 20], [32.5, 26], [29, 32.5], [23, 35], [17, 32.5], [13.5, 26]], beard, { round: 0.9, bias: 0.04 });
+  for (const [x, y] of [[16, 27], [18, 30], [21, 32], [25, 32], [28, 30], [30, 27], [23, 33]] as const) r.paint(x, y, beard[1]);
+  for (const [x, y] of [[17, 25], [20, 29], [26, 29], [29, 25]] as const) r.paint(x, y, beard[3]);
+  // нос картошкой с румянцем
+  r.ellipse(23.5, 21.6, 1.9, 1.7, nose, { bias: 0.08 });
+  r.paint(19, 22, lerpColor(skin[2], 0xd05040, 0.3)); r.paint(28, 22, lerpColor(skin[2], 0xd05040, 0.3));
+  // брови кустистые, глаза-щёлки с бледной радужкой
+  const browDrop = tell ? 1 : 0;
+  for (const [x, y] of [[17, 16], [18, 16], [19, 16], [20, 17], [26, 17], [27, 16], [28, 16], [29, 16]] as const) {
+    const dy = tell && x > 23 ? browDrop : 0;
+    r.set(x, y + dy, beard[3]); r.set(x, y + 1 + dy, beard[1]);
+  }
+  for (const x0 of [18, 25]) {
+    r.rect(x0, 19, 4, 1, 0x2a1810);
+    r.set(x0 + 1, 19, 0x8aa8b8); r.set(x0 + 2, 19, tell && x0 > 20 ? 0x2a1810 : 0x5a7888);
+    r.rect(x0, 20, 4, 1, skin[1]);
+  }
+  // зюйдвестка: тулья и широкие поля, задний клапан
+  r.poly([[11, 13], [10, 24], [13, 27], [14.5, 17]], hat, { round: 0.6, bias: -0.15 });
+  r.poly([[35, 13], [36, 24], [33, 27], [31.5, 17]], hat, { round: 0.6, bias: -0.2 });
+  r.poly([[15, 11], [16.5, 5], [20, 2.5], [26, 2.5], [29.5, 5], [31, 11]], hat, { round: 0.95, bias: 0.05 });
+  r.ellipse(23, 12, 14.5, 3, hat, { bias: -0.05 });
+  for (let x = 16; x <= 30; x++) r.paint(x, 10, hat[0]);
+  for (const [x, y] of [[19, 5], [24, 4], [27, 7], [12, 12], [33, 13]] as const) r.paint(x, y, hat[3]);
+  // тень полей на лбу
+  for (let y = 13; y <= 15; y++) for (let x = 15; x <= 31; x++) {
+    const c = r.get(x, y);
+    if (skin.includes(c) || c === skin[1]) r.set(x, y, lerpColor(c, 0x1a0c2c, y === 13 ? 0.45 : 0.25));
+  }
+  // крючок на тулье
+  r.set(27, 6, STEEL[4]); r.set(28, 7, STEEL[2]); r.set(28, 8, STEEL[1]); r.set(27, 9, STEEL[1]); r.set(26, 8, STEEL[3]);
+
+  // рот и трубка
+  r.rect(21, 25, 4, 1, 0x5a2a20);
+  const lift = tell ? -2 : 0;
+  r.line(25, 25, 30, 26 + lift / 2, clay[1]);
+  r.line(25, 24, 30, 25 + lift / 2, clay[3]);
+  const bx = 31, by = Math.round(23 + lift);
+  r.rect(bx, by, 3, 4, clay[2]); r.set(bx, by, clay[4]); r.rect(bx + 2, by, 1, 4, clay[0]);
+  r.rect(bx, by - 1, 3, 1, tell ? 0xffe080 : 0xe06020);
+  if (tell) r.set(bx + 1, by - 1, 0xffffff);
+  // дым трубки
+  const puff: [number, number][] = tell
+    ? [[32, 19], [33, 18], [34, 17], [33, 16], [34, 15], [35, 14], [36, 13], [35, 12], [34, 11], [36, 11], [37, 12], [33, 14], [35, 16]]
+    : [[32, 20], [33, 19], [33, 17], [34, 16], [35, 15], [34, 13], [35, 12]];
+  puff.forEach(([x, y], i) => r.set(x, y, smoke[i % 3]));
+
+  // сеть через левое плечо с поплавком и вяленой рыбой
+  for (let y = 31; y <= 46; y++) for (let x = 2; x <= 16; x++) {
+    if (!r.has(x, y)) continue;
+    const u = x + y, v = x - y;
+    if (((u % 4) + 4) % 4 === 0 || ((v % 4) + 4) % 4 === 0) {
+      if (x + (46 - y) * 0.15 < 15) r.set(x, y, (u + v) % 8 === 0 ? rope[2] : rope[0]);
+    }
+  }
+  r.ellipse(8, 38, 2, 2.6, ramp(0xa02a20), { bias: 0.05 });
+  r.rect(7, 35, 3, 1, 0xe8e0d0);
+  r.set(8, 34, 0x2a1a10);
+  r.poly([[11, 40], [16, 39], [19, 41], [16, 43], [11, 42]], fish, { round: 0.6 });
+  r.poly([[9, 39], [11, 41], [9, 43]], fish[1]);
+  r.set(17, 40, 0x1a1010); r.set(14, 41, fish[3]); r.set(15, 41, fish[3]);
+
+  // тёплый отсвет таверны справа-сверху и огонёк трубки
+  rimRight(r, 3, 44, 0xffb060, 0.35, 10);
+  glow(r, bx + 1, by - 1, tell ? 9 : 6, 0xffa040, tell ? 0.55 : 0.35);
+  return r;
+}
+
 // ------------------------------------------------------------------ рука героя с фонарём
 
 /**
@@ -333,7 +438,7 @@ function heroHand(f: number): Raster {
   return r;
 }
 
-/** Портреты соперников покера: npc-wagoner, npc-wagoner-1, npc-seer, npc-seer-1 (48×48 с обводкой); рука героя hero-hand-lantern(-1/-2) 52×44. */
+/** Портреты соперников покера: npc-wagoner, npc-wagoner-1, npc-seer, npc-seer-1, npc-fisher, npc-fisher-1 (48×48 с обводкой); рука героя hero-hand-lantern(-1/-2) 52×44. */
 export function pokerSprites(): SpriteArt[] {
   return [
     { key: 'hero-hand-lantern', raster: heroHand(0).outlined() },
@@ -343,5 +448,7 @@ export function pokerSprites(): SpriteArt[] {
     { key: 'npc-wagoner-1', raster: wagoner(true).outlined() },
     { key: 'npc-seer', raster: seer(false).outlined() },
     { key: 'npc-seer-1', raster: seer(true).outlined() },
+    { key: 'npc-fisher', raster: fisher(false).outlined() },
+    { key: 'npc-fisher-1', raster: fisher(true).outlined() },
   ];
 }

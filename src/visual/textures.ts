@@ -5,6 +5,7 @@ import { pokerSprites } from './pokerSprites';
 import { CARD_COLORS, lerpColor, shade } from './palette';
 import type { Raster } from './spriteKit';
 import { SPELL_ICONS } from './spellIcons';
+import { registerArtV07 } from './packFx';
 
 /**
  * Процедурные пиксельные заглушки (обводка + авто-светотень).
@@ -150,6 +151,7 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
   HERO_LEGS.forEach((legs, i) => pixelTexture(scene, `hero-${i}`, [...HERO_TOP, ...legs], HERO_COLORS, SPRITE));
   for (const art of battleSprites()) rasterTexture(scene, art.key, art.raster);
   for (const art of pokerSprites()) rasterTexture(scene, art.key, art.raster);
+  registerArtV07(scene);
   for (const [id, a] of Object.entries(ICONS)) pixelTexture(scene, `icon-${id}`, a.rows, a.colors, { outline: true });
   for (const [id, a] of Object.entries(SPELL_ICONS)) if (!ICONS[id]) pixelTexture(scene, `icon-${id}`, a.rows, a.colors, { outline: true });
   for (const [id, a] of Object.entries(INTENT_ICONS)) pixelTexture(scene, `icon-${id}`, a.rows, a.colors, { outline: true });
