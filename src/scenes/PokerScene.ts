@@ -116,7 +116,7 @@ export class PokerScene extends Phaser.Scene {
       this.seats[i + 1] = this.seatView(L.x, L.y, L.dir, L.betX, L.betY, opp.name, pt);
     });
     this.drawTable(d);
-    this.add.image(96, 400, 'hero-back').setOrigin(0.5, 1).setScale(3).setTint(ambientTint(d * 0.85)).setDepth(6);
+    this.drawHeroHand(d);
     this.seats[0] = this.heroView();
 
     for (let i = 0; i < 5; i++) {
@@ -163,6 +163,20 @@ export class PokerScene extends Phaser.Scene {
     const candle = this.add.image(500, 146, 'icon-flame').setDepth(4);
     const cg = this.add.image(500, 146, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.1).setAlpha(0.5).setDepth(4);
     this.tweens.add({ targets: [candle, cg], scaleY: '*=1.08', duration: 260, yoyo: true, repeat: -1 });
+  }
+
+  /** Рука героя с фонарём (вид от первого лица) в левом нижнем углу, над рядом кнопок; ореол на сукне. */
+  private drawHeroHand(d: number): void {
+    const x = 0, bottom = ROW_Y - ROW_H / 2 - 2, s = 3;
+    const lx = x + 30 * s, ly = bottom - (44 - 29) * s; // центр стекла фонаря (с учётом обводки)
+    const halo = this.add.image(lx, ly + 18, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa040).setScale(2.4, 1.6).setAlpha(0.32).setDepth(5);
+    const hand = this.add.image(x, bottom, 'hero-hand-lantern').setOrigin(0, 1).setScale(s).setTint(ambientTint(d * 0.4)).setDepth(6);
+    const keys = ['hero-hand-lantern', 'hero-hand-lantern-1', 'hero-hand-lantern-2'];
+    this.time.addEvent({ delay: 160, loop: true, callback: () => {
+      const k = Phaser.Math.Between(0, 2);
+      hand.setTexture(keys[k]);
+      halo.setAlpha(0.28 + k * 0.04);
+    } });
   }
 
   private seatView(x: number, y: number, dir: number, betX: number, betY: number, name: string, portrait: Portrait): SeatView {

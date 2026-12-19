@@ -276,9 +276,69 @@ function seer(tell: boolean): Raster {
   return r;
 }
 
-/** Портреты соперников покера: npc-wagoner, npc-wagoner-1, npc-seer, npc-seer-1 (48×48 с обводкой). */
+// ------------------------------------------------------------------ рука героя с фонарём
+
+/**
+ * Рука героя с фонарём — вид от первого лица, входит из левого нижнего угла.
+ * 50×42 (+1px обводка = 52×44), в сцене ×3. Цвета рукава — из hero-back (бирюзовый плащ, пелерина-манжета).
+ * Кадры hero-hand-lantern / -1 / -2 — мерцание огня.
+ */
+function heroHand(f: number): Raster {
+  const r = new Raster(50, 42);
+  const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a);
+  const mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
+  const glove = P(0x6a4426);
+  const iron = P(0x3a3040);
+  const glass = [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] as const;
+
+  // рукав плаща: от края кадра к кулаку
+  r.poly([[0, 15], [10, 11], [21, 6.5], [25, 9], [24, 15], [12, 27], [3, 38], [0, 42]], cloak, { round: 0.9, bias: -0.1 });
+  for (const [x0, y0, x1, y1] of [[2, 22, 16, 12], [1, 31, 14, 19], [5, 35, 18, 18]] as const) r.line(x0, y0, x1, y1, cloak[0]);
+  r.line(2, 21, 15, 11, cloak[3]);
+  // манжета-отворот (цвет пелерины)
+  r.poly([[17, 7.5], [22, 5.5], [26, 10], [24.5, 15.5], [20, 15]], mantle, { round: 0.8 });
+  r.line(18, 8, 21, 15, mantle[0]);
+  // кулак в перчатке, сжимающий кольцо фонаря
+  r.ellipse(28.5, 9.5, 4.6, 4, glove, { bias: 0.05 });
+  for (let y = 7; y <= 12; y += 2) r.paint(31, y, glove[0]);
+  r.line(26, 13, 31, 13, glove[0]);
+  r.set(32, 8, glove[3]); r.set(30, 6, glove[4]);
+  // тёплый отсвет фонаря на перчатке и рукаве
+  glow(r, 30, 27, 22, 0xffb050, 0.5);
+
+  // кольцо и дужка
+  r.set(29, 14, GOLD[2]); r.set(29, 15, GOLD[1]); r.set(28, 16, GOLD[1]); r.set(30, 16, GOLD[0]);
+  // крышка-пирамидка
+  r.poly([[26.5, 17], [31.5, 17], [35, 21], [23, 21]], iron, { round: 0.6 });
+  r.rect(22, 21, 15, 1, GOLD[2]); r.set(22, 21, GOLD[3]); r.set(36, 21, GOLD[0]);
+  // корпус: стойки и стёкла
+  const flick = [0, 1, -1][f];
+  for (let y = 22; y <= 33; y++) {
+    for (let x = 23; x <= 35; x++) {
+      const post = x === 23 || x === 29 || x === 35;
+      if (post) { r.set(x, y, x === 35 ? iron[0] : iron[x === 23 ? 3 : 2]); continue; }
+      const d = Math.hypot(x - 29, (y - 28.5) * 0.8);
+      r.set(x, y, d < 2.5 + flick * 0.4 ? glass[2] : d < 4.5 ? glass[1] : glass[0]);
+    }
+  }
+  r.rect(23, 26, 13, 1, iron[1]);
+  // огонёк: кадр мерцания
+  const fx = 29 + flick, tip = f === 1 ? 24 : f === 2 ? 26 : 25;
+  for (let y = tip; y <= 30; y++) r.set(y < 28 ? fx : 29, y, glass[3]);
+  r.set(28, 29, glass[3]); r.set(30, 29, glass[3]); r.set(fx, tip - 1, glass[2]);
+  // донце
+  r.rect(22, 34, 15, 1, GOLD[2]); r.set(22, 34, GOLD[3]);
+  r.rect(24, 35, 11, 1, GOLD[0]);
+  r.rect(26, 36, 7, 1, iron[0]);
+  return r;
+}
+
+/** Портреты соперников покера: npc-wagoner, npc-wagoner-1, npc-seer, npc-seer-1 (48×48 с обводкой); рука героя hero-hand-lantern(-1/-2) 52×44. */
 export function pokerSprites(): SpriteArt[] {
   return [
+    { key: 'hero-hand-lantern', raster: heroHand(0).outlined() },
+    { key: 'hero-hand-lantern-1', raster: heroHand(1).outlined() },
+    { key: 'hero-hand-lantern-2', raster: heroHand(2).outlined() },
     { key: 'npc-wagoner', raster: wagoner(false).outlined() },
     { key: 'npc-wagoner-1', raster: wagoner(true).outlined() },
     { key: 'npc-seer', raster: seer(false).outlined() },
