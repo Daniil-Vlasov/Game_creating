@@ -30,8 +30,8 @@ import economyJson from '../src/data/economy.json';
 import { Battle } from '../src/core/battle';
 import { GameState } from '../src/core/GameState';
 import { rollOption } from '../src/core/dice';
-import { PokerSession, aiDraw, strength as pokerStrength } from '../src/core/poker';
-import { PHASES, POKER, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
+import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
+import { PHASES, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
 import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
@@ -340,40 +340,40 @@ function optionEV(st: GameState, o: EventOption, allowSpells: boolean): number {
 }
 
 /**
- * Визит за стол покера (smart): «внимательный» игрок (minigames-v0.6.md §2.2) — обмен как у ИИ, ставка с силой ≥ 0.66,
- * против ставки: примета блефа → уравнять/повысить, сила ≥ 0.78 → повысить, ≥ 0.45 → уравнять, иначе пас; играет все раздачи.
+ * Визит за стол холдема (smart, holdem-v0.7.md): бай-ин min(золото, maxBuyIn), герой играет «аккуратно» — решения
+ * ядра со стилем rock (тайтовый) за себя; визит до конца по правилам 1.3 (без досрочного вставания).
+ * net = выплата − бай-ин.
  */
 function pokerVisit(st: GameState, table: string, S: Stats): void {
-  const s = new PokerSession(POKER.tables[table], st.gold, Math.random);
-  s.nextHand();
-  for (let guard = 0; s.state !== 'visitEnd' && guard < 200; guard++) {
-    if (s.state === 'handEnd') { s.nextHand(); continue; }
-    if (s.state === 'draw') { s.draw(aiDraw(s.player)); continue; }
-    const acts = s.legalActions().map((a) => a.kind);
-    const v = pokerStrength(s.player, s.state === 'bet2');
-    if (acts.includes('call')) {
-      if (s.lastOppAction?.tell) s.act(v >= 0.5 && acts.includes('raise') ? 'raise' : 'call');
-      else if (v >= 0.78 && acts.includes('raise')) s.act('raise');
-      else s.act(v >= 0.45 ? 'call' : 'fold');
-    } else s.act(v >= 0.66 && acts.includes('bet') ? 'bet' : 'check');
+  const ci = holdemBuyIn(table, st.gold);
+  if (!ci.canSit) return;
+  st.gold -= ci.buyInGold;
+  const v = createVisit(table, ci.chips, Math.random);
+  for (let guard = 0; !v.ended && guard < 100; guard++) {
+    const h = startHand(v, Math.random);
+    for (let g2 = 0; h.street !== 'done' && g2 < 500; g2++) {
+      const seat = h.toAct;
+      const d = aiDecide(h, seat, seat === 0 ? 'rock' : v.styles[seat], Math.random);
+      if (holdemAct(h, seat, d.action)) holdemAct(h, seat, holdemLegal(h, seat).check ? { kind: 'check' } : { kind: 'fold' });
+    }
+    endHand(v);
   }
-  st.gold = Math.max(0, st.gold + s.total);
+  const payout = v.ended === 'busted' ? 0 : holdemCashOut(table, v.stacks[0]).gold;
+  st.gold += payout;
   S.pokerVisits++;
-  S.pokerNet += s.total;
+  S.pokerNet += payout - ci.buyInGold;
 }
 
 function smartEvent(st: GameState, ev: EventDef, allowSpells: boolean): number {
   const can = (i: number) => i >= 0 && !ev.options[i].minigame && (!ev.options[i].cost || st.gold >= ev.options[i].cost!);
   const last = ev.options.length - 1;
-  switch (ev.id) {
-    case 'tavern':
-    case 'tavern_lantern': {
+  switch (ev.kind === 'tavern' ? '__tavern' : ev.id) {
+    case '__tavern': {
       const heal = ev.options[0].result?.hp ?? 0;
       if (st.hp <= st.maxHp - heal && can(0)) return 0;
       // HP почти полное — за стол (внимательный игрок, pokerVisit), если хватает золота сесть
       const pi = ev.options.findIndex((o) => o.minigame?.type === 'poker');
-      const tb = pi >= 0 ? POKER.tables[ev.options[pi].minigame!.table] : undefined;
-      return tb && st.gold >= POKER.rules.minGoldAntes * tb.ante ? pi : last;
+      return pi >= 0 && holdemBuyIn(ev.options[pi].minigame!.table, st.gold).canSit ? pi : last;
     }
     case 'bard': return st.hp < st.maxHp * 0.7 || !can(1) ? 0 : 1;
     case 'altar': return allowSpells && st.hp > 40 && st.spells.length < RULES.maxSpellSlots && rareLeft(st, 'rare') ? 0 : last;
@@ -405,7 +405,7 @@ function smartFork(st: GameState, opts: number[], mode: 'smart' | 'avoid' | 'fig
     let v = 2;
     if (n.id === 'altar') v = allowSpells && st.hp > 40 && st.spells.length < RULES.maxSpellSlots && rareLeft(st, 'rare') ? 8 : 0;
     if (n.id === 'idol') v = allowSpells && st.spells.length < RULES.maxSpellSlots ? 6 : 2;
-    if (n.id === 'tavern' || n.id === 'tavern_lantern') v = st.hp < st.maxHp * 0.6 ? 6 : 3;
+    if (n.type === 'event' && eventById(n.id).kind === 'tavern') v = st.hp < st.maxHp * 0.6 ? 6 : 3;
     if (n.id === 'bard') v = 3;
     const ev = eventById(n.id);
     if (ev.kind === 'dice') {
@@ -664,6 +664,7 @@ function routeRuleViolations(): string[] {
     const n = L[li][ni].next?.filter((i) => i >= 0 && i < (L[li + 1]?.length ?? 0)) ?? [];
     return n.length || li === L.length - 1 ? n : L[li + 1].map((_, i) => i);
   };
+  const tavernLayer = (li: number): boolean => L[li].every((n) => n.type === 'event' && eventById(n.id).kind === 'tavern');
   const reached = L.map((l) => l.map(() => false));
   const walk = (li: number, ni: number, path: number[]): void => {
     reached[li][ni] = true;
@@ -672,7 +673,9 @@ function routeRuleViolations(): string[] {
       const nodes = p.map((n, i) => L[i][n]);
       const last = nodes[nodes.length - 1];
       if (last.type !== 'enemy' || !enemyById(last.id).boss) bad.push(`путь ${p.join('-')}: финал не босс`);
+      // слои-таверны (все точки — таверны, обязательная остановка) правило пропускает: пара с таверной не проверяется
       for (let i = 1; i + 1 < nodes.length; i++) {
+        if (tavernLayer(i) || tavernLayer(i + 1)) continue;
         if (nodes[i].type !== 'enemy' && nodes[i + 1].type !== 'enemy') bad.push(`путь ${p.join('-')}: слои ${i}–${i + 1} без боя`);
         if (nodes[i].type === 'campfire' && nodes[i + 1].type === 'campfire') bad.push(`путь ${p.join('-')}: два костра подряд (${i}–${i + 1})`);
       }

@@ -12,11 +12,11 @@ import { FS, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
 import { ambientTint, type Scenery } from '../visual/scenery';
 
-/** Итог визита за стол покера (PokerScene → Encounter). */
+/** Итог визита за стол холдема (PokerScene → Encounter). */
 export interface PokerReturn {
   eventId: string;
   optionIndex: number;
-  /** Итог в золоте (net + кружка таверны). */
+  /** Итог визита в золоте: net = выплата − бай-ин (может быть отрицательным). */
   total: number;
 }
 

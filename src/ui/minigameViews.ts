@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { POKER, STR } from '../core/data';
-import { handName, rankLabel, type PCard } from '../core/poker';
+import { STR } from '../core/data';
+import { HAND_NAMES, rankLabel, type HCard } from '../core/holdem';
 import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
 import { canvasTexture } from '../visual/pixelArt';
@@ -8,7 +8,7 @@ import { ELEMENT_COLOR, ELEMENT_ICON } from '../visual/textures';
 import { FS, H, W, button, panel, txt } from './widgets';
 
 /**
- * Виджеты мини-игр v0.6 (docs/design/minigames-v0.6.md): кубик, игральные карты покера, портрет соперника,
+ * Виджеты мини-игр (minigames-v0.6.md, holdem-v0.7.md): кубик, игральные карты холдема, портрет соперника,
  * таблица комбинаций. Текстуры кубика и лица карт — процедурные, создаются по требованию.
  */
 
@@ -64,39 +64,37 @@ const darker = (c: number): number => {
 };
 
 export interface PlayingCardView extends Phaser.GameObjects.Container {
-  setFace(card: PCard | null): void;
+  setFace(card: HCard | null): void;
+  /** Подсветка карты выигравшей комбинации (рамка + подъём). */
   setMarked(on: boolean): void;
   baseY: number;
 }
 
 /** Игральная карта 52×72: лицом (достоинство 16 px, масть-иконка ×2) или рубашкой (card-back). */
-export function playingCard(scene: Phaser.Scene, x: number, y: number, card: PCard | null, scale = 1): PlayingCardView {
+export function playingCard(scene: Phaser.Scene, x: number, y: number, card: HCard | null, scale = 1): PlayingCardView {
   ensureMinigameTextures(scene);
   const c = scene.add.container(x, y) as PlayingCardView;
   c.baseY = y;
   const face = scene.add.container(0, 0);
   const back = scene.add.image(0, 0, 'card-back').setDisplaySize(PCARD_W, PCARD_H);
-  const mark = scene.add.container(0, -PCARD_H / 2 - 7);
-  mark.add(scene.add.rectangle(0, 0, 50, 12, 0x2a1a10, 0.9));
-  mark.add(txt(scene, 0, 1, STR.minigames.poker.drawMark, FS.body, '#ffd860'));
-  mark.setVisible(false);
+  const mark = scene.add.rectangle(0, 0, PCARD_W + 4, PCARD_H + 4).setStrokeStyle(3, 0xffd860).setVisible(false);
   c.add([back, face, mark]);
-  c.setFace = (pc: PCard | null) => {
+  c.setFace = (pc: HCard | null) => {
     face.removeAll(true);
     back.setVisible(!pc);
     if (!pc) return;
-    const el = POKER.deck.suits[pc.s];
+    const el = pc.suit;
     const col = hex6(darker(ELEMENT_COLOR[el] ?? 0x3a2414));
     face.add(scene.add.image(0, 0, 'pcard-face'));
-    face.add(txt(scene, -PCARD_W / 2 + 5, -PCARD_H / 2 + 5, rankLabel(pc.r), FS.title, col, [0, 0]));
+    face.add(txt(scene, -PCARD_W / 2 + 5, -PCARD_H / 2 + 5, rankLabel(pc.rank), FS.title, col, [0, 0]));
     face.add(scene.add.image(0, 10, `icon-${ELEMENT_ICON[el]}`).setScale(2));
     face.add(scene.add.image(PCARD_W / 2 - 8, -PCARD_H / 2 + 11, `icon-${ELEMENT_ICON[el]}`));
     // нижний индекс 8 px при уменьшении (карты соперника ×0.55) превращается в нечитаемую «кашу» — только у полноразмерных
-    if (scale >= 1) face.add(txt(scene, PCARD_W / 2 - 5, PCARD_H / 2 - 4, rankLabel(pc.r), FS.body, col, [1, 1]));
+    if (scale >= 1) face.add(txt(scene, PCARD_W / 2 - 5, PCARD_H / 2 - 4, rankLabel(pc.rank), FS.body, col, [1, 1]));
   };
   c.setMarked = (on: boolean) => {
     mark.setVisible(on);
-    c.y = c.baseY - (on ? 12 : 0);
+    c.y = c.baseY - (on ? 6 : 0);
   };
   c.setFace(card);
   c.setScale(scale);
@@ -148,11 +146,11 @@ export function openCombosOverlay(scene: Phaser.Scene): Phaser.GameObjects.Conta
   layer.add(blocker(scene, close));
   layer.add(panel(scene, W / 2, 206, 320, 300));
   layer.add(txt(scene, W / 2, 72, P.combosTitle, FS.body, ui.text));
-  const list = [...POKER.hands.list].sort((a, b) => b.cat - a.cat);
+  const list = [...HAND_NAMES.list].sort((a, b) => b.cat - a.cat);
   list.forEach((h, i) => {
     const y = 96 + i * 22;
     layer.add(txt(scene, W / 2 - 120, y, `${9 - i}.`, FS.body, ui.textDim, [0, 0.5]));
-    layer.add(txt(scene, W / 2 - 90, y, handName(h.cat), FS.body, ui.text, [0, 0.5]));
+    layer.add(txt(scene, W / 2 - 90, y, h.name, FS.body, ui.text, [0, 0.5]));
   });
   layer.add(button(scene, W / 2, 330, 132, 28, STR.ok, close));
   return layer;

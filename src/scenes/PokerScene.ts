@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { POKER, STR } from '../core/data';
+import { STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { PokerSession, handName, type ActionKind, type OppAction, type PokerAction } from '../core/poker';
+import {
+  HOLDEM, act, aiDecide, bestFive, best7, buyIn, cashOut, createVisit, endHand, handName, legal, positionName, potTotal,
+  startHand, type HAction, type HEvent, type HandState, type Visit,
+} from '../core/holdem';
 import { openCombosOverlay, opponentPortrait, playingCard, type PlayingCardView, type Portrait } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
@@ -18,54 +21,65 @@ interface PokerData {
 }
 
 const P = STR.minigames.poker;
+const T = HOLDEM.timing;
+const ms = (k: string): number => (T[k] ?? 0.4) * 1000;
 
-/** Раскладка (minigames-v0.6.md §2.5). */
-const L = {
-  portraitY: 96,
-  nameY: 34,
-  oppCardsY: 160,
-  oppCardX0: 260,
-  oppCardStep: 30,
-  oppCardScale: 0.55,
-  oppActionY: 192,
-  potY: 214,
-  cardsY: 300,
-  cardX0: 200,
-  cardStep: 60,
-  handLabelY: 352,
-  btnX: 556,
-  btnW: 156,
-  btnH: 32,
-  btnY: [228, 268, 308, 348],
-  infoX: 14,
-} as const;
+/** Места соперников (holdem-v0.7.md §1.1): 2 — слева/справа, 3 — слева/сверху/справа. dir — куда от портрета лежат карты. */
+const SEATS: Record<number, { x: number; y: number; dir: number; betX: number; betY: number }[]> = {
+  2: [{ x: 120, y: 88, dir: 1, betX: 200, betY: 168 }, { x: 520, y: 88, dir: -1, betX: 440, betY: 168 }],
+  3: [
+    { x: 96, y: 88, dir: 1, betX: 192, betY: 168 },
+    { x: 320, y: 70, dir: 1, betX: 320, betY: 158 },
+    { x: 544, y: 88, dir: -1, betX: 448, betY: 168 },
+  ],
+};
+const HERO = { infoX: 258, nameY: 292, stackY: 304, bubbleY: 316, betX: 236, betY: 334, cardX: [292, 348], cardY: 314, handY: 358 };
+const BOARD = { y: 200, step: 44, scale: 0.75 };
+const OPP_CARD = 0.6;
+const ROW_Y = 382;
+const ROW_H = 28;
+
+interface SeatView {
+  portrait?: Portrait;
+  name: Phaser.GameObjects.Text;
+  stack: Phaser.GameObjects.Text;
+  bubble: Phaser.GameObjects.Text;
+  hand: Phaser.GameObjects.Text;
+  betIcon: Phaser.GameObjects.Image;
+  bet: Phaser.GameObjects.Text;
+  cards: PlayingCardView[];
+  x: number;
+  y: number;
+}
 
 /**
- * Покер в таверне: вид со спины героя за столом, соперник напротив. Логика — core/poker.ts (PokerSession);
- * сцена рисует состояние, анимирует раздачу/обмен/вскрытие (касание ускоряет ×3) и вызывает act/draw/nextHand.
+ * Техасский холдем в таверне (holdem-v0.7.md). Логика — core/holdem.ts (Visit/HandState); сцена проигрывает журнал
+ * событий раздачи (h.events) по одному, ведя собственную «показанную» копию стеков и ставок, и даёт герою только
+ * легальные действия из legal(). Касание во время анимации — ускорение ×3; после фолда героя раздача доигрывается быстро.
  */
 export class PokerScene extends Phaser.Scene {
-  private s!: PokerSession;
   private data0!: PokerData;
-  private startGold = 0;
+  private v: Visit | null = null;
+  private h: HandState | null = null;
+  private tableId = '';
+  private buyInGold = 0;
+  private payout = 0;
   private refreshBar!: () => void;
-  private portrait!: Portrait;
-  private oppCards: PlayingCardView[] = [];
-  private myCards: PlayingCardView[] = [];
-  private marked = new Set<number>();
-  private buttons: Button[] = [];
-  private bankLabel!: Phaser.GameObjects.Text;
-  private handNo!: Phaser.GameObjects.Text;
-  private lossLeft!: Phaser.GameObjects.Text;
-  private oppLabel!: Phaser.GameObjects.Text;
-  private potLabel!: Phaser.GameObjects.Text;
-  private potCoin!: Phaser.GameObjects.Image;
-  private myLabel!: Phaser.GameObjects.Text;
-  private introLayer?: Phaser.GameObjects.Container;
+  private seats: SeatView[] = [];
+  private board: PlayingCardView[] = [];
+  private info!: Phaser.GameObjects.Text;
+  private potText!: Phaser.GameObjects.Text;
+  private potIcon!: Phaser.GameObjects.Image;
+  private status!: Phaser.GameObjects.Text;
   private skip!: Phaser.GameObjects.Rectangle;
-  private busy = false;
-  private shownOpp: OppAction | null = null;
-  private shownResult: unknown = null;
+  private row: Phaser.GameObjects.GameObject[] = [];
+  private layer?: Phaser.GameObjects.Container;
+  private evIdx = 0;
+  private dStack: number[] = [];
+  private dBet: number[] = [];
+  private dPot = 0;
+  private amount = 0;
+  private fast = false;
   private returned = false;
 
   constructor() {
@@ -75,407 +89,573 @@ export class PokerScene extends Phaser.Scene {
   create(data: PokerData): void {
     this.data0 = data;
     this.returned = false;
-    this.marked.clear();
-    this.oppCards = [];
-    this.myCards = [];
-    this.buttons = [];
-    this.shownOpp = null;
-    this.shownResult = null;
-    this.busy = false;
-    const table = POKER.tables[data.table] ?? Object.values(POKER.tables)[0];
-    this.startGold = game.gold;
-    this.s = new PokerSession(table, game.gold, Math.random);
+    this.v = null;
+    this.h = null;
+    this.seats = [];
+    this.board = [];
+    this.row = [];
+    this.layer = undefined;
+    this.buyInGold = 0;
+    this.payout = 0;
+    this.fast = false;
+    this.tableId = HOLDEM.tables[data.table] ? data.table : Object.keys(HOLDEM.tables).filter((k) => k !== '_doc')[0];
+    const table = HOLDEM.tables[this.tableId];
     this.cameras.main.fadeIn(300);
     Sound.playTheme('tavern');
     const d = game.darkness;
-    const ui = uiPalette(d);
     this.drawRoom(d);
 
-    this.portrait = opponentPortrait(this, W / 2, L.portraitY, table.portrait);
-    this.portrait.setDepth(2);
+    const layout = SEATS[table.seats.length] ?? SEATS[3];
+    table.seats.forEach((st, i) => {
+      const L = layout[i];
+      const opp = HOLDEM.opponents[st.opp];
+      // npc-fisher пока не нарисован — переиспользуем возницу с холодным оттенком
+      const has = this.textures.exists(opp.portrait);
+      const pt = opponentPortrait(this, L.x, L.y, has ? opp.portrait : 'npc-wagoner').setScale(1.5).setDepth(2);
+      if (!has) (pt.list[0] as Phaser.GameObjects.Image).setTint(0xa8c0e8);
+      this.seats[i + 1] = this.seatView(L.x, L.y, L.dir, L.betX, L.betY, opp.name, pt);
+    });
     this.drawTable(d);
     this.add.image(96, 400, 'hero-back').setOrigin(0.5, 1).setScale(3).setTint(ambientTint(d * 0.85)).setDepth(6);
-
-    this.refreshBar = topBar(this, P.title);
-    this.bankLabel = txt(this, W / 2, L.nameY, '', FS.body, '#f0e4cc').setStroke('#000000', 2).setDepth(10);
-    this.handNo = txt(this, L.infoX, 34, '', FS.body, '#f0e4cc', [0, 0.5]).setStroke('#000000', 2).setDepth(10);
-    this.lossLeft = txt(this, L.infoX, 43, '', FS.body, '#ffb0a0', [0, 0]).setAlign('left').setStroke('#000000', 2).setDepth(10);
-    this.oppLabel = txt(this, W / 2, L.oppActionY, '', FS.body, '#ffe8a0').setStroke('#000000', 2).setDepth(10);
-    this.potCoin = this.add.image(W / 2 - 40, L.potY, 'icon-coin').setScale(2).setDepth(8);
-    this.potLabel = txt(this, W / 2 - 28, L.potY, '', FS.body, '#ffd860', [0, 0.5]).setStroke('#000000', 2).setDepth(10);
-    this.myLabel = txt(this, W / 2, L.handLabelY, '', FS.body, '#f0e4cc').setStroke('#000000', 2).setDepth(10);
-    void ui;
+    this.seats[0] = this.heroView();
 
     for (let i = 0; i < 5; i++) {
-      const oc = playingCard(this, L.oppCardX0 + i * L.oppCardStep, L.oppCardsY, null, L.oppCardScale).setDepth(4).setVisible(false);
-      this.oppCards.push(oc);
-      const mc = playingCard(this, L.cardX0 + i * L.cardStep, L.cardsY, null).setDepth(7).setVisible(false);
-      mc.setInteractive({ useHandCursor: true });
-      let armed = false;
-      mc.on('pointerdown', () => (armed = true));
-      mc.on('pointerout', () => (armed = false));
-      mc.on('pointerup', () => {
-        if (!armed) return;
-        armed = false;
-        this.toggleMark(i);
-      });
-      this.myCards.push(mc);
+      this.board.push(playingCard(this, W / 2 + (i - 2) * BOARD.step, BOARD.y, null, BOARD.scale).setDepth(5).setVisible(false));
     }
+    this.refreshBar = topBar(this, table.title);
+    const label = (x: number, y: number, color = '#f0e4cc', o: [number, number] = [0.5, 0.5]) =>
+      txt(this, x, y, '', FS.body, color, o).setStroke('#000000', 2).setDepth(10);
+    this.info = label(8, 30, '#f0e4cc', [0, 0]).setAlign('left');
+    this.potIcon = this.add.image(0, 238, 'icon-coin').setScale(2).setDepth(10).setVisible(false);
+    this.potText = label(W / 2, 238, '#ffd860', [0.5, 0]).setLineSpacing(4);
+    this.status = label(W / 2, 270, '#ffe8a0');
+    this.add.existing(button(this, 576, 300, 112, 26, P.combos, () => openCombosOverlay(this)).setDepth(20));
 
-    this.add.existing(button(this, 62, 372, 108, 26, P.combos, () => openCombosOverlay(this)).setDepth(20));
-
-    // касание во время анимации — ускорение ×3
     this.skip = this.add.rectangle(0, 0, W, 400, 0, 0.001).setOrigin(0).setDepth(30).setInteractive().setVisible(false);
-    this.skip.on('pointerup', () => {
-      this.tweens.timeScale = 3;
-      this.time.timeScale = 3;
-    });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.tweens.timeScale = 1;
-      this.time.timeScale = 1;
-    });
+    this.skip.on('pointerup', () => this.setSpeed(3));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.setSpeed(1));
 
-    this.updateInfo();
     this.showIntro();
   }
 
-  // ---------------------------------------------------------------- фон
+  // ---------------------------------------------------------------- фон и места
 
   private drawRoom(d: number): void {
     backdrop(this, d, 230, { seed: 11 + game.node, vignette: false });
     this.add.rectangle(0, 24, W, 376, 0x2a1810, 0.82).setOrigin(0);
-    // балки и тёплые огоньки на стене
     for (const x of [40, 220, 420, 600]) this.add.rectangle(x, 24, 10, 130, 0x1a0e08, 0.9).setOrigin(0.5, 0);
     this.add.rectangle(0, 60, W, 6, 0x1a0e08, 0.9).setOrigin(0);
-    for (const x of [130, 510]) {
+    for (const x of [210, 430]) {
       const g = this.add.image(x, 96, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.6).setAlpha(0.45);
       this.tweens.add({ targets: g, alpha: 0.32, scale: 1.75, duration: 220, yoyo: true, repeat: -1, repeatDelay: 140 });
     }
   }
 
-  /** Стол — трапеция в перспективе: дерево и сукно. */
+  /** Стол — трапеция в перспективе: дерево и сукно (визуал v0.6, шире под 3–4 места). */
   private drawTable(d: number): void {
     const g = this.add.graphics().setDepth(3);
     const wood = d < 0.5 ? 0x6a4020 : 0x4a2c20;
     const felt = d < 0.5 ? 0x2a5a38 : 0x2a3a40;
-    g.fillStyle(0x1a0e08, 1).fillPoints([{ x: 150, y: 128 }, { x: 490, y: 128 }, { x: 700, y: 400 }, { x: -60, y: 400 }], true);
-    g.fillStyle(wood, 1).fillPoints([{ x: 154, y: 130 }, { x: 486, y: 130 }, { x: 696, y: 400 }, { x: -56, y: 400 }], true);
-    g.fillStyle(felt, 1).fillPoints([{ x: 168, y: 138 }, { x: 472, y: 138 }, { x: 664, y: 400 }, { x: -24, y: 400 }], true);
-    g.fillStyle(0x000000, 0.18).fillPoints([{ x: 168, y: 138 }, { x: 472, y: 138 }, { x: 480, y: 150 }, { x: 160, y: 150 }], true);
-    const candle = this.add.image(452, 132, 'icon-flame').setDepth(4);
-    const cg = this.add.image(452, 132, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.1).setAlpha(0.5).setDepth(4);
+    g.fillStyle(0x1a0e08, 1).fillPoints([{ x: 110, y: 142 }, { x: 530, y: 142 }, { x: 700, y: 400 }, { x: -60, y: 400 }], true);
+    g.fillStyle(wood, 1).fillPoints([{ x: 114, y: 144 }, { x: 526, y: 144 }, { x: 696, y: 400 }, { x: -56, y: 400 }], true);
+    g.fillStyle(felt, 1).fillPoints([{ x: 128, y: 152 }, { x: 512, y: 152 }, { x: 664, y: 400 }, { x: -24, y: 400 }], true);
+    g.fillStyle(0x000000, 0.18).fillPoints([{ x: 128, y: 152 }, { x: 512, y: 152 }, { x: 520, y: 164 }, { x: 120, y: 164 }], true);
+    const candle = this.add.image(500, 146, 'icon-flame').setDepth(4);
+    const cg = this.add.image(500, 146, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.1).setAlpha(0.5).setDepth(4);
     this.tweens.add({ targets: [candle, cg], scaleY: '*=1.08', duration: 260, yoyo: true, repeat: -1 });
   }
 
-  // ---------------------------------------------------------------- состояние
-
-  private updateInfo(): void {
-    const s = this.s;
-    this.bankLabel.setText(`${s.table.name} · ${fmt(P.bank, { v: s.bankLeft })}`);
-    // «Последняя раздача» — второй строкой слева: в строке номера раздачи она наезжала на «Соперник · Кошель» по центру
-    // конец визита по лимиту/кошелю — тоже здесь, чтобы строка соперника по центру осталась с его комбинацией
-    const why = s.state === 'visitEnd' ? (s.endReason === 'bank' ? P.bankEmpty : s.endReason === 'cap' ? P.capReached : '') : '';
-    const last = why ? `\n${why}` : s.hand === s.maxHands && s.state !== 'visitEnd' ? `\n${P.lastHand}` : '';
-    this.handNo.setText(s.hand > 0 ? fmt(P.handNo, { n: s.hand, m: s.maxHands }) : '');
-    this.lossLeft.setText(fmt(P.lossLeft, { v: s.lossLeft }) + last);
-    const showPot = s.hand > 0 && s.state !== 'intro';
-    if (!s.result) {
-      this.potCoin.setVisible(showPot);
-      this.potLabel.setVisible(showPot).setOrigin(0, 0.5).setX(W / 2 - 28).setText(fmt(P.pot, { v: s.pot }));
-    }
-    game.gold = Math.max(0, this.startGold + s.total);
-    this.refreshBar();
+  private seatView(x: number, y: number, dir: number, betX: number, betY: number, name: string, portrait: Portrait): SeatView {
+    const t = (yy: number, color: string, xx = x) => txt(this, xx, yy, '', FS.body, color).setStroke('#000000', 2).setDepth(10);
+    const cards = [0, 1].map((k) => playingCard(this, x + dir * (54 + 34 * k), y, null, OPP_CARD).setDepth(4).setVisible(false));
+    const nameT = t(y + 44, '#f0e4cc').setText(name);
+    return {
+      portrait, name: nameT, stack: t(y + 56, '#ffd860'), bubble: t(y + 68, '#ffe8a0'), hand: t(y + 30, '#ffffff', x + dir * 71),
+      betIcon: this.add.image(betX - 10, betY, 'icon-coin').setScale(2).setDepth(9).setVisible(false),
+      bet: t(betY, '#ffd860', betX + 2).setOrigin(0, 0.5), cards, x, y,
+    };
   }
 
-  private clearButtons(): void {
-    this.buttons.forEach((b) => b.destroy());
-    this.buttons = [];
+  private heroView(): SeatView {
+    const r = (yy: number, color: string) => txt(this, HERO.infoX, yy, '', FS.body, color, [1, 0.5]).setStroke('#000000', 2).setDepth(10);
+    const cards = HERO.cardX.map((x) => playingCard(this, x, HERO.cardY, null).setDepth(7).setVisible(false));
+    return {
+      name: r(HERO.nameY, '#f0e4cc').setText(P.you), stack: r(HERO.stackY, '#ffd860'), bubble: r(HERO.bubbleY, '#ffe8a0'),
+      hand: txt(this, W / 2, HERO.handY, '', FS.body, '#ffffff').setStroke('#000000', 2).setDepth(10),
+      betIcon: this.add.image(HERO.betX - 10, HERO.betY, 'icon-coin').setScale(2).setDepth(9).setVisible(false),
+      bet: txt(this, HERO.betX + 2, HERO.betY, '', FS.body, '#ffd860', [0, 0.5]).setStroke('#000000', 2).setDepth(10),
+      cards, x: W / 2, y: HERO.cardY,
+    };
   }
 
-  private setButtons(list: { label: string; on: () => void; enabled?: boolean }[]): void {
-    this.clearButtons();
-    list.slice(0, 4).forEach((b, i) => {
-      const y = L.btnY[4 - Math.min(4, list.length) + i];
-      const btn = button(this, L.btnX, y, L.btnW, L.btnH, b.label, b.on).setDepth(20) as Button;
+  private nameOf(seat: number): string {
+    return seat === 0 ? P.you : HOLDEM.opponents[HOLDEM.tables[this.tableId].seats[seat - 1].opp].name;
+  }
+
+  /** Реплика соперника: lines.<стиль> (lore-writer) → voices.<id>. */
+  private voice(seat: number, key: 'greet' | 'tell' | 'win' | 'lose'): string {
+    const st = HOLDEM.tables[this.tableId].seats[seat - 1];
+    if (!st) return '';
+    const S = P as unknown as { lines?: Record<string, Record<string, string>>; voices?: Record<string, Record<string, string>> };
+    return S.lines?.[HOLDEM.opponents[st.opp].style]?.[key] ?? S.voices?.[st.opp]?.[key] ?? '';
+  }
+
+  // ---------------------------------------------------------------- служебное
+
+  /** Темп анимаций: касание ×3; после фолда героя (fast) — ×3 до конца раздачи. */
+  private setSpeed(k: number): void {
+    const s = this.fast ? 3 : k;
+    this.tweens.timeScale = s;
+    this.time.timeScale = s;
+  }
+
+  private wait(t: number, fn: () => void): void {
+    this.time.delayedCall(t, fn);
+  }
+
+  private busy(on: boolean): void {
+    this.skip.setVisible(on);
+    if (on) this.clearRow();
+  }
+
+  private clearRow(): void {
+    this.row.forEach((o) => o.destroy());
+    this.row = [];
+  }
+
+  /** Кнопки одной строкой снизу (бриф, правка директора 4): ширина по тексту, цели ≥ 24 px. */
+  private setRow(list: { label: string; on: () => void; enabled?: boolean; w?: number }[]): void {
+    this.clearRow();
+    const gap = 6;
+    const widths = list.map((b) => b.w ?? Math.max(32, b.label.length * 8 + 14));
+    let x = W / 2 - (widths.reduce((a, b) => a + b, 0) + gap * (list.length - 1)) / 2;
+    list.forEach((b, i) => {
+      const btn = button(this, x + widths[i] / 2, ROW_Y, widths[i], ROW_H, b.label, b.on).setDepth(20) as Button;
       if (b.enabled === false) btn.setEnabled(false);
-      this.buttons.push(btn);
+      this.row.push(btn);
+      x += widths[i] + gap;
     });
   }
 
-  private setBusy(on: boolean): void {
-    this.busy = on;
-    this.skip.setVisible(on);
-    if (on) this.clearButtons();
-    else {
-      this.tweens.timeScale = 1;
-      this.time.timeScale = 1;
-    }
+  private panelText(lines: string[]): void {
+    this.layer?.destroy();
+    const layer = this.add.container(0, 0).setDepth(15);
+    const text = lines.filter(Boolean).join('\n');
+    const t = txt(this, W / 2, 250, text, FS.body, uiPalette(game.darkness).text).setWordWrapWidth(400).setLineSpacing(6);
+    layer.add(panel(this, W / 2, 250, Math.max(300, Math.min(440, t.width + 40)), t.height + 30));
+    layer.add(t);
+    this.layer = layer;
   }
 
-  private wait(ms: number, fn: () => void): void {
-    this.time.delayedCall(ms, fn);
+  private closePanel(): void {
+    this.layer?.destroy();
+    this.layer = undefined;
+  }
+
+  private updateInfo(): void {
+    const v = this.v;
+    if (!v) { this.info.setText(''); return; }
+    const n = v.handsPlayed + (this.h && this.h.street !== 'done' ? 1 : 0);
+    const street = this.h ? (P.streets as Record<string, string>)[this.h.street] ?? '' : '';
+    const last = this.h && this.h.street !== 'done' && n === v.table.maxHands ? `\n${P.lastHand}` : '';
+    this.info.setText(n > 0 ? `${fmt(P.handNo, { n, m: v.table.maxHands })}${street ? ` · ${street}` : ''}${last}` : '');
+  }
+
+  private posLabel(seat: number): string {
+    if (!this.h || this.h.street === 'done') return '';
+    const p = positionName(this.h, seat);
+    if (p === 'BTN') return this.h.sbSeat === seat ? `${P.posBTN}/${P.posSB}` : P.posBTN;
+    return p === 'SB' ? P.posSB : p === 'BB' ? P.posBB : '';
+  }
+
+  private drawSeat(seat: number): void {
+    const s = this.seats[seat];
+    const pos = this.posLabel(seat);
+    const out = this.v ? this.v.stacks[seat] <= 0 && (!this.h || !this.h.players[seat].inHand) : false;
+    s.stack.setText(out ? '' : fmt(P.stack, { n: this.dStack[seat] ?? 0 }) + (pos ? ` · ${pos}` : ''));
+    const b = this.dBet[seat] ?? 0;
+    s.bet.setText(b > 0 ? String(b) : '');
+    s.betIcon.setVisible(b > 0);
+  }
+
+  private drawAll(): void {
+    for (let i = 0; i < this.seats.length; i++) this.drawSeat(i);
+    const show = this.dPot > 0;
+    this.potText.setText(show ? fmt(P.pot, { n: this.dPot }) : '');
+    this.potIcon.setVisible(show).setX(W / 2 - this.potText.width / 2 - 12).setY(242);
+    this.updateInfo();
+    this.refreshBar();
   }
 
   // ---------------------------------------------------------------- вход
 
-  /** Реплики соперника (strings.json → minigames.poker.voices.<wagoner|seer>), ключ — по портрету стола. */
-  private voice(key: 'greet' | 'tell' | 'win' | 'lose'): string {
-    const voices = (P as unknown as { voices?: Record<string, Record<string, string>> }).voices ?? {};
-    const id = String(this.s.table.portrait ?? '').replace(/^npc-/, '');
-    return voices[id]?.[key] ?? '';
-  }
-
   private showIntro(): void {
-    const s = this.s;
-    const ui = uiPalette(game.darkness);
-    const layer = this.add.container(0, 0).setDepth(15);
-    layer.add(panel(this, 316, 270, 300, 110));
-    const text = s.canSit
-      ? [this.voice('greet'), fmt(P.intro, { who: s.table.name, cap: Math.min(s.table.lossCap, game.gold) })].filter(Boolean).join('\n')
-      : fmt(P.notEnoughGold, { v: s.minGold });
-    layer.add(txt(this, 316, 270, text, FS.body, ui.text).setWordWrapWidth(276));
-    this.introLayer = layer;
-    this.setButtons([
-      { label: fmt(P.sit, { a: s.table.ante }), on: () => this.sit(), enabled: s.canSit },
-      { label: P.leave, on: () => this.exit() },
+    const ci = buyIn(this.tableId, game.gold);
+    const table = HOLDEM.tables[this.tableId];
+    this.dStack = [ci.chips, ...table.seats.map((s) => s.stack)];
+    this.dBet = [];
+    this.dPot = 0;
+    this.drawAll();
+    this.seats[0].stack.setText('');
+    this.panelText(ci.canSit
+      ? [this.voice(1, 'greet'), fmt(P.buyIn, { g: ci.buyInGold, c: ci.chips })]
+      : [this.voice(1, 'greet'), fmt(P.notEnoughGold, { v: table.minBuyIn })]);
+    this.setRow([
+      { label: P.sit, on: () => this.sit(), enabled: ci.canSit, w: 120 },
+      { label: P.stand, on: () => this.exit(), w: 120 },
     ]);
   }
 
   private sit(): void {
-    this.introLayer?.destroy();
-    this.introLayer = undefined;
-    this.s.nextHand();
-    this.dealAnim();
+    const ci = buyIn(this.tableId, game.gold);
+    if (!ci.canSit || this.v) return;
+    this.closePanel();
+    this.buyInGold = ci.buyInGold;
+    game.gold -= ci.buyInGold;
+    Sound.chips();
+    this.v = createVisit(this.tableId, ci.chips, Math.random);
+    this.nextHand();
   }
 
   // ---------------------------------------------------------------- раздача
 
-  private dealAnim(): void {
-    const s = this.s;
-    this.setBusy(true);
-    this.marked.clear();
-    this.shownResult = null;
-    this.myLabel.setText('');
-    this.oppLabel.setText('');
-    Sound.chips();
-    this.updateInfo();
-    for (let i = 0; i < 5; i++) {
-      const oc = this.oppCards[i];
-      oc.setFace(null);
-      oc.setMarked(false);
-      oc.setVisible(false);
-      const mc = this.myCards[i];
-      mc.setFace(s.player[i]);
-      mc.setMarked(false);
-      mc.setVisible(false);
-      this.wait(90 * i, () => {
-        Sound.cardDeal(i);
-        this.flyIn(oc, -60);
-        this.flyIn(mc, 80);
+  private nextHand(): void {
+    const v = this.v;
+    if (!v || v.ended) return;
+    this.closePanel();
+    this.fast = false;
+    this.setSpeed(1);
+    this.busy(true);
+    this.status.setText('');
+    const h = startHand(v, Math.random);
+    this.h = h;
+    this.evIdx = 0;
+    this.dStack = v.stacks.slice();
+    this.dBet = v.stacks.map(() => 0);
+    this.dPot = 0;
+    for (const c of this.board) { c.setFace(null); c.setMarked(false); c.setAlpha(1); c.setVisible(false); }
+    this.seats.forEach((s, seat) => {
+      s.bubble.setText('');
+      s.hand.setText('');
+      s.portrait?.setAlpha(h.players[seat].inHand ? 1 : 0.35);
+      s.name.setAlpha(h.players[seat].inHand ? 1 : 0.5);
+      s.cards.forEach((c) => { c.setFace(null); c.setMarked(false); c.setAlpha(1); c.setVisible(false); });
+    });
+    this.drawAll();
+    // сдача по одной карте, начиная с малого блайнда (§4)
+    const order: number[] = [];
+    for (let k = 0; k < h.n; k++) { const s = (h.sbSeat + k) % h.n; if (h.players[s].inHand) order.push(s); }
+    let i = 0;
+    for (let r = 0; r < 2; r++) for (const seat of order) {
+      const k = i++;
+      this.wait(ms('deal') * k, () => {
+        Sound.cardDeal(k);
+        const c = this.seats[seat].cards[r];
+        if (seat === 0) c.setFace(h.players[0].hole[r]);
+        this.flyIn(c, seat === 0 ? 70 : -30);
       });
     }
-    this.wait(90 * 5 + 200, () => this.afterAction());
+    this.wait(ms('deal') * i + 200, () => this.step());
   }
 
   private flyIn(c: PlayingCardView, dy: number): void {
     c.setVisible(true).setAlpha(0);
-    const y = c.y;
+    const y = c.baseY;
     c.y = y + dy;
-    this.tweens.add({ targets: c, y, alpha: 1, duration: 180, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: c, y, alpha: 1, duration: 160, ease: 'Quad.easeOut' });
   }
 
-  /** После любого шага сессии: показать действие соперника (с приметой), вскрытие и кнопки. */
-  private afterAction(): void {
-    const s = this.s;
-    this.setBusy(true);
-    this.updateInfo();
-    const oa = s.lastOppAction;
-    if (oa && oa !== this.shownOpp) {
-      this.shownOpp = oa;
-      const show = () => {
-        this.portrait.tell(false);
-        this.oppLabel.setText(this.oppText(oa));
-        if (oa.kind === 'bet' || oa.kind === 'raise' || oa.kind === 'call') Sound.chips();
-        this.updateInfo();
-        this.wait(450, () => this.afterAction());
-      };
-      if (oa.tell) {
-        this.portrait.tell(true);
-        const tellLine = this.voice('tell');
-        if (tellLine) this.oppLabel.setText(tellLine);
-        this.tweens.add({ targets: this.portrait, x: W / 2 + 2, duration: 50, yoyo: true, repeat: 3 });
-        this.wait(600, show);
-      } else show();
+  /** Главный цикл: проиграть следующее событие журнала → ход ИИ → ход героя → конец раздачи. */
+  private step(): void {
+    const h = this.h;
+    if (!h || this.returned) return;
+    if (this.evIdx < h.events.length) {
+      const ev = h.events[this.evIdx++];
+      this.wait(this.playEvent(ev, h), () => this.step());
       return;
     }
-    if (s.result && s.result !== this.shownResult) {
-      this.shownResult = s.result;
-      this.resultAnim();
-      return;
-    }
-    this.setBusy(false);
-    this.showControls();
+    if (h.street === 'done') { this.handOver(); return; }
+    if (h.toAct === 0) { this.heroTurn(); return; }
+    this.aiTurn(h.toAct);
   }
 
-  private oppText(oa: OppAction): string {
-    const who = this.s.table.name;
-    switch (oa.kind) {
-      case 'check': return fmt(P.oppChecks, { who });
-      case 'bet': return fmt(P.oppBets, { who, v: oa.amount });
-      case 'call': return fmt(P.oppCalls, { who });
-      case 'raise': return fmt(P.oppRaises, { who, v: oa.amount });
-      default: return fmt(P.oppFolds, { who });
-    }
+  private actionText(ev: Extract<HEvent, { t: 'action' }>, prevBet: number): string {
+    if (ev.kind === 'fold') return P.fold;
+    if (ev.kind === 'check') return P.check;
+    if (ev.allIn) return fmt(P.allInN, { n: ev.to });
+    if (ev.kind === 'call') return fmt(P.call, { n: ev.to - prevBet });
+    if (ev.kind === 'bet') return fmt(P.bet, { n: ev.to });
+    return fmt(P.raise, { n: ev.to });
   }
 
-  private actionLabel(a: PokerAction): string {
-    if (a.capped && a.pay > 0) return fmt(P.allIn, { v: a.pay });
-    switch (a.kind) {
-      case 'check': return P.check;
-      case 'bet': return fmt(P.bet, { v: a.pay });
-      case 'call': return fmt(P.call, { v: a.pay });
-      case 'raise': return fmt(P.raise, { v: a.to - this.s.roundBase });
-      default: return P.fold;
-    }
+  private collect(): void {
+    const sum = this.dBet.reduce((a, b) => a + b, 0);
+    if (sum > 0) Sound.chips();
+    this.dPot += sum;
+    this.dBet = this.dBet.map(() => 0);
   }
 
-  private showControls(): void {
-    const s = this.s;
-    this.myLabel.setText('');
-    switch (s.state) {
-      case 'bet1':
-      case 'bet2':
-        this.setButtons(s.legalActions().map((a) => ({ label: this.actionLabel(a), on: () => this.act(a.kind) })));
-        break;
-      case 'draw':
-        this.myLabel.setText(fmt(P.drawHint, { n: POKER.rules.maxDraw }));
-        this.refreshDrawButtons();
-        break;
-      case 'handEnd':
-        this.showResultLabels();
-        this.setButtons([
-          { label: P.next, on: () => this.nextHand() },
-          { label: P.leave, on: () => { this.s.leave(); this.showControls(); } },
-        ]);
-        break;
-      case 'visitEnd': {
-        this.showResultLabels();
-        // визит окончен до первой раздачи (не хватило золота) — показать причину и по центру
-        if (!s.result && s.endReason === 'cap') this.oppLabel.setText(P.capReached);
-        this.updateInfo();
-        this.setButtons([{ label: STR.ok, on: () => this.exit() }]);
-        break;
+  /** Отрисовать событие, вернуть длительность паузы после него (мс). */
+  private playEvent(ev: HEvent, h: HandState): number {
+    switch (ev.t) {
+      case 'blind':
+        this.dStack[ev.seat] -= ev.amount;
+        this.dBet[ev.seat] += ev.amount;
+        this.drawAll();
+        return 120;
+      case 'action': {
+        const s = this.seats[ev.seat];
+        const prev = this.dBet[ev.seat];
+        s.bubble.setText(this.actionText(ev, prev));
+        s.portrait?.tell(false);
+        if (ev.kind === 'fold') {
+          s.cards.forEach((c) => c.setAlpha(0.3));
+          s.portrait?.setAlpha(0.6);
+          if (ev.seat === 0) { this.fast = true; this.setSpeed(3); }
+        } else if (ev.kind !== 'check') {
+          this.dStack[ev.seat] -= ev.to - prev;
+          this.dBet[ev.seat] = ev.to;
+          Sound.chips();
+        }
+        this.drawAll();
+        return 300;
       }
+      case 'collect':
+        this.collect();
+        this.seats.forEach((s, i) => { if (!h.players[i].folded) s.bubble.setText(''); });
+        this.drawAll();
+        return 200;
+      case 'street': {
+        const from = ev.street === 'flop' ? 0 : ev.street === 'turn' ? 3 : 4;
+        ev.cards.forEach((card, k) => this.wait(ms('deal') * k, () => {
+          Sound.cardDeal(k);
+          const c = this.board[from + k];
+          c.setFace(card);
+          this.flyIn(c, -20);
+        }));
+        this.status.setText((P.streets as Record<string, string>)[ev.street] ?? '');
+        const me = h.players[0];
+        const shown = from + ev.cards.length;
+        if (me.inHand && !me.folded) this.seats[0].hand.setText(handName(best7([...me.hole, ...h.board.slice(0, shown)])));
+        this.drawAll();
+        // олл-ин без торгов: следующая запись — снова «collect»
+        const next = h.events[this.evIdx];
+        const runout = !next || next.t === 'collect' || next.t === 'showdown';
+        return ms('deal') * ev.cards.length + ms(runout ? 'runout' : 'street');
+      }
+      case 'showdown': {
+        this.collect();
+        this.showPots(h);
+        this.status.setText(P.streets.done);
+        const step = ms('deal') * 2 + 350;
+        ev.order.forEach((seat, k) => this.wait(step * k, () => this.reveal(seat, h)));
+        return step * ev.order.length + 200;
+      }
+      case 'award':
+        if (this.dBet.some((b) => b > 0)) { this.collect(); this.showPots(h); }
+        this.award(ev, h);
+        return ms('pot');
       default:
-        break;
+        return 0;
     }
   }
 
-  private act(kind: ActionKind): void {
-    if (this.busy) return;
-    if (kind === 'fold') this.myLabel.setText(P.youFold);
-    else if (kind !== 'check') Sound.chips();
-    this.s.act(kind);
-    this.afterAction();
-  }
-
-  private toggleMark(i: number): void {
-    if (this.busy || this.s.state !== 'draw') return;
-    if (this.marked.has(i)) this.marked.delete(i);
-    else if (this.marked.size < POKER.rules.maxDraw) this.marked.add(i);
-    else return;
-    Sound.cardSelect(this.marked.has(i));
-    this.myCards[i].setMarked(this.marked.has(i));
-    this.refreshDrawButtons();
-  }
-
-  private refreshDrawButtons(): void {
-    const n = this.marked.size;
-    this.setButtons(n > 0
-      ? [{ label: fmt(P.draw, { n }), on: () => this.doDraw() }, { label: P.standPat, on: () => { this.marked.clear(); this.myCards.forEach((c) => c.setMarked(false)); this.doDraw(); } }]
-      : [{ label: P.standPat, on: () => this.doDraw() }]);
-  }
-
-  private doDraw(): void {
-    if (this.busy) return;
-    const idx = [...this.marked];
-    this.setBusy(true);
-    this.myLabel.setText('');
-    this.s.draw(idx);
-    idx.forEach((i, k) => {
-      const c = this.myCards[i];
-      c.setMarked(false);
-      this.wait(110 * k, () => {
-        Sound.cardDeal(k);
-        c.setFace(this.s.player[i]);
-        this.flyIn(c, 60);
-      });
+  private reveal(seat: number, h: HandState): void {
+    const s = this.seats[seat];
+    const p = h.players[seat];
+    s.cards.forEach((c, r) => {
+      if (seat === 0) return;
+      Sound.cardDeal(r);
+      this.tweens.add({ targets: c, scaleX: 0, duration: 60, yoyo: true, onYoyo: () => c.setFace(p.hole[r]) });
     });
-    this.marked.clear();
-    const t = 110 * idx.length + 250;
-    this.wait(t, () => {
-      this.oppLabel.setText(fmt(P.oppDraws, { who: this.s.table.name, n: this.s.oppDrew }));
-      for (let k = 0; k < this.s.oppDrew; k++) this.wait(100 * k, () => { Sound.cardDeal(k); this.flyIn(this.oppCards[4 - k], -40); });
-      this.wait(800, () => this.afterAction());
-    });
+    s.bubble.setText('');
+    s.hand.setText(handName(best7([...p.hole, ...h.board])));
   }
 
-  private resultAnim(): void {
-    const r = this.s.result!;
-    const flip = r.showdown ? 120 : 0;
-    if (r.showdown) {
-      this.oppCards.forEach((c, i) => this.wait(flip * i, () => {
-        Sound.cardDeal(i);
-        this.tweens.add({ targets: c, scaleX: 0, duration: 50, yoyo: true, onYoyo: () => c.setFace(this.s.opp[i]) });
-      }));
+  private showPots(h: HandState): void {
+    if (h.pots.length <= 1) return;
+    const lines = h.pots.map((pt, k) => pt.refund ? fmt(P.refund, { n: pt.amount }) : k === 0 ? fmt(P.pot, { n: pt.amount }) : fmt(P.sidePot, { k, n: pt.amount }));
+    this.potText.setText(lines.join('\n'));
+    this.potIcon.setX(W / 2 - this.potText.width / 2 - 12);
+  }
+
+  private award(ev: Extract<HEvent, { t: 'award' }>, h: HandState): void {
+    const share = Math.floor(ev.amount / ev.winners.length);
+    let odd = ev.amount - share * ev.winners.length;
+    for (const w of ev.winners) { this.dStack[w] += share + (odd > 0 ? 1 : 0); if (odd > 0) odd--; }
+    this.dPot = Math.max(0, this.dPot - ev.amount);
+    // подсветка: лучшая пятёрка победителя (карты на руках и на борде)
+    this.seats.forEach((s) => s.cards.forEach((c) => c.setMarked(false)));
+    this.board.forEach((c) => c.setMarked(false));
+    if (h.showdown && !ev.refund) {
+      for (const w of ev.winners) {
+        const five = bestFive([...h.players[w].hole, ...h.board]);
+        h.players[w].hole.forEach((c, r) => this.seats[w].cards[r].setMarked(five.includes(c)));
+        h.board.forEach((c, k) => this.board[k].setMarked(five.includes(c)));
+      }
     }
-    this.wait(flip * 5 + 200, () => {
-      this.showResultLabels();
-      const toY = r.winner === 'player' ? L.cardsY : r.winner === 'opp' ? L.portraitY : L.potY;
-      const coin = this.add.image(W / 2 - 40, L.potY, 'icon-coin').setScale(3).setDepth(12);
-      this.tweens.add({ targets: coin, y: toY, alpha: 0, duration: 450, ease: 'Quad.easeIn', onComplete: () => coin.destroy() });
-      if (r.winner === 'player') Sound.pokerWin();
-      else if (r.winner === 'opp') Sound.pokerLose();
-      else Sound.coin();
-      if (r.jackpot > 0) Sound.cast(4);
-      this.updateInfo();
-      this.wait(650, () => {
-        this.setBusy(false);
-        this.showControls();
-      });
+    const names = ev.winners.map((w) => this.nameOf(w));
+    let line: string;
+    if (ev.refund) line = `${names[0]}: ${fmt(P.refund, { n: ev.amount })}`;
+    else if (ev.winners.length > 1) {
+      line = `${P.split}: ${names.join(', ')}`;
+      if (ev.amount % ev.winners.length) line += `\n${fmt(P.oddChip, { name: names[0] })}`;
+    } else if (h.showdown) line = fmt(P.winsHand, { name: names[0], n: ev.amount, h: handName(best7([...h.players[ev.winners[0]].hole, ...h.board])) });
+    else line = fmt(P.wins, { name: names[0], n: ev.amount });
+    this.status.setText(line);
+    const heroWon = ev.winners.includes(0);
+    if (ev.refund) Sound.chips();
+    else if (heroWon) Sound.pokerWin();
+    else if (!h.players[0].folded && h.players[0].inHand) Sound.pokerLose();
+    else Sound.chips();
+    // монета банка летит к победителю
+    const w0 = this.seats[ev.winners[0]];
+    const coin = this.add.image(W / 2, 242, 'icon-coin').setScale(3).setDepth(12);
+    this.tweens.add({ targets: coin, x: w0.x, y: w0.y, alpha: 0, duration: 450, ease: 'Quad.easeIn', onComplete: () => coin.destroy() });
+    this.drawAll();
+    if (h.pots.length > 1) this.showPots(h);
+  }
+
+  // ---------------------------------------------------------------- ходы
+
+  private aiTurn(seat: number): void {
+    const h = this.h!;
+    const v = this.v!;
+    const s = this.seats[seat];
+    s.bubble.setText(P.think);
+    const think = Phaser.Math.FloatBetween(T.thinkMin, T.thinkMax) * 1000;
+    this.wait(think, () => {
+      const d = aiDecide(h, seat, v.styles[seat], Math.random);
+      const go = () => {
+        if (act(h, seat, d.action)) act(h, seat, legal(h, seat).check ? { kind: 'check' } : { kind: 'fold' });
+        this.step();
+      };
+      if (d.tell) {
+        s.portrait?.tell(true);
+        const line = this.voice(seat, 'tell');
+        if (line) this.status.setText(line);
+        this.tweens.add({ targets: s.portrait, x: s.x + 2, duration: 50, yoyo: true, repeat: 3 });
+        this.wait(600, go);
+      } else go();
     });
   }
 
-  private showResultLabels(): void {
-    const r = this.s.result;
-    if (!r) return;
-    const who = this.s.table.name;
-    if (r.showdown && r.playerHand && r.oppHand) {
-      this.oppLabel.setText(fmt(P.oppHand, { who, h: handName(r.oppHand.cat) }));
-      this.myLabel.setText(fmt(P.youHand, { h: handName(r.playerHand.cat) }));
-    } else if (r.folded === 'opp') this.oppLabel.setText(fmt(P.oppFolds, { who }));
-    else if (r.folded === 'player') this.myLabel.setText(P.youFold);
-    let line = r.winner === 'player' ? fmt(P.youWin, { v: r.delta }) : r.winner === 'opp' ? P.youLose : P.split;
-    if (r.jackpot > 0) line += `\n${fmt(P.jackpot, { v: r.jackpot })}`;
-    const quip = r.winner === 'player' ? this.voice('win') : r.winner === 'opp' ? this.voice('lose') : '';
-    if (quip) line += `\n${quip}`;
-    this.potCoin.setVisible(false);
-    this.potLabel.setVisible(true).setOrigin(0.5, 0.5).setX(W / 2).setText(line);
+  private heroTurn(): void {
+    const h = this.h!;
+    this.setSpeed(1);
+    this.busy(false);
+    this.seats[0].bubble.setText('');
+    this.amount = legal(h, 0).minBetOrRaiseTo;
+    this.renderHeroRow();
   }
 
-  private nextHand(): void {
-    if (this.busy) return;
-    this.s.nextHand();
-    if (this.s.state === 'visitEnd') { this.showControls(); return; }
-    this.shownOpp = null;
-    this.dealAnim();
+  /** Сумма «до» по пресету героя (poker.json → holdem.hero.presets). */
+  private presetTo(p: string | number): number {
+    const h = this.h!;
+    const lg = legal(h, 0);
+    let to: number;
+    if (p === 'min') to = lg.minBetOrRaiseTo;
+    else if (p === 'allin') to = lg.maxTo;
+    else to = Math.round(h.currentBet + Number(p) * (potTotal(h) + lg.toCall));
+    return Phaser.Math.Clamp(to, lg.minBetOrRaiseTo, lg.maxTo);
+  }
+
+  private presetLabel(p: string | number): string {
+    if (p === 'min') return P.presetMin;
+    if (p === 'allin') return P.allIn;
+    if (Number(p) === 1) return P.presetPot;
+    const f = Number(p) === 0.5 ? '1/2' : Number(p) === 0.75 ? '3/4' : Number(p) === 0.33 ? '1/3' : String(p);
+    return fmt(P.presetFrac, { f });
+  }
+
+  private renderHeroRow(): void {
+    const h = this.h!;
+    const lg = legal(h, 0);
+    const list: { label: string; on: () => void; enabled?: boolean; w?: number }[] = [];
+    list.push({ label: P.fold, on: () => this.heroAct({ kind: 'fold' }) });
+    if (lg.check) list.push({ label: P.check, on: () => this.heroAct({ kind: 'check' }) });
+    else list.push({ label: lg.call >= h.players[0].stack ? fmt(P.allInN, { n: h.players[0].street + lg.call }) : fmt(P.call, { n: lg.call }), on: () => this.heroAct({ kind: 'call' }) });
+    if (lg.canBet || lg.canRaise) {
+      const a = this.amount;
+      const isAll = a >= lg.maxTo;
+      const main = isAll ? fmt(P.allInN, { n: lg.maxTo }) : fmt(lg.canBet ? P.bet : P.raise, { n: a });
+      const stepC = h.bb * HOLDEM.hero.stepBB;
+      const set = (x: number) => { this.amount = Phaser.Math.Clamp(x, lg.minBetOrRaiseTo, lg.maxTo); this.renderHeroRow(); };
+      const hit = (): void => this.heroAct(isAll ? { kind: 'allin' } : { kind: lg.canBet ? 'bet' : 'raise', to: a });
+      if (lg.maxTo > lg.minBetOrRaiseTo) {
+        list.push({ label: '-', on: () => set(a - stepC), enabled: a > lg.minBetOrRaiseTo, w: 28 });
+        list.push({ label: main, on: hit, w: 108 });
+        list.push({ label: '+', on: () => set(a + stepC), enabled: a < lg.maxTo, w: 28 });
+        for (const p of HOLDEM.hero.presets) {
+          const to = this.presetTo(p);
+          list.push({ label: this.presetLabel(p), on: () => set(to), enabled: to !== a });
+        }
+      } else list.push({ label: main, on: hit });
+    }
+    this.setRow(list);
+  }
+
+  private heroAct(a: HAction): void {
+    const h = this.h;
+    if (!h || h.toAct !== 0) return;
+    if (act(h, 0, a)) return;
+    this.busy(true);
+    this.step();
+  }
+
+  // ---------------------------------------------------------------- конец раздачи и визита
+
+  private handOver(): void {
+    const v = this.v!;
+    const before = v.stacks.slice();
+    const ended = endHand(v);
+    this.dStack = v.stacks.slice();
+    this.drawAll();
+    const gone = before.map((s, i) => (i > 0 && s > 0 && v.stacks[i] === 0 ? i : -1)).filter((i) => i > 0);
+    const msgs = gone.map((i) => fmt(P.oppLeaves, { name: this.nameOf(i) }));
+    gone.forEach((i) => {
+      const s = this.seats[i];
+      s.portrait?.setAlpha(0.35);
+      s.name.setAlpha(0.5);
+      s.cards.forEach((c) => c.setVisible(false));
+      s.hand.setText('');
+      s.bubble.setText('');
+    });
+    if (msgs.length) this.status.setText([this.status.text, ...msgs].join('\n'));
+    this.fast = false;
+    this.setSpeed(1);
+    this.busy(false);
+    if (ended) { this.wait(600, () => this.visitOver(ended)); return; }
+    this.updateInfo();
+    this.setRow([
+      { label: P.next, on: () => this.nextHand(), w: 150 },
+      { label: P.stand, on: () => this.visitOver(null), w: 120 },
+    ]);
+  }
+
+  private visitOver(reason: Visit['ended']): void {
+    const v = this.v!;
+    this.clearRow();
+    const chips = v.stacks[0];
+    const co = cashOut(this.tableId, chips);
+    this.payout = reason === 'busted' ? 0 : co.gold;
+    const net = this.payout - this.buyInGold;
+    const why = reason === 'busted' ? P.busted : reason === 'empty' ? P.tableEmpty : reason === 'closed' ? P.closed : '';
+    const ex = reason === 'busted' ? '' : co.tip > 0 ? fmt(P.cashOut, { g: co.gold, m: co.tip }) : fmt(P.cashOutEven, { g: co.gold });
+    const sum = net > 0 ? fmt(P.summaryWin, { v: net }) : net < 0 ? fmt(P.summaryLose, { v: -net }) : P.summaryEven;
+    const quip = this.voice(1, net > 0 ? 'win' : 'lose');
+    this.status.setText('');
+    this.panelText([why, ex, sum, quip]);
+    game.gold += this.payout;
+    this.refreshBar();
+    this.setRow([{ label: STR.ok, on: () => this.exit(), w: 120 }]);
   }
 
   private exit(): void {
     if (this.returned) return;
     this.returned = true;
-    this.updateInfo();
-    const ret: PokerReturn = { eventId: this.data0.eventId, optionIndex: this.data0.optionIndex, total: this.s.total };
+    const total = this.v ? this.payout - this.buyInGold : 0;
+    const ret: PokerReturn = { eventId: this.data0.eventId, optionIndex: this.data0.optionIndex, total };
     fadeTo(this, 'Encounter', { poker: ret });
   }
 }

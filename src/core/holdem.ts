@@ -170,6 +170,19 @@ export function best7(cards: HCard[]): HandValue {
   rec(0, 0);
   return best!;
 }
+/** Пятёрка карт из 5–7, дающая лучшую руку (подсветка на вскрытии). */
+export function bestFive(cards: HCard[]): HCard[] {
+  const target = best7(cards).score;
+  const n = cards.length;
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let c = b + 1; c < n; c++)
+    for (let d = c + 1; d < n; d++) for (let e = d + 1; e < n; e++) {
+      const five = [cards[a], cards[b], cards[c], cards[d], cards[e]];
+      if (evaluate5(five).score === target) return five;
+    }
+  return cards.slice(0, 5);
+}
+const RANK_LABELS = (pokerJson as unknown as { deck: { rankLabels: Record<string, string> } }).deck.rankLabels;
+export const rankLabel = (r: number): string => RANK_LABELS[String(r)] ?? String(r);
 export function handName(v: HandValue): string {
   if (v.cat === 8 && v.ranks[0] === 14 && HAND_NAMES.royalName) return HAND_NAMES.royalName;
   return HAND_NAMES.list.find((h) => h.cat === v.cat)?.name ?? '';
