@@ -33,9 +33,9 @@ import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
-import { REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
+import { MARKS, boomWeight, explosionFor, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
 import { openPackCards } from '../src/core/economy';
-import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
+import type { Card, ElementId, MarksState, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,6 +59,9 @@ for (let i = 0; i < argv.length; i++) {
 const RUNS = Number(opt.runs ?? 2000);
 const SEED = Number(opt.seed ?? 1);
 const AGGR = Number(opt.aggr ?? 0.35);
+/** smart-бой: понижающий коэффициент ценности меток, оставшихся на враге (--mark-k), и штраф за взрыв 1 метки (--boom1-pen, доля). */
+const MARK_K = Number(opt['mark-k'] ?? 0.6);
+const BOOM1_PEN = Number(opt['boom1-pen'] ?? 1);
 const policyArg = opt.policy ?? 'all';
 const POLICY_NAMES = policyArg === 'all' ? ['random', 'greedy', 'smart'] : policyArg.split(',');
 
@@ -178,6 +181,7 @@ interface Stats {
   boomDmg: number;
   booms: Map<string, number>;
   marksPlaced: number;
+  boomByN: Map<number, number>;
   previewChecks: number;
   previewMismatch: number;
   previewMismatchBoom: number;
@@ -197,7 +201,7 @@ const newStats = (name: string): Stats => ({
   name, runs: 0, wins: 0, deathLayer: new Map(), battles: [], combos: new Map(), plays: 0, spellRuns: new Map(), spellAtLich: new Map(),
   lichFights: 0, lichWins: 0, forks: new Map(), nodeVisits: new Map(), fightsPerRun: [], winFights: [], eventRepeats: 0,
   runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
-  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, boomDmg: 0, booms: new Map(), marksPlaced: 0, previewChecks: 0, previewMismatch: 0, previewMismatchBoom: 0, trophies: new Map(), spellPacksSeen: 0, elemPackCards: 0,
+  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, boomDmg: 0, booms: new Map(), boomByN: new Map(), marksPlaced: 0, previewChecks: 0, previewMismatch: 0, previewMismatchBoom: 0, trophies: new Map(), spellPacksSeen: 0, elemPackCards: 0,
 });
 let FORCE_SPELL: SpellDef | null = null;
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
@@ -206,7 +210,7 @@ const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d)
 
 interface Policy {
   name: string;
-  battle: 'random' | 'greedy';
+  battle: 'random' | 'greedy' | 'smart';
   fork(st: GameState, opts: number[]): number;
   event(st: GameState, ev: EventDef): number;
   campfire(st: GameState): 'rest' | 'temper';
@@ -459,7 +463,7 @@ function smartFork(st: GameState, opts: number[], mode: 'smart' | 'avoid' | 'fig
 
 function makeSmart(name: string, mode: 'smart' | 'avoid' | 'fight', allowSpells: boolean): Policy {
   return {
-    name, battle: 'greedy',
+    name, battle: 'smart',
     fork: (st, opts) => smartFork(st, opts, mode, allowSpells),
     event: (st, ev) => smartEvent(st, ev, allowSpells),
     campfire: (st) => (st.hp < st.maxHp * 0.5 ? 'rest' : 'temper'),
@@ -500,7 +504,7 @@ const EFFECT_VALUE: Record<string, number> = { stun: 10, vuln: 3, draw: 2, clean
 interface Move { uids: number[]; val: number; lethal: boolean; skip: boolean }
 
 /** Лучший ход фазы: перебор всех наборов рун по живому превью ядра (то же, что видит игрок) + «Пропустить». */
-function bestMove(b: Battle, st: GameState): Move {
+function bestMove(b: Battle, st: GameState, smart = false): Move {
   const phase = b.phase === 'def' ? 'def' : 'atk';
   const hand = b.hand;
   let best: Move = {
@@ -539,9 +543,62 @@ function bestMove(b: Battle, st: GameState): Move {
       }
       for (const e of p.score.effects) val += (e.type === 'thorns' ? 0.3 : 0) * p.score.total + (EFFECT_VALUE[e.type] ?? 0) * 0.5;
     }
+    if (smart && !(phase === 'atk' && p.lethal)) val += markValue(b, st, phase, uids, p.score);
     if (val > best.val) best = { uids, val, lethal: phase === 'atk' && p.lethal, skip: false };
   }
   return best;
+}
+
+/** Ценность одной единицы «веса» взрыва (в очках оценки bestMove; perMark — из marks.json). */
+function boomUnit(id: string, b: Battle, phase: 'atk' | 'def'): number {
+  const def = MARKS.explosions.find((x) => x.id === id);
+  if (!def) return 0;
+  const e = def.effect as { type: string; status?: string; perMark: number };
+  switch (e.type) {
+    case 'phasePower': return e.perMark * (phase === 'atk' ? AGGR * 1.5 : 0.5);
+    case 'status': return e.status === 'burn' ? AGGR * e.perMark * 0.7 : (EFFECT_VALUE[e.status ?? ''] ?? 2) * e.perMark;
+    case 'stunScaled': return e.perMark * Math.max(10, b.projectIncoming(0));
+    case 'frozenShield': return e.perMark * 0.5;
+    case 'heal': return e.perMark;
+    default: return 0;
+  }
+}
+
+/** Часть эффекта взрыва, которую превью уже учло в оценке хода (Пар — в Силе фазы; в Защите — Гроза и Родник). */
+function boomCaptured(id: string, phase: 'atk' | 'def'): boolean {
+  const t = MARKS.explosions.find((x) => x.id === id)?.effect.type;
+  return t === 'phasePower' || (phase === 'def' && (t === 'stunScaled' || t === 'heal'));
+}
+
+/** Ожидаемая ценность N меток стихии el: лучший взрыв доступной руной-взрывателем (рука без сыгранных + колода) × вес × MARK_K. */
+function storedMarks(b: Battle, st: GameState, el: ElementId | null, n: number, played: Set<number>): number {
+  if (!el || n <= 0) return 0;
+  const pool = new Set<ElementId>();
+  for (const c of b.hand) if (!played.has(c.uid) && c.element !== el) pool.add(c.element);
+  for (const c of st.deck) if (c.element !== el) pool.add(c.element);
+  let unit = 0;
+  for (const other of pool) {
+    const x = explosionFor(el, other);
+    if (!x) continue;
+    // взрыв скорее всего случится в Атаке следующего хода — оцениваем по средней фазе
+    unit = Math.max(unit, 0.5 * (boomUnit(x.id, b, 'atk') + boomUnit(x.id, b, 'def')));
+  }
+  return unit * boomWeight(n) * MARK_K;
+}
+
+/** smart-бой: реализованная (не учтённая превью) ценность взрывов + прирост ценности меток на враге − штраф за взрыв 1 метки. */
+function markValue(b: Battle, st: GameState, phase: 'atk' | 'def', uids: number[], sc: { marksAfter: MarksState; booms: { id: string; marks: number }[] }): number {
+  const played = new Set(uids);
+  const now = b.enemy.marks;
+  let v = 0;
+  for (const x of sc.booms) {
+    const u = boomUnit(x.id, b, phase);
+    if (!boomCaptured(x.id, phase)) v += u * boomWeight(x.marks);
+    // взрыв одиночной метки, когда её можно было копить (на враге есть место и метка не под резистом)
+    if (x.marks === 1 && MARKS.limit > 1 && now.element !== b.enemy.resist) v -= BOOM1_PEN * u * (boomWeight(2) - boomWeight(1)) * MARK_K;
+  }
+  v += storedMarks(b, st, sc.marksAfter.element, sc.marksAfter.count, played) - storedMarks(b, st, now.element, now.count, new Set());
+  return v;
 }
 
 /** Случайный ход: случайные 1–4 руны в пределах энергии (или пропуск с малой вероятностью). */
@@ -579,8 +636,8 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
   let maxHit = 0;
   for (let guard = 0; guard < 400 && !b.over; guard++) {
     if (b.phase === 'atk' || b.phase === 'def') {
-      if (b.phase === 'atk' && p.battle === 'greedy') maybeReforge(b, S);
-      const mv = p.battle === 'random' ? randomMove(b) : bestMove(b, st);
+      if (b.phase === 'atk' && p.battle !== 'random') maybeReforge(b, S);
+      const mv = p.battle === 'random' ? randomMove(b) : bestMove(b, st, p.battle === 'smart');
       const phase = b.phase;
       if (mv.skip) {
         S.skips++;
@@ -595,7 +652,7 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
             && pv.score.marksAfter.element === score.marksAfter.element && pv.score.booms.length === score.booms.length
             && pv.score.booms.every((x, i) => JSON.stringify(x) === JSON.stringify(score.booms[i]));
           if (!same) { S.previewMismatch++; if (score.booms.length) S.previewMismatchBoom++; }
-          for (const x of score.booms) inc(S.booms, x.id, 1);
+          for (const x of score.booms) { inc(S.booms, x.id, 1); inc(S.boomByN, x.marks, 1); }
           for (const st2 of score.steps) if (st2.kind === 'mark') S.marksPlaced += st2.added;
         }
         if (score) {
@@ -873,6 +930,14 @@ function econLine(S: Stats): string {
 }
 
 /** Показатели для сравнения v0.7 → v0.8: стихийные артефакты, покер по слоям и доля в золоте, урон по источникам. */
+/** Распределение взрывов по числу меток N в момент взрыва. */
+function boomByNLine(S: Stats): string {
+  const tot = [...S.boomByN.values()].reduce((a, b) => a + b, 0);
+  if (!tot) return '—';
+  const avg = [...S.boomByN.entries()].reduce((a, [k, v]) => a + k * v, 0) / tot;
+  return [...S.boomByN.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => `${k}м ${pct(v, tot)}`).join(' ') + ` (ср. ${f1(avg)})`;
+}
+
 function baseLine(S: Stats): string {
   const goldBattles = S.goldWin.reduce((a, b) => a + b, 0);
   const layers = [...new Set([...S.pokerByLayer.keys()].map((k) => k.split(':')[0]))].sort((a, b) => +a - +b);
@@ -882,10 +947,11 @@ function baseLine(S: Stats): string {
   const boomN = [...S.booms.values()].reduce((a, b) => a + b, 0);
   const booms = [...S.booms.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v, boomN)}`).join(' ');
   const fights = Math.max(1, S.battles.length);
+  const byN = boomByNLine(S);
   const tro = [...S.trophies.entries()].map(([k, v]) => `${k} ${f1(v / Math.max(1, S.runs))}`).join(' ') || '0';
   const pokerPos = Math.max(0, S.pokerNet);
   const allGold = goldBattles + pokerPos;
-  return `покер / всё золото забега: ${f1(pokerPos / Math.max(1, S.runs))} / ${f1(allGold / Math.max(1, S.runs))} (${pct(pokerPos, allGold)}) | трофеи/забег: ${tro} | стих. карт в паке закл.: ${f1(S.elemPackCards / Math.max(1, S.spellPacksSeen))} (${S.spellPacksSeen} паков) | взрывы: доля урона ${pct(S.boomDmg, dmgTot)}, ${f1(boomN / fights)}/бой (${booms || '—'}), меток ${f1(S.marksPlaced / fights)}/бой | превью≠факт ${S.previewMismatch}/${S.previewChecks} (со взрывом ${S.previewMismatchBoom}) | стих. артефакт: в ${pct(S.elemRuns, S.runs)} забегов, доля побед с ним ${pct(S.elemWins, S.wins)} (винрейт с ним ${pct(S.elemWins, S.elemRuns)}) | покер: ${pk}; net покера ${f1(S.pokerNet / Math.max(1, S.runs))}/забег, доля в золоте ${pct(Math.max(0, S.pokerNet), goldBattles + Math.max(0, S.pokerNet))} | урон по врагу: ${dmg}`;
+  return `покер / всё золото забега: ${f1(pokerPos / Math.max(1, S.runs))} / ${f1(allGold / Math.max(1, S.runs))} (${pct(pokerPos, allGold)}) | трофеи/забег: ${tro} | стих. карт в паке закл.: ${f1(S.elemPackCards / Math.max(1, S.spellPacksSeen))} (${S.spellPacksSeen} паков) | взрывы: доля урона ${pct(S.boomDmg, dmgTot)}, ${f1(boomN / fights)}/бой (${booms || '—'}), меток ${f1(S.marksPlaced / fights)}/бой, по числу меток ${byN} | превью≠факт ${S.previewMismatch}/${S.previewChecks} (со взрывом ${S.previewMismatchBoom}) | стих. артефакт: в ${pct(S.elemRuns, S.runs)} забегов, доля побед с ним ${pct(S.elemWins, S.wins)} (винрейт с ним ${pct(S.elemWins, S.elemRuns)}) | покер: ${pk}; net покера ${f1(S.pokerNet / Math.max(1, S.runs))}/забег, доля в золоте ${pct(Math.max(0, S.pokerNet), goldBattles + Math.max(0, S.pokerNet))} | урон по врагу: ${dmg}`;
 }
 
 const SUMMARY_HEAD = ['| Политика | Винрейт | Боёв за забег | Слизень ход. | Гоблин | Волк | Призрак | Лич | Дошли до Лича | Победа над Личем | Закл. в конце |', '|---|---|---|---|---|---|---|---|---|---|---|'];
