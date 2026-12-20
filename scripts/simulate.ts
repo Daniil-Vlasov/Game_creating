@@ -28,6 +28,7 @@ import spellsJson from '../src/data/spells.json';
 import statusesJson from '../src/data/statuses.json';
 import economyJson from '../src/data/economy.json';
 import { Battle } from '../src/core/battle';
+import type { BEvent } from '../src/core/battle';
 import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { rollOption } from '../src/core/dice';
@@ -169,12 +170,15 @@ interface Stats {
   /** Покер в таверне: визитов и суммарный итог (золото). */
   pokerVisits: number;
   pokerNet: number;
+  pokerByLayer: Map<string, number>; // v0.8 база: визиты/net по слою таверны (ключи `${layer}:n`, `${layer}:net`)
+  dmgSrc: Map<string, number>; // урон по врагу по источникам: strike (удар рунами) / blast / thorns / reflect / burn
+  elemRuns: number; elemWins: number; // забеги, где был хотя бы один стихийный артефакт (spell.element)
 }
 const newStats = (name: string): Stats => ({
   name, runs: 0, wins: 0, deathLayer: new Map(), battles: [], combos: new Map(), plays: 0, spellRuns: new Map(), spellAtLich: new Map(),
   lichFights: 0, lichWins: 0, forks: new Map(), nodeVisits: new Map(), fightsPerRun: [], winFights: [], eventRepeats: 0,
   runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
-  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0,
+  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0,
 });
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
 
@@ -345,7 +349,7 @@ function optionEV(st: GameState, o: EventOption, allowSpells: boolean): number {
  * ядра со стилем rock (тайтовый) за себя; визит до конца по правилам 1.3 (без досрочного вставания).
  * net = выплата − бай-ин.
  */
-function pokerVisit(st: GameState, table: string, S: Stats): void {
+function pokerVisit(st: GameState, table: string, S: Stats, layer = -1): void {
   const ci = holdemBuyIn(table, st.gold);
   if (!ci.canSit) return;
   st.gold -= ci.buyInGold;
@@ -363,6 +367,8 @@ function pokerVisit(st: GameState, table: string, S: Stats): void {
   st.gold += payout;
   S.pokerVisits++;
   S.pokerNet += payout - ci.buyInGold;
+  inc(S.pokerByLayer, `${layer}:n`);
+  inc(S.pokerByLayer, `${layer}:net`, payout - ci.buyInGold);
 }
 
 function smartEvent(st: GameState, ev: EventDef, allowSpells: boolean): number {
@@ -537,6 +543,7 @@ function maybeReforge(b: Battle, S: Stats): void {
 interface BattleOut { won: boolean; turns: number; heroDmg: number; maxHit: number; b: Battle }
 
 function battle(st: GameState, p: Policy, S: Stats): BattleOut {
+  const src = (evs: BEvent[]) => { for (const e of evs) { if (e.k === 'strike') inc(S.dmgSrc, 'strike', e.damage); else if (e.k === 'enemyDamage') inc(S.dmgSrc, e.source, e.amount); } };
   const b = new Battle(st, st.enemy, () => rng());
   b.start();
   let maxHit = 0;
@@ -547,20 +554,23 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
       const phase = b.phase;
       if (mv.skip) {
         S.skips++;
-        b.skip();
+        src(b.skip());
       } else {
-        const { score } = b.commit(mv.uids);
+        const { score, events } = b.commit(mv.uids);
+        src(events);
         if (score) {
           S.plays++;
           const key = score.reaction.id;
           const cs = S.combos.get(key) ?? { nAtk: 0, nDef: 0, atk: 0, def: 0 };
           if (phase === 'atk') { cs.nAtk++; cs.atk += score.total; } else { cs.nDef++; cs.def += score.total; }
           S.combos.set(key, cs);
-        } else b.skip(); // страховка: недопустимый ход не должен зациклить бой
+        } else src(b.skip()); // страховка: недопустимый ход не должен зациклить бой
       }
     } else if (b.phase === 'enemy') {
       let acc = 0;
-      for (const ev of b.finishTurn()) {
+      const fe = b.finishTurn();
+      src(fe);
+      for (const ev of fe) {
         if (ev.k === 'hit') acc += ev.damage;
         if (ev.k === 'steal' && ev.gold > 0) { /* золото уже списано ядром */ }
       }
@@ -579,7 +589,8 @@ function runOnce(p: Policy, S: Stats): void {
   let fights = 0;
   let repeated = false;
   let deathAt: string | null = null;
-  const noteSpells = () => st.spells.forEach((s) => everSpells.add(s.id));
+  let hadElem = false;
+  const noteSpells = () => st.spells.forEach((s) => { everSpells.add(s.id); if ((s as SpellDef & { element?: string }).element) hadElem = true; });
 
   for (let layer = 0; layer < st.routeLength; layer++) {
     if (st.needsChoice) {
@@ -631,7 +642,7 @@ function runOnce(p: Policy, S: Stats): void {
       const ev = eventById(node.id);
       const o = ev.options[p.event(st, ev)];
       if (o.cost) st.gold -= o.cost;
-      if (o.minigame?.type === 'poker') pokerVisit(st, o.minigame.table, S);
+      if (o.minigame?.type === 'poker') pokerVisit(st, o.minigame.table, S, layer);
       st.applyOutcome(rollOption(o, Math.random).result); // кубик / шанс — сидированный Math.random
       noteSpells();
       if (st.hp <= 0) { deathAt = `${layer}:event:${ev.id}`; S.eventDeaths++; break; }
@@ -650,6 +661,7 @@ function runOnce(p: Policy, S: Stats): void {
   const won = deathAt === null;
   if (won) { S.wins++; S.winFights.push(fights); } else inc(S.deathLayer, deathAt!);
   S.fightsPerRun.push(fights);
+  if (hadElem) { S.elemRuns++; if (won) S.elemWins++; }
   if (repeated) { S.runsWithRepeat++; if (won) S.winsWithRepeat++; }
   S.goldAtEnd.push(st.gold);
   S.spellsAtEnd.push(st.spells.length);
@@ -818,6 +830,16 @@ function econLine(S: Stats): string {
   return `gold/win ${f1(mean(S.goldWin))} [reward ${part('reward')} tempo ${part('tempo')} unhurt ${part('unhurt')} over ${part('overkill')} variety ${part('variety')} spells ${part('spells')} interest ${part('interest')}] | packs/run spell ${buy('spell')} rare ${buy('spellRare')} mastery ${buy('mastery')} rune ${buy('rune')} reroll ${per(S.packRerolls)} | masteryUp ${per(S.masteryUp)} practice ${per(S.practiceUp)} gold@end ${f1(mean(S.goldAtEnd))} | poker ${per(S.pokerVisits)}/run net ${f1(S.pokerNet / Math.max(1, S.pokerVisits))}`;
 }
 
+/** Показатели для сравнения v0.7 → v0.8: стихийные артефакты, покер по слоям и доля в золоте, урон по источникам. */
+function baseLine(S: Stats): string {
+  const goldBattles = S.goldWin.reduce((a, b) => a + b, 0);
+  const layers = [...new Set([...S.pokerByLayer.keys()].map((k) => k.split(':')[0]))].sort((a, b) => +a - +b);
+  const pk = layers.map((l) => { const n = S.pokerByLayer.get(`${l}:n`) ?? 0; return `сл.${l} ${n} виз. net ${f1((S.pokerByLayer.get(`${l}:net`) ?? 0) / Math.max(1, n))}`; }).join(', ') || 'нет визитов';
+  const dmgTot = [...S.dmgSrc.values()].reduce((a, b) => a + b, 0);
+  const dmg = [...S.dmgSrc.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v, dmgTot)}`).join(' ');
+  return `стих. артефакт: в ${pct(S.elemRuns, S.runs)} забегов, доля побед с ним ${pct(S.elemWins, S.wins)} (винрейт с ним ${pct(S.elemWins, S.elemRuns)}) | покер: ${pk}; net покера ${f1(S.pokerNet / Math.max(1, S.runs))}/забег, доля в золоте ${pct(Math.max(0, S.pokerNet), goldBattles + Math.max(0, S.pokerNet))} | урон по врагу: ${dmg}`;
+}
+
 const SUMMARY_HEAD = ['| Политика | Винрейт | Боёв за забег | Слизень ход. | Гоблин | Волк | Призрак | Лич | Дошли до Лича | Победа над Личем | Закл. в конце |', '|---|---|---|---|---|---|---|---|---|---|---|'];
 
 // ---------------------------------------------------------------- main
@@ -845,6 +867,7 @@ if (opt.brief === 'true') {
     const d = (id: string) => { const b = S.battles.filter((x) => x.enemy === id); return pct(b.filter((x) => !x.won).length, b.length); };
     console.log(`${S.name.padEnd(14)} win ${pct(S.wins, S.runs).padStart(6)} | turns sl ${t('slime')} gob ${t('goblin')} wolf ${t('wolf')} wr ${t('wraith')} lich ${t('lich')} | death% sl ${d('slime')} gob ${d('goblin')} wolf ${d('wolf')} wr ${d('wraith')} lich ${d('lich')} | reachLich ${pct(S.lichFights, S.runs)} fights ${f1(mean(S.fightsPerRun))} spells@wolf ${f1(mean(S.battles.filter((b) => b.enemy === 'wolf').map((b) => b.spells)))} @lich ${f1(mean(S.battles.filter((b) => b.enemy === 'lich').map((b) => b.spells)))} dmg@lich ${f1(mean(S.battles.filter((b) => b.enemy === 'lich').map((b) => b.heroDmg)))}`);
     console.log(`${''.padEnd(14)} ${econLine(S)}`);
+    console.log(`${''.padEnd(14)} ${baseLine(S)}`);
   }
   if (sets.length || BANNED.length) console.log(`  --set ${sets.join(' ')} ${BANNED.length ? '--ban ' + BANNED.join(',') : ''}`);
 } else {
@@ -859,6 +882,7 @@ if (opt.brief === 'true') {
     lines.push(`## Политика \`${S.name}\``, '');
     lines.push(`Винрейт **${pct(S.wins, S.runs)}** · боёв за забег ${f1(mean(S.fightsPerRun))} (у победителей ${f1(mean(S.winFights))}) · смертей в бою ${S.battleDeaths}, на событиях ${S.eventDeaths} · Переплавок на бой ${f1(S.reforgesUsed / Math.max(1, S.battles.length))} · пропусков фаз на бой ${f1(S.skips / Math.max(1, S.battles.length))} · HP перед Личем ${f1(mean(S.hpAtLich))} · подмены повторных событий: ${pct(S.runsWithRepeat, S.runs)} забегов (винрейт в них ${pct(S.winsWithRepeat, S.runsWithRepeat)}).`, '');
     lines.push(`Экономика: ${econLine(S)}`, '');
+    lines.push(`База v0.8: ${baseLine(S)}`, '');
     lines.push('### Где умирают', '', ...deathHist(S), '');
     lines.push('### Враги', '', ...enemyTable(S), '');
     lines.push('### Реакции', '', ...comboTable(S), '');
