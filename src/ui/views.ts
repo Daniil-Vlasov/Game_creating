@@ -22,6 +22,29 @@ export interface CardView extends Phaser.GameObjects.Container {
 const ELEMENT_INK: Record<string, string> = { fire: '#f49058', air: '#9cd8f0', earth: '#dcb070', water: '#80b0f4' };
 
 /**
+ * Чернила глифа Press Start 2P в ячейке 8 px: [первая, последняя] закрашенная колонка (по умолчанию 0..6).
+ * Нужны, чтобы центрировать и прижимать текст по чернилам, а не по ячейкам (точка в «Сплоч.» — узкая).
+ */
+const INK: Record<string, [number, number]> = { '.': [2, 3], ',': [2, 3], '1': [1, 6], 'Г': [1, 6], 'Т': [1, 6], 'г': [1, 6], 'т': [1, 6], 'Д': [0, 7], 'Щ': [0, 7], 'д': [0, 7], 'щ': [0, 7] };
+const ink = (ch: string): [number, number] => INK[ch] ?? [0, 6];
+/** Сдвиг (в игровых px) центра текста к центру чернил: строка кеглем size, origin 0.5. */
+function inkShift(s: string, size: number): number {
+  if (!s) return 0;
+  const k = size / 8, n = s.length;
+  const l = ink(s[0])[0] * k, r = (8 * (n - 1) + ink(s[n - 1])[1] + 1) * k;
+  return Math.round((8 * n * k) / 2 - (l + r) / 2);
+}
+/** Первая колонка чернил строки (для выравнивания по левому краю). */
+const inkLeft = (s: string, size: number) => (s ? ink(s[0])[0] * (size / 8) : 0);
+
+/** Центрированный по чернилам текст: при каждом setText пересчитывает x от опорной точки cx. */
+function inkCentered(t: PixText, cx: number, size: number): PixText {
+  const set = t.setText.bind(t);
+  t.setText = (v: string | string[]) => { set(v); t.x = cx + inkShift(t.text, size); return t; };
+  return t.setText(t.text);
+}
+
+/**
  * Руна-карта 56×84 (иерархия: Сила → стихия → имя):
  * крупная Сила (16 px) на плашке цвета стихии, гнездо с иконкой стихии и знаком Атака/Щит,
  * подпись стихии цветом стихии, зона свойства (v0.4), имя руны на тёмной ленте.
@@ -37,13 +60,17 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   const trimKey = `card-trim-${card.rarity ?? 'common'}`;
   const trim = scene.textures.exists(trimKey) ? [scene.add.image(0, 0, trimKey)] : [];
   const aff = scene.add.image(16, top + L.socketY - 4, isAttackElement(card.element) ? 'icon-intent-attack' : 'icon-intent-block');
-  const powerText = txt(scene, -CARD_W / 2 + 6, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 2);
-  const caption = txt(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10');
-  const propText = txt(scene, 0, top + L.propY, '', FS.body, '#c2b296').setVisible(false);
+  // Сила прижата по чернилам к x=7 от края карты: «12» кончается на 37-м px, камень цены начинается с 40-го
+  const powerText = txt(scene, 0, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 2);
+  const setPower = powerText.setText.bind(powerText);
+  powerText.setText = (v: string | string[]) => { setPower(v); powerText.x = -CARD_W / 2 + 7 - inkLeft(powerText.text, FS.title); return powerText; };
+  powerText.setText(String(card.power));
+  const caption = inkCentered(txt(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10'), 0, FS.body);
+  const propText = inkCentered(txt(scene, 0, top + L.propY, '', FS.body, '#c2b296'), 0, FS.body).setVisible(false);
   const runeName = runeByRank(card.rank)?.name ?? STR.runeFallback;
-  const name = txt(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#f2dfb8');
-  // Камень энергии (v0.4): правый верх плашки
-  const costGem = scene.add.container(CARD_W / 2 - 11, top + L.headerTop + L.headerH / 2).setVisible(false);
+  const name = inkCentered(txt(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#f2dfb8'), 0, FS.body);
+  // Камень энергии (v0.4): посажен на правую оправу (центр в 47 px от левого края) — не теснит двузначную Силу
+  const costGem = scene.add.container(CARD_W / 2 - 9, top + L.headerTop + L.headerH / 2).setVisible(false);
   costGem.add([scene.add.image(0, 0, 'card-cost-gem'), txt(scene, 1, 1, '', FS.body, '#ffffff').setStroke('#0a1a34', 2)]);
   c.add([glow, bg, ...trim, aff, powerText, caption, propText, name, costGem]);
   c.card = card;
@@ -76,7 +103,7 @@ export function miniCardView(scene: Phaser.Scene, x: number, y: number, card: Ca
   c.add(scene.add.image(0, 0, `card-mini-${card.element}`));
   const trimKey = `card-mini-trim-${card.rarity ?? 'common'}`;
   if (scene.textures.exists(trimKey)) c.add(scene.add.image(0, 0, trimKey));
-  c.add(txt(scene, 0, -MINI_H / 2 + 14, String(card.power), FS.title, '#fff6dc').setStroke('#1a0e0a', 2));
+  c.add(inkCentered(txt(scene, 0, -MINI_H / 2 + 14, String(card.power), FS.title, '#fff6dc').setStroke('#1a0e0a', 2), 0, FS.title));
   c.setSize(MINI_W, MINI_H);
   return c;
 }

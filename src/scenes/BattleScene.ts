@@ -270,7 +270,7 @@ export class BattleScene extends Phaser.Scene {
     this.warnText = txt(this, W / 2, 222, '', FS.body, '#ff8a8a', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
 
     // Колода и кнопки: Переплавка (до Атаки), Пропустить фазу, Ударить / Защититься
-    this.add.image(36, HAND_Y, 'card-back').setScale(0.8);
+    this.add.image(36, HAND_Y, 'card-back-deck'); // 44×66, масштаб 1
     this.deckText = txt(this, 36, HAND_Y + 40, '', FS.body, '#fff4d0').setStroke('#000000', 2);
     this.reforgeBtn = button(this, 96, 380, 140, 28, STR.v2.reforge, () => this.onReforgeButton());
     this.skipBtn = button(this, 252, 380, 140, 28, STR.v2.skipPhase, () => void this.onSkip());

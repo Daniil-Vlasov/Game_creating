@@ -35,12 +35,13 @@ const BASALT = { top: 0x3a3640, mid: 0x2e2a33, low: 0x221f27, chip: 0x4c4754 };
 interface Metal { hi: number; mid: number; lo: number }
 /** Металл оправы по редкости — приглушённый, без радуги. */
 export const TRIM_METAL: Record<string, Metal> = {
-  common: { hi: 0x7a7582, mid: 0x4a4652, lo: 0x28252e }, // чёрное железо
-  uncommon: { hi: 0x8e9a70, mid: 0x5a6646, lo: 0x2e3624 }, // бронза с патиной
-  rare: { hi: 0x8ea6c6, mid: 0x4c6286, lo: 0x26324a }, // воронёная сталь
-  epic: { hi: 0xa486c2, mid: 0x5e467a, lo: 0x30243f }, // аметистовое железо
-  legendary: { hi: 0xe6c674, mid: 0xa47e32, lo: 0x56401a }, // старое золото
-  cursed: { hi: 0xb04848, mid: 0x6a1a22, lo: 0x30080e }, // кровавое железо
+  // v0.8.2: металлы разведены по светлоте и теплу, чтобы читаться издали (без радуги)
+  common: { hi: 0x6a6470, mid: 0x3c3842, lo: 0x1e1c22 }, // чёрное железо: самое тёмное
+  uncommon: { hi: 0xe0a060, mid: 0x9a5c2a, lo: 0x4a2810 }, // тёплая бронза (медно-рыжая)
+  rare: { hi: 0xf0f4f8, mid: 0xa4aebc, lo: 0x4a5260 }, // светлая полированная сталь: почти белый блик, нейтральный серый
+  epic: { hi: 0xc496f0, mid: 0x7444a8, lo: 0x341c52 }, // аметистовое железо
+  legendary: { hi: 0xfff0a0, mid: 0xd8a830, lo: 0x6a4a10 }, // старое золото: жёлтое, светлее бронзы
+  cursed: { hi: 0xe05050, mid: 0x7a1420, lo: 0x2c040a }, // кровавое железо
 };
 
 // ---------------------------------------------------------------- знаки стихий 15×15 (ручные карты)
@@ -91,26 +92,28 @@ const SIGNS: Record<string, { rows: string[]; pal: Record<string, number> }> = {
     pal: { o: 0x0c2230, d: 0x3a7a96, m: 0x6ab0d0, l: 0xa8def2, h: 0xf0fcff },
   },
   earth: {
+    // v0.8.2: заснеженный пик с двумя отрогами, свет слева / тень справа, на тёмном склоне — жила раскалённой руды;
+    // силуэт вписан в круг r≈8.5 — не срезается безелем и в мини-гнезде (r 10)
     rows: [
       '.................',
-      '......o..........',
-      '.....oho.........',
-      '.....oho.........',
-      '....ohlmo...o....',
-      '....ohlmo..olo...',
-      '...ohllmdo.olo...',
-      '...ohlmmdoomldo..',
-      '..ohllmmddmmlddo.',
-      '..ohllmmddmmlddo.',
-      '.ollllmmdddmmlddo',
-      '.ollllmmdddmmlddo',
-      'olllllmmddddmlddo',
-      'ollmllmmddddmmddo',
-      '.ooooooooooooooo.',
+      '........o........',
+      '.......oho.......',
+      '.......ohlo......',
+      '......ohhlo......',
+      '......ohhllo.....',
+      '.....olhhldo.o...',
+      '.....ollhmddoho..',
+      '..o.olllhmddohlo.',
+      '.oho.olllmdgdolmo',
+      '.olmollllmdgdomdo',
+      '.omolllllmddgdodo',
+      '..olllllllmgddoo.',
+      '..ollmllllmdgdo..',
+      '..ooooooooooooo..',
       '.................',
       '.................',
     ],
-    pal: { o: 0x1c1208, d: 0x5a3a18, m: 0x8e6632, l: 0xc49c5a, h: 0xf2dca0 },
+    pal: { o: 0x1a0e06, d: 0x5e381a, m: 0xa47038, l: 0xf0c472, h: 0xfff6dc, g: 0xffaa2c },
   },
   water: {
     rows: [
@@ -173,29 +176,37 @@ function depthMap(W: number, H: number, cut = 3): Int16Array {
   return d;
 }
 
+/** Прямоугольник, где оправа «утоплена»: остаются только слои глубины ≤ keep (1 — контур, 2 — внешняя полоса металла). */
+interface Hole { x0: number; y0: number; x1: number; y1: number; keep: number }
+const inHole = (holes: readonly Hole[], x: number, y: number): Hole | undefined =>
+  holes.find((h) => x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1);
+
 /**
  * Оправа: контур, кованая полоса 2 px (свет сверху-слева), внутренняя тень; угловые скобы с заклёпками.
  * trimOnly — рисовать только металл редкости (оверлей поверх базовой карты).
+ * holes — места, где поверх оправы лежат плашки с текстом (оправа там тоньше, скоб нет).
  */
-function ironFrame(p: Pix, W: number, H: number, m: Metal, trimOnly: boolean): void {
+function ironFrame(p: Pix, W: number, H: number, m: Metal, trimOnly: boolean, holes: readonly Hole[] = []): void {
   const d = depthMap(W, H);
   const lit = (x: number, y: number) => x + y < (W + H) / 2 ? (y < 3 || x < 3) : !(y > H - 4 || x > W - 4);
-  if (!trimOnly) {
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const k = d[y * W + x];
-      if (k === 1) p.px(x, y, OUT);
-      else if (k === 2 || k === 3) {
-        const L = lit(x, y);
-        let c = k === 2 ? (L ? m.hi : m.mid) : (L ? m.mid : m.lo);
-        // кованые вмятины: редкие тёмные штрихи вдоль полосы
-        if (k === 3 && (x * 7 + y * 3) % 23 === 0) c = m.lo;
-        p.px(x, y, c);
-      } else if (k === 4) p.px(x, y, DEEP);
-    }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = d[y * W + x];
+    if (k < 1 || k > 4) continue;
+    const hole = inHole(holes, x, y);
+    if (hole && k > hole.keep) continue;
+    if (k === 1) { if (!trimOnly) p.px(x, y, OUT); }
+    else if (k === 2 || k === 3) {
+      const L = lit(x, y);
+      let c = k === 2 ? (L ? m.hi : m.mid) : (L ? m.mid : m.lo);
+      // кованые вмятины: редкие тёмные штрихи вдоль полосы
+      if (k === 3 && (x * 7 + y * 3) % 23 === 0) c = m.lo;
+      p.px(x, y, c);
+    } else if (!trimOnly) p.px(x, y, DEEP);
   }
-  // угловые скобы: L-пластины (толщина 4, плечо 11) с контуром и заклёпкой
+  // угловые скобы: L-пластины (толщина 5, плечо 11) с контуром и заклёпкой
   const arm = 11, th = 5;
   const inBracket = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= W || y >= H || inHole(holes, x, y)) return false;
     const cx = Math.min(x, W - 1 - x), cy = Math.min(y, H - 1 - y);
     return d[y * W + x] > 0 && ((cx < th && cy < arm) || (cy < th && cx < arm));
   };
@@ -203,14 +214,16 @@ function ironFrame(p: Pix, W: number, H: number, m: Metal, trimOnly: boolean): v
     if (!inBracket(x, y)) continue;
     const k = d[y * W + x];
     const edge = !inBracket(x - 1, y) || !inBracket(x + 1, y) || !inBracket(x, y - 1) || !inBracket(x, y + 1);
-    if (k === 1) p.px(x, y, OUT);
-    else if (edge) p.px(x, y, OUT);
+    if (k === 1 || edge) p.px(x, y, OUT);
     else {
       const L = lit(x, y);
       p.px(x, y, k === 2 ? (L ? m.hi : m.mid) : L ? m.mid : shade(m.lo, 0.1));
     }
   }
-  const rivet = (x: number, y: number) => { p.px(x, y, m.hi); p.px(x + 1, y, m.mid); p.px(x, y + 1, m.mid); p.px(x + 1, y + 1, OUT); };
+  const rivet = (x: number, y: number) => {
+    if (inHole(holes, x, y) || inHole(holes, x + 1, y + 1)) return;
+    p.px(x, y, m.hi); p.px(x + 1, y, m.mid); p.px(x, y + 1, m.mid); p.px(x + 1, y + 1, OUT);
+  };
   rivet(2, 2); rivet(W - 4, 2); rivet(2, H - 4); rivet(W - 4, H - 4);
   // заклёпки по бокам — на середине высоты
   rivet(1, (H >> 1) - 1); rivet(W - 3, (H >> 1) - 1);
@@ -227,20 +240,26 @@ function basaltFace(p: Pix, W: number, H: number, tint: number, chips: [number, 
   for (const [x, y, len] of chips) for (let i = 0; i < len; i++) { p.px(x + i, y + (i >> 1), DEEP); p.px(x + i, y + (i >> 1) + 1, BASALT.chip); }
 }
 
+/** Рваная кромка остывшей корки: сдвиг границы по колонкам (ступеньки 2–4 px, без шахматки). */
+const CRUST_EDGE = [0, 0, 1, 1, 1, 0, 0, -1, -1, 0, 0, 0, 1, 1, 0, -1, -1, -1, 0, 0, 1, 0, 0, -1, 0, 1, 1];
+
 /**
- * Плашка Силы: кованая рамка + раскалённая эмаль. Сверху — остывшая корка, к низу — жар углей;
- * один ряд дизеринга на стыке тонов, жилки жара (ручные точки) между числом и камнем цены.
+ * Плашка Силы: кованая рамка + раскалённая эмаль. Сверху — остывшая корка, к низу — жар углей.
+ * Границы тонов — рваные ступеньки (корка «наплывает» на жар), без дизеринга;
+ * жилки жара (ручные точки) между числом и камнем цены.
  */
 function emberPlaque(p: Pix, x: number, y: number, w: number, h: number, el: number, veins: boolean): void {
   p.rect(x - 1, y - 1, w + 2, h + 2, OUT);
   const crust = lerpColor(el, 0x0a0406, 0.74), ash = lerpColor(el, 0x0a0406, 0.48), hot = shade(el, 0.3), core = shade(el, 0.7);
-  const bands: [number, number, number][] = [ // [до доли высоты, тон, тон-дизеринг]
-    [0.07, shade(crust, -0.4), -1], [0.6, crust, -1], [0.67, crust, ash], [0.8, ash, -1], [0.86, ash, el], [0.93, el, -1], [1.01, hot, -1],
-  ];
-  for (let yy = 0; yy < h; yy++) {
-    const t = (yy + 0.5) / h;
-    const [, c1, c2] = bands.find(([lim]) => t < lim)!;
-    for (let xx = 0; xx < w; xx++) p.px(x + xx, y + yy, c2 >= 0 && (xx + yy) % 2 === 0 ? c2 : c1);
+  // [нижняя граница тона в строках, тон, фаза кромки]
+  const b1 = Math.round(h * 0.58), b2 = Math.round(h * 0.8), b3 = h - 1;
+  for (let xx = 0; xx < w; xx++) {
+    const e = (ph: number) => CRUST_EDGE[(xx + ph) % CRUST_EDGE.length];
+    const y1 = b1 + e(0), y2 = b2 + e(9);
+    for (let yy = 0; yy < h; yy++) {
+      const c = yy === 0 ? shade(crust, -0.4) : yy < y1 ? crust : yy < y2 ? ash : yy < b3 ? el : hot;
+      p.px(x + xx, y + yy, c);
+    }
   }
   for (let xx = 3; xx < w - 2; xx += 7) p.px(x + xx, y + h - 1, core);
   if (veins) {
@@ -287,52 +306,59 @@ function socket(p: Pix, cx: number, cy: number, r: number, el: number, sign: str
 
 const SIGN_OF: Record<string, string> = { fire: 'fire', air: 'air', earth: 'earth', water: 'water' };
 
+/**
+ * Полосы текста лица карты (подпись стихии + свойство, лента имени) лежат поверх оправы до её внешней полосы:
+ * так 6 букв по 8 px (47 px чернил) получают 2–3 px воздуха от металла с обеих сторон.
+ */
+const CARD_HOLES: Hole[] = [
+  { x0: 0, y0: CARD_LAYOUT.captionY - 5, x1: CARD_W - 1, y1: CARD_LAYOUT.propY + 5, keep: 2 },
+  { x0: 0, y0: CARD_LAYOUT.ribbonTop - 1, x1: CARD_W - 1, y1: CARD_LAYOUT.ribbonTop + CARD_LAYOUT.ribbonH - 1, keep: 2 },
+];
+
 /** Лицо руны 56×84. */
 function cardFace(p: Pix, el: string, elColor: number, m: Metal, trimOnly: boolean): void {
   const W = CARD_W, H = CARD_H, L = CARD_LAYOUT;
   if (!trimOnly) {
-    basaltFace(p, W, H, elColor, [[40, 50, 4], [8, 60, 3], [44, 63, 3]]);
-    // руны-насечки по бокам гнезда, тлеющие цветом стихии
-    const g = lerpColor(elColor, DEEP, 0.35);
-    carveGlyph(p, 7, 27, GLYPHS[0], g); carveGlyph(p, 7, 36, GLYPHS[2], g);
-    carveGlyph(p, 46, 39, GLYPHS[1], g);
-    // подпись стихии: утопленная полоса
-    p.rect(6, L.captionY - 6, W - 12, 1, DEEP);
-    p.rect(6, L.captionY - 5, W - 12, 11, lerpColor(BASALT.low, elColor, 0.06));
-    // строка свойства: двойная канавка
-    p.rect(6, L.propY - 6, W - 12, 1, DEEP); p.rect(6, L.propY - 5, W - 12, 1, BASALT.chip);
-    p.rect(6, L.propY + 5, W - 12, 1, DEEP); p.rect(6, L.propY + 6, W - 12, 1, BASALT.chip);
+    basaltFace(p, W, H, elColor, [[42, 22, 3], [8, 24, 3]]);
     emberPlaque(p, 6, L.headerTop + 2, W - 12, L.headerH - 2, elColor, true);
   }
-  ironFrame(p, W, H, m, trimOnly);
+  ironFrame(p, W, H, m, trimOnly, CARD_HOLES);
   if (!trimOnly) {
-    // лента имени: кованая полоса, сливается с нижней оправой
+    // подпись стихии + строка свойства: утопленная плита поверх оправы, канавка между строками
+    const top = L.captionY - 5, bot = L.propY + 5, x0 = 2, x1 = W - 3;
+    const plate = lerpColor(BASALT.low, elColor, 0.06);
+    p.rect(x0, top, x1 - x0 + 1, bot - top + 1, plate);
+    p.rect(x0, top, x1 - x0 + 1, 1, DEEP); // тень верхней кромки
+    p.rect(x0, top + 1, x1 - x0 + 1, 1, shade(plate, -0.25));
+    p.rect(x0 + 2, L.propY - 5, x1 - x0 - 3, 1, DEEP); p.rect(x0 + 2, L.propY - 4, x1 - x0 - 3, 1, shade(plate, 0.22));
+    p.rect(x0, bot, x1 - x0 + 1, 1, shade(plate, 0.28)); // блик нижней кромки
+    // лента имени: кованая полоса поверх оправы, сливается с нижней кромкой
     const rt = L.ribbonTop, base = lerpColor(0x1e1b22, elColor, 0.12);
-    p.rect(4, rt - 1, W - 8, 1, OUT);
-    p.rect(4, rt, W - 8, 1, shade(base, 0.35));
-    p.ditherV(4, rt + 1, W - 8, L.ribbonH - 2, shade(base, 0.08), shade(base, -0.25));
-    p.rect(4, rt + L.ribbonH - 1, W - 8, 1, OUT);
+    p.rect(x0, rt - 1, x1 - x0 + 1, 1, OUT);
+    p.rect(x0, rt, x1 - x0 + 1, 1, shade(base, 0.35));
+    p.ditherV(x0, rt + 1, x1 - x0 + 1, L.ribbonH - 2, shade(base, 0.08), shade(base, -0.25));
+    p.rect(x0, rt + L.ribbonH - 1, x1 - x0 + 1, 1, OUT);
   }
-  // заклёпки ленты — металл редкости
-  for (const x of [6, W - 8]) { p.px(x, L.ribbonTop + 5, m.hi); p.px(x + 1, L.ribbonTop + 5, m.mid); p.px(x, L.ribbonTop + 6, m.mid); p.px(x + 1, L.ribbonTop + 6, OUT); }
   socket(p, W / 2, L.socketY, L.socketR, elColor, SIGN_OF[el], m, trimOnly);
 }
 
-/** Мини-руна 40×52: оправа, плашка Силы, гнездо со знаком. */
+/** Мини-руна 40×52: оправа, плашка Силы (во всю ширину поля — двузначная Сила не упирается в края), гнездо со знаком. */
 function miniFace(p: Pix, el: string, elColor: number, m: Metal, trimOnly: boolean): void {
   const W = MINI_W, H = MINI_H, M = MINI_LAYOUT;
+  const px = 4, pw = W - 8;
+  const holes: Hole[] = [{ x0: px - 1, y0: M.plaqueY - 1, x1: px + pw, y1: M.plaqueY + M.plaqueH + 1, keep: 3 }];
   if (!trimOnly) {
     basaltFace(p, W, H, elColor, [[30, 45, 3], [7, 47, 2]]);
-    emberPlaque(p, 6, M.plaqueY, W - 12, M.plaqueH, elColor, false);
   }
-  ironFrame(p, W, H, m, trimOnly);
+  ironFrame(p, W, H, m, trimOnly, holes);
+  if (!trimOnly) emberPlaque(p, px, M.plaqueY, pw, M.plaqueH, elColor, false);
   socket(p, W / 2, M.socketY, M.socketR, elColor, SIGN_OF[el], m, trimOnly);
 }
 
-/** Рубашка: базальт в кованой оправе, медальон с тлеющим полумесяцем тропы, руны по кругу. */
-function cardBack(p: Pix): void {
-  const W = CARD_W, H = CARD_H, m = TRIM_METAL.common, ember = 0xe0702a;
-  basaltFace(p, W, H, 0x3a2440, [[9, 14, 4], [40, 66, 3], [12, 70, 3]]);
+/** Рубашка: базальт в кованой оправе, медальон с тлеющим полумесяцем тропы, руны над и под ним. */
+function cardBack(p: Pix, W: number, H: number): void {
+  const m = TRIM_METAL.common, ember = 0xe0702a;
+  basaltFace(p, W, H, 0x3a2440, [[9, 14, 4], [W - 16, H - 18, 3], [12, H - 14, 3]]);
   // рамка-канавка внутри поля
   p.rect(8, 8, W - 16, 1, DEEP); p.rect(8, H - 9, W - 16, 1, BASALT.chip);
   p.rect(8, 8, 1, H - 16, DEEP); p.rect(W - 9, 8, 1, H - 16, BASALT.chip);
@@ -346,11 +372,15 @@ function cardBack(p: Pix): void {
     if (a <= 7.2 && b > 6.2) p.px(cx + x, cy + y, a > 6.2 || b < 7.2 ? 0xa04018 : x < -3 ? 0xffc870 : 0xf08a34);
   }
   p.px(cx + 2, cy + 2, 0xffe8b0); p.px(cx + 3, cy + 2, 0xf08a34); // искра-глаз
-  // руны над и под медальоном
-  const g = lerpColor(ember, DEEP, 0.3);
-  carveGlyph(p, cx - 6, 14, GLYPHS[0], g); carveGlyph(p, cx - 1, 14, GLYPHS[3], g); carveGlyph(p, cx + 4, 14, GLYPHS[1], g);
-  carveGlyph(p, cx - 6, H - 21, GLYPHS[2], g); carveGlyph(p, cx - 1, H - 21, GLYPHS[4], g); carveGlyph(p, cx + 4, H - 21, GLYPHS[0], g);
+  // руны над и под медальоном (зазор до безеля ≥ 3 px)
+  const g = lerpColor(ember, DEEP, 0.3), gy = Math.min(14, cy - 21);
+  carveGlyph(p, cx - 6, gy, GLYPHS[0], g); carveGlyph(p, cx - 1, gy, GLYPHS[3], g); carveGlyph(p, cx + 4, gy, GLYPHS[1], g);
+  carveGlyph(p, cx - 6, H - gy - 7, GLYPHS[2], g); carveGlyph(p, cx - 1, H - gy - 7, GLYPHS[4], g); carveGlyph(p, cx + 4, H - gy - 7, GLYPHS[0], g);
 }
+
+/** Рубашка колоды в бою: 44×66 — рисуется в целевом размере (масштаб 1, ровные пиксели). */
+export const DECK_W = 44;
+export const DECK_H = 66;
 
 /** Камень цены 15×15: огранённый синий камень в железной оправе (текст цифры рисует ui/views.ts). */
 function costGem(p: Pix): void {
@@ -376,6 +406,7 @@ export function registerRuneCards(scene: Phaser.Scene, elementColors: Record<str
     canvasTexture(scene, `card-trim-${r}`, CARD_W, CARD_H, (p) => cardFace(p, 'fire', 0, m, true));
     canvasTexture(scene, `card-mini-trim-${r}`, MINI_W, MINI_H, (p) => miniFace(p, 'fire', 0, m, true));
   }
-  canvasTexture(scene, 'card-back', CARD_W, CARD_H, cardBack);
+  canvasTexture(scene, 'card-back', CARD_W, CARD_H, (p) => cardBack(p, CARD_W, CARD_H));
+  canvasTexture(scene, 'card-back-deck', DECK_W, DECK_H, (p) => cardBack(p, DECK_W, DECK_H));
   canvasTexture(scene, 'card-cost-gem', 15, 15, costGem);
 }
