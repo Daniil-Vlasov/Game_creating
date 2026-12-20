@@ -10,7 +10,7 @@ import { mapTexture } from './pixelArt';
  * Все спрайты костра и свитка — карты пикселей из campMaps.ts, на экране в одном целом масштабе CAMP_SCALE (×2:
  * 1 пиксель арта = 2 пикселя 640×400 = 8 пикселей планшета, как портреты соперников в покере).
  * Никаких твинов scale/angle: двигаются только позиции (кратные 2) и прозрачность.
- * Карта руны остаётся в своём размере 56×84 (×1, как в бою); накал и насечки для неё — в том же ×1.
+ * Карта руны 56×84 — тоже арт ×2 (28×42, cardMaps.ts); накал и насечки для неё — в том же ×2.
  */
 export const CAMP_SCALE = 2;
 const S = CAMP_SCALE;
@@ -31,28 +31,28 @@ function fnTexture(scene: Phaser.Scene, key: string, w: number, h: number, fn: (
   tex.refresh();
 }
 
-// ---------------------------------------------------------------- насечки закалки (×1, на лице карты 56×84)
+// ---------------------------------------------------------------- насечки закалки (арт ×2, на лице карты 28×42)
 
-/** Шеврон закалки 17×9: тёмная врезка, раскалённая середина. */
+/** Шеврон закалки 6×4 (пиксели арта, на карте ×2 = 12×8): раскалённый (n/q) или пустой (e). */
 const NOTCH = [
-  'xx.............xx',
-  'xqnx.........xnqx',
-  'xnqnx.......xnqnx',
-  '.xnqnx.....xnqnx.',
-  '..xnqnx...xnqnx..',
-  '...xnqnx.xnqnx...',
-  '....xnqnxnqnx....',
-  '.....xnqqqnx.....',
-  '......xxxxx......',
+  'n....n',
+  'qn..nq',
+  '.qnnq.',
+  '..qq..',
 ];
-const NOTCH_PAL: Record<string, number> = { x: 0x1a0806, n: 0xffa030, q: 0xfff0b0 };
+const NOTCH_PAL: Record<string, number> = { x: 0x1a0806, X: 0x3a140a, n: 0xffa030, q: 0xfff0b0, e: 0x8a4420 };
+/** Размер арта лица руны (28×42 = карта 56×84 в ×2). */
+const CW = CARD_W / 2, CH = CARD_H / 2;
 
-/** Насечки уровня 1..3 на прозрачном холсте размера карты: правая часть плашки Силы (не перекрывают число). */
+/**
+ * Насечки уровня на прозрачном холсте лица руны: светлая полоса под медальоном выжжена в тёмный паз,
+ * в нём три шеврона — level раскалены, остальные тлеют тускло («ур. 1 из 3» читается с руки).
+ */
 function notchRows(level: number): string[] {
-  const rows = Array.from({ length: CARD_H }, () => '.'.repeat(CARD_W).split(''));
-  const x0 = CARD_W - 6 - 17 - 1, y0 = 4;
-  for (let l = 0; l < level; l++) {
-    NOTCH.forEach((r, dy) => { for (let dx = 0; dx < r.length; dx++) if (r[dx] !== '.') rows[y0 + l * 6 + dy][x0 + dx] = r[dx]; });
+  const rows = Array.from({ length: CH }, () => '.'.repeat(CW).split(''));
+  for (let y = 26; y <= 31; y++) for (let x = 3; x <= 24; x++) rows[y][x] = y === 26 || y === 31 || x === 3 || x === 24 ? 'x' : 'X';
+  for (let l = 0; l < 3; l++) {
+    NOTCH.forEach((r, dy) => { for (let dx = 0; dx < r.length; dx++) if (r[dx] !== '.') rows[27 + dy][5 + l * 6 + dx] = l < level ? r[dx] : 'e'; });
   }
   return rows.map((r) => r.join(''));
 }
@@ -73,9 +73,10 @@ export function registerCampArt(scene: Phaser.Scene): void {
   mapTexture(scene, 'camp-spark', ['o'], FLAME_PAL);
   mapTexture(scene, 'camp-ember', ['.o.', 'oyo', '.o.'], FLAME_PAL);
   // накал карты (ADD): кант 2 px ярко-оранжевый → 3 px красный → тёмно-красная середина
-  fnTexture(scene, 'camp-hot', CARD_W, CARD_H, (x, y) => {
-    const e = Math.min(x, y, CARD_W - 1 - x, CARD_H - 1 - y);
-    return e < 2 ? [0xff9a40, 1] : e < 5 ? [0xb03c14, 1] : [0x4a1406, 1];
+  // накал в пикселях арта руны (28×42, на карте ×2): кант 1 → 2 → середина
+  fnTexture(scene, 'camp-hot', CW, CH, (x, y) => {
+    const e = Math.min(x, y, CW - 1 - x, CH - 1 - y);
+    return e < 1 ? [0xff9a40, 1] : e < 3 ? [0xb03c14, 1] : [0x4a1406, 1];
   });
   // ночь вокруг огня: ступени темноты (в пикселях арта), свет из точки огня
   const DW = 320, DH = 200, fx = 160, fy = 150;
@@ -186,7 +187,7 @@ export function playRuneInFire(
   scene: Phaser.Scene, fire: CampFire, card: Card,
   o: { level: number; restX: number; restY: number; onHot?: () => void; onDone?: () => void },
 ): void {
-  const hot = scene.add.image(0, 0, 'camp-hot').setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+  const hot = scene.add.image(0, 0, 'camp-hot').setScale(2).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
   card.add(hot);
   const d0 = card.depth;
   const move = (tx: number, ty: number, ms: number, ease: string, done: () => void) => {
@@ -203,7 +204,7 @@ export function playRuneInFire(
         scene.tweens.add({ targets: hot, alpha: 0.85, duration: 600, ease: 'Stepped', easeParams: [4] });
         scene.time.delayedCall(900, () => {
           o.onHot?.();
-          const notch = scene.add.image(0, 0, `camp-notch-${Math.max(1, Math.min(3, o.level))}`);
+          const notch = scene.add.image(0, 0, `camp-notch-${Math.max(1, Math.min(3, o.level))}`).setScale(2);
           card.add(notch);
           fire.flare(1.2);
           fire.sparks(fire.heartX, fire.heartY - 20, 14, 70);
@@ -213,7 +214,7 @@ export function playRuneInFire(
             move(o.restX, o.restY, 560, 'Quad.easeOut', () => {
               scene.tweens.add({ targets: hot, alpha: 0, duration: 900, ease: 'Stepped', easeParams: [4], onComplete: () => hot.destroy() });
               // насечка тлеет: ступенчатый пульс
-              scene.tweens.add({ targets: notch, alpha: 0.7, duration: 700, yoyo: true, repeat: -1, ease: 'Stepped', easeParams: [3] });
+              scene.tweens.add({ targets: notch, alpha: 0.85, duration: 700, yoyo: true, repeat: -1, ease: 'Stepped', easeParams: [2] });
               o.onDone?.();
             });
           });

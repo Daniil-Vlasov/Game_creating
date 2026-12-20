@@ -19,7 +19,7 @@ import { uiPalette } from '../visual/palette';
 import { shadowTexture } from '../visual/battleScenery';
 import { placeDarkness } from '../visual/places';
 import { addVignette, ambientTint, type Scenery } from '../visual/scenery';
-import { CARD_H, CARD_W, SLOT } from '../visual/textures';
+import { CARD_H, CARD_SCALE, CARD_W, SLOT } from '../visual/textures';
 import { MarkRow, playExplosion } from '../visual/markArt';
 import { frameTexture } from '../visual/textures';
 
@@ -270,8 +270,8 @@ export class BattleScene extends Phaser.Scene {
     this.warnText = txt(this, W / 2, 222, '', FS.body, '#ff8a8a', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
 
     // Колода и кнопки: Переплавка (до Атаки), Пропустить фазу, Ударить / Защититься
-    this.add.image(36, HAND_Y, 'card-back').setScale(0.8);
-    this.deckText = txt(this, 36, HAND_Y + 40, '', FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.add.image(36, HAND_Y - 4, 'card-back').setScale(CARD_SCALE);
+    this.deckText = txt(this, 36, HAND_Y + 46, '', FS.body, '#fff4d0').setStroke('#000000', 2);
     this.reforgeBtn = button(this, 96, 380, 140, 28, STR.v2.reforge, () => this.onReforgeButton());
     this.skipBtn = button(this, 252, 380, 140, 28, STR.v2.skipPhase, () => void this.onSkip());
     this.confirmBtn = button(this, 470, 380, 176, 28, STR.v2.confirmAttack, () => void this.onConfirm());
@@ -748,7 +748,7 @@ export class BattleScene extends Phaser.Scene {
         this.stepPopups(step.popups, dt);
       } else if (step.kind === 'explosion') {
         const ex = this.enemy.x;
-        const ey = this.enemy.y - 60;
+        const ey = this.enemy.y - 54;
         const col = ELEMENT_FLASH[step.marksBefore.element ?? 'fire'] ?? 0xffe070;
         Sound.explosion(step.def.id, Math.min(5, step.marks));
         // медальоны слетаются в центр врага → вспышка ×2 и мотив взрыва; подпись — на дороге под панелью,
@@ -759,7 +759,7 @@ export class BattleScene extends Phaser.Scene {
           playExplosion(this, {
             id: step.def.id, marks: step.marks, enemy: { x: ex, y: ey }, hero: { x: HERO_X + 16, y: 176 }, ground: TABLE_TOP,
             title: step.def.name, effect: step.text.replace(step.def.name, '').replace(/^[:\s]+/, ''),
-            caption: { x: W / 2, y: 178 },
+            caption: { x: W / 2, y: 188 },
             makeText: (x, y, t, size, color) => txt(this, x, y, t, size, color).setStroke('#120a0e', size >= 16 ? 4 : 2),
             plateKey: (w, h) => frameTexture(this, w, h, 'dark'),
           });
@@ -1097,7 +1097,7 @@ export class BattleScene extends Phaser.Scene {
         this.syncHand();
         for (const u of ev.uids) {
           const v = this.hand.find((x) => x.card.uid === u);
-          if (v) this.tweens.add({ targets: v, scale: 1.12, duration: 120, yoyo: true });
+          if (v) this.tweens.add({ targets: v, y: v.y - 8, duration: 120, yoyo: true });
         }
         break;
       case 'explosion':

@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import type { Raster } from './spriteKit';
 import { spellIconRasters } from './spellIcons';
-import { PACK_FRAMES, PACK_GLOW, packRasters, rarityGlowPixels, type PackKind } from './packArt';
+import { PACK_GLOW, PACK_KINDS, rarityGlowPixels, type PackKind } from './packArt';
+import { mapTexture } from './pixelArt';
+import { BURST_FRAMES } from './markMaps';
+import { PACK_CRACK, PACK_MAP, PACK_PAL, PACK_SEAL } from './packMaps';
 
 /**
  * Phaser-обвязка арта v0.7 (вызовы ставит @ui-designer).
@@ -18,7 +21,28 @@ function rasterTex(scene: Phaser.Scene, key: string, r: Raster): void {
 /** Регистрация всех статичных текстур арта v0.7 (вызывается из generateStaticTextures). */
 export function registerArtV07(scene: Phaser.Scene): void {
   for (const a of spellIconRasters()) rasterTex(scene, a.key, a.raster);
-  for (const a of packRasters()) rasterTex(scene, a.key, a.raster);
+  registerPackMaps(scene);
+}
+
+/** Арт v2: паки — карты пикселей 34×42 (packMaps.ts), кадры 0 — закрыт, 1 — печать треснула, 2 — свет из печати. */
+function registerPackMaps(scene: Phaser.Scene): void {
+  for (const k of PACK_KINDS) {
+    const base = PACK_MAP[k];
+    const [sx, sy] = PACK_SEAL[k];
+    const g = PACK_GLOW[k];
+    const pal = { ...PACK_PAL[k], x: g[1], X: g[2], W: g[3], Y: g[0] };
+    const crack = (lit: boolean) => base.map((row, y) => [...row].map((ch, x) => {
+      const cy = y - (sy - 4), cx = x - (sx - 4);
+      const c = cy >= 0 && cy < 9 && cx >= 0 && cx < 9 ? PACK_CRACK[cy][cx] : '.';
+      if (c !== '.') return lit && c === 'x' ? 'X' : c;
+      return ch;
+    }).join(''));
+    for (const key of [`pack-${k}-0`, `pack-${k}-1`, `pack-${k}-2`]) if (scene.textures.exists(key)) scene.textures.remove(key);
+    mapTexture(scene, `pack-${k}-0`, base, pal);
+    mapTexture(scene, `pack-${k}-1`, crack(false), pal);
+    mapTexture(scene, `pack-${k}-2`, crack(true), pal);
+    BURST_FRAMES.forEach((f, i) => mapTexture(scene, `pk-burst-${k}-${i}`, f, { 1: g[0], 2: g[1], 3: g[2], 4: g[3] }));
+  }
 }
 
 /** Ключ иконки заклинания в рамке редкости (20×20, в слоте 40×40 — масштаб 2). */
@@ -58,36 +82,44 @@ export function addRarityGlow(scene: Phaser.Scene, x: number, y: number, w: numb
 }
 
 /**
- * Вскрытие пака в точке (x, y): кадры pack-<kind>-0→1→2→3 (печать трескается, клапан открывается, вспышка),
- * на вспышке ≤ 24 искры цвета пака (бюджет брифа ≤ 40), затем пак гаснет. onBurst — момент вспышки
- * (показать карты), onDone — конец анимации. Возвращает спрайт (его можно не трогать — уничтожится сам).
+ * Вскрытие пака в точке (x, y), арт v2: всё в ×2 (scale игнорируется, оставлен для совместимости вызова).
+ * Кадры pack-<kind>-0 → 1 (печать треснула) → дрожь по 2 px → 2 (свет из трещины) → вспышка 80×80 из печати
+ * (те же 5 кадров, что у взрывов меток, в цвете пака) + ≤ 24 искры-пикселя; пак гаснет ступенями.
+ * onBurst — момент вспышки (показать карты), onDone — конец анимации.
  */
 export function playPackOpen(
-  scene: Phaser.Scene, x: number, y: number, kind: PackKind, scale = 3,
+  scene: Phaser.Scene, x: number, y: number, kind: PackKind, scale = 2,
   onBurst?: () => void, onDone?: () => void,
 ): Phaser.GameObjects.Image {
-  const img = scene.add.image(x, y, `pack-${kind}-0`).setScale(scale);
+  void scale;
+  const S = 2;
+  x = Math.round(x / 2) * 2; y = Math.round(y / 2) * 2;
+  const img = scene.add.image(x, y, `pack-${kind}-0`).setScale(S);
   const g = PACK_GLOW[kind];
-  const steps = [0, 1, 1, 2, 3];
-  const delays = [0, 220, 380, 520, 680];
-  steps.forEach((f, i) => scene.time.delayedCall(delays[i], () => {
+  const [sx, sy] = PACK_SEAL[kind];
+  const bx = x + (sx - 17) * S, by = y + (sy - 21) * S;
+  scene.time.delayedCall(240, () => img.active && img.setTexture(`pack-${kind}-1`));
+  [0, 1, 2, 3, 4, 5].forEach((i) => scene.time.delayedCall(300 + i * 40, () => img.active && img.setX(x + (i % 2 ? 2 : -2) * (i < 5 ? 1 : 0))));
+  scene.time.delayedCall(560, () => img.active && img.setTexture(`pack-${kind}-2`));
+  scene.time.delayedCall(720, () => {
     if (!img.active) return;
-    img.setTexture(`pack-${kind}-${Math.min(PACK_FRAMES - 1, f)}`);
-    if (i === 2) scene.tweens.add({ targets: img, x: x + scale, duration: 40, yoyo: true, repeat: 2 }); // дрожь перед вскрытием
-    if (f === 3) {
-      onBurst?.();
-      for (let k = 0; k < 24; k++) {
-        const a = (k / 24) * Math.PI * 2 + Math.random() * 0.3;
-        const dist = (18 + Math.random() * 26) * scale;
-        const p = scene.add.rectangle(x, y, scale, scale, g[1 + (k % 3)]).setDepth(img.depth + 1);
-        if (kind !== 'rare' || k % 2) p.setBlendMode(Phaser.BlendModes.ADD);
-        scene.tweens.add({
-          targets: p, x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist - 6 * scale, alpha: 0,
-          duration: 500 + Math.random() * 300, ease: 'Cubic.easeOut', onComplete: () => p.destroy(),
-        });
-      }
-      scene.tweens.add({ targets: img, alpha: 0, scale: scale * 1.15, delay: 180, duration: 260, onComplete: () => { img.destroy(); onDone?.(); } });
+    const burst = scene.add.image(bx, by, `pk-burst-${kind}-0`).setScale(S).setDepth(img.depth + 1);
+    for (let f = 1; f < 5; f++) scene.time.delayedCall(f * 70, () => burst.active && burst.setTexture(`pk-burst-${kind}-${f}`));
+    scene.time.delayedCall(350, () => burst.destroy());
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const dist = 40 + (k % 4) * 14;
+      const p = scene.add.rectangle(bx, by, S, S, g[1 + (k % 3)]).setDepth(img.depth + 1);
+      if (kind !== 'rare' || k % 2) p.setBlendMode(Phaser.BlendModes.ADD);
+      const o = { t: 0 };
+      scene.tweens.add({
+        targets: o, t: 1, duration: 500 + (k % 5) * 60, ease: 'Cubic.easeOut',
+        onUpdate: () => { p.setPosition(Math.round((bx + Math.cos(a) * dist * o.t) / 2) * 2, Math.round((by + Math.sin(a) * dist * o.t - 12 * o.t) / 2) * 2); p.setAlpha(o.t > 0.7 ? 0.5 : 1); },
+        onComplete: () => p.destroy(),
+      });
     }
-  }));
+    scene.time.delayedCall(70, () => img.active && img.setAlpha(0.5));
+    scene.time.delayedCall(280, () => { img.destroy(); onBurst?.(); onDone?.(); });
+  });
   return img;
 }

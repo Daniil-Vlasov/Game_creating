@@ -10,7 +10,7 @@ import { ensureMinigameTextures } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
 import { FS, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
-import { ambientTint, type Scenery } from '../visual/scenery';
+import { ambientTint, generateSceneryTextures, type Scenery } from '../visual/scenery';
 import { placeDarkness } from '../visual/places';
 import { CAMP_SCALE, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { lerpColor } from '../visual/palette';
@@ -231,9 +231,12 @@ export class EncounterScene extends Phaser.Scene {
   private showCampfire(): void {
     registerCampArt(this);
     Sound.campfireStart();
+    // крупный объект места (арка, дольмен) стоит ровно за огнём и просвечивал между языками — у костра его прячем
+    const lm = generateSceneryTextures(this, { darkness: game.darkness, groundY: 300, seed: 3 + game.node * 5, place: game.place }).keys.landmark;
+    if (lm) this.children.list.forEach((o) => { if (o instanceof Phaser.GameObjects.Image && o.texture.key === lm) o.setVisible(false); });
     this.add.image(0, 0, 'camp-dark').setOrigin(0).setScale(CAMP_SCALE).setDepth(5);
     this.fire = addCampFire(this, W / 2, CAMP_GROUND, 10);
-    this.add.image(W / 2 - 130, CAMP_GROUND - 4, 'hero-0').setOrigin(0.5, 1).setScale(CAMP_SCALE).setDepth(8)
+    this.add.image(W / 2 - 112, CAMP_GROUND - 4, 'hero-sit').setOrigin(0.5, 1).setScale(CAMP_SCALE).setDepth(8)
       .setTint(lerpColor(0xffffff, 0xffb070, 0.35));
     this.campMenu();
   }

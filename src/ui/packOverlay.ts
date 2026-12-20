@@ -83,7 +83,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     const x = W / 2 + (i - (n - 1) / 2) * (cw + 8);
     const rar = cardRarity(c);
     const glow = addRarityGlow(scene, x, cy, cw, ch, rar, 2).setVisible(false);
-    const back = scene.add.container(px, cy).setScale(0.2).setVisible(false);
+    const back = scene.add.container(px, cy).setAlpha(0).setVisible(false);
     const rc = Phaser.Display.Color.HexStringToColor(RARITIES[rar].color).color;
     back.add([
       scene.add.rectangle(0, 0, cw, ch, 0x140c18).setStrokeStyle(3, rc),
@@ -140,18 +140,18 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   };
 
   // ---- переворот одной карты ----
+  // арт v2: без твинов scale — рубашка вспыхивает белым (2 кадра), лицо появляется на 4 px выше и садится на место
   const flip = (i: number) => {
     const k = cards[i];
-    scene.tweens.add({
-      targets: k.back, scaleX: 0, duration: 90, ease: 'Quad.easeIn',
-      onComplete: () => {
+    const img = k.back.list[2] as Phaser.GameObjects.Image;
+    img.setTintFill(0xffffff);
+    scene.time.delayedCall(90, () => {
+      {
         k.back.setVisible(false);
-        k.face.setVisible(true).setScale(0, 1.04);
+        k.face.setVisible(true).setY(cy - 4);
+        scene.time.delayedCall(80, () => k.face.setY(cy));
         Sound.cardFlip(i);
         Sound.packRarity(k.rar);
-        scene.tweens.add({ targets: k.face, scaleX: 1.04, duration: 90, ease: 'Quad.easeOut', onComplete: () => {
-          scene.tweens.add({ targets: k.face, scale: 1, duration: 120 });
-        } });
         if (k.rar === 'epic') {
           fx.burst(k.x, cy - 40, 0xb060ff, 18, 70);
           flash(scene, root, k.x, cy, cw, ch, 0xb060ff);
@@ -163,17 +163,17 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
           fx.smoke(k.x, cy + 60, [0x8a1020, 0x1a0408], 10);
           fx.smoke(k.x, cy - 20, [0x5a0a14, 0x0a0204], 8);
         } else if (k.rar === 'rare') fx.burst(k.x, cy - 40, k.rc, 8, 50);
-      },
+      }
     });
   };
 
   // ---- таймлайн: пак дрожит → печать трескается → вспышка → карты выезжают → переворот по одной ----
   Sound.packOpen();
-  playPackOpen(scene, px, cy - 10, kind, 3, () => {
+  playPackOpen(scene, px, cy - 10, kind, 2, () => {
     cards.forEach((k, i) => {
       k.back.setVisible(true);
       scene.tweens.add({
-        targets: k.back, x: k.x, scale: 1, delay: i * 50, duration: 260, ease: 'Back.easeOut',
+        targets: k.back, x: k.x, alpha: 1, delay: i * 50, duration: 260, ease: 'Cubic.easeOut',
         onComplete: () => k.glow.setVisible(true).setAlpha(0),
       });
     });
@@ -198,7 +198,7 @@ function cardRarity(c: PackCard): Rarity {
 function flash(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, color: number): void {
   const r = scene.add.rectangle(x, y, w, h, color, 0.8).setBlendMode(Phaser.BlendModes.ADD);
   root.add(r);
-  scene.tweens.add({ targets: r, alpha: 0, scale: 1.1, duration: 280, onComplete: () => r.destroy() });
+  scene.tweens.add({ targets: r, alpha: 0, duration: 280, ease: 'Stepped', easeParams: [3], onComplete: () => r.destroy() });
 }
 
 /** Содержимое карты пака: заклинание / мастерство / руна. */
@@ -213,9 +213,9 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
     const rar = RARITIES[s.rarity];
     out.push(
       txt(scene, x, top + 12, rar.name, FS.body, rar.ink).setStroke('#120a0e', 2),
-      spellView(scene, x, top + 46, s).setScale(1.5),
-      txt(scene, x, top + 80, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
-      txt(scene, x, top + 96, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
+      spellView(scene, x, top + 62, s).setScale(2),
+      txt(scene, x, top + 112, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
+      txt(scene, x, top + 126, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
     );
   } else if (c.kind === 'mastery') {
     const info = masteryCardInfo(c.track, c.from, c.to);

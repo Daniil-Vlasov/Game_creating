@@ -261,7 +261,7 @@ export function playExplosion(scene: Phaser.Scene, o: BoomOpts): void {
   // подпись: плашка с названием (16 px) и эффектом (8 px)
   const t1 = o.makeText(0, -6, o.title, 16, CAPTION_INK[o.id]);
   const t2 = o.makeText(0, 10, o.effect, 8, '#fff4d0');
-  const w = even(Math.max(t1.width, t2.width) + 24), h = 36;
+  const w = even(Math.max(t1.width, t2.width) + 24), h = 34;
   const cap = scene.add.container(even(o.caption.x), even(o.caption.y)).setDepth(depth + 5).setAlpha(0);
   cap.add([scene.add.image(0, 0, o.plateKey(w, h)), t1, t2]);
   scene.time.delayedCall(90, () => cap.active && cap.setAlpha(1));
