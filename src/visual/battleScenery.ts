@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 import { type Scenery, drawClouds, drawSky } from './scenery';
+import { PLACES, drawLandmark, hazePalette, marshPools, placeIndex, placePalette, riverBand, waterColors } from './places';
 
 /**
  * Фон боя «из-за спины героя»: поле и тропа уходят к горизонту (одна точка схода),
@@ -25,7 +26,16 @@ export interface BattleBackdropOpts {
   /** Нижний край фона — верх карточного стола. */
   bottom: number;
   seed?: number;
+  /** v0.8: место поля 0..6 (places.ts). Крупный объект места стоит на холме по оси тропы, над панелью подсчёта. */
+  place?: number;
 }
+
+/** Основание крупного объекта места в бою (вершина холма над панелью подсчёта 110..190). */
+const LANDMARK_B = 110;
+/** Центр крупного объекта в бою (левее центра: справа колонка намерения врага). */
+const LANDMARK_X = 284;
+
+const battleCache = new Map<string, { lamps: number[][]; marks: number[][] }>();
 
 /** Масштаб глубины: 0 на горизонте, 1 у нижнего края фона. */
 function depthScale(y: number, bottom: number): number {
@@ -39,7 +49,7 @@ function hazed(c: number, pal: EnvPalette, s: number): number {
 
 // ---------------------------------------------------------------- дальний план
 
-function drawFar(p: Pix, pal: EnvPalette, d: number, r: () => number): void {
+function drawFar(p: Pix, pal: EnvPalette, d: number, r: () => number, place = -1): void {
   const H = p.h; // низ = горизонт + 2
   const G = H - 2;
   // горный хребет — низкий, в дымке
@@ -62,9 +72,11 @@ function drawFar(p: Pix, pal: EnvPalette, d: number, r: () => number): void {
       p.px(x, G - y + 1, c);
     }
   }
+  if (place >= 0 && place !== 6) return; // в местах v0.8 крупный объект — на холме (drawPlaceHill)
   // слева: мельница (светлые этапы) → обломанная сторожевая башня (тёмные)
   const mx = 30, my = G - 2;
-  if (d < 0.5) {
+  if (place === 6) { /* погост: только замок Лича справа */ }
+  else if (d < 0.5) {
     const c = lerpColor(0xc8b898, pal.haze, 0.3);
     for (let k = 0; k < 14; k++) p.rect(mx - 3 - Math.floor(k / 5), my - 14 + k, 7 + Math.floor(k / 2.5), 1, k < 2 ? shade(c, 0.1) : c);
     p.rect(mx - 1, my - 8, 2, 3, pal.lampGlow);
@@ -89,7 +101,7 @@ function drawFar(p: Pix, pal: EnvPalette, d: number, r: () => number): void {
   p.rect(cx - 11, cy - 20, 2, 3, ruin); p.rect(cx - 7, cy - 21, 2, 4, ruin);
   p.rect(cx - 4, cy - 8, 14, 9, ruin);
   for (let x = cx - 4; x < cx + 10; x += 3) p.rect(x, cy - 10, 2, 2, ruin);
-  if (d > 0.55) {
+  if (d > 0.55 || place === 6) {
     p.rect(cx + 6, cy - 26, 5, 27, ruin);
     p.rect(cx + 5, cy - 28, 7, 2, ruin); p.rect(cx + 8, cy - 32, 1, 4, ruin);
   }
@@ -99,7 +111,7 @@ function drawFar(p: Pix, pal: EnvPalette, d: number, r: () => number): void {
 
 // ---------------------------------------------------------------- поле и тропа
 
-function drawField(p: Pix, pal: EnvPalette, d: number, r: () => number, bottom: number): void {
+function drawField(p: Pix, pal: EnvPalette, d: number, r: () => number, bottom: number, place = -1): void {
   const G = BATTLE_HORIZON;
   const top = G - 2; // канвас начинается чуть выше горизонта
   const roadHW = (s: number) => 2 + 150 * s;
@@ -154,6 +166,32 @@ function drawField(p: Pix, pal: EnvPalette, d: number, r: () => number, bottom: 
     for (let k = 0; k < h; k++) {
       p.px(x, sy - top - k, k === h - 1 ? tint : dark);
       if (s > 0.4) { if (k < h - 1) p.px(x - 1 - (k > h / 2 ? 1 : 0), sy - top - k, dark); p.px(x + 1 + (k > h / 2 ? 1 : 0), sy - top - k, k === h - 2 ? tint : dark); }
+    }
+  }
+  // v0.8: река поперёк поля (мост), лужи топи по сторонам тропы
+  const pid = place >= 0 ? PLACES[place].id : null;
+  if (pid === 'bridge') {
+    const y0 = 160 - top, y1 = 168 - top;
+    const w = waterColors(pal);
+    for (let y = y0; y <= y1; y++) for (let x = 0; x < TW; x++) {
+      const s = depthScale(y + top, bottom);
+      p.px(x, y, hazed(Pix.bayer(x, y) < (y - y0) / (y1 - y0) ? w.deep : w.mid, pal, s * 1.4));
+    }
+    for (let x = 0; x < TW; x++) { p.px(x, y0, hazed(pal.grassDark, pal, 0.3)); p.px(x, y1 + 1, pal.grassDark); }
+    for (let i = 0; i < 50; i++) { const x = Math.floor(r() * TW), y = y0 + 2 + Math.floor(r() * (y1 - y0 - 2)); p.rect(x, y, 2 + Math.floor(r() * 5), 1, w.hi, 0.55); }
+  }
+  if (pid === 'marsh') {
+    const w = waterColors(pal);
+    for (let i = 0; i < 16; i++) {
+      const sy = G + 8 + Math.floor(Math.pow(r(), 0.8) * (bottom - G - 12));
+      const s = depthScale(sy, bottom);
+      const cx = r() < 0.5 ? r() * 180 : TW - r() * 180;
+      const rx = (8 + r() * 26) * (0.3 + s), ry = Math.max(1, (1 + r() * 3) * (0.3 + s));
+      for (let y = -Math.ceil(ry); y <= ry; y++) for (let x = -Math.ceil(rx); x <= rx; x++) {
+        if ((x * x) / (rx * rx) + (y * y) / (ry * ry) > 1) continue;
+        p.px(Math.round(cx + x), Math.round(sy - top + y), hazed(y < 0 ? w.mid : w.deep, pal, s * 1.4));
+      }
+      p.rect(Math.round(cx - rx * 0.4), Math.round(sy - top - ry * 0.3), Math.max(1, Math.round(rx * 0.5)), 1, w.hi, 0.45);
     }
   }
   // цветы (светлые этапы) → грибы, кости, свечи (тёмные)
@@ -318,15 +356,18 @@ function fence(p: Pix, pal: EnvPalette, d: number, bottom: number, top: number):
   }
 }
 
-function drawProps(p: Pix, pal: EnvPalette, d: number, r: () => number, bottom: number): number[][] {
+/** Порода деревьев по месту: 0 дуб, 1 ель, 2 мёртвое; −1 — по darkness (старый фон). */
+const TREE_BY_PLACE = [0, 0, 0, 1, 2, 2, 2];
+
+function drawProps(p: Pix, pal: EnvPalette, d: number, r: () => number, bottom: number, place = -1): number[][] {
   const lamps: number[][] = [];
   const sAt = (y: number) => depthScale(y, bottom);
   const tree = (x: number, base: number, size: number) => {
     const s = sAt(base);
     const roll = r();
-    if (d > 0.7 || (d > 0.45 && roll < 0.4)) deadTree(p, pal, x, base, size * 1.6, s, r);
-    else if (d > 0.3 && roll < 0.6) pine(p, pal, x, base, size * 1.4, s);
-    else if (roll < 0.25) pine(p, pal, x, base, size * 1.4, s);
+    const kind = place >= 0 ? (roll < 0.25 && TREE_BY_PLACE[place] !== 2 ? 1 : TREE_BY_PLACE[place]) : -1;
+    if (kind === 2 || (kind < 0 && (d > 0.7 || (d > 0.45 && roll < 0.4)))) deadTree(p, pal, x, base, size * 1.6, s, r);
+    else if (kind === 1 || (kind < 0 && ((d > 0.3 && roll < 0.6) || roll < 0.25))) pine(p, pal, x, base, size * 1.4, s);
     else oak(p, pal, x, base, size, s, r);
   };
   // дальний ряд деревьев у горизонта (по обе стороны)
@@ -335,24 +376,81 @@ function drawProps(p: Pix, pal: EnvPalette, d: number, r: () => number, bottom: 
     if (Math.abs(x - VPX) < 40) continue;
     tree(x, base, 3 + r() * 3);
   }
-  // средний план: руины и надгробия
-  column(p, pal, 22, 178, 26, sAt(178), true);
-  column(p, pal, 40, 172, 22, sAt(172), false);
-  grave(p, pal, 176, 174, 8, sAt(174), false);
-  grave(p, pal, 188, 171, 7, sAt(171), true);
-  grave(p, pal, 598, 186, 11, sAt(186), false);
-  grave(p, pal, 616, 182, 10, sAt(182), true);
+  // средний план: руины и надгробия (старый фон, курганы, руины, погост)
+  const id = place >= 0 ? PLACES[place].id : null;
+  if (!id || id === 'ruins' || id === 'barrows') {
+    column(p, pal, 22, 178, 26, sAt(178), true);
+    column(p, pal, 40, 172, 22, sAt(172), id !== 'ruins');
+  }
+  if (!id || id === 'graveyard' || id === 'barrows') {
+    grave(p, pal, 176, 174, 8, sAt(174), false);
+    grave(p, pal, 188, 171, 7, sAt(171), true);
+    grave(p, pal, 598, 186, 11, sAt(186), false);
+    grave(p, pal, 616, 182, 10, sAt(182), true);
+  }
+  if (id === 'graveyard') { grave(p, pal, 30, 190, 13, sAt(190), true); grave(p, pal, 52, 182, 10, sAt(182), false); }
+  if (id === 'mill' || id === 'road') {
+    // стога у края поля
+    for (const [x, y] of [[30, 176], [58, 168], [604, 182]] as const) {
+      const s = sAt(y), h = Math.max(3, Math.round(16 * s)), c = hazed(pal.grassLight, pal, s);
+      for (let k = 0; k < h; k++) { const w = Math.round(1 + k * 0.45); p.rect(x - w, y - h + k, w * 2 + 1, 1, k % 3 === 0 ? hazed(pal.grassDark, pal, s) : c); }
+    }
+  }
+  if (id === 'bridge' || id === 'marsh') {
+    for (const [x, y] of [[24, 196], [612, 200], [160, 176]] as const) {
+      const s = sAt(y);
+      for (let n = 0; n < 10; n++) {
+        const rx = x + Math.round((r() - 0.5) * 30 * s), h = Math.max(2, Math.round((8 + r() * 12) * s));
+        for (let k = 0; k < h; k++) p.px(rx, y - k, hazed(k > h - 3 ? pal.grassLight : pal.grassDark, pal, s));
+        if (r() < 0.4) p.rect(rx, y - h - 2, 2, 3, hazed(pal.barkDark, pal, s));
+      }
+    }
+  }
   tree(470, 166, 7);
   tree(160, 160, 6);
   // фонари — тёплые огни, которые не гаснут
   lamps.push(lampPost(p, pal, 178, 214, 54, sAt(214)));
   lamps.push(lampPost(p, pal, 470, 196, 38, sAt(196)));
-  // ограда справа
-  fence(p, pal, d, bottom, 0);
+  // ограда справа (деревянная → костяная на погосте)
+  fence(p, pal, id ? (id === 'graveyard' ? 1 : 0) : d, bottom, 0);
   // ближний план по краям: рамка кадра
   tree(16, bottom + 8, 26);
   tree(632, bottom + 10, 18);
+  if (place >= 0) {
+    // режим боя: передний план притемнён, позади врага — мягкая тень (враг контрастнее фона)
+    const veil = lerpColor(pal.silhouette, 0x000000, 0.4);
+    for (let y = bottom - 30; y <= bottom; y++) {
+      const k = (y - bottom + 30) / 30;
+      for (let x = 0; x < TW; x++) if (Pix.bayer(x, y) < k * 0.55) p.px(x, y, veil, 0.35);
+    }
+    for (let y = 110; y <= bottom; y++) for (let x = 450; x < 630; x++) {
+      const t = Math.hypot((x - 540) / 90, (y - 186) / 70);
+      if (t < 1 && Pix.bayer(x, y) < (1 - t) * 0.7) p.px(x, y, veil, 0.22);
+    }
+  }
   return lamps;
+}
+
+/** Холм с крупным объектом места по оси тропы (над панелью подсчёта). Возвращает огни объекта. */
+function drawPlaceHill(p: Pix, pal: EnvPalette, d: number, place: number, r: () => number): number[][] {
+  const G = BATTLE_HORIZON;
+  const far = hazePalette(pal, 0.28);
+  const id = PLACES[place].id;
+  const hw = id === 'bridge' ? 200 : 180;
+  // холм: вершина LANDMARK_B у объекта, склоны к горизонту
+  for (let x = LANDMARK_X - hw; x <= LANDMARK_X + hw; x++) {
+    const t = (x - LANDMARK_X) / hw;
+    const top = Math.round(G + 2 - (G + 2 - LANDMARK_B) * Math.pow(Math.max(0, 1 - t * t), 0.45) + 2 * Math.sin(x * 0.2));
+    for (let y = top; y <= G + 2; y++) {
+      let c = lerpColor(far.hill, far.grassMid, 0.25);
+      if (Pix.bayer(x, y) < ((y - top) / Math.max(1, G + 2 - top)) * 0.6) c = shade(c, -0.12);
+      if (y === top) c = shade(c, 0.12);
+      p.px(x, y, c);
+    }
+  }
+  if (id === 'bridge') riverBand(p, far, LANDMARK_B - 12, LANDMARK_B + 4, r, false);
+  if (id === 'marsh') marshPools(p, far, LANDMARK_B - 4, LANDMARK_B + 4, 4, r);
+  return drawLandmark(p, far, place, d, LANDMARK_X, LANDMARK_B, r);
 }
 
 function drawFog(p: Pix, pal: EnvPalette, r: () => number): void {
@@ -371,31 +469,49 @@ function drawFog(p: Pix, pal: EnvPalette, r: () => number): void {
 
 /** Фон боя «из-за спины героя». Возвращает update(_, time) для анимации облаков, тумана, огней и ворон. */
 export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts): Scenery {
-  const pal = envPalette(o.darkness);
+  const hasPlace = o.place !== undefined;
+  const place = hasPlace ? placeIndex(o.place) : -1;
+  const pal = hasPlace ? placePalette(place, o.darkness) : envPalette(o.darkness);
   const d = o.darkness;
   const G = BATTLE_HORIZON;
   const bottom = o.bottom;
-  const seed = o.seed ?? 7;
+  const seed = hasPlace ? 201 + place * 19 : o.seed ?? 7;
   const fieldTop = G - 2;
+  const pre = hasPlace ? `env-battle-p${place}-${Math.round(d * 20)}-${bottom}-` : 'env-battle-';
+  const keys = { sky: pre + 'sky', clouds: pre + 'clouds', far: pre + 'far', hill: pre + 'hill', ground: pre + 'ground', props: pre + 'props', fog: pre + 'fog' };
+  let cache = hasPlace ? battleCache.get(pre) : undefined;
+  if (!cache || !scene.textures.exists(keys.props)) {
+    const c = { lamps: [] as number[][], marks: [] as number[][] };
+    canvasTexture(scene, keys.sky, TW, G + 20, (p) => drawSky(p, pal, d, G, rng(seed), { x: 150, y: Math.round(86 - d * 40) }));
+    canvasTexture(scene, keys.clouds, TW, 70, (p) => drawClouds(p, pal, d, rng(seed + 1)));
+    canvasTexture(scene, keys.far, TW, 50, (p) => drawFar(p, pal, d, rng(seed + 2), place));
+    if (hasPlace) canvasTexture(scene, keys.hill, TW, G + 3, (p) => (c.marks = drawPlaceHill(p, pal, d, place, rng(seed + 6))));
+    canvasTexture(scene, keys.ground, TW, bottom - fieldTop, (p) => drawField(p, pal, d, rng(seed + 3), bottom, place));
+    canvasTexture(scene, keys.props, TW, bottom + 1, (p) => (c.lamps = drawProps(p, pal, d, rng(seed + 4), bottom, place)));
+    canvasTexture(scene, keys.fog, TW, 40, (p) => drawFog(p, pal, rng(seed + 5)));
+    cache = c;
+    if (hasPlace) battleCache.set(pre, c);
+  }
+  const { lamps, marks } = cache;
+  const fogK = hasPlace ? PLACES[place].fog : 0;
 
-  canvasTexture(scene, 'env-battle-sky', TW, G + 20, (p) => drawSky(p, pal, d, G, rng(seed), { x: 150, y: Math.round(86 - d * 40) }));
-  canvasTexture(scene, 'env-battle-clouds', TW, 70, (p) => drawClouds(p, pal, d, rng(seed + 1)));
-  canvasTexture(scene, 'env-battle-far', TW, 50, (p) => drawFar(p, pal, d, rng(seed + 2)));
-  canvasTexture(scene, 'env-battle-ground', TW, bottom - fieldTop, (p) => drawField(p, pal, d, rng(seed + 3), bottom));
-  let lamps: number[][] = [];
-  canvasTexture(scene, 'env-battle-props', TW, bottom + 1, (p) => (lamps = drawProps(p, pal, d, rng(seed + 4), bottom)));
-  canvasTexture(scene, 'env-battle-fog', TW, 40, (p) => drawFog(p, pal, rng(seed + 5)));
-
-  scene.add.image(0, 0, 'env-battle-sky').setOrigin(0);
-  const clouds = scene.add.tileSprite(0, 18, TW, 70, 'env-battle-clouds').setOrigin(0).setAlpha(0.9);
-  scene.add.image(0, G + 2, 'env-battle-far').setOrigin(0, 1);
-  const fogFar = scene.add.tileSprite(0, G - 22, TW, 40, 'env-battle-fog').setOrigin(0).setAlpha(0.45 + d * 0.3);
-  scene.add.image(0, fieldTop, 'env-battle-ground').setOrigin(0);
-  scene.add.image(0, 0, 'env-battle-props').setOrigin(0);
+  scene.add.image(0, 0, keys.sky).setOrigin(0);
+  const clouds = scene.add.tileSprite(0, 18, TW, 70, keys.clouds).setOrigin(0).setAlpha(0.9);
+  scene.add.image(0, G + 2, keys.far).setOrigin(0, 1);
+  const fogFar = scene.add.tileSprite(0, G - 22, TW, 40, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.45 + d * 0.3 + fogK));
+  const markGlows = marks.map(([x, y]) =>
+    scene.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.45 + d * 0.35).setScale(0.6),
+  );
+  if (hasPlace) {
+    scene.add.image(0, 0, keys.hill).setOrigin(0).setDepth(0);
+    markGlows.forEach((g) => g.setDepth(0));
+  }
+  scene.add.image(0, fieldTop, keys.ground).setOrigin(0);
+  scene.add.image(0, 0, keys.props).setOrigin(0);
   const lampGlows = lamps.map(([x, y], i) =>
     scene.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.55 + d * 0.35).setScale(i === 0 ? 1.3 : 0.9),
   );
-  const fogNear = scene.add.tileSprite(0, G - 6, TW, 40, 'env-battle-fog').setOrigin(0).setAlpha(0.2 + d * 0.35);
+  const fogNear = scene.add.tileSprite(0, G - 6, TW, 40, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.2 + d * 0.35 + fogK * 0.6));
   fogNear.tilePositionX = 260;
 
   // Частицы: светлячки над полем (уют) → искры и пепел (мрак)
@@ -429,8 +545,9 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
   for (let i = 0; i < 2 + Math.round(d * 3); i++) crows.push(scene.add.image(-20, 40, 'crow-0').setAlpha(0.85));
 
   return {
-    lamps: lampGlows,
+    lamps: [...lampGlows, ...markGlows],
     update(_scrollX: number, time: number) {
+      markGlows.forEach((g, i) => g.setScale(0.6 + Math.sin(time * 0.006 + i * 3) * 0.05));
       clouds.tilePositionX = time * 0.004;
       fogFar.tilePositionX = time * 0.005;
       fogNear.tilePositionX = 260 + time * 0.011;
