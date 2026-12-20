@@ -6,7 +6,7 @@
 Камера: прогулка — **вид сбоку** с параллаксом; бои и мини-игры — **вид со спины героя**, враги лицом к экрану.
 
 ## Стек
-- TypeScript (strict) + Phaser 3.90 + Vite 7. Графика: нейрогенерированные PNG в `public/assets` (промпты — `docs/ASSETS.md`), процедурный арт — запасной вариант, пока нет PNG. Аудио — процедурное.
+- TypeScript (strict) + Phaser 3.90 + Vite 7. Без внешних аудио/графических файлов: всё рисуется кодом. Визуал принимается только по скриншотам из игры на экране планшета.
 - Виртуальное разрешение **640×400**, `Phaser.Scale.FIT`, `pixelArt: true`, `roundPixels: true`.
 - `base: './'` в `vite.config.ts` — обязательно для GitHub Pages.
 - PWA: `public/manifest.json` (landscape, fullscreen) + `public/sw.js`.
