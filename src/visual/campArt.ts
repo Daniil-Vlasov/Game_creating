@@ -3,6 +3,7 @@ import {
   BASE_PAL, CAMP_BACK, CAMP_LOGS, CAMP_STONES, FLAME_FRAMES, FLAME_PAL, PIP_OFF, PIP_ON, SCROLL_PAL, SCROLL_PAPER, SCROLL_ROD,
 } from './campMaps';
 import { CARD_H, CARD_W } from './textures';
+import { mapTexture } from './pixelArt';
 
 /**
  * Арт v2, пилот «Костёр» (бриф docs/feedback/briefs/visual-artist-art-v2.md).
@@ -13,25 +14,6 @@ import { CARD_H, CARD_W } from './textures';
  */
 export const CAMP_SCALE = 2;
 const S = CAMP_SCALE;
-
-/** Карта пикселей → текстура (1 символ = 1 пиксель). */
-function mapTexture(scene: Phaser.Scene, key: string, rows: readonly string[], pal: Record<string, number>): void {
-  if (scene.textures.exists(key)) return;
-  const h = rows.length, w = rows[0].length;
-  const tex = scene.textures.createCanvas(key, w, h)!;
-  const ctx = tex.getContext();
-  const img = ctx.createImageData(w, h);
-  rows.forEach((row, y) => {
-    for (let x = 0; x < w; x++) {
-      const c = pal[row[x]];
-      if (c === undefined) continue;
-      const i = (y * w + x) * 4;
-      img.data[i] = (c >> 16) & 255; img.data[i + 1] = (c >> 8) & 255; img.data[i + 2] = c & 255; img.data[i + 3] = 255;
-    }
-  });
-  ctx.putImageData(img, 0, 0);
-  tex.refresh();
-}
 
 /** Текстура из функции «пиксель → цвет / −1» (для света и тьмы: ступени без сглаживания). */
 function fnTexture(scene: Phaser.Scene, key: string, w: number, h: number, fn: (x: number, y: number) => [number, number] | null): void {

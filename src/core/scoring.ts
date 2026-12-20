@@ -1,4 +1,4 @@
-import { ELEMENT_ORDER, elementById, explosionById, explosionFor, MASTERY, REACTIONS, RESIST, STR, masteryTrack, nativePhase, propById, runeByRank, statusById } from './data';
+import { boomWeight, ELEMENT_ORDER, elementById, explosionById, explosionFor, MASTERY, REACTIONS, RESIST, STR, masteryTrack, nativePhase, propById, runeByRank, statusById } from './data';
 import { fmt } from './format';
 import { type BattleRules, type ElemCtx, condOk, elemCtx, elementsOf, mulFactor, perValue, rulesFor, spellPopup } from './spells';
 import type { Card, ElementId, ExplosionDef, MarksState, MasterySeal, Phase, ReactionDef, ReactionEffect, SpellDef } from './types';
@@ -326,7 +326,7 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   const explode = (c: Card, def: ExplosionDef, n: number, keep: boolean, extra: StepPopup[]): void => {
     const { value: k, popups } = boomMult(def.id);
     const e = def.effect;
-    const raw = e.perMark * n * k;
+    const raw = e.perMark * boomWeight(n) * k;
     let effect: BoomEffect;
     let text: string;
     switch (e.type) {

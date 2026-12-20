@@ -20,7 +20,8 @@ import { shadowTexture } from '../visual/battleScenery';
 import { placeDarkness } from '../visual/places';
 import { addVignette, ambientTint, type Scenery } from '../visual/scenery';
 import { CARD_H, CARD_W, SLOT } from '../visual/textures';
-import { playBoom } from '../visual/markFx';
+import { MarkRow, playExplosion } from '../visual/markArt';
+import { frameTexture } from '../visual/textures';
 
 const TABLE_TOP = BATTLE_TABLE_TOP;
 const HAND_Y = 300;
@@ -43,6 +44,8 @@ const LANTERN_DY = -50;
 const ENEMY_X = 540;
 const ENEMY_Y = TABLE_TOP - 6;
 const ENEMY_SCALE = 3;
+/** Центр ряда медальонов меток (32×32) у ног врага. */
+const MARKS_Y = 218;
 /** Парящие враги висят над своей тенью. */
 const FLOATING = new Set(['wraith']);
 interface Pose { x: number; y: number; s: number }
@@ -115,9 +118,7 @@ export class BattleScene extends Phaser.Scene {
   private phaseText!: Phaser.GameObjects.Text;
   private enemyStatusText!: Phaser.GameObjects.Text;
   /** v0.8: метки на враге (значок стихии × N) и резист рядом с намерением. */
-  private marksBox!: Phaser.GameObjects.Container;
-  private marksIcon!: Phaser.GameObjects.Image;
-  private marksText!: Phaser.GameObjects.Text;
+  private marksRow!: MarkRow;
   private resistBox!: Phaser.GameObjects.Container;
   private resistIcon!: Phaser.GameObjects.Image;
   private heroStatusText!: Phaser.GameObjects.Text;
@@ -243,12 +244,9 @@ export class BattleScene extends Phaser.Scene {
     this.enemyStatusText = txt(this, ENEMY_X, 122, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(196);
     this.addTapZone(ENEMY_X, 130, 196, 40, () => this.openEnemyStatuses());
     // v0.8: метки — слева от врага; резист — справа от намерения
-    this.marksBox = this.add.container(ENEMY_X - 66, ENEMY_Y - 20).setDepth(30).setVisible(false);
-    this.marksBox.add(this.add.rectangle(0, 0, 50, 22, 0x120a0e, 0.8).setStrokeStyle(1, 0x5a4a3a));
-    this.marksIcon = this.add.image(-12, 0, 'icon-flame').setScale(2);
-    this.marksText = txt(this, 2, 1, '', FS.title, '#ffffff', [0, 0.5]).setStroke('#000000', 2);
-    this.marksBox.add([this.marksIcon, this.marksText]);
-    this.addTapZone(ENEMY_X - 66, ENEMY_Y - 20, 50, 26, () => this.showMarksHint());
+    // арт v2: ряд медальонов 32×32 у ног врага (заходит на кромку стола), по медальону на метку
+    this.marksRow = new MarkRow(this, ENEMY_X, MARKS_Y, 30);
+    this.addTapZone(ENEMY_X, MARKS_Y, 184, 40, () => this.showMarksHint());
     this.resistBox = this.add.container(ENEMY_X + 78, 36).setDepth(30).setVisible(false);
     this.resistBox.add(this.add.rectangle(0, 0, 26, 26, 0x0a0e1a, 0.8).setStrokeStyle(1, 0x8a7a5a));
     this.resistIcon = this.add.image(0, 0, 'icon-flame').setScale(2);
@@ -335,15 +333,7 @@ export class BattleScene extends Phaser.Scene {
   /** Значок меток врага: стихия × N (m — показать конкретное состояние во время подсчёта). */
   private updateMarks(m: MarksState = this.b.enemy.marks, pop = false): void {
     const on = m.count > 0 && m.element !== null && !this.b.enemy.isDead;
-    this.marksBox.setVisible(on);
-    if (!on) return;
-    this.marksIcon.setTexture(this.elIcon(m.element!, true));
-    this.marksText.setText(`×${m.count}`).setColor(elementById(m.element!).color);
-    if (pop) {
-      this.tweens.killTweensOf(this.marksBox);
-      this.marksBox.setScale(1);
-      this.tweens.add({ targets: this.marksBox, scale: 1.3, duration: 90, yoyo: true });
-    }
+    this.marksRow.set(on ? m.element : null, on ? m.count : 0, pop);
   }
 
   private updateResist(): void {
@@ -356,7 +346,7 @@ export class BattleScene extends Phaser.Scene {
     const m = this.b.enemy.marks;
     if (!m.element) return;
     const name = markByElement(m.element).name;
-    this.texts.float(ENEMY_X - 66, ENEMY_Y - 40, fmt(STR.marks.markStep, { name, n: m.count }), elementById(m.element).color, FS.body);
+    this.texts.float(ENEMY_X, MARKS_Y - 30, fmt(STR.marks.markStep, { name, n: m.count }), elementById(m.element).color, FS.body);
   }
 
   private showResistHint(): void {
@@ -751,22 +741,30 @@ export class BattleScene extends Phaser.Scene {
       } else if (step.kind === 'mark') {
         const col = elementById(step.element).color;
         const v = views.find((x) => x.card === step.card);
-        if (v) this.sparks({ x: v.x, y: v.y - 30 }, { x: this.marksBox.x, y: this.marksBox.y }, Phaser.Display.Color.HexStringToColor(col).color, 4, travel);
+        if (v) this.sparks({ x: v.x, y: v.y - 30 }, this.marksRow.nextAnchor(), Phaser.Display.Color.HexStringToColor(col).color, 4, travel);
         this.time.delayedCall(travel, () => this.updateMarks(step.marksAfter, true));
         Sound.markApply(step.element, step.marksAfter.count);
-        this.texts.float(this.marksBox.x, this.marksBox.y - 20, fmt(STR.marks.markStep, { name: markByElement(step.element).name, n: step.marksAfter.count }), col, FS.body);
+        this.texts.float(ENEMY_X, MARKS_Y - 30, fmt(STR.marks.markStep, { name: markByElement(step.element).name, n: step.marksAfter.count }), col, FS.body);
         this.stepPopups(step.popups, dt);
       } else if (step.kind === 'explosion') {
         const ex = this.enemy.x;
         const ey = this.enemy.y - 60;
         const col = ELEMENT_FLASH[step.marksBefore.element ?? 'fire'] ?? 0xffe070;
-        this.updateMarks(step.marksAfter, true);
         Sound.explosion(step.def.id, Math.min(5, step.marks));
-        playBoom(this, ex, ey, step.def.id, Math.min(5, step.marks), 2);
-        this.burst(ex, ey, col, 10 + step.marks * 4, 30 + step.marks * 8);
-        this.burst(ex, ey, ELEMENT_FLASH[step.card.element] ?? 0xffffff, 8, 24);
+        // медальоны слетаются в центр врага → вспышка ×2 и мотив взрыва; подпись — на дороге под панелью,
+        // чтобы не перекрывать строку пассивки и статусов врага
+        this.marksRow.consume(ex, ey, 120);
+        this.time.delayedCall(120, () => {
+          this.updateMarks(step.marksAfter, false);
+          playExplosion(this, {
+            id: step.def.id, marks: step.marks, enemy: { x: ex, y: ey }, hero: { x: HERO_X + 16, y: 176 }, ground: TABLE_TOP,
+            title: step.def.name, effect: step.text.replace(step.def.name, '').replace(/^[:\s]+/, ''),
+            caption: { x: W / 2, y: 178 },
+            makeText: (x, y, t, size, color) => txt(this, x, y, t, size, color).setStroke('#120a0e', size >= 16 ? 4 : 2),
+            plateKey: (w, h) => frameTexture(this, w, h, 'dark'),
+          });
+        });
         this.cameras.main.shake(80 + step.marks * 30, 0.002 + step.marks * 0.0008);
-        this.texts.float(ex, ey - 40, step.text, '#fff4d0', 13);
         this.stepPopups(step.popups, dt);
         if (step.effect.type === 'power') this.sparks({ x: ex, y: ey }, row.power.anchor, col, 8, travel);
         this.time.delayedCall(travel, () => changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5)));
@@ -1106,7 +1104,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'marks':
         this.updateMarks(ev.marks, true);
-        if (ev.delta < 0) this.texts.float(this.marksBox.x, this.marksBox.y - 20, String(ev.delta), '#c8b8a8', FS.body);
+        if (ev.delta < 0) this.texts.float(ENEMY_X, MARKS_Y - 30, String(ev.delta), '#c8b8a8', FS.body);
         await this.wait(120);
         break;
       case 'resist':
@@ -1233,7 +1231,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'marks':
         this.updateMarks(ev.marks, true);
-        this.texts.float(this.marksBox.x, this.marksBox.y - 20, String(ev.delta), '#c8b8a8', FS.body);
+        this.texts.float(ENEMY_X, MARKS_Y - 30, String(ev.delta), '#c8b8a8', FS.body);
         await this.wait(160);
         break;
     }

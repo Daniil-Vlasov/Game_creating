@@ -7,7 +7,7 @@ import type { Raster } from './spriteKit';
 import { SPELL_ICONS } from './spellIcons';
 import { registerArtV07 } from './packFx';
 import { registerMarkArt } from './markFx';
-import { registerForgeArt } from './forgeFx';
+import { registerMarkArt2 } from './markArt';
 
 /**
  * Процедурные пиксельные заглушки (обводка + авто-светотень).
@@ -188,7 +188,7 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
     for (const [x, y] of [[3, 3], [n - 4, 3], [3, n - 4], [n - 4, n - 4]]) p.px(x, y, 0xc9a227);
   });
 
-  registerForgeArt(scene); // v0.8: костёр, закалка, свиток
+  registerMarkArt2(scene); // арт v2: медальоны меток, взрывы
   canvasTexture(scene, 'px', 2, 2, (p) => p.rect(0, 0, 2, 2, 0xffffff));
 
   // Мягкое пиксельное свечение (ступенчатые кольца) — для фонарей, костра, огней

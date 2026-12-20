@@ -48,7 +48,9 @@ export const ENEMIES = enemiesJson.enemies as unknown as EnemyDef[];
 /** v0.8: сменный резист врагов. */
 export const RESIST = (enemiesJson as unknown as { resist: ResistDef }).resist;
 /** v0.8: метки и взрывы (marks.json). */
-export const MARKS = marksJson as unknown as { limit: number; rule: string; marks: MarkDef[]; explosions: ExplosionDef[] };
+export const MARKS = marksJson as unknown as { limit: number; rule: string; weight?: number[]; marks: MarkDef[]; explosions: ExplosionDef[] };
+/** v0.8: «вес» взрыва N меток (marks.json → weight[N]; нет таблицы или N за её краем — N). Эффект = perMark × вес. */
+export const boomWeight = (n: number): number => MARKS.weight?.[n] ?? n;
 export const markByElement = (el: ElementId): MarkDef => MARKS.marks.find((m) => m.element === el)!;
 export const explosionById = (id: string): ExplosionDef | undefined => MARKS.explosions.find((x) => x.id === id);
 /** Взрыв по неупорядоченной паре стихий. */

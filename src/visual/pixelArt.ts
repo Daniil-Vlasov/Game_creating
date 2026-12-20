@@ -192,3 +192,22 @@ export function rng(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** Карта пикселей → текстура (1 символ = 1 пиксель). */
+export function mapTexture(scene: Phaser.Scene, key: string, rows: readonly string[], pal: Record<string, number>): void {
+  if (scene.textures.exists(key)) return;
+  const h = rows.length, w = rows[0].length;
+  const tex = scene.textures.createCanvas(key, w, h)!;
+  const ctx = tex.getContext();
+  const img = ctx.createImageData(w, h);
+  rows.forEach((row, y) => {
+    for (let x = 0; x < w; x++) {
+      const c = pal[row[x]];
+      if (c === undefined) continue;
+      const i = (y * w + x) * 4;
+      img.data[i] = (c >> 16) & 255; img.data[i + 1] = (c >> 8) & 255; img.data[i + 2] = c & 255; img.data[i + 3] = 255;
+    }
+  });
+  ctx.putImageData(img, 0, 0);
+  tex.refresh();
+}
