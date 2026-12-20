@@ -5,7 +5,7 @@ import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
 import { addVignette, buildScenery, type Scenery } from '../visual/scenery';
-import { CARD_H, CARD_LAYOUT, CARD_W, ELEMENT_ICON, MINI_H, MINI_W, SLOT, slotFrameTexture } from '../visual/textures';
+import { CARD_H, CARD_LAYOUT, CARD_W, MINI_H, MINI_W, SLOT, slotFrameTexture } from '../visual/textures';
 import { FS, type PixText, W, txt } from './widgets';
 
 export interface CardView extends Phaser.GameObjects.Container {
@@ -18,7 +18,8 @@ export interface CardView extends Phaser.GameObjects.Container {
   costGem: Phaser.GameObjects.Container;
 }
 
-const ELEMENT_INK: Record<string, string> = { fire: '#8a2a10', air: '#1e5a7a', earth: '#5a3a10', water: '#163e8a' };
+/** Чернила подписи стихии — светлые, на тёмном базальте (v0.8.1). */
+const ELEMENT_INK: Record<string, string> = { fire: '#f49058', air: '#9cd8f0', earth: '#dcb070', water: '#80b0f4' };
 
 /**
  * Руна-карта 56×84 (иерархия: Сила → стихия → имя):
@@ -32,17 +33,19 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   const glow = scene.add.image(0, 0, 'card-glow').setVisible(false);
   const bg = scene.add.image(0, 0, `card-${card.element}`);
   const el = elementById(card.element);
-  const icon = scene.add.image(0, top + L.socketY, `icon-${ELEMENT_ICON[card.element]}`).setScale(2);
+  // знак стихии нарисован в текстуре гнезда (1:1); редкость — металл оправы (оверлей)
+  const trimKey = `card-trim-${card.rarity ?? 'common'}`;
+  const trim = scene.textures.exists(trimKey) ? [scene.add.image(0, 0, trimKey)] : [];
   const aff = scene.add.image(16, top + L.socketY - 4, isAttackElement(card.element) ? 'icon-intent-attack' : 'icon-intent-block');
   const powerText = txt(scene, -CARD_W / 2 + 6, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 2);
   const caption = txt(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10');
-  const propText = txt(scene, 0, top + L.propY, '', FS.body, '#3a2414').setVisible(false);
+  const propText = txt(scene, 0, top + L.propY, '', FS.body, '#c2b296').setVisible(false);
   const runeName = runeByRank(card.rank)?.name ?? STR.runeFallback;
-  const name = txt(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#fff0d4');
+  const name = txt(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#f2dfb8');
   // Камень энергии (v0.4): правый верх плашки
   const costGem = scene.add.container(CARD_W / 2 - 11, top + L.headerTop + L.headerH / 2).setVisible(false);
-  costGem.add([scene.add.circle(0, 0, 7, 0x1a0e0a), scene.add.circle(0, 0, 6, 0x4a9ad0), txt(scene, 0, 1, '', FS.body, '#ffffff')]);
-  c.add([glow, bg, icon, aff, powerText, caption, propText, name, costGem]);
+  costGem.add([scene.add.image(0, 0, 'card-cost-gem'), txt(scene, 1, 1, '', FS.body, '#ffffff').setStroke('#0a1a34', 2)]);
+  c.add([glow, bg, ...trim, aff, powerText, caption, propText, name, costGem]);
   c.card = card;
   c.glow = glow;
   c.powerText = powerText;
@@ -63,7 +66,7 @@ export function decorateCard(v: CardView, o: { cost: number; power: number; curs
   v.powerText.setText(String(o.power));
   v.propText.setText(propLabel(v.card.props[0])).setVisible(v.card.props.length > 0 && !o.cursed);
   v.costGem.setVisible(o.cost > 0);
-  const label = v.costGem.list[2] as PixText | undefined;
+  const label = v.costGem.list[v.costGem.list.length - 1] as PixText | undefined;
   label?.setText(String(o.cost));
 }
 
@@ -71,8 +74,9 @@ export function decorateCard(v: CardView, o: { cost: number; power: number; curs
 export function miniCardView(scene: Phaser.Scene, x: number, y: number, card: Card): Phaser.GameObjects.Container {
   const c = scene.add.container(x, y);
   c.add(scene.add.image(0, 0, `card-mini-${card.element}`));
-  c.add(txt(scene, 0, -MINI_H / 2 + 15, String(card.power), FS.title, '#fff6dc').setStroke('#1a0e0a', 2));
-  c.add(scene.add.image(0, -MINI_H / 2 + 37, `icon-${ELEMENT_ICON[card.element]}`).setScale(2));
+  const trimKey = `card-mini-trim-${card.rarity ?? 'common'}`;
+  if (scene.textures.exists(trimKey)) c.add(scene.add.image(0, 0, trimKey));
+  c.add(txt(scene, 0, -MINI_H / 2 + 14, String(card.power), FS.title, '#fff6dc').setStroke('#1a0e0a', 2));
   c.setSize(MINI_W, MINI_H);
   return c;
 }
