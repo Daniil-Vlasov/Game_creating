@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import {
   BASE_PAL, CAMP_BACK, CAMP_LOGS, CAMP_STONES, FLAME_FRAMES, FLAME_PAL, PIP_OFF, PIP_ON, SCROLL_PAL, SCROLL_PAPER, SCROLL_ROD,
 } from './campMaps';
-import { CARD_H, CARD_W } from './textures';
+import { CARD_H, CARD_W, temperTexture } from './textures';
 import { mapTexture } from './pixelArt';
 
 /**
@@ -203,7 +203,7 @@ export function playRuneInFire(
         scene.tweens.add({ targets: hot, alpha: 0.85, duration: 600, ease: 'Stepped', easeParams: [4] });
         scene.time.delayedCall(900, () => {
           o.onHot?.();
-          const notch = scene.add.image(0, 0, `camp-notch-${Math.max(1, Math.min(3, o.level))}`);
+          const notch = scene.add.image(0, 0, temperTexture(scene, o.level));
           card.add(notch);
           fire.flare(1.2);
           fire.sparks(fire.heartX, fire.heartY - 20, 14, 70);

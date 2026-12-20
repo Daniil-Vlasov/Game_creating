@@ -4,23 +4,43 @@ import { ROUTE_CFG, STR, eventById } from '../core/data';
 import { previewDice, rollOption, type OptionRoll } from '../core/dice';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import type { EventOption, EventOutcome, RouteNode } from '../core/types';
+import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { ensureMinigameTextures } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
-import { FS, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
+import { FS, H, W, button, fadeTo, topBar, txt, type PixText } from '../ui/widgets';
+import { EventPanel, flyIcon, lineHeight, popIn, screenFlash, tintFlash, wrapLines } from '../ui/eventFx';
+import { SparkFx } from '../ui/sparkFx';
+import type { CardView } from '../ui/views';
 import { uiPalette } from '../visual/palette';
 import { ambientTint, generateSceneryTextures, type Scenery } from '../visual/scenery';
 import { placeDarkness } from '../visual/places';
-import { CAMP_SCALE, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
+import { CAMP_SCALE, PAPER_H, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { lerpColor } from '../visual/palette';
-import { cardView } from '../ui/views';
-import { MASTERY } from '../core/data';
+import { cardView, spellView } from '../ui/views';
+import { MASTERY, RARITIES } from '../core/data';
 import { masteryLevel, trackTitle } from '../core/economy';
 
 /** Земля у костра (низ камней) и ряд кнопок. */
 const CAMP_GROUND = 352;
 const CAMP_BTN_Y = 380;
+
+/** Окно события: верх рамки (под верхней полосой) и ширина; высота — по содержимому (≤ 300). */
+const PANEL_TOP = 36;
+const PANEL_W = 400;
+const even = (v: number): number => Math.round(v / 2) * 2;
+
+type Pos = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & { alpha: number; setAlpha(a: number): unknown };
+/** Шаг появления: объекты, пауза до следующего шага, эффект; hold — шаг сам решает, когда идти дальше. */
+interface Reveal { objs: Pos[]; gap?: number; at?: () => void; hold?: (next: () => void) => void }
+type RowKind = 'hp' | 'gold' | 'rune' | 'spell' | 'mastery';
+/** Что именно дал исход (разница до/после applyOutcome) — для анимаций наград. */
+interface Gains {
+  rune?: { card: Card; before: number };
+  spell?: SpellDef;
+  spellGold: boolean;
+  mastery?: { track: string; from: number; to: number };
+}
 
 /** Итог визита за стол холдема (PokerScene → Encounter). */
 export interface PokerReturn {
@@ -38,11 +58,14 @@ const isTavern = (n: RouteNode): boolean => n.type === 'event' && eventById(n.id
  */
 export class EncounterScene extends Phaser.Scene {
   private layer!: Phaser.GameObjects.Container;
-  private rollTimer?: Phaser.Time.TimerEvent;
   private refreshBar!: () => void;
   private scenery!: Scenery;
   private fire?: CampFire;
   private campCard?: Phaser.GameObjects.Container;
+  private box!: EventPanel;
+  private fx?: SparkFx;
+  private blocker?: Phaser.GameObjects.Zone;
+  private opened = false;
 
   constructor() {
     super('Encounter');
@@ -73,38 +96,91 @@ export class EncounterScene extends Phaser.Scene {
     this.add.image(W / 2 + 205, 352, sprite).setOrigin(0.5, 1).setScale(scale).setTint(ambientTint(placeDarkness(game.place, d) * 0.5));
     this.add.image(W / 2 - 230, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(placeDarkness(game.place, d)));
     this.refreshBar = topBar(this, eventById((node as { id: string }).id).title);
-    this.layer = this.add.container(0, 0);
+    this.layer = this.add.container(0, 0).setDepth(21);
+    this.box = new EventPanel(this, W / 2, PANEL_TOP, PANEL_W, 20);
+    this.fx = new SparkFx(this, 30);
+    this.opened = false;
 
     if (node.type === 'event' && poker && poker.eventId === node.id) this.pokerDone(node.id, poker);
     else if (node.type === 'event') this.showEvent(node.id);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.rollTimer?.remove(); this.rollTimer = undefined; });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.blocker = undefined; this.setSpeed(1); this.fx?.emitter.destroy(); this.fx = undefined; });
   }
 
   update(time: number): void {
     this.scenery.update(0, time);
   }
 
-  /** Окно события: заголовок 16 px, текст 8 px; возвращает Y для первой кнопки (под текстом). */
-  private frame(title: string, text: string): number {
-    this.layer.removeAll(true);
-    const ui = uiPalette(game.darkness);
-    this.layer.add(panel(this, W / 2, 186, 400, 300));
-    const t = txt(this, W / 2, 50, title, FS.title, ui.text, [0.5, 0]).setWordWrapWidth(368);
-    const body = txt(this, W / 2, t.y + t.height + 12, text, FS.body, ui.text, [0.5, 0]).setWordWrapWidth(360);
-    this.layer.add([t, body]);
-    return Math.round(body.y + body.height + 28);
+  // ------------------------------------------------------------------ окно события (анимации v0.8)
+
+  /** Ускорение анимаций касанием (как у пака мастерства): часы, твины и искры сцены. */
+  private setSpeed(s: number): void {
+    this.time.timeScale = s;
+    this.tweens.timeScale = s;
+    this.fx?.setTimeScale(s);
+  }
+
+  /** Пока идёт анимация — экран под «заслонкой»: касание ускоряет (×4) или вызывает onTap. */
+  private busy(on: boolean, onTap?: () => void): void {
+    this.blocker?.destroy();
+    this.blocker = undefined;
+    if (!on) { this.setSpeed(1); return; }
+    const z = this.add.zone(0, 0, W, H).setOrigin(0).setDepth(50).setInteractive();
+    z.on('pointerup', onTap ?? (() => this.setSpeed(4)));
+    this.blocker = z;
+  }
+
+  /**
+   * Показ шага окна: рамка раскрывается/подстраивается под высоту h, затем объекты появляются по очереди
+   * (осадка 4 px, два шага прозрачности). hold — шаг ждёт своей анимации (свиток) и сам зовёт next.
+   */
+  private present(h: number, steps: Reveal[], done?: () => void): void {
+    this.busy(true);
+    const target = new Map<Pos, number>();
+    steps.forEach((s) => s.objs.forEach((o) => { target.set(o, o.alpha); o.setAlpha(0); }));
+    const first = !this.opened;
+    this.opened = true;
+    if (first) Sound.cardDeal(0);
+    const run = (i: number): void => {
+      if (i >= steps.length) { this.busy(false); done?.(); return; }
+      const s = steps[i];
+      s.objs.forEach((o) => { if (o.active) popIn(this, o, 4, target.get(o) ?? 1); });
+      if (s.hold) { s.hold(() => run(i + 1)); return; }
+      s.at?.();
+      this.time.delayedCall(s.gap ?? 0, () => run(i + 1));
+    };
+    this.box.resize(h, first ? 320 : 200, () => run(0));
+  }
+
+  /** Текст построчно (каждая строка — отдельный объект для появления по очереди). */
+  private textBlock(text: string, size: number, y: number, color: string, width = 360): { lines: PixText[]; y: number } {
+    const lh = lineHeight(this, size);
+    const lines = wrapLines(this, text, size, width).map((s, i) => txt(this, W / 2, y + i * lh, s, size, color, [0.5, 0]));
+    this.layer.add(lines);
+    return { lines, y: y + lines.length * lh - 4 };
   }
 
   private showEvent(id: string): void {
     const ev = eventById(id);
-    let y = this.frame(ev.title, ev.text);
-    ev.options.forEach((opt, i) => {
+    const ui = uiPalette(game.darkness);
+    this.layer.removeAll(true);
+    const title = txt(this, W / 2, PANEL_TOP + 14, ev.title, FS.title, ui.text, [0.5, 0]).setWordWrapWidth(368);
+    this.layer.add(title);
+    const body = this.textBlock(ev.text, FS.body, title.y + title.height + 12, ui.text);
+    let y = body.y + 30;
+    const btns = ev.options.map((opt, i) => {
       const b = button(this, W / 2, y, 344, 30, opt.label, () => this.choose(id, i));
       if (opt.cost && game.gold < opt.cost) b.setEnabled(false);
       if (opt.dice) b.add(this.add.image(-344 / 2 + 14, 0, 'icon-die'));
       this.layer.add(b);
       y += 38;
+      return b;
     });
+    const h = y - 38 + 15 + 16 - PANEL_TOP;
+    this.present(h, [
+      { objs: [title], gap: 140 },
+      ...body.lines.map((l) => ({ objs: [l], gap: 70 })),
+      ...btns.map((b) => ({ objs: [b], gap: 90 })),
+    ]);
   }
 
   private choose(eventId: string, index: number): void {
@@ -114,19 +190,18 @@ export class EncounterScene extends Phaser.Scene {
       return;
     }
     if (opt.dice) { this.showPreview(eventId, index); return; }
-    if (opt.cost) game.gold -= opt.cost;
+    if (opt.cost) { game.gold -= opt.cost; this.refreshBar(); }
     const r = rollOption(opt, Math.random);
     this.applyAndShow(r.outcome, r.result);
   }
 
-  /** Превью исходов кубика: строки по диапазонам, плата, «Бросить кубик» / «Назад». */
+  /** Превью исходов кубика: строки по диапазонам, плата, кубик на «столе», «Бросить кубик» / «Назад». */
   private showPreview(eventId: string, index: number): void {
     const D = STR.minigames.dice;
     const opt = eventById(eventId).options[index];
     this.layer.removeAll(true);
     const ui = uiPalette(game.darkness);
-    this.layer.add(panel(this, W / 2, 186, 400, 300));
-    const t = txt(this, W / 2, 50, opt.label, opt.label.length <= 22 ? FS.title : FS.body, ui.text, [0.5, 0]).setWordWrapWidth(368);
+    const t = txt(this, W / 2, PANEL_TOP + 14, opt.label, opt.label.length <= 22 ? FS.title : FS.body, ui.text, [0.5, 0]).setWordWrapWidth(368);
     this.layer.add(t);
     let y = t.y + t.height + 16;
     const lines = previewDice(opt).map((s) => {
@@ -135,14 +210,18 @@ export class EncounterScene extends Phaser.Scene {
       return l;
     });
     this.layer.add(lines);
+    const extra: Pos[] = [];
     if (opt.cost) {
-      this.layer.add(txt(this, W / 2, y + 4, fmt(D.costNote, { c: opt.cost }), FS.body, ui.textDim, [0.5, 0]));
+      const c = txt(this, W / 2, y + 4, fmt(D.costNote, { c: opt.cost }), FS.body, ui.textDim, [0.5, 0]);
+      this.layer.add(c);
+      extra.push(c);
       y += 16;
     }
-    const dieY = Math.max(y + 44, 220);
+    const dieY = even(y + 40);
+    const shadow = this.add.rectangle(W / 2, dieY + 26, 40, 4, 0x000000, 0.2);
     const die = this.add.image(W / 2, dieY, 'die-6').setScale(3);
-    this.layer.add(die);
-    const by = 306;
+    this.layer.add([shadow, die]);
+    const by = dieY + 62;
     const roll = button(this, W / 2 - 66, by, 200, 30, D.roll, () => {
       if (opt.cost) {
         if (game.gold < opt.cost) return;
@@ -151,68 +230,189 @@ export class EncounterScene extends Phaser.Scene {
       }
       roll.destroy();
       back.destroy();
-      this.rollDice(opt, lines, die, by);
+      this.rollDice(opt, lines, die, shadow, by);
     });
     const back = button(this, W / 2 + 110, by, 120, 30, D.back, () => this.showEvent(eventId));
     if (opt.cost && game.gold < opt.cost) roll.setEnabled(false);
     this.layer.add([roll, back]);
+    this.present(by + 15 + 16 - PANEL_TOP, [
+      { objs: [t], gap: 120 },
+      ...lines.map((l) => ({ objs: [l], gap: 70 })),
+      ...(extra.length ? [{ objs: extra, gap: 70 }] : []),
+      { objs: [die, shadow], gap: 90 },
+      { objs: [roll, back], gap: 60 },
+    ]);
   }
 
-  /** Бросок: 0.8 с кувырков с отскоком, касание — сразу итог; выпавший диапазон подсвечивается. */
-  private rollDice(opt: EventOption, lines: Phaser.GameObjects.Text[], die: Phaser.GameObjects.Image, hintY: number): void {
+  /**
+   * Бросок: кубик летит с места кнопки дугой, кувыркается гранями (повороты по 90°), бьётся о стол с пылью
+   * и тремя затухающими отскоками в такт звуку; выпавшая строка мигает и подсвечивается, остальные гаснут.
+   * Касание во время полёта — сразу итог броска; после — сразу окно исхода.
+   */
+  private rollDice(opt: EventOption, lines: Phaser.GameObjects.Text[], die: Phaser.GameObjects.Image, shadow: Phaser.GameObjects.Rectangle, hintY: number): void {
     const D = STR.minigames.dice;
     const ui = uiPalette(game.darkness);
     const r: OptionRoll = rollOption(opt, Math.random);
-    Sound.dice();
     const hint = txt(this, W / 2, hintY, D.tapToSkip, FS.body, ui.textDim);
     this.layer.add(hint);
-    const baseY = die.y;
-    const bounce = this.tweens.add({ targets: die, y: baseY - 14, duration: 100, yoyo: true, repeat: 3, ease: 'Quad.easeOut' });
-    let finished = false;
-    const skip = this.add.rectangle(0, 0, W, 400, 0, 0.001).setOrigin(0).setInteractive().setDepth(50);
+    const rx = die.x, ry = die.y;
+    const sx = W / 2 - 66, sy = hintY;
+    const AIR = 420, B = [150, 94, 58], HB = [12, 5, 2];
+    const total = AIR + B[0] + B[1] + B[2];
+    let landed = false, finished = false, lastFlip = -1;
+    const contact = () => {
+      landed = true;
+      Sound.dice();
+      this.fx?.smoke(rx, ry + 24, ui.style === 'light' ? [0xb89870, 0xd8c098] : [0x6a5a78, 0x3a3048], 8);
+      this.cameras.main.shake(90, 0.004);
+    };
+    die.setPosition(sx, sy);
+    const counter = this.tweens.addCounter({
+      from: 0, to: total, duration: total,
+      onUpdate: (tw) => {
+        const t = tw.getValue() ?? 0;
+        let x = rx, y = ry, ang = 0;
+        if (t < AIR) {
+          const u = t / AIR;
+          x = sx + (rx - sx) * u;
+          y = sy + (ry - sy) * u - 4 * 64 * u * (1 - u);
+          ang = 90 * (Math.floor(t / 70) % 4);
+        } else {
+          if (!landed) contact();
+          let t2 = t - AIR;
+          for (let k = 0; k < B.length; k++) {
+            if (t2 < B[k]) { const u = t2 / B[k]; y = ry - 4 * HB[k] * u * (1 - u); break; }
+            t2 -= B[k];
+          }
+        }
+        const flip = Math.floor(t / 70);
+        if (flip !== lastFlip && t < AIR + B[0]) { lastFlip = flip; die.setTexture(`die-${1 + Math.floor(Math.random() * 6)}`); }
+        die.setPosition(even(x), even(y)).setAngle(ang);
+        shadow.setX(even(x)).setAlpha(0.2 * Phaser.Math.Clamp(1 - (ry - y) / 90, 0.2, 1));
+      },
+      onComplete: () => finish(),
+    });
+    let gone = false;
+    const go = () => {
+      if (gone) return;
+      gone = true;
+      this.busy(false);
+      this.applyAndShow(r.outcome, r.result, r.roll);
+    };
     const finish = () => {
       if (finished) return;
       finished = true;
-      this.rollTimer?.remove();
-      this.rollTimer = undefined;
-      bounce.stop();
-      die.setY(baseY).setAngle(0).setTexture(`die-${r.roll}`);
-      hint.setText(fmt(D.rolled, { n: r.roll ?? 0 }));
+      counter.stop();
+      if (!landed) contact();
+      die.setPosition(rx, ry).setAngle(0).setTexture(`die-${r.roll}`);
+      shadow.setPosition(rx, ry + 26).setAlpha(0.2);
+      this.fx?.burst(rx, ry, ui.accent, 14, 40);
+      hint.destroy();
+      const rolled = txt(this, W / 2, hintY, fmt(D.rolled, { n: r.roll ?? 0 }), FS.title, ui.text);
+      this.layer.add(rolled);
+      popIn(this, rolled);
+      lines.forEach((l, i) => { if (i !== r.diceIndex) l.setAlpha(0.4); });
       const hl = lines[r.diceIndex ?? -1];
       if (hl) {
         hl.setColor(ui.accentText);
         const bg = this.add.rectangle(W / 2, hl.y + hl.height / 2, 372, hl.height + 6, ui.accent, 0.85);
         this.layer.addAt(bg, this.layer.getIndex(hl));
+        [80, 160, 240, 320].forEach((ms, k) => this.time.delayedCall(ms, () => bg.active && bg.setVisible(k % 2 === 1)));
       }
-      skip.removeAllListeners();
-      this.time.delayedCall(700, () => {
-        skip.destroy();
-        this.applyAndShow(r.outcome, r.result, r.roll);
-      });
+      this.busy(true, go);
+      this.time.delayedCall(950, go);
     };
-    skip.on('pointerup', finish);
-    let n = 0;
-    const flips = 7;
-    this.rollTimer = this.time.addEvent({
-      delay: 800 / flips,
-      repeat: flips - 1,
-      callback: () => {
-        n++;
-        die.setTexture(`die-${1 + Math.floor(Math.random() * 6)}`).setAngle(n % 2 ? 8 : -8);
-        if (n >= flips) finish();
-      },
-    });
+    this.busy(true, finish);
   }
 
   /** Применить исход, звук и окно итога (для кубика — «Выпало: N» в заголовке). */
   private applyAndShow(text: string, res: EventOutcome, roll?: number): void {
+    const before = {
+      gold: game.gold,
+      power: new Map(game.deck.map((c) => [c.uid, c.power] as const)),
+      spells: game.spells.length,
+      mastery: { ...game.mastery },
+    };
     const log = game.applyOutcome(res);
     if (game.hp <= 0) { /* звук поражения — в done() */ }
     else if (res.spell || res.mastery) Sound.cast(3);
     else if ((res.gold ?? 0) > 0) Sound.coin();
     else if ((res.hp ?? 0) < 0 || (res.upgradeRandom ?? 0) < 0) Sound.hurt();
-    if (roll !== undefined) this.done(fmt(STR.minigames.dice.rolled, { n: roll }), [text, '', ...log], roll);
-    else this.done(text, log);
+    const rune = game.deck.find((c) => before.power.has(c.uid) && before.power.get(c.uid) !== c.power);
+    const spell = game.spells.length > before.spells ? game.spells[game.spells.length - 1] : undefined;
+    const track = Object.keys(game.mastery).find((t) => masteryLevel(game.mastery, t) > masteryLevel(before.mastery, t));
+    const g: Gains = {
+      rune: rune ? { card: rune, before: before.power.get(rune.uid) ?? rune.power } : undefined,
+      spell,
+      spellGold: !!res.spell && !spell && game.gold - before.gold !== (res.gold ?? 0),
+      mastery: track ? { track, from: masteryLevel(before.mastery, track), to: masteryLevel(game.mastery, track) } : undefined,
+    };
+    if (roll !== undefined) this.done(fmt(STR.minigames.dice.rolled, { n: roll }), text, log, roll, res, g);
+    else this.done(text, '', log, undefined, res, g);
+  }
+
+  /** Какая строка журнала applyOutcome к какой награде относится (порядок как в GameState.applyOutcome). */
+  private rowKinds(res: EventOutcome | undefined, log: string[], g?: Gains): (RowKind | undefined)[] {
+    const k: (RowKind | undefined)[] = log.map(() => undefined);
+    if (!res || !g) return k;
+    let i = 0;
+    if (res.hp && i < log.length) k[i++] = 'hp';
+    if (res.gold && i < log.length) k[i++] = 'gold';
+    if (res.upgradeRandom && i < log.length) k[i++] = 'rune';
+    let end = log.length;
+    if (res.spell && end > i && (g.spell || g.spellGold)) k[--end] = g.spell ? 'spell' : 'gold';
+    for (; i < end; i++) k[i] = 'mastery';
+    return k;
+  }
+
+  /** Строка награды: иконка + текст; цвет — прибыль/убыток (знак числа дублирует цвет). */
+  private rewardRow(line: string, kind: RowKind | undefined, y: number, g?: Gains): Phaser.GameObjects.Container {
+    const ui = uiPalette(game.darkness);
+    const light = ui.style === 'light';
+    const n = Number(line.match(/[-+]?\d+/)?.[0] ?? 0);
+    const bad = (kind === 'hp' || kind === 'gold') ? n < 0 : kind === 'rune' && !!g?.rune && g.rune.card.power < g.rune.before;
+    const good = (kind === 'hp' || kind === 'gold') ? n > 0 : kind === 'rune' ? !bad : kind === 'spell';
+    const color = bad ? (light ? '#a4241a' : '#ff8a7a') : good ? (light ? '#2c6a1c' : '#8ee07a') : ui.text;
+    const c = this.add.container(W / 2, y);
+    const t = txt(this, 0, 0, line, FS.body, color);
+    const key = kind === 'hp' ? 'icon-heart' : kind === 'gold' ? 'icon-coin' : kind === 'rune' ? 'icon-flame'
+      : kind === 'spell' && g?.spell ? (this.textures.exists(`sicon-${g.spell.id}`) ? `sicon-${g.spell.id}` : 'icon-unknown') : '';
+    if (key) {
+      const icon = this.add.image(0, 0, key).setScale(key.startsWith('sicon-') ? 1 : 2);
+      const total = icon.displayWidth + 6 + t.width;
+      icon.setX(even(-total / 2 + icon.displayWidth / 2));
+      t.setX(Math.round(-total / 2 + icon.displayWidth + 6 + t.width / 2));
+      c.add(icon);
+      c.setData('icon', icon);
+    }
+    c.add(t);
+    c.setData('n', n);
+    return c;
+  }
+
+  /** Эффект строки награды: монеты/сердца летят в верхнюю полосу, урон — красная вспышка и тряска. */
+  private rowFx(kind: RowKind | undefined, row: Phaser.GameObjects.Container): void {
+    const n = row.getData('n') as number;
+    const icon = row.getData('icon') as Phaser.GameObjects.Image | undefined;
+    const ix = row.x + (icon?.x ?? 0), iy = row.y;
+    if (kind === 'gold' && n > 0) {
+      const k = Math.min(6, n);
+      for (let i = 0; i < k; i++) {
+        flyIcon(this, 'icon-coin', ix, iy, 122, 12, {
+          delay: i * 60, ms: 480,
+          onArrive: () => { if (i === 0 || i === k - 1) Sound.coin(); if (i === k - 1) this.refreshBar(); },
+        });
+      }
+    } else if (kind === 'hp' && n > 0) {
+      const k = Math.min(4, Math.max(2, Math.ceil(n / 5)));
+      for (let i = 0; i < k; i++) {
+        flyIcon(this, 'icon-heart', ix, iy, 13, 12, { delay: i * 70, ms: 520, onArrive: () => { if (i === k - 1) this.refreshBar(); } });
+      }
+    } else if (kind === 'hp' && n < 0) {
+      screenFlash(this, 0xc01818, 0.28);
+      this.cameras.main.shake(160, 0.006);
+      this.refreshBar();
+    } else this.refreshBar();
   }
 
   /** Возврат из-за стола: outcome опции и итог визита. */
@@ -220,7 +420,7 @@ export class EncounterScene extends Phaser.Scene {
     const P = STR.minigames.poker;
     const opt = eventById(eventId).options[p.optionIndex];
     const sum = p.total > 0 ? fmt(P.summaryWin, { v: p.total }) : p.total < 0 ? fmt(P.summaryLose, { v: -p.total }) : P.summaryEven;
-    this.done(P.title, [opt?.outcome ?? '', '', sum]);
+    this.done(P.title, opt?.outcome ?? '', [sum]);
   }
 
   // ------------------------------------------------------------------ костёр (арт v2)
@@ -272,7 +472,7 @@ export class EncounterScene extends Phaser.Scene {
     const amt = ROUTE_CFG.campfire.upgradeAmount;
     const before = card.power;
     const level = game.temperCard(uid, amt);
-    const v = cardView(this, W / 2, 440, { ...card, power: before });
+    const v = cardView(this, W / 2, 440, { ...card, power: before, tempered: level - 1 });
     v.setDepth(30);
     this.campCard = v;
     Sound.campfireStoneTap();
@@ -324,25 +524,120 @@ export class EncounterScene extends Phaser.Scene {
     }));
   }
 
-  private done(title: string, log: string[], roll?: number): void {
-    this.refreshBar();
+  /**
+   * Окно итога: заголовок (и кубик), текст исхода построчно, строки наград с эффектами,
+   * сцена награды (руна под молотом, заклинание со вспышкой редкости, свиток мастерства), «Дальше».
+   */
+  private done(title: string, text: string, log: string[], roll?: number, res?: EventOutcome, g?: Gains): void {
+    const ui = uiPalette(game.darkness);
     const dead = game.hp <= 0;
+    this.layer.removeAll(true);
+    const steps: Reveal[] = [];
     // гибель в событии: заголовок как у поражения в бою, исход события — строкой ниже
-    const y = dead ? this.frame(STR.defeat, [title, '', ...log].join('\n')) : this.frame(title, log.join('\n') || '…');
-    if (roll !== undefined && !dead) this.layer.add(this.add.image(W / 2 - 160, 58, `die-${roll}`).setScale(2));
     if (dead) {
-      Sound.defeat();
-      this.layer.add(button(this, W / 2, y, 200, 30, STR.newRun, () => {
-        game.reset();
-        fadeTo(this, 'Title');
-      }));
-      return;
+      text = roll !== undefined ? text : [title, text].filter(Boolean).join('\n');
+      title = STR.defeat;
     }
-    this.layer.add(button(this, W / 2, y, 200, 30, STR.ok, () => {
-      game.advance();
-      fadeTo(this, 'Walk');
-    }));
+    const t = txt(this, W / 2, PANEL_TOP + 14, title, FS.title, ui.text, [0.5, 0]).setWordWrapWidth(roll !== undefined ? 300 : 368);
+    this.layer.add(t);
+    const head: Pos[] = [t];
+    if (roll !== undefined && !dead) {
+      const d = this.add.image(W / 2 - 160, PANEL_TOP + 22, `die-${roll}`).setScale(2);
+      this.layer.add(d);
+      head.push(d);
+    }
+    steps.push({ objs: head, gap: 140, at: dead ? () => { Sound.defeat(); screenFlash(this, 0x800010, 0.35); } : undefined });
+    let y = t.y + t.height + 12;
+    if (text) {
+      const b = this.textBlock(text, FS.body, y, ui.text);
+      b.lines.forEach((l) => steps.push({ objs: [l], gap: 70 }));
+      y = b.y + 14;
+    }
+    const kinds = this.rowKinds(res, log, g);
+    log.forEach((line, i) => {
+      const k = kinds[i];
+      if (k === 'mastery' && g?.mastery) return; // уровень покажет свиток
+      if (!line) { y += 8; return; }
+      const row = this.rewardRow(line, k, y + 6, g);
+      this.layer.add(row);
+      y += 20;
+      steps.push({ objs: [row], gap: k === 'gold' || k === 'hp' ? 420 : 90, at: () => this.rowFx(k, row) });
+    });
+    if (!dead && g?.mastery) {
+      const m = g.mastery;
+      const cy = even(y + 6 + PAPER_H / 2);
+      steps.push({
+        objs: [],
+        hold: (next) => {
+          registerCampArt(this);
+          Sound.masteryScroll();
+          const fx = this.fx;
+          const sc = playMasteryScroll(this, {
+            flare: () => fx?.burst(W / 2, cy + 40, 0xffb040, 10, 60),
+            sparks: (x, yy, k = 6, spread = 24) => fx?.burst(x, yy, 0xffc860, k, spread),
+          }, W / 2, cy, {
+            title: trackTitle(m.track), from: m.from, to: m.to, max: MASTERY.maxLevel,
+            levelText: fmt(STR.economy.masteryLevelUp, { a: m.from, b: m.to }),
+            makeText: (x, yy, s, size, color) => txt(this, x, yy, s, size, color),
+            onLevel: (l) => Sound.masteryLevelUp(l),
+            onDone: () => this.time.delayedCall(250, next),
+          }, 22);
+          this.layer.add(sc);
+        },
+      });
+      y = cy + PAPER_H / 2 + 4;
+    } else if (!dead && (g?.rune || g?.spell)) {
+      const both = !!(g.rune && g.spell);
+      const cy = even(y + 8 + 42);
+      if (g.rune) {
+        const { card, before } = g.rune;
+        const v = cardView(this, both ? W / 2 - 60 : W / 2, cy, { ...card, power: before });
+        this.layer.add(v);
+        steps.push({ objs: [v], gap: 900, at: () => this.time.delayedCall(320, () => this.strikeRune(v, card.power, before)) });
+      }
+      if (g.spell) {
+        const s = g.spell;
+        const v = spellView(this, both ? W / 2 + 60 : W / 2, cy, s).setScale(2);
+        this.layer.add(v);
+        const color = Phaser.Display.Color.HexStringToColor(RARITIES[s.rarity].color).color;
+        steps.push({
+          objs: [v], gap: 600,
+          at: () => {
+            Sound.packRarity(s.rarity);
+            if (s.rarity === 'cursed') { this.fx?.smoke(v.x, v.y + 30, [0x8a1020, 0x1a0408], 10); this.fx?.smoke(v.x, v.y - 10, [0x5a0a14, 0x0a0204], 8); }
+            else this.fx?.burst(v.x, v.y, color, s.rarity === 'legendary' || s.rarity === 'epic' ? 22 : 14, 56);
+          },
+        });
+      }
+      y = cy + 42 + 4;
+    }
+    const by = y + 26;
+    const b = dead
+      ? button(this, W / 2, by, 200, 30, STR.newRun, () => { game.reset(); fadeTo(this, 'Title'); })
+      : button(this, W / 2, by, 200, 30, STR.ok, () => { game.advance(); fadeTo(this, 'Walk'); });
+    this.layer.add(b);
+    steps.push({ objs: [b], gap: 0 });
+    if (dead || !log.length) this.refreshBar();
+    this.present(Math.min(300, by + 15 + 16 - PANEL_TOP), steps, () => this.refreshBar());
+  }
+
+  /** Удар молота по руне: вспышка (белая — усиление, красная — трещина), искры, новая Сила и «+N»/«−N» рядом. */
+  private strikeRune(v: CardView, after: number, before: number): void {
+    if (!v.active) return;
+    const up = after > before;
+    Sound.campfireStoneTap();
+    if (up) Sound.campfireUpgrade();
+    tintFlash(this, v, up ? 0xfff4d0 : 0xff3020, 90);
+    this.time.delayedCall(140, () => v.active && tintFlash(this, v, up ? 0xffd060 : 0x601010, 60));
+    this.fx?.burst(v.x, v.y - 24, up ? 0xffc860 : 0x9a2020, up ? 18 : 10, 46);
+    if (!up) this.fx?.smoke(v.x, v.y - 10, [0x3a2a2a, 0x120a0a], 8);
+    v.powerText.setText(String(after));
+    const ui = uiPalette(game.darkness);
+    const light = ui.style === 'light';
+    const d = after - before;
+    const lbl = txt(this, v.x + 48, v.y - 26, `${d > 0 ? '+' : ''}${d}`, FS.title, up ? (light ? '#2c6a1c' : '#8ee07a') : (light ? '#a4241a' : '#ff8a7a'));
+    this.layer.add(lbl);
+    popIn(this, lbl);
+    if (!up) [0, 40, 80, 120].forEach((ms, k) => this.time.delayedCall(ms, () => v.active && v.setX(v.x + (k % 2 ? -4 : 4))));
   }
 }
-
-

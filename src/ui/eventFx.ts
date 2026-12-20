@@ -73,13 +73,14 @@ export function lineHeight(scene: Phaser.Scene, size: number): number {
   return h + 4;
 }
 
-type Pos = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & Phaser.GameObjects.Components.Alpha;
+type Pos = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & { alpha: number; setAlpha(a: number): unknown };
 
 /** Появление пиксельного объекта: два шага прозрачности и «осадка» на 4 px сверху (кадрами по 2 px). */
-export function popIn(scene: Phaser.Scene, o: Pos, drop = 4): void {
+export function popIn(scene: Phaser.Scene, o: Pos, drop = 4, alpha = 1): void {
   const y0 = o.y;
-  o.setAlpha(0.5).setY(y0 - drop);
-  scene.time.delayedCall(50, () => o.active && o.setAlpha(1).setY(y0 - drop / 2));
+  o.setAlpha(alpha / 2);
+  o.setY(y0 - drop);
+  scene.time.delayedCall(50, () => { if (o.active) { o.setAlpha(alpha); o.setY(y0 - drop / 2); } });
   scene.time.delayedCall(100, () => o.active && o.setY(y0));
 }
 

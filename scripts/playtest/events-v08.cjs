@@ -16,6 +16,7 @@ const NODE = Number(process.env.NODE_N || 3);
   page.on('pageerror', (e) => errs.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await page.addInitScript(fs.readFileSync(path.join(__dirname, 'qa-page.js'), 'utf8'));
+  if (process.env.HP) await page.addInitScript((hp) => { window.__HP0 = hp; }, Number(process.env.HP));
   await page.goto(BASE);
   await page.waitForFunction(() => window.__qa && window.__qa.ready());
   await page.waitForTimeout(800);
@@ -26,15 +27,17 @@ const NODE = Number(process.env.NODE_N || 3);
       const r = window.__run;
       r.qaStartAt(n);
       r.gold = 30;
+      if (window.__HP0) r.hp = window.__HP0;
       Object.defineProperty(r, 'current', { configurable: true, get: () => ({ type: 'event', id }) });
       // кубик: rollOption → 1 + floor(rnd*6)
       window.__face = Number(face);
       window.__game.scene.getScenes(true).forEach((s) => s.scene.stop());
-      window.__game.scene.start('Encounter');
     }, { id, n: NODE, face });
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(150);
+    await page.evaluate(() => window.__game.scene.start('Encounter'));
+    await page.waitForTimeout(450);
     await shot(`${id}-0-open`);
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(1300);
     await shot(`${id}-1-event`);
     // кнопка опции
     const by = await page.evaluate((opt) => {
@@ -43,14 +46,13 @@ const NODE = Number(process.env.NODE_N || 3);
       const b = btns[Number(opt)];
       return b ? [b.x, b.y] : null;
     }, opt);
-    if (!by) { console.log('no button', id, opt); continue; }
+    if (!by) { console.log('no button', id, opt, await page.evaluate(() => { const sc = window.__game.scene.getScene('Encounter'); return [window.__qa.scenes(), sc.layer && sc.layer.list.map((o) => o.type)]; })); continue; }
     await tap(by[0], by[1]);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(1400);
     await shot(`${id}-2-preview`);
     await page.evaluate((face) => {
       const orig = Math.random; window.__origRandom = orig;
-      let k = 0;
-      Math.random = () => (k++ === 0 ? (face - 0.5) / 6 : orig());
+      Math.random = () => (face - 0.5) / 6;
     }, Number(face));
     const rb = await page.evaluate(() => {
       const sc = window.__game.scene.getScene('Encounter');
@@ -58,9 +60,9 @@ const NODE = Number(process.env.NODE_N || 3);
       return [b.x, b.y];
     });
     await tap(rb[0], rb[1]);
-    await page.evaluate(() => { setTimeout(() => { Math.random = window.__origRandom; }, 50); });
+    await page.evaluate(() => { setTimeout(() => { Math.random = window.__origRandom; }, 30); });
     let t = 0;
-    for (const [ms, name] of (process.env.SHOTS || '300:3-roll,1500:4-landed,2400:5-result,4200:6-result').split(',').map((s) => s.split(':'))) {
+    for (const [ms, name] of (process.env.SHOTS || '200:3-air,480:3b-land,1000:4-landed,1500:5-result-a,2300:5-result-b,4500:6-result').split(',').map((s) => s.split(':'))) {
       await page.waitForTimeout(Number(ms) - t); t = Number(ms);
       await shot(`${id}-${name}`);
     }

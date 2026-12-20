@@ -791,15 +791,15 @@ export class BattleScene extends Phaser.Scene {
         const ey = this.enemy.y - 54;
         const col = ELEMENT_FLASH[step.marksBefore.element ?? 'fire'] ?? 0xffe070;
         Sound.explosion(step.def.id, Math.min(5, step.marks));
-        // медальоны слетаются в центр врага → вспышка ×2 и мотив взрыва; подпись — на дороге под панелью,
-        // чтобы не перекрывать строку пассивки и статусов врага
+        // медальоны слетаются в центр врага → вспышка ×2 и мотив взрыва; подпись — на столе под сыгранными рунами
+        // и «Коснись — быстрее» (y 307–341): не перекрывает панель подсчёта, «+Сила» над рунами, пассивку и намерение
         this.marksRow.consume(ex, ey, 120);
         this.time.delayedCall(120, () => {
           this.updateMarks(step.marksAfter, false);
           playExplosion(this, {
             id: step.def.id, marks: step.marks, enemy: { x: ex, y: ey }, hero: { x: HERO_X + 16, y: 176 }, ground: TABLE_TOP,
             title: step.def.name, effect: step.text.replace(step.def.name, '').replace(/^[:\s]+/, ''),
-            caption: { x: W / 2, y: 188 },
+            caption: { x: W / 2, y: 324 },
             makeText: (x, y, t, size, color) => txt(this, x, y, t, size, color).setStroke('#120a0e', size >= 16 ? 4 : 2),
             plateKey: (w, h) => frameTexture(this, w, h, 'dark'),
           });

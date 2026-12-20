@@ -5,7 +5,7 @@ import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
 import { addVignette, buildScenery, placeSteps, type Scenery } from '../visual/scenery';
-import { CARD_H, CARD_LAYOUT, CARD_W, MINI_H, MINI_W, SLOT, slotFrameTexture } from '../visual/textures';
+import { CARD_H, CARD_LAYOUT, CARD_W, MINI_H, MINI_W, SLOT, slotFrameTexture, temperTexture } from '../visual/textures';
 import { FS, type PixText, W, pixSafe, txt } from './widgets';
 
 export interface CardView extends Phaser.GameObjects.Container {
@@ -89,7 +89,9 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   // Камень энергии (v0.4): посажен на правую оправу (центр в 47 px от левого края) — не теснит двузначную Силу
   const costGem = scene.add.container(CARD_W / 2 - 9, top + L.headerTop + L.headerH / 2).setVisible(false);
   costGem.add([scene.add.image(0, 0, 'card-cost-gem'), txt(scene, 1, 1, '', FS.body, '#ffffff').setStroke('#0a1a34', 2)]);
-  c.add([glow, bg, ...trim, aff, powerText, caption, propText, name, costGem]);
+  // насечки закалки (v0.8): паз слева от гнезда, раскалённые шевроны по уровню закалки
+  const temper = (card.tempered ?? 0) > 0 ? [scene.add.image(0, 0, temperTexture(scene, card.tempered ?? 0))] : [];
+  c.add([glow, bg, ...trim, ...temper, aff, powerText, caption, propText, name, costGem]);
   c.card = card;
   c.glow = glow;
   c.powerText = powerText;
@@ -120,6 +122,7 @@ export function miniCardView(scene: Phaser.Scene, x: number, y: number, card: Ca
   c.add(scene.add.image(0, 0, `card-mini-${card.element}`));
   const trimKey = `card-mini-trim-${card.rarity ?? 'common'}`;
   if (scene.textures.exists(trimKey)) c.add(scene.add.image(0, 0, trimKey));
+  if ((card.tempered ?? 0) > 0) c.add(scene.add.image(0, 0, temperTexture(scene, card.tempered ?? 0, true)));
   c.add(inkCentered(txt(scene, 0, -MINI_H / 2 + 14, String(card.power), FS.title, '#fff6dc').setStroke('#1a0e0a', 2), 0, FS.title));
   c.setSize(MINI_W, MINI_H);
   return c;

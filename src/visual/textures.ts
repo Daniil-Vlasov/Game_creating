@@ -274,3 +274,50 @@ export function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: 
   });
   return key;
 }
+
+// ---------- Насечки закалки (v0.8): паз с тремя шевронами, раскалены по числу уровней ----------
+/**
+ * Оверлей размера карты (1:1 с runeCards): полная руна — вертикальный паз слева от гнезда (свободный базальт,
+ * справа — знак Атака/Щит); мини-руна — узкий паз у левой оправы рядом с гнездом (плашка с Силой не перекрывается).
+ * Ключи: temper-1..3 (56×84), temper-mini-1..3 (40×52). Уровни выше 3 рисуются как 3.
+ */
+export function temperTexture(scene: Phaser.Scene, level: number, mini = false): string {
+  const l = Math.max(1, Math.min(3, Math.round(level)));
+  const key = `temper-${mini ? 'mini-' : ''}${l}`;
+  if (scene.textures.exists(key)) return key;
+  const w = mini ? 40 : CARD_W, h = mini ? 52 : CARD_H;
+  canvasTexture(scene, key, w, h, (p) => {
+    if (mini) {
+      // мини-руна: узкий паз 5×17 у левой оправы, рядом с гнездом (плашку с двузначной Силой не трогаем)
+      const gx = 3, gy = 27;
+      p.rect(gx, gy, 5, 17, 0x08060a);
+      p.rect(gx + 1, gy + 1, 3, 15, 0x161219);
+      p.rect(gx + 1, gy + 16, 4, 1, 0x4c4754);
+      for (let i = 0; i < 3; i++) {
+        const lit = i < l;
+        const n = lit ? 0xffa030 : 0x3e3238, q = lit ? 0xfff0b0 : 0x52444a;
+        const x = gx + 1, y = gy + 3 + i * 5;
+        p.px(x, y, n); p.px(x + 2, y, n);
+        p.px(x + 1, y + 1, q);
+        if (lit) p.px(x + 1, y, 0xc04a10);
+      }
+      return;
+    }
+    // полная руна: паз 7×22 слева от гнезда
+    const gx = 5, gy = 24, gh = 22, step = 7;
+    p.rect(gx, gy, 7, gh, 0x08060a);
+    p.rect(gx + 1, gy + 1, 5, gh - 2, 0x161219);
+    p.rect(gx + 1, gy + gh - 1, 6, 1, 0x4c4754); // блик нижней кромки
+    p.rect(gx + 6, gy + 1, 1, gh - 1, 0x3a3640);
+    for (let i = 0; i < 3; i++) {
+      const lit = i < l;
+      const n = lit ? 0xffa030 : 0x3e3238, q = lit ? 0xfff0b0 : 0x52444a;
+      const x = gx + 1, y = gy + 3 + i * step;
+      p.px(x, y, n); p.px(x + 4, y, n);
+      p.px(x + 1, y + 1, n); p.px(x + 2, y + 1, q); p.px(x + 3, y + 1, n);
+      p.px(x + 2, y + 2, q);
+      if (lit) { p.px(x + 1, y, 0xc04a10); p.px(x + 3, y, 0xc04a10); } // жар внутри шеврона
+    }
+  });
+  return key;
+}
