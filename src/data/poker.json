@@ -1,5 +1,5 @@
 {
-  "_doc": "Техасский холдем в таверне (v0.7, docs/design/holdem-v0.7.md): колода, старшинство комбинаций и блок holdem (столы, соперники, стили ИИ, подсказки ставок героя, темп).",
+  "_doc": "Техасский холдем в таверне (v0.7, v0.8 — столы, курс, трофеи: docs/systems/economy-v0.8.md; docs/design/holdem-v0.7.md): колода, старшинство комбинаций и блок holdem (столы, соперники, стили ИИ, подсказки ставок героя, темп).",
   "deck": {
     "_doc": "52 карты: 4 масти-стихии × 13 достоинств (2..14, 14 — Туз). Туз может быть младшим в стрите A-2-3-4-5. Иконки мастей — иконки стихий из cards.json → elements[].icon.",
     "suits": [
@@ -84,7 +84,7 @@
   "holdem": {
     "_doc": "Техасский холдем без лимита (NLHE), v0.7. Все правила — docs/design/holdem-v0.7.md. Фишки — подача: золото переводится в фишки по курсу стола (chipsPerGold) при посадке и обратно при вставании с округлением ВНИЗ. Ставки, блайнды, стеки — в ФИШКАХ, бай-ины — в ЗОЛОТЕ.",
     "rules": {
-      "_doc": "buttonRule bbAdvances: ББ всегда переходит к следующему активному игроку по часовой, МБ и баттон — предыдущие активные перед ним (упрощённая подвижная кнопка без мёртвых блайндов); при двоих — хедз-ап: баттон = МБ. buttonDraw — первый баттон визита по старшей карте (ничья — по порядку deck.suits, раньше = старше). burn — сжигать карту перед флопом, тёрном и ривером. minBetBB — мин. бет = 1 ББ; мин. рейз — на размер последнего ПОЛНОГО бета/рейза круга (не меньше ББ). Неполный олл-ин не открывает торги игроку, который уже ходил, если суммарное повышение с его хода меньше полного рейза. oddChip leftOfButton. reveal all — на вскрытии все оставшиеся открывают карты. cashOut floor — фишки → золото с округлением вниз. rebuy false — докупки нет; выбывший соперник уходит.",
+      "_doc": "buttonRule bbAdvances: ББ всегда переходит к следующему активному игроку по часовой, МБ и баттон — предыдущие активные перед ним (упрощённая подвижная кнопка без мёртвых блайндов); при двоих — хедз-ап: баттон = МБ. buttonDraw — первый баттон визита по старшей карте (ничья — по порядку deck.suits, раньше = старше). burn — сжигать карту перед флопом, тёрном и ривером. minBetBB — мин. бет = 1 ББ; мин. рейз — на размер последнего ПОЛНОГО бета/рейза круга (не меньше ББ). Неполный олл-ин не открывает торги игроку, который уже ходил, если суммарное повышение с его хода меньше полного рейза. oddChip leftOfButton. reveal all — на вскрытии все оставшиеся открывают карты. cashOut floor — фишки → золото с округлением вниз. profitMult (v0.8) — выплата = бай-ин + profitMult × чистый выигрыш; при проигрыше — остаток фишек ×1 (docs/systems/economy-v0.8.md). rebuy false — докупки нет; выбывший соперник уходит.",
       "variant": "NLHE",
       "buttonRule": "bbAdvances",
       "buttonDraw": true,
@@ -93,19 +93,20 @@
       "oddChip": "leftOfButton",
       "reveal": "all",
       "cashOut": "floor",
+      "profitMult": 2,
       "rebuy": false,
       "lastCallWarn": true
     },
     "tables": {
-      "_doc": "Ключ = events.json → option.minigame.table. chipsPerGold — курс; sb/bb — блайнды в фишках; minBuyIn/maxBuyIn — в золоте (minBuyIn × chipsPerGold ≥ 20 ББ — правило спецификации). Бай-ин героя = min(его золото, maxBuyIn); при золоте < minBuyIn сесть нельзя. maxHands — после стольких раздач таверна закрывает стол (визит окончен, фишки обмениваются). seats — соперники по часовой от героя, stack — их стек в фишках при посадке.",
+      "_doc": "v0.8. Ключ = events.json → option.minigame.table; у каждой таверны маршрута свой стол (потолок бай-ина растёт по ходу забега: слой 0 → 10, слой 4 → 20, слои 8 и 11 → 40). chipsPerGold — курс (10 на всех столах); sb/bb — блайнды в фишках; minBuyIn/maxBuyIn — в золоте (правило данных v0.8: minBuyIn × chipsPerGold ≥ 10 ББ). Бай-ин героя = min(его золото, maxBuyIn); при золоте < minBuyIn сесть нельзя. maxHands — после стольких раздач таверна закрывает стол. seats — соперники по часовой от героя, stack — их стек в фишках при посадке (хозяин стола — первый). Стек каждого соперника ≤ потолка героя: одного можно выбить за визит и получить трофей (opponents.trophy).",
       "wagoner": {
         "title": "Стол у очага",
         "chipsPerGold": 10,
         "sb": 1,
         "bb": 2,
-        "minBuyIn": 4,
+        "minBuyIn": 2,
         "maxBuyIn": 10,
-        "maxHands": 6,
+        "maxHands": 10,
         "seats": [
           {
             "opp": "wagoner",
@@ -113,50 +114,95 @@
           },
           {
             "opp": "fisher",
-            "stack": 60
+            "stack": 40
+          }
+        ]
+      },
+      "ferry": {
+        "title": "Стол у сетей",
+        "chipsPerGold": 10,
+        "sb": 1,
+        "bb": 2,
+        "minBuyIn": 2,
+        "maxBuyIn": 20,
+        "maxHands": 10,
+        "seats": [
+          {
+            "opp": "wagoner",
+            "stack": 160
+          },
+          {
+            "opp": "fisher",
+            "stack": 80
           }
         ]
       },
       "seer": {
         "title": "Стол под фонарём",
-        "chipsPerGold": 5,
+        "chipsPerGold": 10,
         "sb": 1,
         "bb": 2,
-        "minBuyIn": 8,
-        "maxBuyIn": 25,
-        "maxHands": 8,
+        "minBuyIn": 2,
+        "maxBuyIn": 40,
+        "maxHands": 10,
         "seats": [
           {
             "opp": "seer",
-            "stack": 120
+            "stack": 240
           },
           {
             "opp": "wagoner",
-            "stack": 100
+            "stack": 200
           },
           {
             "opp": "fisher",
-            "stack": 80
+            "stack": 120
+          }
+        ]
+      },
+      "crypt": {
+        "title": "Стол на плите",
+        "chipsPerGold": 10,
+        "sb": 1,
+        "bb": 2,
+        "minBuyIn": 2,
+        "maxBuyIn": 40,
+        "maxHands": 10,
+        "seats": [
+          {
+            "opp": "seer",
+            "stack": 320
+          },
+          {
+            "opp": "wagoner",
+            "stack": 240
+          },
+          {
+            "opp": "fisher",
+            "stack": 160
           }
         ]
       }
     },
     "opponents": {
-      "_doc": "Соперники. style — ключ из styles. portrait — текстура (npc-fisher рисует visual-artist в стиле npc-wagoner/npc-seer). Реплики по стилю — strings.json → minigames.poker.lines.<style> (lore-writer).",
+      "_doc": "Соперники. style — ключ из styles. portrait — текстура (npc-fisher рисует visual-artist в стиле npc-wagoner/npc-seer). Реплики по стилю — strings.json → minigames.poker.lines.<style> (lore-writer). trophy (v0.8) — тип бесплатного пака (economy.json → packs[].id), если герой выбил соперника (его стек 0 к концу визита).",
       "wagoner": {
         "name": "Одноглазый возница",
         "portrait": "npc-wagoner",
-        "style": "lag"
+        "style": "lag",
+        "trophy": "rune"
       },
       "seer": {
         "name": "Ворожея Мара",
         "portrait": "npc-seer",
-        "style": "rock"
+        "style": "rock",
+        "trophy": "spell"
       },
       "fisher": {
         "name": "Рыбак Ерёма",
         "portrait": "npc-fisher",
-        "style": "catcher"
+        "style": "catcher",
+        "trophy": "mastery"
       }
     },
     "preflop": {

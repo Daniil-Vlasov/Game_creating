@@ -1852,7 +1852,7 @@
   {
    "id": "C02",
    "table": "wagoner",
-   "gold": 3,
+   "gold": 1,
    "expect": {
     "canSit": false
    }
@@ -1860,22 +1860,23 @@
   {
    "id": "C03",
    "table": "seer",
-   "gold": 30,
+   "gold": 50,
    "expect": {
     "canSit": true,
-    "buyInGold": 25,
-    "chips": 125,
-    "goldLeft": 5
+    "buyInGold": 40,
+    "chips": 400,
+    "goldLeft": 10
    }
   },
   {
    "id": "C04",
-   "table": "seer",
-   "gold": 12,
+   "table": "crypt",
+   "gold": 2,
    "expect": {
     "canSit": true,
-    "buyInGold": 12,
-    "chips": 60,
+    "buyInGold": 2,
+    "chips": 20,
+    "stackBB": 10,
     "goldLeft": 0
    }
   },
@@ -1889,10 +1890,13 @@
   },
   {
    "id": "C06",
-   "table": "seer",
-   "cashOutChips": 57,
+   "table": "ferry",
+   "gold": 25,
    "expect": {
-    "gold": 11
+    "canSit": true,
+    "buyInGold": 20,
+    "chips": 200,
+    "goldLeft": 5
    }
   },
   {
