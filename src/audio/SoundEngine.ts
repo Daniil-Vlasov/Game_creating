@@ -1003,6 +1003,250 @@ class SoundEngineImpl {
     this.duck(0.25, 0.5);
   }
 
+  // ---------------- v0.8: метки и взрывы ----------------
+
+  /**
+   * Метка легла на врага. el — стихия, stack — число меток после наложения (1..5).
+   * Тихо (громкость ниже hit()), высота растёт на ступень пентатоники с каждой меткой.
+   */
+  markApply(el: 'fire' | 'water' | 'earth' | 'air', stack = 1): void {
+    if (!this.ctx || !this.gate('mark', 0.05)) return;
+    const n = Math.min(5, Math.max(1, Math.round(stack)));
+    const step = [0, 2, 4, 7, 9][n - 1];
+    const lift = 1 + (n - 1) * 0.12;          // чуть громче к пятой, но всё ещё тише удара
+    switch (el) {
+      case 'fire': { // уголёк: треск + тёплый тык
+        const f = NOTE(69 + step);
+        this.noise(0.025, 0.04 * lift, 2200 + n * 200, 0, 'bandpass', undefined, 0.002, 2);
+        this.voice(f, 0.09, 'square', 0.035 * lift, { filter: 1600, slideTo: f * 1.06, attack: 0.003 });
+        break;
+      }
+      case 'air': { // свист: короткий подъём полосы шума + флажолет
+        const f = NOTE(76 + step);
+        this.noise(0.12, 0.03 * lift, 900 + n * 150, 0, 'bandpass', 2400 + n * 200, 0.03, 5);
+        this.voice(f, 0.1, 'triangle', 0.03 * lift, { when: 0.02, attack: 0.02 });
+        break;
+      }
+      case 'earth': { // камешек: низкий стук
+        const f = NOTE(52 + step);
+        this.voice(f, 0.11, 'triangle', 0.06 * lift, { slideTo: f * 0.8, attack: 0.002 });
+        this.noise(0.04, 0.05 * lift, 600, 0, 'lowpass', 250, 0.002, 0.7);
+        break;
+      }
+      case 'water': { // капля
+        const f = NOTE(72 + step);
+        this.voice(f, 0.09, 'sine', 0.06 * lift, { slideTo: f * 1.5, attack: 0.002 });
+        break;
+      }
+    }
+    if (n >= 5) this.voice(NOTE(81 + step), 0.18, 'triangle', 0.025, { when: 0.05, attack: 0.01 }); // «полная стопка»
+  }
+
+  /**
+   * Взрыв меток. id — из marks.json, n — число меток в момент взрыва (1..5).
+   * Громкость и длина растут с n; при n = 5 — короткий хит-стоп (вдох-пауза перед ударом).
+   */
+  explosion(id: 'steam' | 'magma' | 'flare' | 'storm' | 'sandwall' | 'spring', n = 1): void {
+    if (!this.ctx || !this.gate('explosion', 0.12)) return;
+    const k = Math.min(5, Math.max(1, Math.round(n)));
+    const p = 0.55 + k * 0.09;                // 0.64..1.0
+    const len = 0.7 + k * 0.12;               // длина хвоста
+    const big = k >= 5;
+    const w = big ? 0.09 : 0;                 // хит-стоп: вдох, затем удар
+    if (big) this.noise(0.09, 0.05, 400, 0, 'bandpass', 2400, 0.08, 2);
+    switch (id) {
+      case 'steam': // шипение пара: широкий высокий шум с длинным спадом + свист чайника
+        this.noise(0.35 * len, 0.13 * p, 5000, w, 'highpass', 2500, 0.01, 0.6);
+        this.noise(0.5 * len, 0.07 * p, 2600, w + 0.03, 'bandpass', 1400, 0.05, 1.5);
+        this.voice(NOTE(88), 0.3 * len, 'sine', 0.02 * p, { when: w + 0.05, slideTo: NOTE(84), attack: 0.06 });
+        this.voice(110, 0.15, 'sine', 0.12 * p, { when: w, slideTo: 60, attack: 0.003 });
+        break;
+      case 'magma': // гул магмы: низкий рокот, бульканье, треск
+        this.voice(55, 0.8 * len, 'sawtooth', 0.09 * p, { when: w, slideTo: 38, filter: 260, attack: 0.02 });
+        this.voice(82, 0.6 * len, 'sine', 0.14 * p, { when: w, slideTo: 45, attack: 0.005 });
+        this.noise(0.6 * len, 0.1 * p, 300, w, 'lowpass', 120, 0.01, 0.8);
+        for (let i = 0; i < 2 + k; i++) this.voice(160 + rnd() * 120, 0.07, 'sine', 0.05 * p,
+          { when: w + 0.1 + i * 0.09 + rnd() * 0.03, slideTo: 320 + rnd() * 200, attack: 0.004 });
+        break;
+      case 'flare': // вспышка: яркий щелчок, восходящая искра, звон
+        this.noise(0.05, 0.12 * p, 3500, w, 'bandpass', undefined, 0.001, 1);
+        this.voice(NOTE(76), 0.2, 'square', 0.05 * p, { when: w, slideTo: NOTE(96), filter: 3500, attack: 0.002 });
+        for (let i = 0; i < 2 + k; i++) this.noise(0.02, 0.05 * p, 2500 + rnd() * 2500, w + 0.05 + i * 0.04 + rnd() * 0.02, 'bandpass', undefined, 0.001, 2.5);
+        [84, 88, 91].forEach((m, i) => this.voice(NOTE(m), 0.35 * len, 'triangle', 0.03 * p, { when: w + 0.06 + i * 0.03, attack: 0.005 }));
+        break;
+      case 'storm': // гроза: треск разряда и раскат
+        this.noise(0.08, 0.14 * p, 4500, w, 'highpass', undefined, 0.001, 0.7);
+        this.voice(NOTE(84), 0.08, 'square', 0.04 * p, { when: w, slideTo: NOTE(60), filter: 3000, attack: 0.001 });
+        this.noise(0.9 * len, 0.12 * p, 700, w + 0.06, 'lowpass', 90, 0.04, 0.9);
+        this.voice(70, 0.7 * len, 'sine', 0.12 * p, { when: w + 0.06, slideTo: 40, attack: 0.03 });
+        break;
+      case 'sandwall': // песчаная стена: тяжёлый каменный удар + шуршащий осып
+        this.voice(95, 0.3, 'sine', 0.2 * p, { when: w, slideTo: 42, attack: 0.002 });
+        this.voice(190, 0.12, 'triangle', 0.08 * p, { when: w, slideTo: 90, attack: 0.002 });
+        this.noise(0.08, 0.12 * p, 900, w, 'lowpass', 200, 0.001, 0.8);
+        this.noise(0.6 * len, 0.06 * p, 1800, w + 0.06, 'bandpass', 3200, 0.1, 0.8);
+        break;
+      case 'spring': // родник: бульк-всплеск, рябь капель, светлый аккорд
+        this.voice(NOTE(60), 0.15, 'sine', 0.12 * p, { when: w, slideTo: NOTE(72), attack: 0.003 });
+        this.noise(0.25, 0.05 * p, 1200, w, 'bandpass', 2400, 0.02, 2);
+        for (let i = 0; i < 2 + k; i++) {
+          const f = NOTE(pick([79, 81, 84, 86, 88]));
+          this.voice(f, 0.08, 'sine', 0.04 * p, { when: w + 0.08 + i * 0.07, slideTo: f * 1.4, attack: 0.002 });
+        }
+        [67, 72, 76].forEach((m) => this.voice(NOTE(m), 0.6 * len, 'triangle', 0.025 * p, { when: w + 0.1, attack: 0.05 }));
+        break;
+    }
+    this.duck(big ? 0.5 : 0.15 + k * 0.05, big ? 0.35 : 0.2);
+  }
+
+  // ---------------- v0.8: резисты ----------------
+
+  /** Руна сыграна в резист врага: глухой «тук» без звона. */
+  resistThud(): void {
+    if (!this.ctx || !this.gate('resistThud', 0.06)) return;
+    this.voice(120, 0.12, 'sine', 0.1, { slideTo: 80, attack: 0.002 });
+    this.noise(0.05, 0.05, 400, 0, 'lowpass', 200, 0.002, 0.7);
+  }
+
+  /** Враг сменил резист: тихий двухтоновый сигнал с переливом. */
+  resistShift(): void {
+    if (!this.ctx || !this.gate('resistShift', 0.3)) return;
+    this.noise(0.2, 0.025, 800, 0, 'bandpass', 2000, 0.08, 3);
+    this.voice(NOTE(69), 0.14, 'triangle', 0.045, { attack: 0.01 });
+    this.voice(NOTE(68), 0.22, 'triangle', 0.045, { when: 0.12, attack: 0.01, detune: 12 });
+  }
+
+  // ---------------- v0.8: костёр ----------------
+
+  private fireBed: { src: AudioBufferSourceNode; g: GainNode; f: BiquadFilterNode } | null = null;
+  private fireTimer: number | null = null;
+  private fireStarted = 0;
+
+  /** Треск-эмбиент костра (тихий гул углей + случайные щелчки). Вызывать при входе в сцену костра. */
+  campfireStart(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.fireBed) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 320;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    src.connect(f).connect(g).connect(this.sfxBus);
+    src.start();
+    g.gain.setTargetAtTime(0.035, ctx.currentTime, 0.6);
+    this.fireBed = { src, g, f };
+    this.fireStarted = ctx.currentTime;
+    this.fireTimer = window.setInterval(() => {
+      const c = this.ctx;
+      if (!c || this.paused) return;
+      if (c.currentTime - this.fireStarted > 900) { this.campfireStop(); return; } // страховка: 15 мин
+      if (rnd() < 0.35) this.noise(0.012 + rnd() * 0.02, 0.025 + rnd() * 0.035, 1500 + rnd() * 2500, rnd() * 0.1, 'bandpass', undefined, 0.001, 2);
+      if (rnd() < 0.04) this.noise(0.05, 0.03, 700, 0, 'bandpass', 300, 0.002, 1.2); // хруст полена
+    }, 110);
+  }
+
+  /** Гасит треск костра (плавно). Вызывать при выходе из сцены. Повторный вызов безопасен. */
+  campfireStop(): void {
+    if (this.fireTimer !== null) { clearInterval(this.fireTimer); this.fireTimer = null; }
+    const bed = this.fireBed;
+    this.fireBed = null;
+    const ctx = this.ctx;
+    if (!bed || !ctx) return;
+    const t = ctx.currentTime;
+    bed.g.gain.cancelScheduledValues(t);
+    bed.g.gain.setTargetAtTime(0.0001, t, 0.15);
+    bed.src.stop(t + 0.8);
+    bed.src.onended = () => { bed.src.disconnect(); bed.f.disconnect(); bed.g.disconnect(); };
+  }
+
+  /** Каменный стук таблички руны (взял/положил). */
+  campfireStoneTap(): void {
+    if (!this.ctx || !this.gate('stoneTap', 0.05)) return;
+    this.voice(NOTE(57), 0.06, 'triangle', 0.07, { slideTo: NOTE(52), attack: 0.001 });
+    this.noise(0.03, 0.06, 1600, 0, 'bandpass', 900, 0.001, 1.5);
+  }
+
+  /** Табличка ложится в огонь: шипение, взлёт искр, звон. */
+  campfireRuneBurn(): void {
+    if (!this.ctx || !this.gate('runeBurn', 0.4)) return;
+    this.campfireStoneTap();
+    this.noise(0.6, 0.07, 3500, 0.04, 'highpass', 1800, 0.04, 0.6);
+    this.noise(0.4, 0.06, 400, 0.04, 'lowpass', 1200, 0.08, 0.8);
+    for (let i = 0; i < 6; i++) this.noise(0.015, 0.04, 2500 + rnd() * 2500, 0.12 + i * 0.05 + rnd() * 0.03, 'bandpass', undefined, 0.001, 2.5);
+    [79, 84, 88].forEach((m, i) => this.voice(NOTE(m), 0.5, 'triangle', 0.03, { when: 0.3 + i * 0.07, attack: 0.005 }));
+    this.duck(0.15, 0.4);
+  }
+
+  /** Улучшение у костра (руна/ТП): тёплый восходящий звон над углями. */
+  campfireUpgrade(): void {
+    if (!this.ctx || !this.gate('fireUp', 0.4)) return;
+    this.noise(0.4, 0.04, 500, 0, 'bandpass', 2200, 0.15, 1.2);
+    [62, 66, 69, 74].forEach((m, i) => this.voice(NOTE(m), 0.45, 'triangle', 0.045, { when: 0.1 + i * 0.07, attack: 0.01 }));
+    this.voice(NOTE(50), 0.8, 'sawtooth', 0.03, { when: 0.1, filter: 700, attack: 0.05 });
+    this.duck(0.2, 0.5);
+  }
+
+  /** Пак мастерства: свиток разворачивается над углями (шорох с подъёмом полосы). */
+  masteryScroll(): void {
+    if (!this.ctx || !this.gate('scroll', 0.3)) return;
+    this.noise(0.05, 0.05, 900, 0, 'bandpass', undefined, 0.002, 1.2);            // снят шнурок
+    this.noise(0.45, 0.06, 700, 0.06, 'bandpass', 2600, 0.04, 1.4);              // разворот
+    for (let i = 0; i < 4; i++) this.noise(0.03, 0.03, 1800 + i * 300, 0.1 + i * 0.09, 'bandpass', undefined, 0.003, 1.5);
+  }
+
+  /** +1 уровень мастерства: тёплый мажорный аккорд; level поднимает тонику. */
+  masteryLevelUp(level = 1): void {
+    if (!this.ctx || !this.gate('masteryUp', 0.3)) return;
+    const r = 60 + [0, 2, 4, 7, 9][Math.min(4, Math.max(0, level - 1))];
+    [0, 4, 7, 12].forEach((s, i) => this.voice(NOTE(r + s), 0.9, 'triangle', 0.04, { when: i * 0.04, attack: 0.03 }));
+    this.voice(NOTE(r - 12), 1.0, 'sine', 0.06, { attack: 0.04 });
+    this.voice(NOTE(r + 19), 0.6, 'sine', 0.02, { when: 0.2, attack: 0.02 });
+    this.duck(0.2, 0.6);
+  }
+
+  // ---------------- v0.8: трофей покера ----------------
+
+  /** Соперник выбит из-за стола: короткий фанфарный мотив + звон монет. */
+  pokerTrophy(): void {
+    if (!this.ctx || !this.gate('trophy', 0.6)) return;
+    [[67, 0], [72, 0.1], [76, 0.2], [79, 0.3]].forEach(([m, t]) =>
+      this.voice(NOTE(m), m === 79 ? 0.5 : 0.12, 'square', 0.04, { when: t, filter: 2200, attack: 0.004 }));
+    this.voice(NOTE(84), 0.6, 'triangle', 0.035, { when: 0.3, attack: 0.01 });
+    this.voice(NOTE(48), 0.5, 'triangle', 0.06, { when: 0.3, attack: 0.01 });
+    [1318, 1760, 1568].forEach((f, i) => this.voice(f, 0.12, 'triangle', 0.035, { when: 0.42 + i * 0.05 }));
+    this.duck(0.3, 0.7);
+  }
+
+  // ---------------- v0.8: места роуд-муви ----------------
+
+  /**
+   * Новое место (подпись места). depth 0..1: 0 — тракт, 1 — погост.
+   * Короткая фраза (лад темнеет с глубиной) + плавное затемнение тембра всей музыки.
+   */
+  placeArrive(depth: number): void {
+    const d = Math.min(1, Math.max(0, depth));
+    this.setPlaceTone(d);
+    if (!this.ctx || !this.gate('place', 1)) return;
+    const mode = d < 0.25 ? MODES.ionian : d < 0.5 ? MODES.dorian : d < 0.75 ? MODES.aeolian : MODES.phrygian;
+    const root = 62 - Math.round(d * 5);
+    [0, 2, 4, 1].forEach((deg, i) => {
+      const m = root + mode[deg % 7];
+      this.voice(NOTE(m + 12), 0.5, 'triangle', 0.035 * (1 - d * 0.3), { when: i * 0.16, attack: 0.008 });
+    });
+    if (d >= 0.5) this.voice(NOTE(root - 12), 1.4, 'sawtooth', 0.025, { filter: 500, attack: 0.2, detune: 9 });
+    else this.voice(NOTE(root), 0.9, 'sine', 0.03, { when: 0.48, attack: 0.02 });
+  }
+
+  /** Только тембр: срез музыки 6 кГц (тракт) → 2.6 кГц (погост), плавно. */
+  setPlaceTone(depth: number): void {
+    if (!this.ctx) return;
+    const d = Math.min(1, Math.max(0, depth));
+    this.glide((this.musicIn as BiquadFilterNode).frequency, 6000 - d * 3400, 2.5);
+  }
+
   // ---------------- Музыка: инструменты ----------------
 
   /** Щипок лютни: треугольник + тихая пила через закрывающийся lowpass. */
