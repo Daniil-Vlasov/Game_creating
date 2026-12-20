@@ -86,7 +86,7 @@
 stoneSkin ×1.5, tideBell ×1.5, oakShield ×2, twinDaggers ×2, deepBell ×1.5, boilerValve ×2, lightningJar ×2,
 thunderStaff ×2, lastEmber ×2, compass ×1.5, emptyCrown ×(1…3), forgeHeart ×(1…3, растёт за бой), bloodPact ×3.
 
-## 5. Стихийные пассивки (формат «Если [стихия/реакция] + [условие]: [эффект]»)
+## 5. Стихийные пассивки — УСТАРЕЛО, v0.8: метки и взрывы, таблица в `docs/systems/jokers-v0.8.md` разд. 3 (формат «Если [стихия/реакция] + [условие]: [эффект]»)
 | Стихия | Заклинания |
 |---|---|
 | Огонь | flintSpark (lone), bellows, boilerValve, lastEmber, forgeHeart |

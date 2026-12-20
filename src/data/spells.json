@@ -1,5 +1,5 @@
 {
-  "_doc": "Заклинания v0.7 (джокеры). Спецификация — docs/systems/spells-v2.md + docs/systems/jokers-v0.7.md (новые условия/действия для @coder). Поля: element — стихийная пассивка (значок стихии на иконке); kind — mult (×Множ.) | rule (ломка правил); popup — подпись срабатывания ≤ 6 симв.; iconNew — ключ будущей иконки (пока icon — ближайшая существующая).",
+  "_doc": "Заклинания v0.8 (джокеры; метки и взрывы — docs/systems/jokers-v0.8.md). Спецификация — docs/systems/spells-v2.md + docs/systems/jokers-v0.7.md (новые условия/действия для @coder). Поля: element — стихийная пассивка (значок стихии на иконке); kind — mult (×Множ.) | rule (ломка правил); popup — подпись срабатывания ≤ 6 симв.; iconNew — ключ будущей иконки (пока icon — ближайшая существующая).",
   "_effect": "effect и penalty — массивы правил { trigger, phase?, if?, do[], limit? }. trigger — крючок core (docs/design/cards-v2-spec.md, раздел 13, плюс onEnemyTurnEnd и passive). phase — atk | def | both (по умолчанию both; для крючков без фазы игнорируется). if — все условия должны выполниться. do — действия по порядку. limit.perTurn / perBattle — сколько раз правило может сработать. Словарь условий и действий — spells-v2.md, разделы 2–4.",
   "rarities": {
     "common": {
@@ -47,10 +47,11 @@
     "sellRatio": 0.5
   },
   "pack": {
-    "_doc": "Пак заклинаний: показать show, выбрать pick. Редкость каждой карты — по rarities.weight. Вес заклинания, чей архетип уже есть у героя, ×ownedArchetypeWeight (сборка «склеивается», но не гарантирована). Уже купленные id не выпадают. Пустой пул редкости → берётся соседняя ниже.",
+    "_doc": "Пак заклинаний: показать show, выбрать pick. Редкость каждой карты — по rarities.weight. Вес заклинания, чей архетип уже есть у героя, ×ownedArchetypeWeight (сборка «склеивается», но не гарантирована). Уже купленные id не выпадают. Пустой пул редкости → берётся соседняя ниже. v0.8: в обычном паке (economy.json → packs.spell) ровно elementGuarantee карт со стихией (поле element), остальные — без стихии; редкость каждой — по rarities.weight в своём пуле (jokers-v0.8.md, разд. 5).",
     "show": 3,
     "pick": 1,
-    "ownedArchetypeWeight": 1.5
+    "ownedArchetypeWeight": 1.5,
+    "elementGuarantee": 1
   },
   "archetypes": [
     {
@@ -94,6 +95,13 @@
       "color": "#a8243a",
       "icon": "skull",
       "desc": "Проклятия и HP в обмен на силу"
+    },
+    {
+      "id": "boom",
+      "name": "Раскаты",
+      "color": "#e08a3a",
+      "icon": "steam",
+      "desc": "Копи метки и взрывай их другой стихией"
     }
   ],
   "spells": [
@@ -104,15 +112,19 @@
       "price": 4,
       "icon": "drop",
       "archetypes": [
-        "storm"
+        "storm",
+        "boom"
       ],
-      "desc": "Если в Защите есть Вода: враг Уязвим +1",
+      "desc": "Если после Защиты 3+ Сырости: Уязвимость +1",
       "effect": [
         {
           "trigger": "onPhaseEnd",
           "phase": "def",
           "if": {
-            "elem": "water"
+            "marks": {
+              "element": "water",
+              "min": 3
+            }
           },
           "do": [
             {
@@ -120,7 +132,10 @@
               "status": "vuln",
               "amount": 1
             }
-          ]
+          ],
+          "limit": {
+            "perTurn": 1
+          }
         }
       ],
       "element": "water",
@@ -207,30 +222,30 @@
       "popup": "+зол."
     },
     {
-      "id": "waystone",
-      "name": "Путеводный камень",
+      "id": "fuse",
+      "name": "Запальный фитиль",
       "rarity": "common",
-      "price": 4,
-      "icon": "waystone",
+      "icon": "candle",
+      "iconNew": "fuse",
       "archetypes": [
-        "echo"
+        "boom"
       ],
-      "slotHint": "Сильнее слева: считает заклинания правее",
-      "desc": "+6 Силы Атаки за каждое заклинание правее",
+      "desc": "+3 Множ. за каждый взрыв в этой фазе",
       "effect": [
         {
           "trigger": "onScore",
-          "phase": "atk",
+          "phase": "both",
           "do": [
             {
-              "type": "addPower",
-              "value": 6,
-              "per": "spellsRight"
+              "type": "addMult",
+              "value": 3,
+              "per": "explosions"
             }
           ]
         }
       ],
-      "popup": "+Сила"
+      "popup": "+Множ",
+      "price": 4
     },
     {
       "id": "chimeBell",
@@ -267,18 +282,17 @@
       "icon": "feather",
       "archetypes": [
         "thrift",
-        "echo"
+        "boom"
       ],
-      "desc": "Если Атака с Воздухом в 1–2 руны: добери 2 руны",
+      "desc": "Если после Атаки 3+ Сквозняка: добери 2 руны",
       "effect": [
         {
           "trigger": "onPhaseEnd",
           "phase": "atk",
           "if": {
-            "elem": "air",
-            "runes": {
-              "min": 1,
-              "max": 2
+            "marks": {
+              "element": "air",
+              "min": 3
             }
           },
           "do": [
@@ -286,7 +300,10 @@
               "type": "draw",
               "count": 2
             }
-          ]
+          ],
+          "limit": {
+            "perTurn": 1
+          }
         }
       ],
       "element": "air",
@@ -299,9 +316,10 @@
       "price": 4,
       "icon": "flint",
       "archetypes": [
-        "burn"
+        "burn",
+        "boom"
       ],
-      "desc": "Если Одиночная руна Огня в Атаке: Горение +40",
+      "desc": "Если Одиночный Огонь взорвал метки: Горение +40",
       "effect": [
         {
           "trigger": "onPhaseEnd",
@@ -310,7 +328,8 @@
             "reaction": [
               "lone"
             ],
-            "elem": "fire"
+            "elem": "fire",
+            "exploded": "any"
           },
           "do": [
             {
@@ -331,29 +350,24 @@
       "price": 4,
       "icon": "leaf",
       "archetypes": [
-        "bulwark"
+        "bulwark",
+        "boom"
       ],
-      "desc": "Если Защита Чистой Водой: +8 HP",
+      "desc": "Родник ×2: лечит 6 HP за метку",
       "effect": [
         {
-          "trigger": "onPhaseEnd",
-          "phase": "def",
-          "if": {
-            "reaction": [
-              "pure"
-            ],
-            "elem": "water"
-          },
+          "trigger": "passive",
           "do": [
             {
-              "type": "heal",
-              "value": 8
+              "type": "explosionMult",
+              "id": "spring",
+              "value": 2
             }
           ]
         }
       ],
       "element": "water",
-      "popup": "+8 HP"
+      "popup": "Родник"
     },
     {
       "id": "stoneSkin",
@@ -362,9 +376,10 @@
       "price": 4,
       "icon": "skin",
       "archetypes": [
-        "bulwark"
+        "bulwark",
+        "boom"
       ],
-      "desc": "Если Защита Чистой Землёй: Множ. ×1.5",
+      "desc": "Если Чистая Земля и Пыли 4+: Множ. ×1.5",
       "effect": [
         {
           "trigger": "onScore",
@@ -373,7 +388,11 @@
             "reaction": [
               "pure"
             ],
-            "elem": "earth"
+            "elem": "earth",
+            "marks": {
+              "element": "earth",
+              "min": 4
+            }
           },
           "do": [
             {
@@ -384,8 +403,8 @@
         }
       ],
       "element": "earth",
-      "kind": "mult",
-      "popup": "×1.5"
+      "popup": "×1.5",
+      "kind": "mult"
     },
     {
       "id": "lightningRod",
@@ -394,9 +413,10 @@
       "price": 4,
       "icon": "rod",
       "archetypes": [
-        "storm"
+        "storm",
+        "boom"
       ],
-      "desc": "Если Атака Слиянием с Воздухом: +4 Множ.",
+      "desc": "Если Слияние с Воздухом взорвало метки: +4 Множ.",
       "effect": [
         {
           "trigger": "onScore",
@@ -405,7 +425,8 @@
             "reaction": [
               "duo"
             ],
-            "elem": "air"
+            "elem": "air",
+            "exploded": "any"
           },
           "do": [
             {
@@ -425,21 +446,24 @@
       "price": 4,
       "icon": "feather",
       "archetypes": [
-        "storm"
+        "storm",
+        "boom"
       ],
-      "desc": "Если в Атаке есть Воздух: +2 Множ. за каждую его руну",
+      "desc": "Если взорвана Гроза: +1 Множ. за её метку",
       "effect": [
         {
           "trigger": "onScore",
-          "phase": "atk",
+          "phase": "both",
           "if": {
-            "elem": "air"
+            "exploded": [
+              "storm"
+            ]
           },
           "do": [
             {
               "type": "addMult",
-              "value": 2,
-              "per": "elem.air"
+              "value": 1,
+              "per": "boomMarks.storm"
             }
           ]
         }
@@ -455,22 +479,19 @@
       "price": 6,
       "icon": "bellows",
       "archetypes": [
-        "burn"
+        "burn",
+        "boom"
       ],
-      "desc": "Если Атака с Огнём: +1 Силы за Горение врага (до 40)",
+      "desc": "Атака: +4 Силы за каждый Жар на враге",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "atk",
-          "if": {
-            "elem": "fire"
-          },
           "do": [
             {
               "type": "addPower",
-              "value": 1,
-              "per": "enemy.burn",
-              "max": 40
+              "value": 4,
+              "per": "marks.fire"
             }
           ]
         }
@@ -485,30 +506,24 @@
       "price": 6,
       "icon": "moon",
       "archetypes": [
-        "storm"
+        "storm",
+        "boom"
       ],
-      "desc": "Если враг Уязвим и в Атаке есть Вода: Множ. ×1.5",
+      "desc": "Пар ×1.5: +12 Силы фазы за метку",
       "effect": [
         {
-          "trigger": "onScore",
-          "phase": "atk",
-          "if": {
-            "enemyAny": [
-              "vuln"
-            ],
-            "elem": "water"
-          },
+          "trigger": "passive",
           "do": [
             {
-              "type": "mulMult",
+              "type": "explosionMult",
+              "id": "steam",
               "value": 1.5
             }
           ]
         }
       ],
       "element": "water",
-      "kind": "mult",
-      "popup": "×1.5"
+      "popup": "Пар!"
     },
     {
       "id": "mossyStone",
@@ -517,26 +532,24 @@
       "price": 6,
       "icon": "rock",
       "archetypes": [
-        "bulwark"
+        "bulwark",
+        "boom"
       ],
-      "desc": "Если в Защите есть Земля: 40 % Щита — на след. ход",
+      "desc": "Песчаная стена ×2: Застывший щит 30 за метку",
       "effect": [
         {
-          "trigger": "onPhaseEnd",
-          "phase": "def",
-          "if": {
-            "elem": "earth"
-          },
+          "trigger": "passive",
           "do": [
             {
-              "type": "carryShield",
-              "ratio": 0.4
+              "type": "explosionMult",
+              "id": "sandwall",
+              "value": 2
             }
           ]
         }
       ],
       "element": "earth",
-      "popup": "Застыл"
+      "popup": "Стена!"
     },
     {
       "id": "blightEater",
@@ -569,30 +582,25 @@
       "price": 6,
       "icon": "oak",
       "archetypes": [
-        "bulwark"
+        "bulwark",
+        "boom"
       ],
-      "desc": "Если Защита 4 рунами с Землёй: Множ. ×2",
+      "desc": "Защита: +3 Силы за каждую Пыль на враге",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "def",
-          "if": {
-            "elem": "earth",
-            "runes": {
-              "min": 4
-            }
-          },
           "do": [
             {
-              "type": "mulMult",
-              "value": 2
+              "type": "addPower",
+              "value": 3,
+              "per": "marks.earth"
             }
           ]
         }
       ],
       "element": "earth",
-      "kind": "mult",
-      "popup": "×2"
+      "popup": "+Сила"
     },
     {
       "id": "ashUrn",
@@ -664,15 +672,18 @@
       "icon": "bell",
       "archetypes": [
         "echo",
-        "bulwark"
+        "boom"
       ],
-      "desc": "Если последняя руна фазы — Вода: Множ. ×1.5",
+      "desc": "Если Круг стихий взорвал метки: Множ. ×1.5",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "both",
           "if": {
-            "last": "water"
+            "reaction": [
+              "circle"
+            ],
+            "exploded": "any"
           },
           "do": [
             {
@@ -683,8 +694,8 @@
         }
       ],
       "element": "water",
-      "kind": "mult",
-      "popup": "×1.5"
+      "popup": "×1.5",
+      "kind": "mult"
     },
     {
       "id": "rootSnare",
@@ -694,9 +705,10 @@
       "icon": "sprout",
       "archetypes": [
         "storm",
-        "bulwark"
+        "bulwark",
+        "boom"
       ],
-      "desc": "Если Триада с Землёй: враг Оглушён",
+      "desc": "Если Триада с Землёй взорвала метки: Оглушение",
       "effect": [
         {
           "trigger": "onPhaseEnd",
@@ -705,7 +717,8 @@
             "reaction": [
               "triad"
             ],
-            "elem": "earth"
+            "elem": "earth",
+            "exploded": "any"
           },
           "do": [
             {
@@ -720,7 +733,7 @@
         }
       ],
       "element": "earth",
-      "popup": "Оглуш.",
+      "popup": "Корни",
       "iconNew": "root"
     },
     {
@@ -754,17 +767,16 @@
       "icon": "steam",
       "archetypes": [
         "burn",
-        "storm"
+        "boom"
       ],
-      "desc": "Если в Атаке есть Огонь и Вода: Множ. ×2",
+      "desc": "Если взорван Пар: Множ. ×2",
       "effect": [
         {
           "trigger": "onScore",
-          "phase": "atk",
+          "phase": "both",
           "if": {
-            "elem": [
-              "fire",
-              "water"
+            "exploded": [
+              "steam"
             ]
           },
           "do": [
@@ -776,8 +788,8 @@
         }
       ],
       "element": "fire",
-      "kind": "mult",
-      "popup": "×2"
+      "popup": "×2",
+      "kind": "mult"
     },
     {
       "id": "thunderclap",
@@ -880,16 +892,18 @@
       "price": 8,
       "icon": "jar",
       "archetypes": [
-        "storm"
+        "storm",
+        "boom"
       ],
-      "desc": "Если в Атаке 3+ руны Воздуха: Множ. ×2",
+      "desc": "Если взорвана Вспышка: Множ. ×2",
       "effect": [
         {
           "trigger": "onScore",
-          "phase": "atk",
+          "phase": "both",
           "if": {
-            "elem": "air",
-            "elemMin": 3
+            "exploded": [
+              "flare"
+            ]
           },
           "do": [
             {
@@ -900,8 +914,8 @@
         }
       ],
       "element": "air",
-      "kind": "mult",
-      "popup": "×2"
+      "popup": "×2",
+      "kind": "mult"
     },
     {
       "id": "thunderStaff",
@@ -910,10 +924,10 @@
       "price": 8,
       "icon": "staff",
       "archetypes": [
-        "storm"
+        "storm",
+        "boom"
       ],
-      "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
-      "desc": "Если Атака с Воздухом по Оглушённому: Множ. ×2",
+      "desc": "Если взрыв по Оглушённому: Множ. ×2",
       "effect": [
         {
           "trigger": "onScore",
@@ -922,7 +936,7 @@
             "enemyAny": [
               "stun"
             ],
-            "elem": "air"
+            "exploded": "any"
           },
           "do": [
             {
@@ -933,8 +947,8 @@
         }
       ],
       "element": "air",
-      "kind": "mult",
-      "popup": "×2"
+      "popup": "×2",
+      "kind": "mult"
     },
     {
       "id": "lastEmber",
@@ -944,60 +958,55 @@
       "icon": "candle",
       "archetypes": [
         "burn",
-        "hex"
+        "boom"
       ],
-      "desc": "Если HP меньше ½ и в Атаке есть Огонь: Множ. ×2",
+      "desc": "Магма ×2: Горение 40 за метку",
       "effect": [
         {
-          "trigger": "onScore",
-          "phase": "atk",
-          "if": {
-            "heroHpBelow": 0.5,
-            "elem": "fire"
-          },
+          "trigger": "passive",
           "do": [
             {
-              "type": "mulMult",
+              "type": "explosionMult",
+              "id": "magma",
               "value": 2
             }
           ]
         }
       ],
       "element": "fire",
-      "kind": "mult",
-      "popup": "×2",
-      "iconNew": "ember"
+      "popup": "Магма!",
+      "iconNew": "ember",
+      "kind": "mult"
     },
     {
-      "id": "compass",
-      "name": "Компас четырёх ветров",
+      "id": "thunderDrum",
+      "name": "Грозовой барабан",
       "rarity": "rare",
-      "price": 8,
-      "icon": "star",
+      "icon": "bolt",
+      "iconNew": "drum",
       "archetypes": [
-        "echo"
+        "boom",
+        "storm"
       ],
-      "desc": "Если Атака Кругом стихий: Множ. ×1.5",
+      "desc": "Атака: Множ. +×0.15 за взрыв в бою (до ×2.5)",
+      "kind": "mult",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "atk",
-          "if": {
-            "reaction": [
-              "circle"
-            ]
-          },
           "do": [
             {
               "type": "mulMult",
-              "value": 1.5
+              "value": 1,
+              "step": 0.15,
+              "per": "battleExplosions",
+              "max": 2.5
             }
           ]
         }
       ],
-      "kind": "mult",
-      "popup": "×1.5",
-      "iconNew": "compass"
+      "popup": "×N",
+      "price": 8
     },
     {
       "id": "wanderCloak",
@@ -1111,29 +1120,26 @@
       "price": 10,
       "icon": "mirror",
       "archetypes": [
-        "bulwark"
+        "bulwark",
+        "boom"
       ],
-      "desc": "Если в Защите есть Вода: ½ её Щита сразу бьёт врага",
+      "desc": "Руны Воды ставят по 2 Сырости",
       "effect": [
         {
-          "trigger": "onPhaseEnd",
-          "phase": "def",
-          "if": {
-            "elem": "water"
-          },
+          "trigger": "passive",
           "do": [
             {
-              "type": "damageEnemy",
-              "from": "result",
-              "ratio": 0.5
+              "type": "marksPerRune",
+              "element": "water",
+              "value": 2
             }
           ]
         }
       ],
       "element": "water",
-      "kind": "rule",
-      "popup": "Удар!",
-      "iconNew": "tide"
+      "popup": "×2 мет",
+      "iconNew": "tide",
+      "kind": "rule"
     },
     {
       "id": "forgeHeart",
@@ -1142,44 +1148,26 @@
       "price": 10,
       "icon": "heart",
       "archetypes": [
-        "burn"
+        "burn",
+        "boom"
       ],
-      "desc": "Огонь в Атаке: Множ. ×1, ×1.25, ×1.5… за бой (до ×3)",
+      "desc": "Если Жара 5: руна Огня взрывает его Магмой",
       "effect": [
         {
-          "trigger": "onScore",
-          "phase": "atk",
-          "if": {
-            "elem": "fire"
-          },
+          "trigger": "passive",
           "do": [
             {
-              "type": "mulMult",
-              "value": 1,
-              "step": 0.25,
-              "per": "stacks",
-              "max": 3
-            }
-          ]
-        },
-        {
-          "trigger": "onPhaseEnd",
-          "phase": "atk",
-          "if": {
-            "elem": "fire"
-          },
-          "do": [
-            {
-              "type": "addStack",
-              "count": 1
+              "type": "selfExplode",
+              "element": "fire",
+              "explosion": "magma"
             }
           ]
         }
       ],
       "element": "fire",
-      "kind": "mult",
-      "popup": "×N",
-      "iconNew": "forge"
+      "popup": "Горн!",
+      "iconNew": "forge",
+      "kind": "rule"
     },
     {
       "id": "runeTwin",
@@ -1188,26 +1176,26 @@
       "price": 10,
       "icon": "rock",
       "archetypes": [
-        "echo",
-        "bulwark"
+        "bulwark",
+        "boom"
       ],
-      "desc": "Руны Земли считаются ещё и Водой",
+      "desc": "Если взорвана Пыль: метки остаются (раз в ход)",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "elementAlias",
-              "from": "earth",
-              "also": "water"
+              "type": "keepMarks",
+              "element": "earth",
+              "perTurn": 1
             }
           ]
         }
       ],
       "element": "earth",
-      "kind": "rule",
-      "popup": "+Вода",
-      "iconNew": "twinstone"
+      "popup": "Держит",
+      "iconNew": "twinstone",
+      "kind": "rule"
     },
     {
       "id": "echoChamber",
