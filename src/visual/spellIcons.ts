@@ -120,6 +120,8 @@ export const ICON16: Record<string, string[]> = {
   crown: ['................', '................', '................', '..G....G....G...', '..GG..GGG..GG...', '..GYG.GYG.GYG...', '..GGGGGRGGGGG...', '..GgGGRqRGGgG...', '..GGGGGRGGGGG...', '..ggggggggggg...', '...R.....R......', '...R.....r......', '...r............', '................', '................', '................'],
   candle: ['................', '.......y........', '......yO........', '......OyO.......', '......qOq.......', '.......k........', '......uRu.......', '.....uuuuu......', '.....uRuuu......', '.....uRuuu......', '.....uuuRu......', '.....uuuRu......', '.....uuuuu......', '...ggGGGGGgg....', '....gggggg......', '................'],
   torch: ['.....y..........', '....yO..y.......', '....Oyo.Oy......', '...oOyOoOyo.....', '...oOyyyyOo.....', '....oOyhyOo.....', '.....ooOOo......', '......iii.......', '......wbw.......', '......wbw.......', '......iii.......', '......wbw.......', '......wbw.......', '......wbw.......', '.......w........', '................'],
+  fuse: ['..........y..y..', '...........yOy..', '..........yOhOy.', '...........yOy..', '..........w.y...', '.........w......', '........wW......', '.......wW.......', '....ddwWdd......', '...diIIwiid.....', '..diIjIiiiid....', '..diIiiiiiid....', '..diiiiiiiid....', '..diiiiiiidd....', '...diiiiidd.....', '....dddddd......'],
+  drum: ['..w..........w..', '...w........w...', '....w......w....', '...PPPPPPPPPP...', '..PppppppppppP..', '..wPPPPPPPPPPw..', '..RqRRRRRRRRqR..', '..wWWWWyWWWWWw..', '..wWWWyyWWWWWw..', '..wWWyyyyWWWWw..', '..wWWWWyyWWWWw..', '..wWWWWyWWWWWw..', '..wWWWyWWWWWWw..', '..RqRRRRRRRRqR..', '...wwwwwwwwww...', '................'],
   scroll: ['................', '..wPPPPPPPPPPw..', '..wPpppppppPPw..', '...PPPPPPPPPP...', '...PppppppPPP...', '...PPPPPPPPPP...', '...PpppppPPPP...', '...PPPPPPPPPP...', '...PpppPPRRPP...', '...PPPPPRqRRP...', '...PPPPPPRRPP...', '..wPPPPPPPPPPw..', '..wwwwwwwwwwww..', '................', '................', '................'],
 };
 
@@ -148,7 +150,7 @@ export function icon16Raster(key: string): Raster {
   return out;
 }
 
-type SpellLite = { id: string; icon: string; iconNew?: string; element?: string; rarity: string };
+type SpellLite = { id: string; icon: string; iconNew?: string; element?: string; rarity: string; archetypes?: string[] };
 const SPELL_LIST = (spellsJson as unknown as { spells: SpellLite[] }).spells;
 const RAR = spellsJson.rarities as Record<string, { color: string; ink: string; outline?: string }>;
 const num = (h: string): number => parseInt(h.slice(1), 16);
@@ -171,6 +173,8 @@ const ELEM_GLYPH: Record<string, { rows: string[]; c: [number, number] }> = {
   air: { rows: ['.aaa.', '....a', '.aa.a', 'a..a.', '.aa..'], c: [0x7ec4e0, 0xe0f4ff] },
   earth: { rows: ['..a..', '.aba.', '.abba', 'abbba', 'aaaaa'], c: [0xa07a3a, 0xd8b070] },
   water: { rows: ['..a..', '.aba.', 'abbba', 'abcba', '.aaa.'], c: [0x3a7ad0, 0xa8d8f0] },
+  /** v0.8: значок взрыва — у нестихийных джокеров архетипа boom (fuse, thunderDrum). */
+  boom: { rows: ['a.b.a', '.bcb.', 'bcccb', '.bcb.', 'a.b.a'], c: [0xe0603a, 0xfff0a0] },
 };
 
 /** Медальон стихии 7×7 в точке (x0, y0) растра. */
@@ -225,6 +229,7 @@ export function spellIconRaster(spell: SpellLite): Raster {
     if (c >= 0) r.set(x + 2, y + 2, c);
   }
   if (spell.element) drawElementBadge(r, 0, 13, spell.element);
+  else if (spell.archetypes?.includes('boom')) drawElementBadge(r, 0, 13, 'boom');
   return r;
 }
 

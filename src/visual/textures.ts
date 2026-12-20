@@ -6,6 +6,8 @@ import { CARD_COLORS, lerpColor, shade } from './palette';
 import type { Raster } from './spriteKit';
 import { SPELL_ICONS } from './spellIcons';
 import { registerArtV07 } from './packFx';
+import { registerMarkArt } from './markFx';
+import { registerForgeArt } from './forgeFx';
 
 /**
  * Процедурные пиксельные заглушки (обводка + авто-светотень).
@@ -152,6 +154,7 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
   for (const art of battleSprites()) rasterTexture(scene, art.key, art.raster);
   for (const art of pokerSprites()) rasterTexture(scene, art.key, art.raster);
   registerArtV07(scene);
+  registerMarkArt(scene);
   for (const [id, a] of Object.entries(ICONS)) pixelTexture(scene, `icon-${id}`, a.rows, a.colors, { outline: true });
   for (const [id, a] of Object.entries(SPELL_ICONS)) if (!ICONS[id]) pixelTexture(scene, `icon-${id}`, a.rows, a.colors, { outline: true });
   for (const [id, a] of Object.entries(INTENT_ICONS)) pixelTexture(scene, `icon-${id}`, a.rows, a.colors, { outline: true });
@@ -185,6 +188,7 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
     for (const [x, y] of [[3, 3], [n - 4, 3], [3, n - 4], [n - 4, n - 4]]) p.px(x, y, 0xc9a227);
   });
 
+  registerForgeArt(scene); // v0.8: костёр, закалка, свиток
   canvasTexture(scene, 'px', 2, 2, (p) => p.rect(0, 0, 2, 2, 0xffffff));
 
   // Мягкое пиксельное свечение (ступенчатые кольца) — для фонарей, костра, огней
