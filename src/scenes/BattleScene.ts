@@ -263,7 +263,8 @@ export class BattleScene extends Phaser.Scene {
     this.intentIcon = this.add.image(-4, 0, 'icon-intent-attack').setScale(2).setOrigin(1, 0.5);
     this.intentText = txt(this, 0, 1, '', FS.title, INTENT_COLOR.attack, [0, 0.5]).setStroke('#000000', 2);
     this.intentBox.add([this.intentIcon, this.intentText]);
-    this.intentHint = txt(this, ENEMY_X, 56, '', FS.body, '#ffe8d0').setStroke('#000000', 2).setWordWrapWidth(192);
+    // левее центра и уже (160): правый край ≤ 604 — не заходит под иконку резиста (605..631)
+    this.intentHint = txt(this, ENEMY_X - 16, 56, '', FS.body, '#ffe8d0').setStroke('#000000', 2).setWordWrapWidth(160);
     this.rageText = txt(this, ENEMY_X, 76, '', FS.body, '#ff6a4a').setStroke('#000000', 2);
     this.add.rectangle(ENEMY_X, 88, BAR_W + 4, 12, 0x120a0e, 0.85).setStrokeStyle(1, 0x5a3a3a);
     this.enemyBar = this.add.rectangle(ENEMY_X - BAR_W / 2, 88, BAR_W, 8, 0xd03a4a).setOrigin(0, 0.5);
