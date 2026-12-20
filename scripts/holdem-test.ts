@@ -76,12 +76,12 @@ for (const t of tests.positions) {
   if (check(t.id, 'positions', t.expect, p)) passed++;
 }
 
-for (const t of tests.cash as { id: string; table: string; gold?: number; cashOutChips?: number; expect: Record<string, unknown> }[]) {
+for (const t of tests.cash as { id: string; table: string; gold?: number; cashOutChips?: number; buyInGold?: number; expect: Record<string, unknown> }[]) {
   let got: Record<string, unknown>;
   if (t.gold !== undefined) {
     const r = buyIn(t.table, t.gold);
     got = r.canSit ? r : { canSit: false };
-  } else got = { gold: cashOut(t.table, t.cashOutChips!).gold };
+  } else got = { ...cashOut(t.table, t.cashOutChips!, t.buyInGold ?? 0) };
   const sub: Record<string, unknown> = {};
   for (const k of Object.keys(t.expect)) sub[k] = got[k];
   if (check(t.id, 'cash', t.expect, sub)) passed++;

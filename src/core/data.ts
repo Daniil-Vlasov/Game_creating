@@ -9,8 +9,9 @@ import routeJson from '../data/route.json';
 import eventsJson from '../data/events.json';
 import stringsJson from '../data/strings.json';
 import economyJson from '../data/economy.json';
+import marksJson from '../data/marks.json';
 import type {
-  Affinity, ArchetypeDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
+  Affinity, ArchetypeDef, ExplosionDef, MarkDef, ResistDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
   RouteNode, RunePropertyDef, SpellDef, StatusDef, TraitDef,
 } from './types';
 
@@ -44,6 +45,15 @@ export const ARCHETYPES = spellsJson.archetypes as unknown as ArchetypeDef[];
 export const SPELL_PACK = spellsJson.pack;
 
 export const ENEMIES = enemiesJson.enemies as unknown as EnemyDef[];
+/** v0.8: сменный резист врагов. */
+export const RESIST = (enemiesJson as unknown as { resist: ResistDef }).resist;
+/** v0.8: метки и взрывы (marks.json). */
+export const MARKS = marksJson as unknown as { limit: number; rule: string; marks: MarkDef[]; explosions: ExplosionDef[] };
+export const markByElement = (el: ElementId): MarkDef => MARKS.marks.find((m) => m.element === el)!;
+export const explosionById = (id: string): ExplosionDef | undefined => MARKS.explosions.find((x) => x.id === id);
+/** Взрыв по неупорядоченной паре стихий. */
+export const explosionFor = (a: ElementId, b: ElementId): ExplosionDef | undefined =>
+  MARKS.explosions.find((x) => x.pair.includes(a) && x.pair.includes(b) && a !== b);
 export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageDef };
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */
 export const ROUTE_LAYERS = routeJson.layers as unknown as RouteNode[][];

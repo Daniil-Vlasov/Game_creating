@@ -1,5 +1,5 @@
 import { PHASES, RULES } from './data';
-import type { ElementId, Phase, SpellAction, SpellCond, SpellDef, SpellHook, SpellRule } from './types';
+import type { ElementId, MarksState, Phase, SpellAction, SpellCond, SpellDef, SpellHook, SpellRule } from './types';
 
 /**
  * Движок правил заклинаний v2 (docs/systems/spells-v2.md): общие для боя, превью и симулятора части —
@@ -33,6 +33,24 @@ export interface BattleRules {
   affinityAll: boolean;
   /** energyCarry atk → def: остаток энергии Атаки уходит в Защиту (Мельничный жёрнов). */
   energyCarry: boolean;
+  /** v0.8: модификаторы меток и взрывов (marks-v0.8.md разд. 5, jokers-v0.8.md разд. 2.2). */
+  marks: MarkMods;
+}
+
+/** Источник модификатора — для попапа над иконкой заклинания. */
+export interface ModSrc { slot: number; spell: SpellDef }
+
+export interface MarkMods {
+  /** explosionMult: id | 'any' → произведение. */
+  explosionMult: Record<string, { value: number; src: ModSrc[] }>;
+  /** keepMarks: стихия | 'all' → perTurn (максимум). */
+  keepMarks: Partial<Record<ElementId | 'all', { perTurn: number; src: ModSrc }>>;
+  /** marksPerRune: стихия | 'all' → N (максимум). */
+  marksPerRune: Partial<Record<ElementId | 'all', { value: number; src: ModSrc }>>;
+  /** markLimit: +N (сумма). */
+  markLimit: number;
+  /** selfExplode: первый слева. */
+  selfExplode: { element: ElementId | null; explosion: string; src: ModSrc } | null;
 }
 
 export function buildRules(spells: readonly SpellDef[]): BattleRules {
@@ -40,10 +58,39 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
     statusBonus: {}, stunImmuneTurns: null, burnDecayFactor: null, propParam: {},
     thornsBurn: false, cursedPowerRatio: 0, handSizeDelta: 0,
     elementAlias: {}, reactionStep: 0, maxRunesDelta: 0, affinityAll: false, energyCarry: false,
+    marks: { explosionMult: {}, keepMarks: {}, marksPerRune: {}, markLimit: 0, selfExplode: null },
   };
   for (const ref of rulesFor(spells, 'passive')) {
+    const src: ModSrc = { slot: ref.slot, spell: ref.spell };
+    const m = r.marks;
     for (const a of ref.rule.do) {
       switch (a.type) {
+        case 'explosionMult': {
+          const key = a.id ?? 'any';
+          const cur = (m.explosionMult[key] ??= { value: 1, src: [] });
+          cur.value *= a.value ?? 1;
+          cur.src.push(src);
+          break;
+        }
+        case 'keepMarks': {
+          const key = a.element ?? 'all';
+          const cur = m.keepMarks[key];
+          const perTurn = a.perTurn ?? Infinity;
+          if (!cur || perTurn > cur.perTurn) m.keepMarks[key] = { perTurn, src };
+          break;
+        }
+        case 'marksPerRune': {
+          const key = a.element ?? 'all';
+          const cur = m.marksPerRune[key];
+          if (!cur || (a.value ?? 1) > cur.value) m.marksPerRune[key] = { value: a.value ?? 1, src };
+          break;
+        }
+        case 'markLimit':
+          m.markLimit += a.value ?? 0;
+          break;
+        case 'selfExplode':
+          if (!m.selfExplode && a.explosion) m.selfExplode = { element: a.element ?? null, explosion: a.explosion, src };
+          break;
         case 'statusBonus':
           if (a.status) r.statusBonus[a.status] = (r.statusBonus[a.status] ?? 0) + (a.amount ?? a.value ?? 0);
           break;
@@ -164,10 +211,23 @@ export interface CondCtx {
   elems?: Record<string, number>;
   firstElems?: string[];
   lastElems?: string[];
+  /** v0.8: id взрывов фазы (вне фазы — undefined → условие exploded ложно). */
+  booms?: string[];
+  /** v0.8: метки врага после рун фазы. */
+  marks?: MarksState;
 }
 
 export function condOk(c: SpellCond | undefined, ctx: CondCtx): boolean {
   if (!c) return true;
+  if (c.exploded !== undefined) {
+    const b = ctx.booms ?? [];
+    if (c.exploded === 'any' ? b.length === 0 : !b.some((id) => c.exploded!.includes(id))) return false;
+  }
+  if (c.marks !== undefined) {
+    const m = ctx.marks;
+    if (!m || m.count < c.marks.min) return false;
+    if (c.marks.element && m.element !== c.marks.element) return false;
+  }
   if (c.elem !== undefined) {
     const need = Array.isArray(c.elem) ? c.elem : [c.elem];
     const min = c.elemMin ?? 1;
@@ -206,6 +266,12 @@ export interface PerCtx {
   spellCount?: number;
   /** Стек этого заклинания за бой (per: "stacks"). */
   stacks?: number;
+  /** v0.8: взрывы фазы {id, marks = N}. */
+  booms?: { id: string; marks: number }[];
+  /** v0.8: метки врага после рун фазы. */
+  marks?: MarksState;
+  /** v0.8: взрывов за бой, включая эту фазу. */
+  battleBooms?: number;
 }
 
 /** Сырой счётчик per (без div/value/max). */
@@ -219,6 +285,13 @@ export function perCount(per: string, ctx: PerCtx): number {
   if (per === 'emptySlots') return Math.max(0, RULES.maxSpellSlots - (ctx.spellCount ?? 0));
   if (per.startsWith('enemy.')) return ctx.enemy?.[per.slice(6)] ?? 0;
   if (per.startsWith('elem.')) return ctx.elems?.[per.slice(5)] ?? 0;
+  if (per === 'explosions') return ctx.booms?.length ?? 0;
+  if (per === 'battleExplosions') return ctx.battleBooms ?? 0;
+  if (per.startsWith('boomMarks.')) {
+    const id = per.slice(10);
+    return (ctx.booms ?? []).filter((b) => id === 'any' || b.id === id).reduce((s, b) => s + b.marks, 0);
+  }
+  if (per.startsWith('marks.')) return ctx.marks && ctx.marks.element === per.slice(6) ? ctx.marks.count : 0;
   return 0;
 }
 

@@ -2,9 +2,9 @@ import { ENERGY, PHASES, REFORGE, STR, actOf, propById, statusById, traitById } 
 import { BattleDeck } from './deck';
 import { EnemyState, hitsOf, isDamaging, pickCurseTargets, type EnemyEvent, type PhaseEvent } from './enemyAI';
 import { fmt } from './format';
-import { type PhaseScore, type RuneBattleState, type ScoreCtx, runeCost, runePower, scorePhase } from './scoring';
+import { type BoomEffect, type PhaseScore, type RuneBattleState, type ScoreCtx, runeCost, runePower, scorePhase } from './scoring';
 import { type BattleRules, type CondCtx, type PerCtx, type RuleRef, buildRules, condOk, maxRunesOf, perValue, rulesFor, spellPopup } from './spells';
-import type { Card, EnemyAction, EnemyActionType, EnemyDef, Phase, ReactionEffect, SpellAction, SpellDef, SpellHook } from './types';
+import type { Card, ElementId, EnemyAction, MarksState, EnemyActionType, EnemyDef, Phase, ReactionEffect, SpellAction, SpellDef, SpellHook } from './types';
 
 /**
  * Бой v2 (docs/design/cards-v2-spec.md, раздел 2; docs/systems/spells-v2.md): энергия, две фазы хода,
@@ -56,6 +56,9 @@ export type BEvent =
   | { k: 'phaseChange'; ev: PhaseEvent }
   | { k: 'gold'; amount: number }
   | { k: 'growth'; uids: number[] }
+  | { k: 'explosion'; id: string; marks: number; effect: BoomEffect }
+  | { k: 'marks'; marks: MarksState; delta: number }
+  | { k: 'resist'; element: ElementId | null; prev: ElementId | null }
   | { k: 'victory' }
   | { k: 'defeat' };
 
@@ -130,6 +133,14 @@ export class Battle {
   /** «реакция.фаза» → порядковый номер последнего розыгрыша (при равенстве Практика берёт сыгранный последним). */
   readonly trackLast = new Map<string, number>();
   private playSeq = 0;
+  /** v0.8: взрывов за бой (per battleExplosions). */
+  battleBooms = 0;
+  /** v0.8: keepMarks сработал в этом ходу (раз, общий для фаз). */
+  keepUsedTurn = 0;
+  /** v0.8 статистика: урон от взрывов (доля Пара в Атаке + тики Горения Магмы). */
+  boomDamage = 0;
+  /** v0.8 статистика: часть Горения на враге, наложенная Магмой. */
+  private burnFromBooms = 0;
   private readonly rs = new Map<number, RuneState>();
   private readonly turnCount = new Map<string, number>();
   private readonly battleCount = new Map<string, number>();
@@ -230,6 +241,7 @@ export class Battle {
     this.playedThisTurn.clear();
     this.reforgedThisTurn = false;
     this.turnCount.clear();
+    this.keepUsedTurn = 0;
     this.phase = 'atk';
     ev.push({ k: 'turnStart', turn: this.turn, energy: this.energy });
     this.fire('onTurnStart', ev, { cond: { enemy: this.enemy.status } });
@@ -276,6 +288,12 @@ export class Battle {
       replayed: (c) => this.playedThisTurn.has(c.uid),
       heroHpRatio: this.hero.hp / Math.max(1, this.hero.maxHp),
       stacks: this.stacks,
+      marks: { ...this.enemy.marks },
+      resist: this.enemy.resist,
+      markLimit: this.enemy.markLimit,
+      battleBooms: this.battleBooms,
+      keepUsed: this.keepUsedTurn,
+      statusSim: (snap, id, amount) => this.statusNext(snap, id, amount).next,
     };
   }
 
@@ -305,8 +323,9 @@ export class Battle {
         if (e.type === 'healPerRune') heal += (e.value ?? 0) * (e.elements ?? []).reduce((s, el) => s + score.counts[el], 0);
         if (e.type === 'heal') heal += e.value ?? 0;
       }
-      willTake = this.projectIncoming(this.heroShield + score.total);
+      willTake = this.projectIncoming(this.heroShield + score.total, this.boomStunMult(score));
     }
+    for (const b of score.booms) if (b.effect.type === 'heal') heal += b.effect.amount;
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
       lethal, willTake, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes,
@@ -314,10 +333,10 @@ export class Battle {
   }
 
   /** Сколько HP заберёт текущее намерение врага при заданной обороне (без смерти врага от Шипов). */
-  projectIncoming(shield = this.heroShield): number {
+  projectIncoming(shield = this.heroShield, stunMult = this.enemy.stunMult): number {
     const a = this.enemy.intent;
     if (!isDamaging(a)) return 0;
-    const per = Math.floor(this.enemy.rawPerHit(a) * this.enemy.stunMult);
+    const per = Math.floor(this.enemy.rawPerHit(a) * stunMult);
     let taken = 0;
     for (let i = 0; i < hitsOf(a); i++) {
       const d = per;
@@ -328,8 +347,35 @@ export class Battle {
     return taken;
   }
 
+  /** Множитель удара врага после взрывов фазы (Гроза ляжет, если враг ещё не Оглушён и нет Стойкости). */
+  private boomStunMult(score: PhaseScore): number {
+    let m = this.enemy.stunMult;
+    let stunned = this.enemy.st('stun') > 0;
+    let snap = this.enemy.snapshot();
+    for (const b of score.booms) {
+      if (b.effect.type !== 'stun') continue;
+      const next = this.statusNext(snap, 'stun', 1).next;
+      if (!stunned && next > 0) { m = b.effect.mult; stunned = true; }
+      snap = { ...snap, stun: next };
+    }
+    return m;
+  }
+
   private previewNotes(score: PhaseScore): PreviewNote[] {
     const notes: PreviewNote[] = [];
+    // v0.8: взрывы («Пар +40» и т. п.) и их неудачи — первыми
+    let bsnap = this.enemy.snapshot();
+    for (const step of score.steps) {
+      if (step.kind !== 'explosion') continue;
+      const fx = step.effect;
+      if (fx.type === 'status' || fx.type === 'stun') {
+        const id = fx.type === 'stun' ? 'stun' : fx.status;
+        const r = this.statusNext(bsnap, id, fx.type === 'stun' ? 1 : fx.amount);
+        bsnap = { ...bsnap, [id]: r.next };
+        if (r.fail) { notes.push({ text: `${step.def.name}: ${STR.v2.willFail}`, bad: true }); continue; }
+      }
+      notes.push({ text: step.text, bad: false });
+    }
     if (score.silenced) return notes;
     const snap = this.enemy.status;
     const sumOf = (els?: string[]) => (els ?? []).reduce((s, el) => s + (score.sums[el as keyof typeof score.sums] ?? 0), 0);
@@ -416,6 +462,7 @@ export class Battle {
       }
       const hpBefore = this.enemy.hp;
       const r = this.enemy.takeAttack(score.total, score.pierce);
+      if (score.boomPower > 0 && score.track.power > 0) this.boomDamage += Math.floor(r.damage * score.boomPower / score.track.power);
       this.lastAttack = score.total;
       if (this.enemy.isDead) this.overkill = Math.max(0, score.total - r.absorbed - hpBefore);
       ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, pierce: score.pierce, hp: this.enemy.hp });
@@ -429,19 +476,52 @@ export class Battle {
       }
     }
 
+    this.applyBooms(score, ev);
     this.resolveEffects(score, snap, ev);
 
     // Заклинания onPhaseEnd (до свойств afterPhase)
     const returnUids: number[] = [];
+    const boomIds = score.booms.map((b) => b.id);
+    const boomList = score.booms.map((b) => ({ id: b.id, marks: b.marks }));
     this.fire('onPhaseEnd', ev, {
       phase, result: score.total, played, returnUids, contrib: new Map(score.runes.map((r) => [r.card.uid, r.contrib])),
-      cond: { reaction: score.reaction.id, runes: score.physical, enemy: snap, echoPlay: score.echoPlay, heroHpRatio: this.hpRatio, ...score.elem },
-      per: { runesPlayed: score.physical, energyLeft: this.energy, enemy: snap, elems: score.elem.elems },
+      cond: { reaction: score.reaction.id, runes: score.physical, enemy: score.enemyAfter, echoPlay: score.echoPlay, heroHpRatio: this.hpRatio, ...score.elem,
+        booms: boomIds, marks: { ...score.marksAfter } },
+      per: { runesPlayed: score.physical, energyLeft: this.energy, enemy: score.enemyAfter, elems: score.elem.elems,
+        booms: boomList, marks: { ...score.marksAfter }, battleBooms: this.battleBooms },
     });
     this.afterPhase(phase, played, returnUids, ev);
     for (const c of played) this.playedThisTurn.add(c.uid);
     if (!this.checkEnd(ev)) this.nextPhase(phase, ev);
     return { score, events: ev };
+  }
+
+  /** v0.8: эффекты взрывов по порядку шагов; метки врага → итог фазы. */
+  private applyBooms(score: PhaseScore, ev: BEvent[]): void {
+    const en = this.enemy;
+    for (const b of score.booms) {
+      ev.push({ k: 'explosion', id: b.id, marks: b.marks, effect: b.effect });
+      const fx = b.effect;
+      if (fx.type === 'status') {
+        const added = this.applyStatus(fx.status, fx.amount, ev);
+        if (fx.status === 'burn') this.burnFromBooms += added;
+      } else if (fx.type === 'stun') {
+        if (this.applyStatus('stun', 1, ev) > 0) en.stunPower = fx.mult;
+      } else if (fx.type === 'frozen' && fx.amount > 0) {
+        this.frozen += fx.amount;
+        ev.push({ k: 'frozen', amount: fx.amount, total: this.frozen });
+      } else if (fx.type === 'heal') {
+        this.healHero(fx.amount, ev);
+      }
+    }
+    this.battleBooms += score.booms.length;
+    this.keepUsedTurn += score.keepUsed;
+    const m = score.marksAfter;
+    if (m.count !== en.marks.count || m.element !== en.marks.element) {
+      const delta = m.element === en.marks.element ? m.count - en.marks.count : m.count;
+      en.marks = { ...m };
+      ev.push({ k: 'marks', marks: { ...m }, delta });
+    }
   }
 
   /** Статистика розыгрыша для экономики (Разнообразие, Практика). Одиночная (и всё под Немотой) не считается. */
@@ -582,30 +662,39 @@ export class Battle {
   }
 
   /** Наложить статус на врага по правилам statuses.json (stack, maxStack, иммунитеты, Стойкость). */
+  /** Итог наложения статуса врага на снимок snap (без побочных эффектов): иммунитеты, statusBonus, ослабление, Стойкость, стек. */
+  statusNext(snap: Record<string, number>, id: string, amount: number): { next: number; fail?: 'immune' | 'stunImmune' } {
+    const def = statusById(id);
+    const cur = snap[id] ?? 0;
+    if (!def || def.on === 'hero') return { next: cur };
+    const en = this.enemy;
+    if (en.isImmune(id)) return { next: cur, fail: 'immune' };
+    if (id !== 'stun') amount += this.rules.statusBonus[id] ?? 0;
+    if (amount <= 0) return { next: cur };
+    amount = en.scaleStatus(id, amount);
+    if (id === 'stun') {
+      if ((snap.stunImmune ?? 0) > 0) return { next: cur, fail: 'stunImmune' };
+      if (cur > 0) return { next: cur };
+    }
+    let next = cur;
+    if (def.stack === 'add') next = Math.min(def.maxStack, cur + amount);
+    else if (def.stack === 'max') next = Math.max(cur, Math.min(def.maxStack, amount));
+    else if (cur <= 0) next = Math.min(def.maxStack, amount);
+    return { next };
+  }
+
   private applyStatus(id: string, amount: number, ev: BEvent[]): number {
     const def = statusById(id);
     if (!def) return 0;
     if (def.on === 'hero') return this.heroStatus(id, amount, ev);
     const en = this.enemy;
-    if (en.isImmune(id)) {
-      ev.push({ k: 'statusFail', id, reason: 'immune' });
+    const cur = en.st(id);
+    const r = this.statusNext(en.status, id, amount);
+    if (r.fail) {
+      ev.push({ k: 'statusFail', id, reason: r.fail });
       return 0;
     }
-    if (id !== 'stun') amount += this.rules.statusBonus[id] ?? 0;
-    if (amount <= 0) return 0;
-    amount = en.scaleStatus(id, amount);
-    if (id === 'stun') {
-      if (en.st('stunImmune') > 0) {
-        ev.push({ k: 'statusFail', id, reason: 'stunImmune' });
-        return 0;
-      }
-      if (en.st('stun') > 0) return 0;
-    }
-    const cur = en.st(id);
-    let next = cur;
-    if (def.stack === 'add') next = Math.min(def.maxStack, cur + amount);
-    else if (def.stack === 'max') next = Math.max(cur, Math.min(def.maxStack, amount));
-    else if (cur <= 0) next = Math.min(def.maxStack, amount);
+    const next = r.next;
     if (next === cur) return 0;
     en.setSt(id, next);
     ev.push({ k: 'status', target: 'enemy', id, amount: next - cur, total: next });
@@ -756,6 +845,7 @@ export class Battle {
     const n = en.st('burn');
     if (n > 0) {
       const d = en.damageDirect(n);
+      this.boomDamage += Math.floor(d * Math.min(1, this.burnFromBooms / n));
       ev.push({ k: 'enemyDamage', amount: d, hp: en.hp, source: 'burn' });
       this.fire('onBurnTick', ev, { cond: { enemy: en.status } });
       if (en.isDead) return;
@@ -764,8 +854,15 @@ export class Battle {
         const f = Math.max(BURN?.decayFactor ?? 0.5, this.rules.burnDecayFactor ?? 0, en.burnDecay);
         const next = f >= 1 ? n : Math.floor(n * f);
         en.setSt('burn', next);
+        this.burnFromBooms = Math.floor(Math.min(this.burnFromBooms, n) * (next / n));
         if (next <= 0) ev.push({ k: 'statusRemoved', id: 'burn' });
       }
+    }
+    // v0.8: Зыбкий теряет метки после Горения
+    const decay = en.traitSum('markDecay');
+    if (decay > 0) {
+      const d = en.shiftMarks(-decay);
+      if (d !== 0) ev.push({ k: 'marks', marks: { ...en.marks }, delta: d });
     }
     en.setSt('stunImmune', en.st('stunImmune') - 1);
     if (en.stunFired) {
@@ -804,8 +901,10 @@ export class Battle {
       this.curseRunes(this.pendingCurse, this.turn + 1, ev);
       this.pendingCurse = 0;
     }
+    const prevResist = this.enemy.resist;
     const ph = this.enemy.endTurn();
     if (ph) ev.push({ k: 'phaseChange', ev: ph });
+    if (this.enemy.resist !== prevResist) ev.push({ k: 'resist', element: this.enemy.resist, prev: prevResist });
     this.turn++;
     this.startTurn(ev);
   }

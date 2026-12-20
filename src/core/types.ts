@@ -77,7 +77,35 @@ export interface TraitDef {
   /** Ослабление статуса: при наложении amount = floor(amount × mult), не ниже 1 (Пепельный: burn 0.5). */
   statusMult?: Record<string, number>;
   desc: string;
+  /** v0.8: лечение врага меняет число меток (slimy: −2). */
+  marksOnHeal?: number;
+  /** v0.8: лимит меток на враге вместо marks.json → limit (feral: 3). */
+  markLimit?: number;
+  /** v0.8: в Тиках метки −N (fading). */
+  markDecay?: number;
 }
+
+// ---------------------------------------------------------------- метки и взрывы v0.8 (docs/design/marks-v0.8.md)
+
+export type MarkId = 'heat' | 'draft' | 'dust' | 'damp';
+export type ExplosionId = 'steam' | 'magma' | 'flare' | 'storm' | 'sandwall' | 'spring';
+
+export interface MarkDef { id: MarkId; element: ElementId; name: string; icon: string; desc: string }
+
+export type ExplosionEffect =
+  | { type: 'phasePower'; perMark: number }
+  | { type: 'status'; status: 'burn' | 'vuln'; perMark: number; round?: 'ceil' | 'floor' }
+  | { type: 'stunScaled'; perMark: number; minMult: number }
+  | { type: 'frozenShield'; perMark: number }
+  | { type: 'heal'; perMark: number };
+
+export interface ExplosionDef { id: ExplosionId; pair: [ElementId, ElementId]; name: string; icon: string; effect: ExplosionEffect; desc: string }
+
+/** Метки на враге: одна стихия, count 0..limit. */
+export interface MarksState { element: ElementId | null; count: number }
+
+/** Сменный резист (enemies.json → resist). */
+export interface ResistDef { every: number; powerMult: number; blocksMarks: boolean }
 
 export interface RunePropertyDef {
   id: string;
@@ -122,7 +150,7 @@ export interface MasteryTrack {
 
 // ---------------------------------------------------------------- заклинания v2 (spells-v2.md)
 
-export type ArchetypeId = 'burn' | 'storm' | 'bulwark' | 'echo' | 'thrift' | 'hex';
+export type ArchetypeId = 'burn' | 'storm' | 'bulwark' | 'echo' | 'thrift' | 'hex' | 'boom';
 
 export interface ArchetypeDef {
   id: ArchetypeId;
@@ -154,6 +182,10 @@ export interface SpellCond {
   /** v0.7: стихия первой / последней руны фазы. */
   first?: string;
   last?: string;
+  /** v0.8: в фазе был взрыв (any) или взрыв одного из id. */
+  exploded?: 'any' | string[];
+  /** v0.8: на враге ≥ min меток (с element — только этой стихии). */
+  marks?: { element?: ElementId; min: number };
 }
 
 /** Действие правила (раздел 4.3–4.4): параметры зависят от type. */
@@ -181,6 +213,12 @@ export interface SpellAction {
   also?: string;
   to?: string;
   slot?: number;
+  /** v0.8: стихия (marksPerRune, keepMarks, selfExplode). */
+  element?: ElementId;
+  /** v0.8: взрыв selfExplode. */
+  explosion?: string;
+  /** v0.8: keepMarks — не больше раз за ход. */
+  perTurn?: number;
 }
 
 export interface SpellRule {
@@ -267,6 +305,8 @@ export interface EnemyDef {
   rage?: RageDef;
   actions?: EnemyActions;
   phases?: EnemyPhase[];
+  /** v0.8: цикл сменного резиста. */
+  resists?: ElementId[];
 }
 
 // ---------------------------------------------------------------- маршрут и события

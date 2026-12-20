@@ -1,7 +1,7 @@
-import { ELEMENT_ORDER, elementById, MASTERY, REACTIONS, STR, masteryTrack, nativePhase, propById, runeByRank, statusById } from './data';
+import { ELEMENT_ORDER, elementById, explosionById, explosionFor, MASTERY, REACTIONS, RESIST, STR, masteryTrack, nativePhase, propById, runeByRank, statusById } from './data';
 import { fmt } from './format';
 import { type BattleRules, type ElemCtx, condOk, elemCtx, elementsOf, mulFactor, perValue, rulesFor, spellPopup } from './spells';
-import type { Card, ElementId, MasterySeal, Phase, ReactionDef, ReactionEffect, SpellDef } from './types';
+import type { Card, ElementId, ExplosionDef, MarksState, MasterySeal, Phase, ReactionDef, ReactionEffect, SpellDef } from './types';
 
 /**
  * Подсчёт одной фазы (cards-v2-spec.md, раздел 3): реакция по стихиям → база уровня мастерства →
@@ -18,9 +18,24 @@ export interface Track { power: number; mult: number }
  */
 export type ScoreStep =
   | { kind: 'reaction'; reaction: ReactionDef; name: string; level: number; echo: boolean; before: Track; track: Track }
-  | { kind: 'card'; card: Card; cursed: boolean; contrib: number; ratio: number; element: ElementId; note: string; before: Track; track: Track }
+  | { kind: 'card'; card: Card; cursed: boolean; contrib: number; ratio: number; element: ElementId; note: string; resisted: boolean; before: Track; track: Track }
+  | { kind: 'mark'; card: Card; element: ElementId; added: number; marksBefore: MarksState; marksAfter: MarksState; popups: StepPopup[]; before: Track; track: Track }
+  | { kind: 'explosion'; card: Card; def: ExplosionDef; marks: number; effect: BoomEffect; text: string; marksBefore: MarksState; marksAfter: MarksState; popups: StepPopup[]; before: Track; track: Track }
   | { kind: 'spell'; slot: number; spell: SpellDef; text: string; popup: string; repeat: boolean; before: Track; track: Track }
   | { kind: 'mult'; text: string; from: number; total: number };
+
+/** Попап над иконкой заклинания, изменившего метку/взрыв. */
+export interface StepPopup { slot: number; text: string }
+
+/** Эффект взрыва (marks-v0.8.md разд. 2): факт применяет их по порядку шагов. */
+export type BoomEffect =
+  | { type: 'power'; amount: number }
+  | { type: 'status'; status: string; amount: number }
+  | { type: 'stun'; mult: number }
+  | { type: 'frozen'; amount: number }
+  | { type: 'heal'; amount: number };
+
+export interface BoomRecord { id: string; marks: number; effect: BoomEffect }
 
 type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type StepIn = DistOmit<Exclude<ScoreStep, { kind: 'mult' }>, 'before' | 'track'>;
@@ -76,6 +91,17 @@ export interface PhaseScore {
   bloodLoss: number;
   /** Стихийный контекст (условия elem/first/last, per elem.*) — для onPhaseEnd. */
   elem: ElemCtx;
+  /** v0.8: метки врага до и после рун фазы. */
+  marksBefore: MarksState;
+  marksAfter: MarksState;
+  /** v0.8: взрывы фазы по порядку (marks = N до explosionMult). */
+  booms: BoomRecord[];
+  /** v0.8: срабатываний keepMarks в этой фазе. */
+  keepUsed: number;
+  /** v0.8: статусы врага после эффектов взрывов (условия onScore / onPhaseEnd). */
+  enemyAfter: Record<string, number>;
+  /** v0.8: Сила от взрывов (Пар) — для статистики. */
+  boomPower: number;
 }
 
 export interface RuneBattleState {
@@ -106,6 +132,18 @@ export interface ScoreCtx {
   heroHpRatio: number;
   /** Стеки заклинаний за бой (addStack): id → count. */
   stacks: Record<string, number>;
+  /** v0.8: метки врага в начале фазы. */
+  marks: MarksState;
+  /** v0.8: резист врага этого хода (null — нет). */
+  resist: ElementId | null;
+  /** v0.8: лимит меток врага без джокеров (feral — 3, иначе marks.json → limit). */
+  markLimit: number;
+  /** v0.8: взрывов за бой до этой фазы. */
+  battleBooms: number;
+  /** v0.8: keepMarks уже сработал в этом ходу (раз). */
+  keepUsed: number;
+  /** v0.8: наложение статуса на снимок врага (иммунитеты, maxStack, statusBonus) — новый итог, без побочных эффектов. */
+  statusSim: (snap: Record<string, number>, id: string, amount: number) => number;
 }
 
 const has = (c: Card, prop: string) => c.props.includes(prop);
@@ -264,6 +302,100 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   push({ kind: 'reaction', reaction, name: reaction[phase].name, level, echo });
   for (const s of spellSteps) push({ kind: 'spell', slot: s.slot, spell: s.spell, text: s.text, popup: spellPopup(s.spell) || s.text, repeat: false });
 
+  // Метки и взрывы v0.8 (marks-v0.8.md разд. 2)
+  const mods = ctx.rules.marks;
+  let marks: MarksState = { ...ctx.marks };
+  const marksBefore: MarksState = { ...ctx.marks };
+  const limit = ctx.markLimit + mods.markLimit;
+  const booms: BoomRecord[] = [];
+  let enemyAfter: Record<string, number> = { ...ctx.enemy };
+  let keepUsed = 0;
+  let boomPower = 0;
+  const popupOf = (src: { slot: number; spell: SpellDef }): StepPopup => ({ slot: src.slot, text: spellPopup(src.spell) || src.spell.name });
+  const boomMult = (id: string): { value: number; popups: StepPopup[] } => {
+    let value = 1;
+    const popups: StepPopup[] = [];
+    for (const key of [id, 'any']) {
+      const m = mods.explosionMult[key];
+      if (!m) continue;
+      value *= m.value;
+      popups.push(...m.src.map(popupOf));
+    }
+    return { value, popups };
+  };
+  const explode = (c: Card, def: ExplosionDef, n: number, keep: boolean, extra: StepPopup[]): void => {
+    const { value: k, popups } = boomMult(def.id);
+    const e = def.effect;
+    const raw = e.perMark * n * k;
+    let effect: BoomEffect;
+    let text: string;
+    switch (e.type) {
+      case 'phasePower': {
+        const v = Math.floor(raw);
+        track.power += v;
+        boomPower += v;
+        effect = { type: 'power', amount: v };
+        text = fmt(STR.marks.boomPower, { name: def.name, v });
+        break;
+      }
+      case 'status': {
+        const v = e.round === 'ceil' ? Math.ceil(raw - 1e-9) : Math.floor(raw + 1e-9);
+        effect = { type: 'status', status: e.status, amount: v };
+        const next = ctx.statusSim(enemyAfter, e.status, v);
+        enemyAfter = { ...enemyAfter, [e.status]: next };
+        text = fmt(STR.marks.boomStatus, { name: def.name, status: statusById(e.status)?.name ?? e.status, v });
+        break;
+      }
+      case 'stunScaled': {
+        const mult = Math.round(Math.max(e.minMult, 1 - raw) * 100) / 100;
+        effect = { type: 'stun', mult };
+        const next = ctx.statusSim(enemyAfter, 'stun', 1);
+        enemyAfter = { ...enemyAfter, stun: next };
+        text = fmt(STR.marks.boomStun, { name: def.name, v: mult });
+        break;
+      }
+      case 'frozenShield': {
+        const v = Math.floor(raw);
+        effect = { type: 'frozen', amount: v };
+        text = fmt(STR.marks.boomFrozen, { name: def.name, v });
+        break;
+      }
+      default: {
+        const v = Math.floor(raw);
+        effect = { type: 'heal', amount: v };
+        text = fmt(STR.marks.boomHeal, { name: def.name, v });
+      }
+    }
+    booms.push({ id: def.id, marks: n, effect });
+    const prev = marks;
+    if (!keep) marks = { element: null, count: 0 };
+    push({ kind: 'explosion', card: c, def, marks: n, effect, text, marksBefore: prev, marksAfter: { ...marks }, popups: [...extra, ...popups] });
+  };
+  const runeMarks = (c: Card, el: ElementId): void => {
+    if (marks.count > 0 && marks.element !== null && marks.element !== el) {
+      const def = explosionFor(marks.element, el);
+      if (!def) return;
+      const km = mods.keepMarks[marks.element] ?? mods.keepMarks.all;
+      const keep = !!km && ctx.keepUsed + keepUsed < km.perTurn;
+      if (keep) keepUsed++;
+      explode(c, def, marks.count, keep, keep && km ? [popupOf(km.src)] : []);
+      return;
+    }
+    if (el === ctx.resist && RESIST.blocksMarks) return;
+    const se = mods.selfExplode;
+    if (marks.count >= limit && se && (se.element === null || se.element === el)) {
+      const def = explosionById(se.explosion);
+      if (def) { explode(c, def, marks.count, false, [popupOf(se.src)]); return; }
+    }
+    const mpr = mods.marksPerRune[el] ?? mods.marksPerRune.all;
+    const add = (has(c, 'twin') ? 2 : 1) * (mpr?.value ?? 1);
+    const prev = { ...marks };
+    const count = Math.min(limit, (marks.element === el ? marks.count : 0) + add);
+    if (count <= prev.count && prev.element === el) return;
+    marks = { element: el, count };
+    push({ kind: 'mark', card: c, element: el, added: count - (prev.element === el ? prev.count : 0), marksBefore: prev, marksAfter: { ...marks }, popups: mpr && mpr.value !== 1 ? [popupOf(mpr.src)] : [] });
+  };
+
   // Руны слева направо
   const runePowerMult = effects.filter((e) => e.type === 'runePowerMult').reduce((m, e) => m * (e.value ?? 1), 1);
   const rallyN = played.filter((c, i) => !st[i].cursed && has(c, 'rally')).length;
@@ -280,11 +412,13 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
     const ratio = runeRatio(c, phase, s.cursed, ctx.mastery, ctx.rules.affinityAll);
     let contrib: number;
     let note = '';
+    let resisted = false;
     if (s.cursed) {
       contrib = ctx.rules.cursedPowerRatio > 0 ? Math.floor(Math.max(0, runePower(c, s)) * ctx.rules.cursedPowerRatio) : 0;
     } else {
       const bp = Math.max(0, runePower(c, s)) * (has(c, 'blood') ? PROP('blood')?.powerMult ?? 2 : 1);
       contrib = Math.floor(bp * ratio);
+      if (el === ctx.resist) { contrib = Math.floor(contrib * RESIST.powerMult); resisted = true; }
       contrib += rallyPower * (rallyN - (has(c, 'rally') ? 1 : 0));
       if (choice[c.uid]) note = fmt(STR.v2.sourceAs, { el: elementById(el).name });
     }
@@ -297,7 +431,8 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
     sums[el] += contrib;
     counts[el] += 1;
     runes.push({ card: c, element: el, contrib, ratio, cursed: s.cursed });
-    push({ kind: 'card', card: c, cursed: s.cursed, contrib, ratio, element: el, note });
+    push({ kind: 'card', card: c, cursed: s.cursed, contrib, ratio, element: el, note, resisted });
+    if (!s.cursed) runeMarks(c, el);
   }
 
   // Триада: сильнейшая руна засчитывается ещё count раз (после Сплочения и runePowerMult)
@@ -308,16 +443,19 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
       const add = top.contrib * repeatN;
       track.power += add;
       sums[top.element] += add;
-      push({ kind: 'card', card: top.card, cursed: false, contrib: add, ratio: top.ratio, element: top.element, note: fmt(STR.v2.repeatTop, { n: repeatN }) });
+      push({ kind: 'card', card: top.card, cursed: false, contrib: add, ratio: top.ratio, element: top.element, note: fmt(STR.v2.repeatTop, { n: repeatN }), resisted: false });
     }
   }
 
   // Заклинания onScore слева направо (repeatLeft повторяет левее)
   const clearStored: string[] = [];
   const refs = rulesFor(ctx.spells, 'onScore', phase);
+  const boomList = booms.map((b) => ({ id: b.id, marks: b.marks }));
+  const scoreCond = { ...baseCond, enemy: enemyAfter, booms: booms.map((b) => b.id), marks: { ...marks } };
   const run = (ref: (typeof refs)[number], repeat: boolean): void => {
-    if (!condOk(ref.rule.if, baseCond)) return;
+    if (!condOk(ref.rule.if, scoreCond)) return;
     const per = {
+      booms: boomList, marks: { ...marks }, battleBooms: ctx.battleBooms + booms.length,
       runesPlayed: physical, energyLeft: ctx.energyLeft, spellsRight: Math.max(0, ctx.spells.length - 1 - ref.slot),
       enemy: ctx.enemy, cursedInHand: ctx.cursedInHand, stored: ctx.stored[ref.spell.id] ?? 0,
       elems: elem.elems, spellCount: ctx.spells.length, stacks: ctx.stacks[ref.spell.id] ?? 0,
@@ -411,5 +549,6 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
     phase, reaction, name: reaction[phase].name, desc: reaction[phase].desc, level, levelBonus, echo, silenced: ctx.silenced,
     base: [base[0], base[1]], steps, track: { ...track }, raw, total, effects, seals, sums, counts, runes,
     pierce: effects.some((e) => e.type === 'pierce'), broken, stoneFrozen, sourceChoice: choice, clearStored, physical, echoPlay, bloodLoss, elem,
+    marksBefore, marksAfter: { ...marks }, booms, keepUsed, enemyAfter, boomPower,
   };
 }

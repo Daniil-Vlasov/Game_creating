@@ -1,6 +1,6 @@
-import { ENEMY_PACING, STR, statusById, traitById } from './data';
+import { ENEMY_PACING, MARKS, RESIST, STR, statusById, traitById } from './data';
 import { fmt, pluralRu } from './format';
-import type { EnemyAction, EnemyActions, EnemyActionType, EnemyDef, RageDef } from './types';
+import type { ElementId, EnemyAction, EnemyActions, EnemyActionType, EnemyDef, MarksState, RageDef } from './types';
 
 /**
  * ИИ врага: намерения, Щит, ярость, фазы босса и статусы на враге (v0.4). Чистая логика без Phaser.
@@ -14,7 +14,8 @@ export type EnemyEvent =
   | { kind: 'rage'; added: number; total: number }
   | { kind: 'block'; shield: number }
   | { kind: 'buff'; value: number; total: number }
-  | { kind: 'heal'; amount: number; hp: number };
+  | { kind: 'heal'; amount: number; hp: number }
+  | { kind: 'marks'; marks: MarksState; delta: number };
 
 export interface AttackResult {
   /** Сколько Атаки поглотил Щит врага. */
@@ -81,6 +82,12 @@ export class EnemyState {
   burnNoDecay = 0;
   /** Оглушение сработало в этом ходу (в Тиках станет Стойкостью). */
   stunFired = false;
+  /** v0.8: метки на враге (одна стихия, 0..markLimit). */
+  marks: MarksState = { element: null, count: 0 };
+  /** v0.8: номер хода для цикла резиста (растёт только в endTurn). */
+  resistTurn = 1;
+  /** v0.8: множитель Оглушения от Грозы (null — statuses.json → stun.mult). */
+  stunPower: number | null = null;
   intent!: EnemyAction;
   intentIndex = -1;
   private cursor = 0;
@@ -127,6 +134,43 @@ export class EnemyState {
     return Math.max(1, Math.floor(amount * m));
   }
 
+  /** v0.8: лимит меток без джокеров (черта markLimit или marks.json → limit). */
+  get markLimit(): number {
+    for (const t of this.traits) { const v = traitById(t)!.markLimit; if (v !== undefined) return v; }
+    return MARKS.limit;
+  }
+
+  /** v0.8: резист на ходу t цикла (null — у врага нет resists). */
+  resistAt(t: number): ElementId | null {
+    const list = this.def.resists ?? [];
+    if (!list.length) return null;
+    return list[Math.floor((t - 1) / Math.max(1, RESIST.every)) % list.length];
+  }
+
+  get resist(): ElementId | null {
+    return this.resistAt(this.resistTurn);
+  }
+
+  /** Через сколько ходов сменится резист (1 — со следующего хода). */
+  get resistLeft(): number {
+    const every = Math.max(1, RESIST.every);
+    return every - ((this.resistTurn - 1) % every);
+  }
+
+  /** Изменить число меток на delta (не ниже 0; 0 → без стихии). Возвращает фактическое изменение. */
+  shiftMarks(delta: number): number {
+    if (this.marks.count <= 0 || delta === 0) return 0;
+    const next = Math.max(0, Math.min(this.markLimit, this.marks.count + delta));
+    const d = next - this.marks.count;
+    this.marks = next > 0 ? { element: this.marks.element, count: next } : { element: null, count: 0 };
+    return d;
+  }
+
+  /** Сумма поля черт (markDecay / marksOnHeal). */
+  traitSum(key: 'markDecay' | 'marksOnHeal'): number {
+    return this.traits.reduce((s, t) => s + (traitById(t)![key] ?? 0), 0);
+  }
+
   st(id: string): number {
     return this.status[id] ?? 0;
   }
@@ -135,6 +179,7 @@ export class EnemyState {
     if (v <= 0) delete this.status[id];
     else this.status[id] = v;
     if (id === 'burn' && v <= 0) { this.burnDecay = 0; this.burnNoDecay = 0; }
+    if (id === 'stun' && v <= 0) this.stunPower = null;
   }
 
   /** Снимок статусов (условия «по снимку до розыгрыша»). */
@@ -165,7 +210,7 @@ export class EnemyState {
   }
 
   get stunMult(): number {
-    return this.st('stun') > 0 ? STUN?.mult ?? 0.5 : 1;
+    return this.st('stun') > 0 ? this.stunPower ?? STUN?.mult ?? 0.5 : 1;
   }
 
   /** Урон одного удара без статусов (value + buff + ярость). */
@@ -278,7 +323,10 @@ export class EnemyState {
         if (this.st('burn') > 0) v = Math.floor(v * (BURN?.healCut ?? 0.5));
         const before = this.hp;
         this.hp = Math.min(this.maxHp, this.hp + v);
-        return [{ kind: 'heal', amount: this.hp - before, hp: this.hp }];
+        const out: EnemyEvent[] = [{ kind: 'heal', amount: this.hp - before, hp: this.hp }];
+        const d = this.shiftMarks(this.traitSum('marksOnHeal'));
+        if (d !== 0) out.push({ kind: 'marks', marks: { ...this.marks }, delta: d });
+        return out;
       }
       default:
         return [];
@@ -288,6 +336,7 @@ export class EnemyState {
   /** Шаг 6.3: проверка фазы (только вперёд, с onEnter и сменой черт) и выбор следующего намерения. */
   endTurn(): PhaseEvent | null {
     const ev = this.checkPhase();
+    this.resistTurn++;
     this.pickNext();
     return ev;
   }

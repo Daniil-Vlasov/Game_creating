@@ -32,9 +32,10 @@ import type { BEvent } from '../src/core/battle';
 import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { rollOption } from '../src/core/dice';
-import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
-import { REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById } from '../src/core/data';
-import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackOffer, RouteNode, SpellDef } from '../src/core/types';
+import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
+import { REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
+import { openPackCards } from '../src/core/economy';
+import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -173,13 +174,23 @@ interface Stats {
   pokerByLayer: Map<string, number>; // v0.8 база: визиты/net по слою таверны (ключи `${layer}:n`, `${layer}:net`)
   dmgSrc: Map<string, number>; // урон по врагу по источникам: strike (удар рунами) / blast / thorns / reflect / burn
   elemRuns: number; elemWins: number; // забеги, где был хотя бы один стихийный артефакт (spell.element)
+  /** v0.8: урон от взрывов (Пар в Атаке + тики Горения Магмы), число взрывов по id, проверка превью = факт. */
+  boomDmg: number;
+  booms: Map<string, number>;
+  marksPlaced: number;
+  previewChecks: number;
+  previewMismatch: number;
+  previewMismatchBoom: number;
+  /** v0.8 C-B: трофейные паки по типам. */
+  trophies: Map<string, number>;
 }
 const newStats = (name: string): Stats => ({
   name, runs: 0, wins: 0, deathLayer: new Map(), battles: [], combos: new Map(), plays: 0, spellRuns: new Map(), spellAtLich: new Map(),
   lichFights: 0, lichWins: 0, forks: new Map(), nodeVisits: new Map(), fightsPerRun: [], winFights: [], eventRepeats: 0,
   runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
-  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0,
+  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, boomDmg: 0, booms: new Map(), marksPlaced: 0, previewChecks: 0, previewMismatch: 0, previewMismatchBoom: 0, trophies: new Map(),
 });
+let FORCE_SPELL: SpellDef | null = null;
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
 
 // ---------------------------------------------------------------- политики
@@ -363,8 +374,15 @@ function pokerVisit(st: GameState, table: string, S: Stats, layer = -1): void {
     }
     endHand(v);
   }
-  const payout = v.ended === 'busted' ? 0 : holdemCashOut(table, v.stacks[0]).gold;
+  const payout = v.ended === 'busted' ? 0 : holdemCashOut(table, v.stacks[0], ci.buyInGold).gold;
   st.gold += payout;
+  // Трофеи: бесплатный пак типа выбитого соперника, выбор — как из купленного
+  for (const tr of visitTrophies(v)) {
+    const pack = packById(tr as PackId);
+    const cards = openPackCards(st, pack, Math.random);
+    inc(S.trophies, tr);
+    if (cards.length) smartPick(st, { pack, cards }, S);
+  }
   S.pokerVisits++;
   S.pokerNet += payout - ci.buyInGold;
   inc(S.pokerByLayer, `${layer}:n`);
@@ -556,8 +574,18 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
         S.skips++;
         src(b.skip());
       } else {
+        const pv = b.preview(mv.uids);
         const { score, events } = b.commit(mv.uids);
         src(events);
+        if (pv && score) {
+          S.previewChecks++;
+          const same = pv.score.total === score.total && pv.score.marksAfter.count === score.marksAfter.count
+            && pv.score.marksAfter.element === score.marksAfter.element && pv.score.booms.length === score.booms.length
+            && pv.score.booms.every((x, i) => JSON.stringify(x) === JSON.stringify(score.booms[i]));
+          if (!same) { S.previewMismatch++; if (score.booms.length) S.previewMismatchBoom++; }
+          for (const x of score.booms) inc(S.booms, x.id, 1);
+          for (const st2 of score.steps) if (st2.kind === 'mark') S.marksPlaced += st2.added;
+        }
         if (score) {
           S.plays++;
           const key = score.reaction.id;
@@ -577,6 +605,7 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
       maxHit = Math.max(maxHit, acc);
     }
   }
+  S.boomDmg += b.boomDamage;
   if (!b.over) st.hp = 0; // страховка от бесконечного боя
   return { won: b.won, turns: b.turn, heroDmg: b.damageTaken, maxHit, b };
 }
@@ -585,6 +614,7 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
 
 function runOnce(p: Policy, S: Stats): void {
   const st = new GameState();
+  if (FORCE_SPELL) st.spells.push(FORCE_SPELL);
   const everSpells = new Set<string>();
   let fights = 0;
   let repeated = false;
@@ -837,12 +867,34 @@ function baseLine(S: Stats): string {
   const pk = layers.map((l) => { const n = S.pokerByLayer.get(`${l}:n`) ?? 0; return `сл.${l} ${n} виз. net ${f1((S.pokerByLayer.get(`${l}:net`) ?? 0) / Math.max(1, n))}`; }).join(', ') || 'нет визитов';
   const dmgTot = [...S.dmgSrc.values()].reduce((a, b) => a + b, 0);
   const dmg = [...S.dmgSrc.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v, dmgTot)}`).join(' ');
-  return `стих. артефакт: в ${pct(S.elemRuns, S.runs)} забегов, доля побед с ним ${pct(S.elemWins, S.wins)} (винрейт с ним ${pct(S.elemWins, S.elemRuns)}) | покер: ${pk}; net покера ${f1(S.pokerNet / Math.max(1, S.runs))}/забег, доля в золоте ${pct(Math.max(0, S.pokerNet), goldBattles + Math.max(0, S.pokerNet))} | урон по врагу: ${dmg}`;
+  const boomN = [...S.booms.values()].reduce((a, b) => a + b, 0);
+  const booms = [...S.booms.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v, boomN)}`).join(' ');
+  const fights = Math.max(1, S.battles.length);
+  const tro = [...S.trophies.entries()].map(([k, v]) => `${k} ${f1(v / Math.max(1, S.runs))}`).join(' ') || '0';
+  const pokerPos = Math.max(0, S.pokerNet);
+  const allGold = goldBattles + pokerPos;
+  return `покер / всё золото забега: ${f1(pokerPos / Math.max(1, S.runs))} / ${f1(allGold / Math.max(1, S.runs))} (${pct(pokerPos, allGold)}) | трофеи/забег: ${tro} | взрывы: доля урона ${pct(S.boomDmg, dmgTot)}, ${f1(boomN / fights)}/бой (${booms || '—'}), меток ${f1(S.marksPlaced / fights)}/бой | превью≠факт ${S.previewMismatch}/${S.previewChecks} (со взрывом ${S.previewMismatchBoom}) | стих. артефакт: в ${pct(S.elemRuns, S.runs)} забегов, доля побед с ним ${pct(S.elemWins, S.wins)} (винрейт с ним ${pct(S.elemWins, S.elemRuns)}) | покер: ${pk}; net покера ${f1(S.pokerNet / Math.max(1, S.runs))}/забег, доля в золоте ${pct(Math.max(0, S.pokerNet), goldBattles + Math.max(0, S.pokerNet))} | урон по врагу: ${dmg}`;
 }
 
 const SUMMARY_HEAD = ['| Политика | Винрейт | Боёв за забег | Слизень ход. | Гоблин | Волк | Призрак | Лич | Дошли до Лича | Победа над Личем | Закл. в конце |', '|---|---|---|---|---|---|---|---|---|---|---|'];
 
 // ---------------------------------------------------------------- main
+
+/** --joker-check: каждый джокер архетипа boom с начала забега, smart, 8 забегов — превью = факт по розыгрышам. */
+if (opt['joker-check'] === 'true') {
+  let bad = 0;
+  for (const sp of SPELLS.filter((x) => x.archetypes.includes('boom'))) {
+    FORCE_SPELL = sp;
+    const S = newStats(sp.id);
+    for (let i = 0; i < 8; i++) { S.runs++; runOnce(POLICIES.smart, S); }
+    const fired = [...S.booms.values()].reduce((a, b) => a + b, 0);
+    bad += S.previewMismatch;
+    console.log(`${sp.id.padEnd(14)} розыгрышей ${S.previewChecks} взрывов ${fired} превью≠факт ${S.previewMismatch}`);
+  }
+  FORCE_SPELL = null;
+  console.log(`joker-check: расхождений ${bad}`);
+  process.exit(bad ? 1 : 0);
+}
 
 const results: Stats[] = [];
 const t0 = Date.now();

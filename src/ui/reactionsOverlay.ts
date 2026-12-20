@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { REACTIONS, STR, statusById, traitById } from '../core/data';
+import { MARKS, REACTIONS, STR, elementById, statusById, traitById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { Phase, ReactionDef } from '../core/types';
@@ -53,7 +53,8 @@ export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void):
   layer.add(panel(scene, W / 2, H / 2 + 8, 604, 360));
   layer.add(txt(scene, W / 2, 44, STR.v2.reactionsTitle, FS.title, ui.text));
   layer.add(txt(scene, W / 2, 64, STR.v2.reactionsHint, FS.body, ui.textDim));
-  const pages = Math.ceil(REACTIONS.length / PER_PAGE);
+  const rPages = Math.ceil(REACTIONS.length / PER_PAGE);
+  const pages = rPages + 1; // последняя страница — метки и взрывы v0.8
   let page = 0;
   let body = scene.add.container(0, 0);
   layer.add(body);
@@ -64,7 +65,8 @@ export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void):
     body.destroy();
     body = scene.add.container(0, 0);
     layer.add(body);
-    REACTIONS.slice(page * PER_PAGE, (page + 1) * PER_PAGE).forEach((r, i) => {
+    if (page >= rPages) renderMarks(scene, body, ui);
+    else REACTIONS.slice(page * PER_PAGE, (page + 1) * PER_PAGE).forEach((r, i) => {
       const y = 86 + i * ROW_H;
       if (i > 0) body.add(scene.add.rectangle(W / 2, y - 6, 560, 1, 0x000000, 0.25).setOrigin(0.5, 0));
       const w = recipeIcons(scene, body, 44, y - 1, r, ui.textDim);
@@ -87,6 +89,24 @@ export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void):
   layer.setAlpha(0);
   scene.tweens.add({ targets: layer, alpha: 1, duration: 140 });
   return layer;
+}
+
+/** Страница справочника: правило меток, резиста (≤ 2 строк) и 6 взрывов из marks.json. */
+function renderMarks(scene: Phaser.Scene, body: Phaser.GameObjects.Container, ui: ReturnType<typeof uiPalette>): void {
+  body.add(txt(scene, W / 2, 86, STR.marks.helpTitle, FS.body, ui.text));
+  body.add(txt(scene, 44, 102, MARKS.rule, FS.body, ATK_COLOR, [0, 0]));
+  body.add(txt(scene, 44, 116, STR.marks.helpResist, FS.body, DEF_COLOR, [0, 0]));
+  MARKS.explosions.forEach((x, i) => {
+    const y = 140 + i * 32;
+    body.add(scene.add.rectangle(W / 2, y - 4, 560, 1, 0x000000, 0.25).setOrigin(0.5, 0));
+    const [a, b] = x.pair.map((el) => elementById(el));
+    for (const [k, el] of [a, b].entries()) {
+      const key = `icon-${el.icon}`;
+      if (scene.textures.exists(key)) body.add(scene.add.image(52 + k * 22, y + 10, key).setScale(1.5));
+    }
+    body.add(txt(scene, 100, y + 10, x.name, FS.body, ui.text, [0, 0.5]));
+    body.add(txt(scene, 230, y + 10, x.desc, FS.body, ui.textDim, [0, 0.5]));
+  });
 }
 
 /** Окно описаний статусов и черт: показывает только переданные id, закрывается касанием. */
