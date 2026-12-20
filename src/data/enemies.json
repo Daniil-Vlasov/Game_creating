@@ -12,12 +12,14 @@
     {
       "id": "slime",
       "name": "Луговой слизень",
-      "trait": "Прячется в слизи и затягивает раны",
-      "traits": [],
-      "hp": 931,
+      "trait": "Лечение смывает 2 метки",
+      "traits": [
+        "slimy"
+      ],
+      "hp": 1071,
       "attack": [
-        57,
-        76
+        71,
+        95
       ],
       "reward": 6,
       "sprite": "slime",
@@ -31,7 +33,7 @@
         "list": [
           {
             "type": "attack",
-            "value": 71
+            "value": 89
           },
           {
             "type": "block",
@@ -39,24 +41,30 @@
           },
           {
             "type": "heavy",
-            "value": 95
+            "value": 119
           },
           {
             "type": "heal",
             "value": 166
           }
         ]
-      }
+      },
+      "resists": [
+        "water",
+        "fire",
+        "earth",
+        "air"
+      ]
     },
     {
       "id": "goblin",
       "name": "Гоблин с тракта",
       "trait": "Режет ножом и шарит по карманам",
       "traits": [],
-      "hp": 2070,
+      "hp": 2277,
       "attack": [
-        51,
-        140
+        64,
+        175
       ],
       "reward": 7,
       "sprite": "goblin",
@@ -70,34 +78,40 @@
         "list": [
           {
             "type": "attack",
-            "value": 88,
+            "value": 110,
             "weight": 3
           },
           {
             "type": "steal",
             "gold": 3,
-            "value": 64,
+            "value": 80,
             "weight": 2
           },
           {
             "type": "heavy",
-            "value": 176,
+            "value": 220,
             "weight": 1
           }
         ]
-      }
+      },
+      "resists": [
+        "air",
+        "earth",
+        "water",
+        "fire"
+      ]
     },
     {
       "id": "wolf",
       "name": "Сумрачный волк",
-      "trait": "Неудержимый: не оглушить; рвёт сериями",
+      "trait": "Метки на нём — не больше 3",
       "traits": [
-        "dry"
+        "feral"
       ],
-      "hp": 3105,
+      "hp": 3416,
       "attack": [
-        38,
-        95
+        48,
+        119
       ],
       "reward": 8,
       "sprite": "wolf",
@@ -112,7 +126,7 @@
           {
             "type": "multi",
             "hits": 2,
-            "value": 57
+            "value": 71
           },
           {
             "type": "buff",
@@ -121,26 +135,32 @@
           {
             "type": "multi",
             "hits": 3,
-            "value": 49
+            "value": 61
           },
           {
             "type": "attack",
-            "value": 120
+            "value": 150
           }
         ]
-      }
+      },
+      "resists": [
+        "earth",
+        "water",
+        "fire",
+        "air"
+      ]
     },
     {
       "id": "wraith",
       "name": "Призрак кургана",
-      "trait": "Пепельный: Горение на нём вдвое слабее; шепчет проклятия",
+      "trait": "В конце хода теряет 1 метку",
       "traits": [
-        "ashen"
+        "fading"
       ],
       "hp": 6624,
       "attack": [
-        38,
-        140
+        48,
+        175
       ],
       "reward": 10,
       "sprite": "wraith",
@@ -155,12 +175,12 @@
           {
             "type": "curse",
             "count": 2,
-            "value": 74,
+            "value": 92,
             "weight": 3
           },
           {
             "type": "attack",
-            "value": 128,
+            "value": 160,
             "weight": 2
           },
           {
@@ -170,26 +190,32 @@
           },
           {
             "type": "heavy",
-            "value": 224,
+            "value": 280,
             "weight": 1
           },
           {
             "type": "silence",
-            "value": 63,
+            "value": 79,
             "weight": 1
           }
         ]
-      }
+      },
+      "resists": [
+        "fire",
+        "air",
+        "water",
+        "earth"
+      ]
     },
     {
       "id": "lich",
       "name": "Лич Пепельной башни",
       "trait": "Проклятия, немота, затем пепел и ярость",
       "traits": [],
-      "hp": 10350,
+      "hp": 11385,
       "attack": [
-        36,
-        153
+        45,
+        191
       ],
       "reward": 20,
       "sprite": "lich",
@@ -208,15 +234,15 @@
               {
                 "type": "curse",
                 "count": 2,
-                "value": 74
+                "value": 92
               },
               {
                 "type": "attack",
-                "value": 121
+                "value": 151
               },
               {
                 "type": "silence",
-                "value": 63
+                "value": 79
               },
               {
                 "type": "block",
@@ -234,26 +260,24 @@
             "list": [
               {
                 "type": "attack",
-                "value": 121
+                "value": 151
               },
               {
                 "type": "heavy",
-                "value": 204
+                "value": 255
               },
               {
                 "type": "curse",
                 "count": 2,
-                "value": 82
+                "value": 102
               },
               {
                 "type": "heavy",
-                "value": 243
+                "value": 304
               }
             ]
           },
-          "traits": [
-            "dry"
-          ]
+          "traits": []
         },
         {
           "from": 0.33,
@@ -268,15 +292,15 @@
               {
                 "type": "multi",
                 "hits": 3,
-                "value": 57
+                "value": 71
               },
               {
                 "type": "heavy",
-                "value": 224
+                "value": 280
               },
               {
                 "type": "drain",
-                "value": 82,
+                "value": 102,
                 "energy": 1
               },
               {
@@ -285,9 +309,24 @@
               }
             ]
           },
-          "traits": []
+          "traits": [
+            "fading"
+          ]
         }
+      ],
+      "resists": [
+        "water",
+        "earth",
+        "air",
+        "fire"
       ]
     }
-  ]
+  ],
+  "resist": {
+    "_doc": "v0.8 сменный резист: у врага в каждый момент резист к одной стихии из resists (фиксированный цикл). Ходы 1–every — resists[0], далее следующий по кругу; смена только в enemy.endTurn(). Руны этой стихии: Сила ×powerMult (поверх родства, вниз), меток не ставят (blocksMarks), взрывать могут. Показан значком рядом с намерением. У фазы босса резист не меняется по фазам — общий цикл.",
+    "every": 2,
+    "powerMult": 0.5,
+    "blocksMarks": true
+  },
+  "_v08": "v0.8: урон всех действий ×1.25 (value у attack/heavy/multi/steal/curse/silence/drain и поле attack); HP: слизень ×1.15, гоблин/волк/Лич ×1.10, Призрак без изменений. ashen/dry сняты, пассивки — slimy/feral/fading (statuses.json → traits)."
 }

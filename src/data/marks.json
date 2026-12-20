@@ -1,0 +1,20 @@
+{
+  "_doc": "Метки и взрывы v0.8 (GD). Спецификация — docs/design/cards-v2-spec.md, раздел 14; код — docs/design/marks-v0.8.md. На враге одновременно метки только одной стихии, не больше limit. Руна ставит 1 метку своей стихии; руна другой стихии взрывает все метки (свою не ставит). N — число меток в момент взрыва.",
+  "limit": 5,
+  "rule": "Руна вешает на врага метку своей стихии (до 5). Руна другой стихии взрывает все метки",
+  "marks": [
+    { "id": "heat",  "element": "fire",  "name": "Жар",      "icon": "markHeat",  "desc": "Метка Огня" },
+    { "id": "draft", "element": "air",   "name": "Сквозняк", "icon": "markDraft", "desc": "Метка Воздуха" },
+    { "id": "dust",  "element": "earth", "name": "Пыль",     "icon": "markDust",  "desc": "Метка Земли" },
+    { "id": "damp",  "element": "water", "name": "Сырость",  "icon": "markDamp",  "desc": "Метка Воды" }
+  ],
+  "_effects": "phasePower: +perMark×N к Силе (P) текущей фазы до ×М. status: наложить status на врага в количестве perMark×N (round: ceil — вверх), не выше statuses.maxStack. stunScaled: Оглушение с mult = 1 − perMark×N (не ниже minMult), подчиняется Стойкости. frozenShield: герою Застывший щит perMark×N. heal: герою +perMark×N HP (не выше макс. HP).",
+  "explosions": [
+    { "id": "steam",    "pair": ["fire", "water"], "name": "Пар",            "icon": "boomSteam", "effect": { "type": "phasePower", "perMark": 8 },                                     "desc": "+8 Силы фазы за метку" },
+    { "id": "magma",    "pair": ["fire", "earth"], "name": "Магма",          "icon": "boomMagma", "effect": { "type": "status", "status": "burn", "perMark": 20 },                 "desc": "Горение 20 за метку" },
+    { "id": "flare",    "pair": ["fire", "air"],   "name": "Вспышка",        "icon": "boomFlare", "effect": { "type": "status", "status": "vuln", "perMark": 0.5, "round": "ceil" }, "desc": "Уязвимость 1 за 2 метки" },
+    { "id": "storm",    "pair": ["air", "water"],  "name": "Гроза",          "icon": "boomStorm", "effect": { "type": "stunScaled", "perMark": 0.1, "minMult": 0.5 },               "desc": "Удар врага −10 % за метку" },
+    { "id": "sandwall", "pair": ["air", "earth"],  "name": "Песчаная стена", "icon": "boomSand",  "effect": { "type": "frozenShield", "perMark": 15 },                            "desc": "Застывший щит 15 за метку" },
+    { "id": "spring",   "pair": ["earth", "water"],"name": "Родник",         "icon": "boomSpring","effect": { "type": "heal", "perMark": 3 },                                     "desc": "Лечит 3 HP за метку" }
+  ]
+}
