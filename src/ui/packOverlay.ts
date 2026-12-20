@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { RARITIES, STR, elementById, propById, runeByRank } from '../core/data';
+import { MASTERY, RARITIES, STR, elementById, propById, runeByRank } from '../core/data';
 import { masteryCardInfo, trackTitle } from '../core/economy';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
@@ -12,6 +12,7 @@ import { FS, H, W, button, floatText, panel, txt } from './widgets';
 import { shade, uiPalette } from '../visual/palette';
 import { runeCost } from '../core/scoring';
 import { PACK_KINDS, type PackKind } from '../visual/packArt';
+import { playMasteryScroll, registerCampArt } from '../visual/campArt';
 
 const DEPTH = 500;
 const E = STR.economy;
@@ -101,8 +102,10 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   const takeBtn = button(scene, 170, 338, 160, 30, E.packTake, () => {
     if (selected < 0) return;
     if (game.needsReplace(offer, selected)) return openReplace(scene, offer, selected, () => close());
+    const picked = offer.cards[selected];
     if (!game.takeFromPack(offer, selected)) return;
-    announce(scene, offer.cards[selected]);
+    if (picked.kind === 'mastery') return playScroll(picked);
+    announce(scene, picked);
     close();
   }, ui.good).setEnabled(false).setVisible(false);
   let skipArmed = false;
@@ -115,6 +118,40 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     close();
   }).setVisible(false);
   root.add([takeBtn, skipBtn]);
+
+  const zones: Phaser.GameObjects.Zone[] = [];
+  /** Прокачка мастерства из пака: карты уходят, над окном разворачивается свиток (как у костра), касание — ×3. */
+  const playScroll = (c: Extract<PackCard, { kind: 'mastery' }>) => {
+    takeBtn.setVisible(false);
+    skipBtn.setVisible(false);
+    zones.forEach((z) => z.destroy());
+    cards.forEach((k) => { k.face.setVisible(false); k.glow.setVisible(false); k.back.setVisible(false); });
+    hint.setText(STR.tapToSpeedUp);
+    registerCampArt(scene);
+    let ended = false;
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      close();
+      announce(scene, c, true);
+    };
+    let done = false;
+    const tap = scene.add.zone(0, 0, W, H).setOrigin(0).setInteractive();
+    tap.on('pointerup', () => (done ? end() : setSpeed(3)));
+    root.add(tap);
+    Sound.masteryScroll();
+    const sc = playMasteryScroll(scene, {
+      flare: () => fx.burst(W / 2, cy + 40, 0xffb040, 10, 60),
+      sparks: (x, y, k = 6, spread = 24) => fx.burst(x, y, 0xffc860, k, spread),
+    }, W / 2, cy, {
+      title: trackTitle(c.track), from: c.from, to: c.to, max: MASTERY.maxLevel,
+      levelText: fmt(E.masteryLevelUp, { a: c.from, b: c.to }),
+      makeText: (x, y, str, size, color) => txt(scene, x, y, str, size, color),
+      onLevel: (l) => Sound.masteryLevelUp(l),
+      onDone: () => { done = true; scene.time.delayedCall(900, end); },
+    }, DEPTH + 2);
+    root.add(sc);
+  };
 
   const close = () => {
     setSpeed(1);
@@ -130,12 +167,14 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     takeBtn.setVisible(true);
     skipBtn.setVisible(true);
     cards.forEach((k, i) => {
-      root.add(tapZone(scene, k.x, cy, cw, ch, () => {
+      const z = tapZone(scene, k.x, cy, cw, ch, () => {
         selected = i;
         frames.forEach((f, j) => f.setStrokeStyle(j === i ? 3 : 2, j === i ? 0xffd860 : cards[j].rc).setFillStyle(j === i ? shade(ui.panel, -0.12) : ui.panel, 1));
         takeBtn.setEnabled(true);
         Sound.click();
-      }));
+      });
+      zones.push(z);
+      root.add(z);
     });
   };
 
@@ -244,10 +283,10 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
   return out;
 }
 
-function announce(scene: Phaser.Scene, c: PackCard): void {
+function announce(scene: Phaser.Scene, c: PackCard, quiet = false): void {
   let text = '';
   if (c.kind === 'spell') { text = fmt(E.packSpellGot, { name: c.spell.name }); Sound.cast(Math.max(0, game.spells.length - 1)); }
-  else if (c.kind === 'mastery') { text = fmt(E.packMasteryGot, { name: trackTitle(c.track), n: c.to }); Sound.cast(2); }
+  else if (c.kind === 'mastery') { text = fmt(E.packMasteryGot, { name: trackTitle(c.track), n: c.to }); if (!quiet) Sound.cast(2); }
   else { text = fmt(E.packRuneGot, { name: `${elementById(c.card.element).name} ${runeByRank(c.card.rank).name} ${c.card.power}` }); Sound.cast(1); }
   // в зазоре между паками (низ y=240) и панелью заклинаний (верх y=263): не наезжает на описание среднего пака
   floatText(scene, W / 2, 252, text, '#ffd860', 8, 8);

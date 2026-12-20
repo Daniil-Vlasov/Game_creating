@@ -21,8 +21,6 @@ import { masteryLevel, trackTitle } from '../core/economy';
 /** Земля у костра (низ камней) и ряд кнопок. */
 const CAMP_GROUND = 352;
 const CAMP_BTN_Y = 380;
-/** Сколько раз руна закалена у костра за сессию (uid → уровень насечки; только для вида). */
-const TEMPERED = new Map<number, number>();
 
 /** Итог визита за стол холдема (PokerScene → Encounter). */
 export interface PokerReturn {
@@ -273,9 +271,7 @@ export class EncounterScene extends Phaser.Scene {
     this.layer.removeAll(true);
     const amt = ROUTE_CFG.campfire.upgradeAmount;
     const before = card.power;
-    game.upgradeCard(uid, amt);
-    const level = (TEMPERED.get(uid) ?? 0) + 1;
-    TEMPERED.set(uid, level);
+    const level = game.temperCard(uid, amt);
     const v = cardView(this, W / 2, 440, { ...card, power: before });
     v.setDepth(30);
     this.campCard = v;

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 import { PLACES, type PlaceRef, drawLandmark, marshPools, placeDarkness, placeIndex, placePalette, riverBand } from './places';
-import { buildBattleBackdrop } from './battleScenery';
+import { battleTextureSteps, buildBattleBackdrop } from './battleScenery';
 
 /**
  * Многослойный параллакс-фон «уют с тенью», вид сбоку.
@@ -557,9 +557,35 @@ export function generateSceneryTextures(scene: Phaser.Scene, o: SceneryOpts): Sc
   return { keys, lamps, marks };
 }
 
-/** Заранее сгенерировать текстуры мест (без рывка при смене места). Вызывать в Boot/Title или в WalkScene перед боем. */
-export function preloadPlaces(scene: Phaser.Scene, places: { place: PlaceRef; darkness: number }[], groundY = 300, bottom = 400): void {
-  for (const q of places) generateSceneryTextures(scene, { place: q.place, darkness: q.darkness, groundY, bottom, foreground: true });
+export interface PreloadOpts {
+  /** walk — слои прогулки (вид сбоку), battle — фон боя (вид со спины героя). */
+  mode?: 'walk' | 'battle';
+  /** Горизонт прогулки (для battle не нужен). */
+  groundY?: number;
+  /** Нижний край фона: 400 для прогулки, верх стола для боя. */
+  bottom?: number;
+}
+
+/**
+ * Шаги генерации текстур мест: для боя — по холсту на шаг, для прогулки — по месту на шаг.
+ * Уже готовые (в кэше) шаги не попадают в список. Выполнять подряд или по кадру на шаг (без рывка).
+ */
+export function placeSteps(scene: Phaser.Scene, places: { place: PlaceRef; darkness: number }[], o: PreloadOpts = {}): (() => void)[] {
+  const out: (() => void)[] = [];
+  for (const q of places) {
+    if (o.mode === 'battle') {
+      const place = placeIndex(q.place);
+      out.push(...battleTextureSteps(scene, { place, darkness: placeDarkness(place, q.darkness), bottom: o.bottom ?? 232 }));
+    } else {
+      out.push(() => void generateSceneryTextures(scene, { place: q.place, darkness: q.darkness, groundY: o.groundY ?? 300, bottom: o.bottom ?? 400, foreground: true }));
+    }
+  }
+  return out;
+}
+
+/** Заранее сгенерировать текстуры мест (без рывка при смене места или входе в бой) — сразу, одним вызовом. */
+export function preloadPlaces(scene: Phaser.Scene, places: { place: PlaceRef; darkness: number }[], o: PreloadOpts = {}): void {
+  for (const f of placeSteps(scene, places, o)) f();
 }
 
 /** Создаёт слои сцены. Возвращает update(scrollX, time) для параллакса и анимации. */

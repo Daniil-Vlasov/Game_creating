@@ -467,8 +467,24 @@ function drawFog(p: Pix, pal: EnvPalette, r: () => number): void {
 
 // ---------------------------------------------------------------- сборка
 
-/** Фон боя «из-за спины героя». Возвращает update(_, time) для анимации облаков, тумана, огней и ворон. */
-export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts): Scenery {
+interface BattleTextureSet {
+  keys: { sky: string; clouds: string; far: string; hill: string; ground: string; props: string; fog: string };
+  lamps: number[][];
+  marks: number[][];
+  pal: EnvPalette;
+  hasPlace: boolean;
+  place: number;
+}
+
+/**
+ * Текстуры фона боя по шагам (по одному холсту на шаг). Пустой список — всё уже в кэше.
+ * Последний шаг кладёт огни в кэш. Для предзагрузки по кадру на шаг (preloadPlaces с mode: 'battle').
+ */
+export function battleTextureSteps(scene: Phaser.Scene, o: BattleBackdropOpts): (() => void)[] {
+  return battleTextures(scene, o).steps;
+}
+
+function battleTextures(scene: Phaser.Scene, o: BattleBackdropOpts): { set: BattleTextureSet; steps: (() => void)[] } {
   const hasPlace = o.place !== undefined;
   const place = hasPlace ? placeIndex(o.place) : -1;
   const pal = hasPlace ? placePalette(place, o.darkness) : envPalette(o.darkness);
@@ -479,20 +495,40 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
   const fieldTop = G - 2;
   const pre = hasPlace ? `env-battle-p${place}-${Math.round(d * 20)}-${bottom}-` : 'env-battle-';
   const keys = { sky: pre + 'sky', clouds: pre + 'clouds', far: pre + 'far', hill: pre + 'hill', ground: pre + 'ground', props: pre + 'props', fog: pre + 'fog' };
-  let cache = hasPlace ? battleCache.get(pre) : undefined;
-  if (!cache || !scene.textures.exists(keys.props)) {
-    const c = { lamps: [] as number[][], marks: [] as number[][] };
-    canvasTexture(scene, keys.sky, TW, G + 20, (p) => drawSky(p, pal, d, G, rng(seed), { x: 150, y: Math.round(86 - d * 40) }));
-    canvasTexture(scene, keys.clouds, TW, 70, (p) => drawClouds(p, pal, d, rng(seed + 1)));
-    canvasTexture(scene, keys.far, TW, 50, (p) => drawFar(p, pal, d, rng(seed + 2), place));
-    if (hasPlace) canvasTexture(scene, keys.hill, TW, G + 3, (p) => (c.marks = drawPlaceHill(p, pal, d, place, rng(seed + 6))));
-    canvasTexture(scene, keys.ground, TW, bottom - fieldTop, (p) => drawField(p, pal, d, rng(seed + 3), bottom, place));
-    canvasTexture(scene, keys.props, TW, bottom + 1, (p) => (c.lamps = drawProps(p, pal, d, rng(seed + 4), bottom, place)));
-    canvasTexture(scene, keys.fog, TW, 40, (p) => drawFog(p, pal, rng(seed + 5)));
-    cache = c;
-    if (hasPlace) battleCache.set(pre, c);
+  const set: BattleTextureSet = { keys, lamps: [], marks: [], pal, hasPlace, place };
+  const cache = hasPlace ? battleCache.get(pre) : undefined;
+  if (cache && scene.textures.exists(keys.props)) {
+    set.lamps = cache.lamps;
+    set.marks = cache.marks;
+    return { set, steps: [] };
   }
-  const { lamps, marks } = cache;
+  const steps: (() => void)[] = [
+    () => canvasTexture(scene, keys.sky, TW, G + 20, (p) => drawSky(p, pal, d, G, rng(seed), { x: 150, y: Math.round(86 - d * 40) })),
+    () => canvasTexture(scene, keys.clouds, TW, 70, (p) => drawClouds(p, pal, d, rng(seed + 1))),
+    () => canvasTexture(scene, keys.far, TW, 50, (p) => drawFar(p, pal, d, rng(seed + 2), place)),
+    () => {
+      if (!hasPlace) return;
+      canvasTexture(scene, keys.hill, TW, G + 3, (p) => (set.marks = drawPlaceHill(p, pal, d, place, rng(seed + 6))));
+    },
+    () => canvasTexture(scene, keys.ground, TW, bottom - fieldTop, (p) => drawField(p, pal, d, rng(seed + 3), bottom, place)),
+    () => canvasTexture(scene, keys.fog, TW, 40, (p) => drawFog(p, pal, rng(seed + 5))),
+    () => {
+      canvasTexture(scene, keys.props, TW, bottom + 1, (p) => (set.lamps = drawProps(p, pal, d, rng(seed + 4), bottom, place)));
+      if (hasPlace) battleCache.set(pre, { lamps: set.lamps, marks: set.marks });
+    },
+  ];
+  return { set, steps };
+}
+
+/** Фон боя «из-за спины героя». Возвращает update(_, time) для анимации облаков, тумана, огней и ворон. */
+export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts): Scenery {
+  const { set, steps } = battleTextures(scene, o);
+  steps.forEach((f) => f());
+  const { keys, lamps, marks, pal, hasPlace, place } = set;
+  const d = o.darkness;
+  const G = BATTLE_HORIZON;
+  const bottom = o.bottom;
+  const fieldTop = G - 2;
   const fogK = hasPlace ? PLACES[place].fog : 0;
 
   scene.add.image(0, 0, keys.sky).setOrigin(0);

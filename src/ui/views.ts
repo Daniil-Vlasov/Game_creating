@@ -4,7 +4,7 @@ import type { Card, Rarity, SpellDef } from '../core/types';
 import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
-import { addVignette, buildScenery, type Scenery } from '../visual/scenery';
+import { addVignette, buildScenery, placeSteps, type Scenery } from '../visual/scenery';
 import { CARD_H, CARD_LAYOUT, CARD_W, MINI_H, MINI_W, SLOT, slotFrameTexture } from '../visual/textures';
 import { FS, type PixText, W, txt } from './widgets';
 
@@ -176,44 +176,70 @@ export function collectAdded(scene: Phaser.Scene, fn: () => void): Phaser.GameOb
 }
 
 /**
- * Заранее сгенерировать текстуры фона боя для места (кэш общий с BattleScene), чтобы вход в бой был без рывка.
- * Временные объекты сразу уничтожаются.
+ * Предзагрузка входа в бой (фон боя места + стол) по кадру на шаг, пока герой идёт к точке: без рывка ни на прогулке,
+ * ни при входе в бой. Возвращает finish() — догенерировать оставшееся сразу (если герой дошёл раньше).
+ * Обход шагов снимается на shutdown сцены.
  */
-export function preloadBattlePlace(scene: Phaser.Scene, place: number, darkness: number, bottom: number): void {
-  for (const g of collectAdded(scene, () => buildScenery(scene, { place, darkness, groundY: 0, bottom, mode: 'battle' }))) g.destroy();
+export function preloadBattle(scene: Phaser.Scene, place: number, darkness: number, bottom = BATTLE_TABLE_TOP): () => void {
+  const steps = [...placeSteps(scene, [{ place, darkness }], { mode: 'battle', bottom }), () => tableTexture(scene, darkness, bottom)];
+  return runPerFrame(scene, steps);
+}
+
+/** Выполнять шаги по одному за кадр (событие update сцены). Возвращает finish(): выполнить остаток сразу. */
+export function runPerFrame(scene: Phaser.Scene, steps: (() => void)[]): () => void {
+  let i = 0;
+  const stop = () => {
+    scene.events.off(Phaser.Scenes.Events.UPDATE, tick);
+    scene.events.off(Phaser.Scenes.Events.SHUTDOWN, stop);
+  };
+  const tick = () => {
+    if (i < steps.length) steps[i++]();
+    if (i >= steps.length) stop();
+  };
+  scene.events.on(Phaser.Scenes.Events.UPDATE, tick);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, stop);
+  return () => {
+    while (i < steps.length) steps[i++]();
+    stop();
+  };
+}
+
+/** Текстура стола (доски, сукно, гвозди) для darkness; генерируется один раз на ступень темноты. Возвращает ключ. */
+export function tableTexture(scene: Phaser.Scene, darkness: number, top: number, bottom = 400): string {
+  const key = `table-${Math.round(darkness * 20)}-${top}-${bottom}`;
+  if (scene.textures.exists(key)) return key;
+  const p = envPalette(darkness);
+  const h = bottom - top;
+  canvasTexture(scene, key, W, h, (px) => {
+    // доски
+    for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) {
+      const plank = Math.floor(x / 80);
+      const grain = Math.sin(x * 0.05 + y * 0.9 + plank * 3) + Math.sin(y * 0.31 + plank);
+      let c = grain > 1.2 ? p.woodLight : grain < -1.1 ? p.woodDark : p.wood;
+      if (x % 80 === 0) c = shade(p.woodDark, -0.3);
+      px.px(x, y, c);
+    }
+    px.rect(0, 0, W, 2, shade(p.woodLight, 0.15));
+    px.rect(0, 2, W, 1, p.woodDark);
+    // сукно
+    const fx = 8, fy = 10, fw = W - 16, fh = h - 16;
+    px.rect(fx - 2, fy - 2, fw + 4, fh + 4, shade(p.woodDark, -0.4));
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const nx = (x - fw / 2) / (fw / 2), ny = (y - fh / 2) / (fh / 2);
+      const r = Math.min(1, Math.sqrt(nx * nx * 0.6 + ny * ny));
+      let c = Pix.bayer(x, y) < r * 0.8 ? p.feltDark : p.felt;
+      if ((x + y * 3) % 7 === 0) c = shade(c, -0.06);
+      px.px(fx + x, fy + y, c);
+    }
+    // латунные гвозди
+    for (let x = 20; x < W; x += 80) for (const y of [5, h - 4]) { px.px(x, y, 0xe0b040); px.px(x + 1, y, 0x8a6418); }
+  });
+  return key;
 }
 
 /** Карточный стол: доски с текстурой дерева, латунные гвозди, сукно с затенением, свеча. */
 export function cardTable(scene: Phaser.Scene, darkness: number, top: number, bottom = 400): void {
-  const p = envPalette(darkness);
-  const key = `table-${Math.round(darkness * 20)}-${top}-${bottom}`;
-  const h = bottom - top;
-  if (!scene.textures.exists(key)) {
-    canvasTexture(scene, key, W, h, (px) => {
-      // доски
-      for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) {
-        const plank = Math.floor(x / 80);
-        const grain = Math.sin(x * 0.05 + y * 0.9 + plank * 3) + Math.sin(y * 0.31 + plank);
-        let c = grain > 1.2 ? p.woodLight : grain < -1.1 ? p.woodDark : p.wood;
-        if (x % 80 === 0) c = shade(p.woodDark, -0.3);
-        px.px(x, y, c);
-      }
-      px.rect(0, 0, W, 2, shade(p.woodLight, 0.15));
-      px.rect(0, 2, W, 1, p.woodDark);
-      // сукно
-      const fx = 8, fy = 10, fw = W - 16, fh = h - 16;
-      px.rect(fx - 2, fy - 2, fw + 4, fh + 4, shade(p.woodDark, -0.4));
-      for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
-        const nx = (x - fw / 2) / (fw / 2), ny = (y - fh / 2) / (fh / 2);
-        const r = Math.min(1, Math.sqrt(nx * nx * 0.6 + ny * ny));
-        let c = Pix.bayer(x, y) < r * 0.8 ? p.feltDark : p.felt;
-        if ((x + y * 3) % 7 === 0) c = shade(c, -0.06);
-        px.px(fx + x, fy + y, c);
-      }
-      // латунные гвозди
-      for (let x = 20; x < W; x += 80) for (const y of [5, h - 4]) { px.px(x, y, 0xe0b040); px.px(x + 1, y, 0x8a6418); }
-    });
-  }
+  const key = tableTexture(scene, darkness, top, bottom);
   scene.add.image(0, top, key).setOrigin(0);
   // Свеча — тёплый огонёк на столе
   const cx = W - 22, cy = top + 30;

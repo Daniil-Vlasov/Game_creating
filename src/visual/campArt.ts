@@ -227,6 +227,9 @@ export function playRuneInFire(
 
 export const PAPER_W = 168 * S, PAPER_H = 62 * S;
 
+/** Чем свиток подсвечивает огонь: у костра — CampFire, в окне пака — искры без огня. */
+export type ScrollFire = Pick<CampFire, 'flare' | 'sparks'>;
+
 export interface ScrollOpts {
   title: string;
   from: number;
@@ -243,7 +246,7 @@ export interface ScrollOpts {
  * Свиток над огнём: поднимается, разворачивается (валики разъезжаются), крупный заголовок и «ур. a → b»,
  * гнёзда загораются по одному. x, y — центр бумаги. Возвращает контейнер (остаётся на экране; destroy — убрать).
  */
-export function playMasteryScroll(scene: Phaser.Scene, fire: CampFire, x: number, y: number, o: ScrollOpts, depth = 30): Phaser.GameObjects.Container {
+export function playMasteryScroll(scene: Phaser.Scene, fire: ScrollFire, x: number, y: number, o: ScrollOpts, depth = 30): Phaser.GameObjects.Container {
   x = even(x); y = even(y);
   const c = scene.add.container(x, y + 20).setDepth(depth).setAlpha(0);
   const paper = scene.add.image(0, 0, 'camp-paper').setScale(S);

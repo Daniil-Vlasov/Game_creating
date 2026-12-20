@@ -750,7 +750,7 @@ function runOnce(p: Policy, S: Stats): void {
       else {
         const ar = attackRunes(st);
         const c = ar.length ? ar.reduce((a, b) => (b.power < a.power ? b : a)) : st.deck[0];
-        st.upgradeCard(c.uid, ROUTE_CFG.campfire.upgradeAmount);
+        st.temperCard(c.uid, ROUTE_CFG.campfire.upgradeAmount);
       }
     }
     if (!st.isLastNode) st.advance();

@@ -47,8 +47,39 @@ styleProto.syncStyle = function (canvas, ctx) {
   ctx.miterLimit = 2;
 };
 
-/** Text с пиксельным шрифтом: подменяет недостающие глифы и держит обводку чётной. */
+type GlRenderer = Phaser.Renderer.WebGL.WebGLRenderer;
+type TextInternals = { renderer: GlRenderer | Phaser.Renderer.Canvas.CanvasRenderer | null };
+
+/**
+ * Text с пиксельным шрифтом: подменяет недостающие глифы и держит обводку чётной.
+ * Загрузка в GPU отложена до отрисовки: txt().setStroke().setWordWrapWidth() и setText() в create()
+ * перерисовывают canvas 3–4 раза, а texImage2D — один раз и только для видимого текста (рывок входа в бой).
+ * Размеры (width/height/origin) по-прежнему считаются сразу.
+ */
 export class PixText extends Phaser.GameObjects.Text {
+  /** canvas перерисован, GPU-текстура устарела. Без инициализатора поля: updateText зовётся из конструктора Text. */
+  declare private glStale?: boolean;
+
+  override updateText(): this {
+    const self = this as unknown as TextInternals;
+    const r = self.renderer;
+    if (!r || !(r as GlRenderer).gl) return super.updateText();
+    self.renderer = null; // Text.updateText грузит текстуру только при наличии renderer.gl
+    try { super.updateText(); } finally { self.renderer = r; }
+    this.glStale = true;
+    return this;
+  }
+
+  /** Перед отрисовкой: одна загрузка canvas в GPU за все изменения с прошлого кадра. */
+  syncGl(): void {
+    if (!this.glStale) return;
+    this.glStale = false;
+    const r = (this as unknown as TextInternals).renderer as GlRenderer | null;
+    if (!r?.gl) return;
+    const src = this.frame.source;
+    src.glTexture = r.canvasToTexture(this.canvas, src.glTexture ?? undefined, true);
+  }
+
   override setText(value: string | string[]): this {
     return super.setText(Array.isArray(value) ? value.map(pixSafe) : pixSafe(String(value)));
   }
@@ -62,8 +93,30 @@ export class PixText extends Phaser.GameObjects.Text {
   }
 }
 
+{
+  // renderWebGL у Text — из миксина (в d.ts не объявлен как метод класса): оборачиваем на прототипе PixText
+  const proto = PixText.prototype as unknown as { renderWebGL: (this: PixText, ...a: unknown[]) => void };
+  const baseRender = proto.renderWebGL;
+  proto.renderWebGL = function (this: PixText, ...a: unknown[]) {
+    this.syncGl();
+    baseRender.apply(this, a);
+  };
+}
+
+/**
+ * Метрики шрифта по кеглю: TextStyle без metrics меряет шрифт заново (canvas + getImageData) на каждый текст —
+ * половина цены создания Text. Меряем один раз на кегль (после загрузки шрифта в main.ts) и отдаём готовые.
+ */
+const METRICS = new Map<number, Phaser.Types.GameObjects.Text.TextMetrics>();
+function rememberMetrics(t: Phaser.GameObjects.Text, px: number): void {
+  if (METRICS.has(px) || !document.fonts?.check(`${px}px ${FONT}`)) return;
+  METRICS.set(px, t.style.getTextMetrics());
+}
+
 export function pixStyle(size: number, color: string): Phaser.Types.GameObjects.Text.TextStyle {
-  return { fontFamily: FONT, fontSize: `${crispSize(size)}px`, color, resolution: 1, align: 'center', lineSpacing: 4 };
+  const px = crispSize(size);
+  const metrics = METRICS.get(px);
+  return { fontFamily: FONT, fontSize: `${px}px`, color, resolution: 1, align: 'center', lineSpacing: 4, ...(metrics ? { metrics: { ...metrics } } : {}) };
 }
 
 export function txt(
@@ -76,6 +129,7 @@ export function txt(
   origin: [number, number] = [0.5, 0.5],
 ): PixText {
   const t = new PixText(scene, x, y, text, pixStyle(size, color));
+  rememberMetrics(t, crispSize(size));
   scene.add.existing(t);
   return t.setOrigin(origin[0], origin[1]);
 }

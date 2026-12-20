@@ -273,6 +273,15 @@ export class GameState {
     if (c) c.power = Math.max(1, Math.min(RULES.maxRunePower, c.power + amount));
   }
 
+  /** Закалка у костра: +Сила (как upgradeCard) и +1 уровень закалки руны (живёт в колоде весь забег). Возвращает новый уровень. */
+  temperCard(uid: number, amount: number): number {
+    const c = this.deck.find((x) => x.uid === uid);
+    if (!c) return 0;
+    this.upgradeCard(uid, amount);
+    c.tempered = (c.tempered ?? 0) + 1;
+    return c.tempered;
+  }
+
   removeCard(uid: number): void {
     if (this.deck.length <= RULES.handSize) return; // не даём выродить колоду
     this.deck = this.deck.filter((c) => c.uid !== uid);

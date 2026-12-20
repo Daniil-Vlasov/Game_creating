@@ -52,7 +52,7 @@ export class TextPool {
   }
 
   /** Вернуть текст в пул. */
-  release(t: Phaser.GameObjects.Text): void {
+  release(t: PixText): void {
     if (!t.active || !t.scene) return;
     this.scene.tweens.killTweensOf(t);
     t.setVisible(false).setActive(false);

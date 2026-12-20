@@ -34,7 +34,7 @@ const CASES = [{ n: 2, i: 1 }, { n: 6, i: 1 }, { n: 10, i: 1 }];
     const maxDt = await page.evaluate(async () => {
       const views = await import('/src/ui/views.ts');
       const w = window.__game.scene.getScene('Walk');
-      views.preloadBattlePlace(w, window.__run.place, window.__run.darkness, views.BATTLE_TABLE_TOP);
+      views.preloadBattle(w, window.__run.place, window.__run.darkness)();
       await new Promise((r) => setTimeout(r, 100));
       const g = window.__game;
       g.scene.getScenes(true).forEach((s) => s.scene.stop());

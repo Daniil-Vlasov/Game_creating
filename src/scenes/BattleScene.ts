@@ -152,12 +152,15 @@ export class BattleScene extends Phaser.Scene {
   /** После победы/поражения позы не применяются — работают финальные твины. */
   private posesLocked = false;
   private enemyLift = 0;
+  /** Номер сборки сцены: отложенные кадры create() прежнего запуска не трогают новый. */
+  private buildGen = 0;
 
   constructor() {
     super('Battle');
   }
 
   create(): void {
+    this.buildGen++;
     this.cameras.main.fadeIn(300);
     const e = game.enemy;
     const d = game.darkness;
@@ -200,6 +203,34 @@ export class BattleScene extends Phaser.Scene {
     cardTable(this, d, TABLE_TOP);
     this.refreshBar = topBar(this, e.name);
 
+    // Сборка делится на кадры под fadeIn (экран ещё тёмный): ни один кадр входа в бой не несёт всю цену create().
+    // Кадр 0 — фон, герой, враг, стол; 1 — заклинания и колонка врага; 2 — панель подсчёта и кнопки; 3 — рука и старт боя.
+    this.nextFrame(() => {
+      this.buildTopUi();
+      this.nextFrame(() => {
+        this.buildTableUi();
+        this.nextFrame(() => this.begin());
+      });
+    });
+  }
+
+  /**
+   * Выполнить fn в начале следующего кадра (после отрисовки текущего). Слушатель снимается на shutdown;
+   * если сцену успели остановить или перезапустить — fn не выполняется.
+   */
+  private nextFrame(fn: () => void): void {
+    const gen = this.buildGen;
+    const run = () => {
+      this.events.off(Phaser.Scenes.Events.SHUTDOWN, drop);
+      if (gen === this.buildGen && this.sys.isActive()) fn();
+    };
+    const drop = () => this.game.events.off(Phaser.Core.Events.PRE_STEP, run);
+    this.game.events.once(Phaser.Core.Events.PRE_STEP, run);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, drop);
+  }
+
+  /** Кадр 1 сборки: слоты заклинаний, статусы героя, энергия, колонка врага (намерение, HP, метки, резист). */
+  private buildTopUi(): void {
     // Слоты заклинаний: касание → окно предмета (описание, архетипы, перестановка); во время подсчёта недоступны
     this.spellsLabel = txt(this, W / 2, 84, STR.spells, FS.body, '#fff4d0').setStroke('#000000', 2);
     this.spellRow = new SpellRow(this, {
@@ -252,7 +283,11 @@ export class BattleScene extends Phaser.Scene {
     this.resistIcon = this.add.image(0, 0, 'icon-flame').setScale(2);
     this.resistBox.add([this.resistIcon, this.add.rectangle(0, 0, 22, 2, 0xe0e0e0, 0.9).setAngle(-45)]);
     this.addTapZone(ENEMY_X + 78, 36, 28, 28, () => this.showResistHint());
+  }
 
+  /** Кадр 2 сборки: панель подсчёта, колода, кнопки, пул чисел и ускорение касанием. */
+  private buildTableUi(): void {
+    const d = game.darkness;
     // Панель подсчёта: фаза, реакция, «Сила × Множ. = ИТОГ», цена и исход
     panel(this, W / 2, 150, 252, 88, 0.9);
     const ui = uiPalette(d);
@@ -289,7 +324,10 @@ export class BattleScene extends Phaser.Scene {
     this.fx = new SparkFx(this);
     this.input.on('pointerdown', this.onTapSpeedUp, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.off('pointerdown', this.onTapSpeedUp, this));
+  }
 
+  /** Кадр 3 сборки: рука и начало боя (вступительные события). */
+  private begin(): void {
     const start = this.b.start();
     this.shownShield = this.b.heroShield;
     this.syncHand();

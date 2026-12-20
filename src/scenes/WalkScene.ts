@@ -4,7 +4,7 @@ import { ROUTE_CFG, ROUTE_PLACES, STR, eventById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { RouteNode } from '../core/types';
-import { BATTLE_TABLE_TOP, backdrop, collectAdded, preloadBattlePlace } from '../ui/views';
+import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
@@ -19,6 +19,8 @@ const HERO_SPEED = 0.1; // px/мс
 /** Растворение прежнего места при входе в новое (мс). */
 const PLACE_FADE = { delay: 350, duration: 1400 };
 const FORK_CARD_W = 172;
+/** Через сколько мс после появления точки начинать предзагрузку фона боя (первые кадры сцены и так тяжёлые). */
+const BATTLE_PRELOAD_DELAY = 600;
 const FORK_CARD_H = 132;
 
 type PoiKind = keyof typeof ROUTE_CFG.poi;
@@ -46,6 +48,8 @@ export class WalkScene extends Phaser.Scene {
   private oldLayers: ReturnType<typeof backdrop> | null = null;
   private progressFill!: Phaser.GameObjects.Rectangle;
   private lantern!: Phaser.GameObjects.Image;
+  /** Предзагрузка фона боя по кадрам (null — точка не бой или ещё не выбрана): finish() догенерирует остаток. */
+  private battlePreload: (() => void) | null = null;
 
   constructor() {
     super('Walk');
@@ -54,6 +58,7 @@ export class WalkScene extends Phaser.Scene {
   create(): void {
     this.arrived = false;
     this.forkOpen = false;
+    this.battlePreload = null;
     this.walkTime = 0;
     this.cameras.main.fadeIn(300);
     this.dStart = game.darknessAt(game.node - 1);
@@ -136,6 +141,8 @@ export class WalkScene extends Phaser.Scene {
 
   /** Точка интереса в конце пути. */
   private buildPoi(node: RouteNode): void {
+    // Текстуры фона боя и стола — по холсту за кадр, пока герой идёт (вход в бой без рывка); старт — после сборки сцены
+    if (node.type === 'enemy') this.time.delayedCall(BATTLE_PRELOAD_DELAY, () => { this.battlePreload ??= preloadBattle(this, this.place, game.darkness); });
     const sprite = this.poiSprite(node);
     const poiImg = this.add.image(this.poiX, 352, sprite).setOrigin(0.5, 1).setScale(sprite === 'poi-tavern' ? 3 : 2);
     poiImg.setTint(ambientTint(this.tEnd));
@@ -242,8 +249,8 @@ export class WalkScene extends Phaser.Scene {
     this.arrived = true;
     Sound.startMusic(this.dEnd);
     const node = game.current;
-    // Текстуры фона боя — пока герой стоит у точки (вход в бой без рывка)
-    if (node.type === 'enemy') preloadBattlePlace(this, this.place, game.darkness, BATTLE_TABLE_TOP);
+    // Остаток предзагрузки фона боя (если герой дошёл раньше, чем она закончилась по кадрам)
+    if (node.type === 'enemy') (this.battlePreload ??= preloadBattle(this, this.place, game.darkness))();
     this.time.delayedCall(250, () => {
       if (node.type === 'enemy') fadeTo(this, 'Battle');
       else fadeTo(this, 'Encounter');
