@@ -3,6 +3,7 @@ import { RARITIES, STR, elementById, isAttackElement, propById, runeByRank } fro
 import type { Card, Rarity, SpellDef } from '../core/types';
 import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
+import { placeDarkness } from '../visual/places';
 import { addVignette, buildScenery, type Scenery } from '../visual/scenery';
 import { CARD_H, CARD_LAYOUT, CARD_W, ELEMENT_ICON, MINI_H, MINI_W, SLOT, slotFrameTexture } from '../visual/textures';
 import { FS, type PixText, W, txt } from './widgets';
@@ -121,16 +122,34 @@ export function spellView(scene: Phaser.Scene, x: number, y: number, spell: Spel
   return c;
 }
 
+/** Верх карточного стола в бою (низ фона боя). */
+export const BATTLE_TABLE_TOP = 232;
+
 /** Фон сцены «уют с тенью» (вид сбоку): параллакс-слои + виньетка. */
 export function backdrop(
   scene: Phaser.Scene,
   darkness: number,
   groundY: number,
-  opts: { bottom?: number; foreground?: boolean; seed?: number; vignette?: boolean } = {},
+  opts: { bottom?: number; foreground?: boolean; seed?: number; vignette?: boolean; place?: number; mode?: 'walk' | 'battle' } = {},
 ): Scenery {
-  const s = buildScenery(scene, { darkness, groundY, bottom: opts.bottom, foreground: opts.foreground, seed: opts.seed });
-  if (opts.vignette !== false) addVignette(scene, darkness);
+  const s = buildScenery(scene, { darkness, groundY, bottom: opts.bottom, foreground: opts.foreground, seed: opts.seed, place: opts.place, mode: opts.mode });
+  if (opts.vignette !== false) addVignette(scene, opts.place !== undefined ? placeDarkness(opts.place, darkness) : darkness);
   return s;
+}
+
+/** Объекты, добавленные в сцену вызовом fn (для плавной смены места: прозрачность всех слоёв фона разом). */
+export function collectAdded(scene: Phaser.Scene, fn: () => void): Phaser.GameObjects.GameObject[] {
+  const before = new Set(scene.children.list);
+  fn();
+  return scene.children.list.filter((g) => !before.has(g));
+}
+
+/**
+ * Заранее сгенерировать текстуры фона боя для места (кэш общий с BattleScene), чтобы вход в бой был без рывка.
+ * Временные объекты сразу уничтожаются.
+ */
+export function preloadBattlePlace(scene: Phaser.Scene, place: number, darkness: number, bottom: number): void {
+  for (const g of collectAdded(scene, () => buildScenery(scene, { place, darkness, groundY: 0, bottom, mode: 'battle' }))) g.destroy();
 }
 
 /** Карточный стол: доски с текстурой дерева, латунные гвозди, сукно с затенением, свеча. */

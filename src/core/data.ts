@@ -58,6 +58,8 @@ export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageD
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */
 export const ROUTE_LAYERS = routeJson.layers as unknown as RouteNode[][];
 export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, poi: routeJson.poi, campfire: routeJson.campfire };
+/** Роуд-муви v0.8: места по слою (min/max) и черновые подписи. */
+export const ROUTE_PLACES = routeJson.places as { min: number[]; max: number[]; names: string[] };
 export const EVENTS = eventsJson.events as unknown as EventDef[];
 
 /** Проверка данных событий с кубиком: диапазоны покрывают 1–6 без дыр и пересечений (minigames-v0.6.md §1.1). */

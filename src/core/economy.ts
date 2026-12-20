@@ -187,8 +187,19 @@ export function openPackCards(h: EconHero, pack: PackDef, rnd: Rnd): PackCard[] 
     const ownedArch = new Set(h.spells.flatMap((s) => s.archetypes));
     const w = (s: SpellDef) => RARITIES[s.rarity].weight * (s.archetypes.some((a) => ownedArch.has(a)) ? SPELL_PACK.ownedArchetypeWeight : 1);
     const out: PackCard[] = [];
-    while (out.length < pack.show && pool.length > 0) {
-      const s = pickWeighted(pool, w, rnd)!;
+    // v0.8 (jokers-v0.8.md, разд. 5): в обычном паке ровно elementGuarantee карт со стихией на случайных местах,
+    // остальные — без стихии; редкость и вес — внутри своего пула; пустой пул → карта из другого.
+    const eg = pack.id === 'spell' ? Math.min(pack.show, SPELL_PACK.elementGuarantee ?? 0) : 0;
+    const elemSlots = new Set<number>();
+    while (elemSlots.size < eg) elemSlots.add(Math.min(pack.show - 1, Math.floor(rnd() * pack.show)));
+    for (let i = 0; i < pack.show && pool.length > 0; i++) {
+      let sub = pool;
+      if (eg > 0) {
+        const wantElem = elemSlots.has(i);
+        const own = pool.filter((x) => (x.element !== undefined) === wantElem);
+        if (own.length > 0) sub = own;
+      }
+      const s = pickWeighted(sub, w, rnd)!;
       out.push({ kind: 'spell', spell: s });
       pool.splice(pool.indexOf(s), 1);
     }

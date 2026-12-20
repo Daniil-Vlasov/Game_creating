@@ -1,4 +1,4 @@
-import { ECONOMY, ENEMIES, EVENTS, MASTERY, RARITIES, ROUTE_LAYERS, RULES, SHOP, STR, SPELLS, actOf, enemyById } from './data';
+import { ECONOMY, ENEMIES, EVENTS, MASTERY, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById } from './data';
 import { createDeck } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
@@ -32,6 +32,12 @@ export class GameState {
   visitedEvents: string[] = [];
   /** Сид забега для детерминированной подмены повторных событий (новый при reset()). */
   runSeed = Math.floor(Math.random() * 0x7fffffff);
+  /** Роуд-муви v0.8: индекс места поля (route.json → places), меняется после победы. */
+  place = 0;
+  /** Место предыдущей прогулки (для плавного перехода в WalkScene). */
+  prevPlace = 0;
+  /** Победа на текущем слое (место сдвинется при advance()). */
+  private wonHere = false;
 
   reset(): void {
     Object.assign(this, new GameState());
@@ -123,6 +129,9 @@ export class GameState {
     this.prevChoice = this.choice >= 0 ? this.choice : this.options[0];
     this.choice = -1;
     this.node++;
+    this.prevPlace = this.place;
+    this.place = placeAfter(this.place, this.node, this.wonHere);
+    this.wonHere = false;
     this.rerolls = 0;
     this.packs = [];
     this.packsNode = -1;
@@ -139,6 +148,7 @@ export class GameState {
    * (все слагаемые — от золота до награды), затем Практика (раздел 5).
    */
   applyVictory(s: BattleStats): VictoryResult {
+    this.wonHere = true;
     const lines = victoryGoldLines(this.gold, this.enemy.reward, this.spells, s);
     const gold = lines.reduce((a, l) => a + l.gold, 0);
     this.gold = Math.max(0, this.gold + gold);
@@ -231,6 +241,7 @@ export class GameState {
   /** QA ?node=N: старт со слоя N с золотом startGold + goldPerFight × (слоёв с боем до N). */
   qaStartAt(n: number): void {
     this.node = n;
+    this.place = this.prevPlace = placeAfter(ROUTE_PLACES.max[Math.min(n, ROUTE_PLACES.max.length - 1)] ?? 0, n, false);
     const fights = ROUTE_LAYERS.slice(0, n).filter((l) => l.some((x) => x.type === 'enemy')).length;
     this.gold = ECONOMY.startGold + ECONOMY.qa.goldPerFight * fights;
   }
@@ -319,3 +330,14 @@ function hashStr(s: string): number {
 }
 
 export const game = new GameState();
+
+/**
+ * Место поля на слое layer (ревью директора 2026-12-20): после победы place + 1, но не выше max[слой];
+ * при входе на слой — не ниже min[слой].
+ */
+export function placeAfter(place: number, layer: number, won: boolean): number {
+  const i = Math.max(0, Math.min(layer, ROUTE_PLACES.min.length - 1));
+  let p = won ? Math.min(place + 1, ROUTE_PLACES.max[i]) : place;
+  p = Math.max(p, ROUTE_PLACES.min[i]);
+  return Math.max(0, Math.min(ROUTE_PLACES.names.length - 1, p));
+}

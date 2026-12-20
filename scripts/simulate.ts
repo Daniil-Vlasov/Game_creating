@@ -183,12 +183,21 @@ interface Stats {
   previewMismatchBoom: number;
   /** v0.8 C-B: трофейные паки по типам. */
   trophies: Map<string, number>;
+  /** v0.8 C-C: обычных паков заклинаний открыто / стихийных карт в них (гарантия spells.json → pack.elementGuarantee). */
+  spellPacksSeen: number;
+  elemPackCards: number;
+}
+/** Учёт гарантии стихийной карты в обычном паке заклинаний. */
+function notePack(S: Stats, o: { pack: { id: string }; cards: PackCard[] }): void {
+  if (o.pack.id !== 'spell') return;
+  S.spellPacksSeen++;
+  S.elemPackCards += o.cards.filter((c) => c.kind === 'spell' && c.spell.element !== undefined).length;
 }
 const newStats = (name: string): Stats => ({
   name, runs: 0, wins: 0, deathLayer: new Map(), battles: [], combos: new Map(), plays: 0, spellRuns: new Map(), spellAtLich: new Map(),
   lichFights: 0, lichWins: 0, forks: new Map(), nodeVisits: new Map(), fightsPerRun: [], winFights: [], eventRepeats: 0,
   runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
-  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, boomDmg: 0, booms: new Map(), marksPlaced: 0, previewChecks: 0, previewMismatch: 0, previewMismatchBoom: 0, trophies: new Map(),
+  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, boomDmg: 0, booms: new Map(), marksPlaced: 0, previewChecks: 0, previewMismatch: 0, previewMismatchBoom: 0, trophies: new Map(), spellPacksSeen: 0, elemPackCards: 0,
 });
 let FORCE_SPELL: SpellDef | null = null;
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
@@ -223,6 +232,7 @@ const naiveRun = {
       const o = st.buyPack(i);
       if (!o) continue;
       inc(S.buys, pk.id);
+      notePack(S, o);
       if (!st.needsReplace(o, 0)) takeCard(st, o, 0, S);
     }
   },
@@ -304,6 +314,7 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
       const o = st.buyPack(bi);
       if (!o) break;
       inc(S.buys, pk.id);
+      notePack(S, o);
       smartPick(st, o, S);
       continue;
     }
@@ -381,6 +392,7 @@ function pokerVisit(st: GameState, table: string, S: Stats, layer = -1): void {
     const pack = packById(tr as PackId);
     const cards = openPackCards(st, pack, Math.random);
     inc(S.trophies, tr);
+    notePack(S, { pack, cards });
     if (cards.length) smartPick(st, { pack, cards }, S);
   }
   S.pokerVisits++;
@@ -873,7 +885,7 @@ function baseLine(S: Stats): string {
   const tro = [...S.trophies.entries()].map(([k, v]) => `${k} ${f1(v / Math.max(1, S.runs))}`).join(' ') || '0';
   const pokerPos = Math.max(0, S.pokerNet);
   const allGold = goldBattles + pokerPos;
-  return `покер / всё золото забега: ${f1(pokerPos / Math.max(1, S.runs))} / ${f1(allGold / Math.max(1, S.runs))} (${pct(pokerPos, allGold)}) | трофеи/забег: ${tro} | взрывы: доля урона ${pct(S.boomDmg, dmgTot)}, ${f1(boomN / fights)}/бой (${booms || '—'}), меток ${f1(S.marksPlaced / fights)}/бой | превью≠факт ${S.previewMismatch}/${S.previewChecks} (со взрывом ${S.previewMismatchBoom}) | стих. артефакт: в ${pct(S.elemRuns, S.runs)} забегов, доля побед с ним ${pct(S.elemWins, S.wins)} (винрейт с ним ${pct(S.elemWins, S.elemRuns)}) | покер: ${pk}; net покера ${f1(S.pokerNet / Math.max(1, S.runs))}/забег, доля в золоте ${pct(Math.max(0, S.pokerNet), goldBattles + Math.max(0, S.pokerNet))} | урон по врагу: ${dmg}`;
+  return `покер / всё золото забега: ${f1(pokerPos / Math.max(1, S.runs))} / ${f1(allGold / Math.max(1, S.runs))} (${pct(pokerPos, allGold)}) | трофеи/забег: ${tro} | стих. карт в паке закл.: ${f1(S.elemPackCards / Math.max(1, S.spellPacksSeen))} (${S.spellPacksSeen} паков) | взрывы: доля урона ${pct(S.boomDmg, dmgTot)}, ${f1(boomN / fights)}/бой (${booms || '—'}), меток ${f1(S.marksPlaced / fights)}/бой | превью≠факт ${S.previewMismatch}/${S.previewChecks} (со взрывом ${S.previewMismatchBoom}) | стих. артефакт: в ${pct(S.elemRuns, S.runs)} забегов, доля побед с ним ${pct(S.elemWins, S.wins)} (винрейт с ним ${pct(S.elemWins, S.elemRuns)}) | покер: ${pk}; net покера ${f1(S.pokerNet / Math.max(1, S.runs))}/забег, доля в золоте ${pct(Math.max(0, S.pokerNet), goldBattles + Math.max(0, S.pokerNet))} | урон по врагу: ${dmg}`;
 }
 
 const SUMMARY_HEAD = ['| Политика | Винрейт | Боёв за забег | Слизень ход. | Гоблин | Волк | Призрак | Лич | Дошли до Лича | Победа над Личем | Закл. в конце |', '|---|---|---|---|---|---|---|---|---|---|---|'];

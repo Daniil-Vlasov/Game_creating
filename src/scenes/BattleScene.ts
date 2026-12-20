@@ -11,17 +11,18 @@ import type { Card, ElementId, EnemyActionType, GoldLine, MarksState, VictoryRes
 import { openReactionsOverlay, openStatusOverlay } from '../ui/reactionsOverlay';
 import { type Plaque, ScoreRow, scoreTier } from '../ui/scoreBoard';
 import { SpellRow } from '../ui/itemWindow';
-import { cardTable, cardView, decorateCard, type CardView, type SpellView } from '../ui/views';
+import { BATTLE_TABLE_TOP, backdrop, cardTable, cardView, decorateCard, type CardView, type SpellView } from '../ui/views';
 import { SparkFx } from '../ui/sparkFx';
 import { TextPool } from '../ui/textPool';
 import { type Button, type PixText, FS, H, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
-import { buildBattleBackdrop, shadowTexture } from '../visual/battleScenery';
+import { shadowTexture } from '../visual/battleScenery';
+import { placeDarkness } from '../visual/places';
 import { addVignette, ambientTint, type Scenery } from '../visual/scenery';
 import { CARD_H, CARD_W, SLOT } from '../visual/textures';
 import { playBoom } from '../visual/markFx';
 
-const TABLE_TOP = 232;
+const TABLE_TOP = BATTLE_TABLE_TOP;
 const HAND_Y = 300;
 const ATK_COLOR = '#ff7a5a';
 const DEF_COLOR = '#7ab8ff';
@@ -178,7 +179,9 @@ export class BattleScene extends Phaser.Scene {
     this.time.timeScale = 1;
     this.b = new Battle(game, e);
 
-    this.scenery = buildBattleBackdrop(this, { darkness: d, bottom: TABLE_TOP, seed: 5 + game.node * 13 });
+    // v0.8: фон боя — текущее место прогулки (тот же кэш текстур, что и при предзагрузке в WalkScene)
+    this.scenery = backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
+    const pd = placeDarkness(game.place, d);
     // Герой и враг рисуются до стола: низ героя уходит за край стола (камера за плечом)
     this.heroPose = { x: HERO_X, y: HERO_Y, s: HERO_SCALE };
     this.enemyPose = { x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE };
@@ -188,11 +191,11 @@ export class BattleScene extends Phaser.Scene {
     this.enemyShadow = this.add.image(ENEMY_X, ENEMY_Y, shadowTexture(this, this.textures.get(enemyKey).getSourceImage().width)).setScale(ENEMY_SCALE);
     this.enemyAura = this.add.image(ENEMY_X, ENEMY_Y - 48, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(e.boss ? 0xb040ff : 0xff5050).setScale(2.8).setAlpha(0.16 + d * 0.3);
     this.tweens.add({ targets: this.enemyAura, alpha: this.enemyAura.alpha * 0.6, duration: 1200, yoyo: true, repeat: -1 });
-    this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(ENEMY_SCALE).setTint(ambientTint(d * 0.6));
-    this.hero = this.add.image(HERO_X, HERO_Y, 'hero-back').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(d * 0.85));
+    this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(ENEMY_SCALE).setTint(ambientTint(pd * 0.6));
+    this.hero = this.add.image(HERO_X, HERO_Y, 'hero-back').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(pd * 0.85));
     this.lantern = this.add.image(HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc060).setScale(1.5).setAlpha(0.45 + d * 0.4);
     this.tweens.add({ targets: this.lantern, scale: 1.65, duration: 160, yoyo: true, repeat: -1, repeatDelay: 90 });
-    addVignette(this, d, 5).setDisplaySize(W, TABLE_TOP + 6);
+    addVignette(this, pd, 5).setDisplaySize(W, TABLE_TOP + 6);
     cardTable(this, d, TABLE_TOP);
     this.refreshBar = topBar(this, e.name);
 

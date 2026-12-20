@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { ROUTE_CFG, STR, eventById } from '../core/data';
+import { ROUTE_CFG, ROUTE_PLACES, STR, eventById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { RouteNode } from '../core/types';
-import { backdrop } from '../ui/views';
+import { BATTLE_TABLE_TOP, backdrop, collectAdded, preloadBattlePlace } from '../ui/views';
+import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
 import { FS, H, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
@@ -15,6 +16,8 @@ import { FS, H, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
  */
 const AFTER_FORK = 200;
 const HERO_SPEED = 0.1; // px/мс
+/** Растворение прежнего места при входе в новое (мс). */
+const PLACE_FADE = { delay: 350, duration: 1400 };
 const FORK_CARD_W = 172;
 const FORK_CARD_H = 132;
 
@@ -37,6 +40,10 @@ export class WalkScene extends Phaser.Scene {
   private forkOpen = false;
   private dStart = 0;
   private dEnd = 0;
+  private tStart = 0;
+  private tEnd = 0;
+  private place = 0;
+  private oldLayers: ReturnType<typeof backdrop> | null = null;
   private progressFill!: Phaser.GameObjects.Rectangle;
   private lantern!: Phaser.GameObjects.Image;
 
@@ -51,7 +58,15 @@ export class WalkScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300);
     this.dStart = game.darknessAt(game.node - 1);
     this.dEnd = game.darkness;
+    this.place = game.place;
+    // тинты персонажей — по darkness, зажатому в диапазон места
+    this.tStart = placeDarkness(this.place, this.dStart);
+    this.tEnd = placeDarkness(this.place, this.dEnd);
     Sound.startMusic(this.dStart);
+    const placeDepth = this.place / Math.max(1, ROUTE_PLACES.names.length - 1);
+    const newPlace = game.node > 0 && game.prevPlace !== this.place;
+    if (newPlace) Sound.placeArrive(placeDepth);
+    else Sound.setPlaceTone(placeDepth);
 
     const fork = game.needsChoice;
     if (!fork && game.choice < 0) game.choose(game.options[0]);
@@ -63,19 +78,30 @@ export class WalkScene extends Phaser.Scene {
     const worldW = this.poiX + 70;
 
     const groundY = 300;
-    this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7 });
+    this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: this.place });
+    this.oldLayers = null;
+    if (newPlace) {
+      // Плавная смена места: прежнее место поверх нового растворяется в первые секунды пути
+      let old!: ReturnType<typeof backdrop>;
+      const objs = collectAdded(this, () => (old = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: game.prevPlace })));
+      this.oldLayers = old;
+      this.tweens.add({
+        targets: objs, alpha: 0, delay: PLACE_FADE.delay, duration: PLACE_FADE.duration, ease: 'Sine.easeInOut',
+        onComplete: () => { objs.forEach((g) => g.destroy()); this.oldLayers = null; },
+      });
+    }
     // Плавное потемнение по ходу сегмента
     this.shade = this.add.rectangle(0, 0, W, H, 0x0a0614, 0).setOrigin(0).setScrollFactor(0);
 
     if (fork) {
       // Указатель развилки на обочине
-      const sign = this.add.image(this.forkX + 44, 352, 'poi-sign').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.dEnd));
+      const sign = this.add.image(this.forkX + 44, 352, 'poi-sign').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.tEnd));
       txt(this, sign.x, 352 - sign.displayHeight - 12, STR.forkTitle, FS.body, '#fff4d0').setStroke('#000000', 2);
     } else this.buildPoi(game.current);
 
     this.lantern = this.add.image(60, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc060).setScale(1.6).setAlpha(0.35 + this.dStart * 0.4);
     this.tweens.add({ targets: this.lantern, scale: 1.75, duration: 160, yoyo: true, repeat: -1, repeatDelay: 90 });
-    this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.dStart));
+    this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.tStart));
     this.cameras.main.setBounds(0, 0, worldW, H);
     this.cameras.main.startFollow(this.hero, true, 0.15, 0.15, -80, 0);
 
@@ -83,6 +109,11 @@ export class WalkScene extends Phaser.Scene {
     topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
     const hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
     this.tweens.add({ targets: hint, alpha: 0, delay: 3500, duration: 800 });
+    if (newPlace) {
+      // Подпись нового места
+      const cap = txt(this, W / 2, 96, ROUTE_PLACES.names[this.place] ?? '', FS.title, '#fff4d0').setStroke('#000000', 3).setScrollFactor(0).setAlpha(0);
+      this.tweens.add({ targets: cap, alpha: 1, delay: PLACE_FADE.delay, duration: 500, hold: 1600, yoyo: true, onComplete: () => cap.destroy() });
+    }
 
     // Прогресс-бар сегмента
     this.add.rectangle(W / 2, 62, 300, 6, 0x000000, 0.5).setScrollFactor(0);
@@ -107,7 +138,7 @@ export class WalkScene extends Phaser.Scene {
   private buildPoi(node: RouteNode): void {
     const sprite = this.poiSprite(node);
     const poiImg = this.add.image(this.poiX, 352, sprite).setOrigin(0.5, 1).setScale(sprite === 'poi-tavern' ? 3 : 2);
-    poiImg.setTint(ambientTint(this.dEnd));
+    poiImg.setTint(ambientTint(this.tEnd));
     const poiGlow = this.add.image(this.poiX, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(node.type === 'enemy' ? 0xff4040 : 0xffc060).setScale(2.4).setAlpha(0.5);
     this.tweens.add({ targets: poiGlow, alpha: 0.3, scale: 2.7, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const name = node.type === 'event' ? ROUTE_CFG.poi.event.name : this.nodeName(node);
@@ -135,6 +166,7 @@ export class WalkScene extends Phaser.Scene {
     }
 
     this.layers.update(this.cameras.main.scrollX, this.time.now);
+    this.oldLayers?.update(this.cameras.main.scrollX, this.time.now);
     this.lantern.setPosition(this.hero.x + (this.hero.flipX ? -14 : 14), this.hero.y - 16);
     const frac = this.hero.x / this.poiX;
     this.progressFill.width = Math.max(1, 298 * frac);
@@ -210,6 +242,8 @@ export class WalkScene extends Phaser.Scene {
     this.arrived = true;
     Sound.startMusic(this.dEnd);
     const node = game.current;
+    // Текстуры фона боя — пока герой стоит у точки (вход в бой без рывка)
+    if (node.type === 'enemy') preloadBattlePlace(this, this.place, game.darkness, BATTLE_TABLE_TOP);
     this.time.delayedCall(250, () => {
       if (node.type === 'enemy') fadeTo(this, 'Battle');
       else fadeTo(this, 'Encounter');

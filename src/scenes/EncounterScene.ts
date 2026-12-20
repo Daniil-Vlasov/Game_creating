@@ -11,6 +11,7 @@ import { backdrop } from '../ui/views';
 import { FS, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
 import { ambientTint, type Scenery } from '../visual/scenery';
+import { placeDarkness } from '../visual/places';
 
 /** Итог визита за стол холдема (PokerScene → Encounter). */
 export interface PokerReturn {
@@ -43,7 +44,7 @@ export class EncounterScene extends Phaser.Scene {
     const poker = data?.poker;
     if (data) delete data.poker;
     const d = game.darkness;
-    this.scenery = backdrop(this, d, 300, { seed: 3 + game.node * 5 });
+    this.scenery = backdrop(this, d, 300, { seed: 3 + game.node * 5, place: game.place });
     const node = game.current;
     if (isTavern(node)) Sound.playTheme('tavern', d);
     else Sound.startMusic(d);
@@ -51,9 +52,9 @@ export class EncounterScene extends Phaser.Scene {
     const scale = sprite === 'poi-tavern' ? 4 : 3;
     const glow = this.add.image(W / 2 + 205, 320, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(3.2).setAlpha(0.45);
     this.tweens.add({ targets: glow, scale: 3.5, alpha: 0.35, duration: 180, yoyo: true, repeat: -1, repeatDelay: 80 });
-    const poi = this.add.image(W / 2 + 205, 352, sprite).setOrigin(0.5, 1).setScale(scale).setTint(ambientTint(d * 0.5));
+    const poi = this.add.image(W / 2 + 205, 352, sprite).setOrigin(0.5, 1).setScale(scale).setTint(ambientTint(placeDarkness(game.place, d) * 0.5));
     if (node.type === 'campfire') this.tweens.add({ targets: poi, scaleY: scale * 1.06, duration: 300, yoyo: true, repeat: -1 });
-    this.add.image(W / 2 - 230, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(d));
+    this.add.image(W / 2 - 230, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(placeDarkness(game.place, d)));
     this.refreshBar = topBar(this, node.type === 'campfire' ? STR.campfireTitle : eventById((node as { id: string }).id).title);
     this.layer = this.add.container(0, 0);
 
