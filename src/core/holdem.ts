@@ -22,7 +22,7 @@ export interface HTable {
   title: string; chipsPerGold: number; sb: number; bb: number; minBuyIn: number; maxBuyIn: number;
   maxHands: number; seats: { opp: string; stack: number }[];
 }
-export interface HOpponent { name: string; portrait: string; style: string }
+export interface HOpponent { name: string; portrait: string; style: string; trophy?: string }
 
 export interface HPlayer {
   seat: number;
@@ -71,7 +71,7 @@ export interface HandState {
 
 // ---------- данные ----------
 interface HoldemData {
-  rules: { burn: boolean; minBetBB: number };
+  rules: { burn: boolean; minBetBB: number; profitMult?: number };
   tables: Record<string, HTable>;
   opponents: Record<string, HOpponent>;
   preflop: {
@@ -511,10 +511,24 @@ export function buyIn(tableId: string, gold: number): CashIn {
   const chips = g * t.chipsPerGold;
   return { canSit: true, buyInGold: g, chips, stackBB: chips / t.bb, goldLeft: gold - g };
 }
-export function cashOut(tableId: string, chips: number): { gold: number; tip: number } {
+export interface CashOut { gold: number; base: number; profit: number; tip: number }
+/** v0.8: выплата = бай-ин + profitMult × чистый выигрыш; при проигрыше — остаток ×1 (economy-v0.8.md §2.1). */
+export function cashOut(tableId: string, chips: number, buyInGold: number): CashOut {
   const t = HOLDEM.tables[tableId];
-  const gold = Math.floor(chips / t.chipsPerGold);
-  return { gold, tip: chips - gold * t.chipsPerGold };
+  const mult = HOLDEM.rules.profitMult ?? 1;
+  const base = Math.floor(chips / t.chipsPerGold);
+  const profit = Math.max(0, base - buyInGold);
+  const gold = profit > 0 ? buyInGold + Math.floor(mult * profit) : base;
+  return { gold, base, profit, tip: chips - base * t.chipsPerGold };
+}
+/** Трофеи: тип пака каждого выбитого соперника (стек 0), по порядку мест. */
+export function visitTrophies(v: Visit): string[] {
+  const out: string[] = [];
+  v.table.seats.forEach((s, i) => {
+    const tr = HOLDEM.opponents[s.opp].trophy;
+    if (v.stacks[i + 1] === 0 && tr) out.push(tr);
+  });
+  return out;
 }
 
 export type VisitEnd = 'busted' | 'empty' | 'closed' | null;

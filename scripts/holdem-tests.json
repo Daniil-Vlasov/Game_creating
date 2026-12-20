@@ -1886,7 +1886,8 @@
    "cashOutChips": 57,
    "expect": {
     "gold": 5
-   }
+   },
+   "buyInGold": 5
   },
   {
    "id": "C06",
@@ -1905,6 +1906,38 @@
    "cashOutChips": 9,
    "expect": {
     "gold": 0
+   },
+   "buyInGold": 2
+  },
+  {
+   "id": "C08",
+   "table": "wagoner",
+   "cashOutChips": 57,
+   "buyInGold": 4,
+   "expect": {
+    "gold": 6,
+    "base": 5,
+    "profit": 1,
+    "tip": 7
+   }
+  },
+  {
+   "id": "C09",
+   "table": "wagoner",
+   "cashOutChips": 57,
+   "buyInGold": 10,
+   "expect": {
+    "gold": 5,
+    "profit": 0
+   }
+  },
+  {
+   "id": "C10",
+   "table": "seer",
+   "cashOutChips": 400,
+   "buyInGold": 20,
+   "expect": {
+    "gold": 60
    }
   }
  ],

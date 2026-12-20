@@ -5,8 +5,11 @@ import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import {
   HOLDEM, act, aiDecide, bestFive, best7, buyIn, cashOut, createVisit, endHand, handName, legal, positionName, potTotal,
-  startHand, type HAction, type HEvent, type HandState, type Visit,
+  startHand, visitTrophies, type HAction, type HEvent, type HandState, type Visit,
 } from '../core/holdem';
+import { openPackCards, packAvailable } from '../core/economy';
+import { ECONOMY } from '../core/data';
+import { openPackOverlay } from '../ui/packOverlay';
 import { openCombosOverlay, opponentPortrait, playingCard, type PlayingCardView, type Portrait } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
@@ -660,18 +663,42 @@ export class PokerScene extends Phaser.Scene {
     const v = this.v!;
     this.clearRow();
     const chips = v.stacks[0];
-    const co = cashOut(this.tableId, chips);
+    const co = cashOut(this.tableId, chips, this.buyInGold);
     this.payout = reason === 'busted' ? 0 : co.gold;
     const net = this.payout - this.buyInGold;
     const why = reason === 'busted' ? P.busted : reason === 'empty' ? P.tableEmpty : reason === 'closed' ? P.closed : '';
-    const ex = reason === 'busted' ? '' : co.tip > 0 ? fmt(P.cashOut, { g: co.gold, m: co.tip }) : fmt(P.cashOutEven, { g: co.gold });
+    const k = HOLDEM.rules.profitMult ?? 1;
+    const tip = co.tip > 0 ? `\n${fmt(P.cashOutTip, { m: co.tip })}` : '';
+    const ex = reason === 'busted' ? ''
+      : co.gold > co.base ? `${fmt(P.cashOutProfit, { b: this.buyInGold, k, p: co.profit, g: co.gold })}${tip}`
+      : co.tip > 0 ? fmt(P.cashOut, { g: co.gold, m: co.tip }) : fmt(P.cashOutEven, { g: co.gold });
     const sum = net > 0 ? fmt(P.summaryWin, { v: net }) : net < 0 ? fmt(P.summaryLose, { v: -net }) : P.summaryEven;
     const quip = this.voice(1, net > 0 ? 'win' : 'lose');
+    const trophies = this.trophyPacks(v);
+    const tr = trophies.map((t) => fmt(P.trophy, { name: HOLDEM.opponents[t.opp].name, pack: t.pack.name })).join('\n');
     this.status.setText('');
-    this.panelText([why, ex, sum, quip]);
+    this.panelText([why, ex, sum, tr, quip]);
     game.gold += this.payout;
     this.refreshBar();
-    this.setRow([{ label: STR.ok, on: () => this.exit(), w: 120 }]);
+    this.setRow([{ label: STR.ok, on: () => this.runTrophies(trophies), w: 120 }]);
+  }
+
+  /** Трофеи v0.8: выбитый соперник → бесплатный пак его типа (poker.json → opponents.trophy). */
+  private trophyPacks(v: Visit): { opp: string; pack: (typeof ECONOMY.packs)[number] }[] {
+    const ids = visitTrophies(v);
+    const opps = v.table.seats.filter((s, i) => v.stacks[i + 1] === 0 && HOLDEM.opponents[s.opp].trophy).map((s) => s.opp);
+    return ids.map((id, i) => ({ opp: opps[i], pack: ECONOMY.packs.find((p) => p.id === id)! }))
+      .filter((t) => t.pack && packAvailable(game, t.pack));
+  }
+
+  private runTrophies(list: { opp: string; pack: (typeof ECONOMY.packs)[number] }[]): void {
+    const t = list.shift();
+    if (!t) { this.exit(); return; }
+    this.clearRow();
+    this.closePanel();
+    Sound.pokerTrophy();
+    const offer = { pack: { ...t.pack, price: 0 }, cards: openPackCards(game, t.pack, Math.random) };
+    this.wait(500, () => openPackOverlay(this, offer, () => this.runTrophies(list)));
   }
 
   private exit(): void {
