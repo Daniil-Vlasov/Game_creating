@@ -262,6 +262,8 @@ export function playMasteryScroll(scene: Phaser.Scene, fire: ScrollFire, x: numb
   open(0);
   const top = -PAPER_H / 2;
   const title = o.makeText(0, top + 15 * S, o.title, 16, '#4a1a0c');
+  // длинное имя трека («Чистая стихия · Защита») не влезает между валиками кеглем 16 — тогда 8
+  if (title.width > (168 - 24) * S) title.setFontSize(8);
   const lvl = o.makeText(0, top + 33 * S, o.levelText, 16, '#7a2a10');
   ink.add([title, lvl]);
   const pips: Phaser.GameObjects.Image[] = [];

@@ -204,7 +204,7 @@ export class BattleScene extends Phaser.Scene {
     this.refreshBar = topBar(this, e.name);
 
     // Сборка делится на кадры под fadeIn (экран ещё тёмный): ни один кадр входа в бой не несёт всю цену create().
-    // Кадр 0 — фон, герой, враг, стол; 1 — заклинания и колонка врага; 2 — панель подсчёта и кнопки; 3 — рука и старт боя.
+    // Кадр 0 — фон, герой, враг, стол; 1 — заклинания и колонка врага; 2 — панель подсчёта и кнопки; 3 — рука; 4 — старт боя.
     this.nextFrame(() => {
       this.buildTopUi();
       this.nextFrame(() => {
@@ -326,14 +326,16 @@ export class BattleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.off('pointerdown', this.onTapSpeedUp, this));
   }
 
-  /** Кадр 3 сборки: рука и начало боя (вступительные события). */
+  /** Кадр 3 сборки: раздача руки; кадр 4 — числа на панелях и начало боя (вступительные события). */
   private begin(): void {
     const start = this.b.start();
     this.shownShield = this.b.heroShield;
     this.syncHand();
-    this.refreshUi();
-    this.updatePreview();
-    void this.runEvents(start).then(() => this.afterEvents());
+    this.nextFrame(() => {
+      this.refreshUi();
+      this.updatePreview();
+      void this.runEvents(start).then(() => this.afterEvents());
+    });
   }
 
   update(time: number): void {

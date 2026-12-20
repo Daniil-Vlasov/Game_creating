@@ -6,7 +6,7 @@ import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
 import { addVignette, buildScenery, placeSteps, type Scenery } from '../visual/scenery';
 import { CARD_H, CARD_LAYOUT, CARD_W, MINI_H, MINI_W, SLOT, slotFrameTexture } from '../visual/textures';
-import { FS, type PixText, W, txt } from './widgets';
+import { FS, type PixText, W, pixSafe, txt } from './widgets';
 
 export interface CardView extends Phaser.GameObjects.Container {
   card: Card;
@@ -45,6 +45,23 @@ function inkCentered(t: PixText, cx: number, size: number): PixText {
 }
 
 /**
+ * Неизменная подпись карты (стихия, имя руны), центрированная по чернилам, — картинкой из кэша текстур:
+ * Text = свой canvas и GPU-текстура на каждую карту (рука из 8 карт — 16 лишних Text при входе в бой),
+ * а пикселей у подписи столько же, сколько у Text с тем же стилем. Текстура рисуется один раз на строку/кегль/цвет.
+ */
+function bakedText(scene: Phaser.Scene, cx: number, y: number, s: string, size: number, color: string): Phaser.GameObjects.Image {
+  const key = `ptxt-${size}-${color}-${s}`;
+  if (!scene.textures.exists(key)) {
+    const t = txt(scene, 0, 0, s, size, color);
+    const tex = scene.textures.createCanvas(key, t.canvas.width, t.canvas.height);
+    tex?.getContext().drawImage(t.canvas, 0, 0);
+    tex?.refresh();
+    t.destroy();
+  }
+  return scene.add.image(cx + inkShift(pixSafe(s), size), y, key);
+}
+
+/**
  * Руна-карта 56×84 (иерархия: Сила → стихия → имя):
  * крупная Сила (16 px) на плашке цвета стихии, гнездо с иконкой стихии и знаком Атака/Щит,
  * подпись стихии цветом стихии, зона свойства (v0.4), имя руны на тёмной ленте.
@@ -65,10 +82,10 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   const setPower = powerText.setText.bind(powerText);
   powerText.setText = (v: string | string[]) => { setPower(v); powerText.x = -CARD_W / 2 + 7 - inkLeft(powerText.text, FS.title); return powerText; };
   powerText.setText(String(card.power));
-  const caption = inkCentered(txt(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10'), 0, FS.body);
+  const caption = bakedText(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10');
   const propText = inkCentered(txt(scene, 0, top + L.propY, '', FS.body, '#c2b296'), 0, FS.body).setVisible(false);
   const runeName = runeByRank(card.rank)?.name ?? STR.runeFallback;
-  const name = inkCentered(txt(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#f2dfb8'), 0, FS.body);
+  const name = bakedText(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#f2dfb8');
   // Камень энергии (v0.4): посажен на правую оправу (центр в 47 px от левого края) — не теснит двузначную Силу
   const costGem = scene.add.container(CARD_W / 2 - 9, top + L.headerTop + L.headerH / 2).setVisible(false);
   costGem.add([scene.add.image(0, 0, 'card-cost-gem'), txt(scene, 1, 1, '', FS.body, '#ffffff').setStroke('#0a1a34', 2)]);
