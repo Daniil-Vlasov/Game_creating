@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
-import { Pix, canvasTexture, mapTexture, pixelTexture } from './pixelArt';
-import { CARD_BACK, CARD_GEM, CARD_GEM_PAL, cardFaceMap, miniFaceMap } from './cardMaps';
+import { Pix, canvasTexture, pixelTexture } from './pixelArt';
 import { battleSprites } from './battleSprites';
 import { pokerSprites } from './pokerSprites';
-import { shade } from './palette';
+import { CARD_COLORS, lerpColor, shade } from './palette';
 import type { Raster } from './spriteKit';
 import { SPELL_ICONS } from './spellIcons';
 import { registerArtV07 } from './packFx';
@@ -25,30 +24,12 @@ export const MINI_H = 52;
 export const SLOT = 40;
 /** Раскладка лица карты (координаты от верхнего левого угла текстуры). */
 export const CARD_LAYOUT = {
-  headerTop: 4, headerH: 16, // плашка Силы
-  socketY: 36, socketR: 16, // медальон стихии 32×32
-  captionY: 59, // (подпись стихии снята: стихию называет медальон)
-  propY: 59, // свойство руны — на светлой полосе
-  ribbonTop: 68, ribbonH: 12, // лента имени
+  headerTop: 4, headerH: 18, // плашка Силы
+  socketY: 35, socketR: 11, // гнездо иконки стихии
+  captionY: 52, // подпись стихии
+  propY: 62, // зона «свойства руны» (v0.4)
+  ribbonTop: 69, ribbonH: 12, // лента имени
 };
-/** Масштаб пикселя арта руны на экране (как у меток и костра). */
-export const CARD_SCALE = 2;
-/** Камень цены в энергии: центр относительно центра карты. */
-export const CARD_GEM_XY = { x: 16, y: -30 };
-const RUNE_COMMON = 0xa8b0b8;
-
-/** Лицо руны стихии el в оправе редкости (ключ card-<el> у обычной, card-<el>-<rarity> у остальных). */
-export function runeFaceTex(scene: Phaser.Scene, el: string, rarity: string, color: number): string {
-  const key = rarity === 'common' ? `card-${el}` : `card-${el}-${rarity}`;
-  if (!scene.textures.exists(key)) { const m = cardFaceMap(el, color); mapTexture(scene, key, m.rows, m.pal); }
-  return key;
-}
-/** Мини-руна (40×52 на экране). */
-export function runeMiniTex(scene: Phaser.Scene, el: string, rarity: string, color: number): string {
-  const key = rarity === 'common' ? `card-mini-${el}` : `card-mini-${el}-${rarity}`;
-  if (!scene.textures.exists(key)) { const m = miniFaceMap(el, color); mapTexture(scene, key, m.rows, m.pal); }
-  return key;
-}
 
 const SPRITE = { outline: true, shading: true };
 
@@ -205,13 +186,11 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
   pixelTexture(scene, 'crow-0', ['a.....a', '.a...a.', '..aaa..', '...a...'], { a: '#1a1018' });
   pixelTexture(scene, 'crow-1', ['..aaa..', '.a.a.a.', 'a.....a'], { a: '#1a1018' });
 
-  // арт v2: руны — карты пикселей 28×42 / 20×26 в ×2 (cardMaps.ts); оправа обычной редкости
   for (const el of Object.keys(ELEMENT_COLOR)) {
-    runeFaceTex(scene, el, 'common', RUNE_COMMON);
-    runeMiniTex(scene, el, 'common', RUNE_COMMON);
+    cardFace(scene, `card-${el}`, ELEMENT_COLOR[el]);
+    miniCardFace(scene, `card-mini-${el}`, ELEMENT_COLOR[el]);
   }
-  mapTexture(scene, 'card-back', CARD_BACK.rows, CARD_BACK.pal);
-  mapTexture(scene, 'card-gem', CARD_GEM, CARD_GEM_PAL);
+  cardBack(scene);
 
   canvasTexture(scene, 'card-glow', CARD_W + 8, CARD_H + 8, (p) => {
     for (let y = 0; y < CARD_H + 8; y++) for (let x = 0; x < CARD_W + 8; x++) {
@@ -259,6 +238,152 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
   });
 }
 
+/** «Огонь и камень» (v0.8): палитра каменной таблички. */
+const STONE = { outline: 0x120a0e, rim: 0x6e6458, face: 0xb2a690, faceLight: 0xc8bca4, faceDark: 0x8e8270, groove: 0x3a3028, chip: 0x5a5046, moss: 0x4a5a34 };
+
+/** Силуэт таблички со сколами: true — внутри. Сколы детерминированы (по ключу стихии). */
+function tabletMask(W: number, H: number, salt: number): (x: number, y: number) => boolean {
+  const chips: [number, number, number][] = [
+    [Math.floor(W * 0.3 + (salt % 7)), 0, 2], [W - 1, Math.floor(H * 0.45 + (salt % 5)), 2], [0, Math.floor(H * 0.7 - (salt % 6)), 1], [Math.floor(W * 0.62 - (salt % 4)), H - 1, 2],
+  ];
+  return (x, y) => {
+    // срезанные углы (3 px) — каменный блок, а не карта
+    const cx = Math.min(x, W - 1 - x), cy = Math.min(y, H - 1 - y);
+    if (cx + cy < 3) return false;
+    for (const [qx, qy, r] of chips) if (Math.abs(x - qx) + Math.abs(y - qy) < r) return false;
+    return true;
+  };
+}
+
+/** Каменная табличка: контур со сколами, фаска, фактура, трещины. Возвращает маску. */
+function stoneTablet(p: Pix, W: number, H: number, tint: number, salt: number): (x: number, y: number) => boolean {
+  const inside = tabletMask(W, H, salt);
+  const face = lerpColor(STONE.face, tint, 0.14), faceL = lerpColor(STONE.faceLight, tint, 0.1), faceD = lerpColor(STONE.faceDark, tint, 0.16);
+  const rim = lerpColor(STONE.rim, tint, 0.12);
+  let h = salt * 2654435761;
+  const noise = () => ((h = (h ^ (h << 13)) >>> 0, h = (h ^ (h >>> 17)) >>> 0, h = (h ^ (h << 5)) >>> 0) % 1000) / 1000;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!inside(x, y)) continue;
+    const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
+    if (edge) { p.px(x, y, STONE.outline); continue; }
+    const e2 = !inside(x - 2, y) || !inside(x, y - 2) ? 'tl' : !inside(x + 2, y) || !inside(x, y + 2) ? 'br' : '';
+    let c: number;
+    if (e2 === 'tl') c = shade(rim, 0.35);
+    else if (e2 === 'br') c = shade(rim, -0.3);
+    else if (x < 4 || y < 4 || x > W - 5 || y > H - 5) c = (x + y) % 5 === 0 ? shade(rim, -0.12) : rim;
+    else {
+      const n = noise();
+      c = n < 0.12 ? faceD : n > 0.9 ? faceL : face;
+      if (Pix.bayer(x, y) < (y / H) * 0.35) c = lerpColor(c, faceD, 0.5);
+    }
+    p.px(x, y, c);
+  }
+  // внутренняя рамка-желобок (вырезанная кромка лица)
+  for (let x = 4; x < W - 4; x++) { p.px(x, 4, STONE.groove); p.px(x, 5, shade(face, -0.2)); p.px(x, H - 5, shade(face, 0.25)); }
+  for (let y = 4; y < H - 4; y++) { p.px(4, y, STONE.groove); p.px(5, y, shade(face, -0.15)); p.px(W - 5, y, shade(face, 0.2)); }
+  // трещины с подсвеченной кромкой
+  const crack = (x: number, y: number, dx: number, len: number) => {
+    let cx = x, cy = y;
+    for (let i = 0; i < len; i++) {
+      if (inside(cx, cy)) { p.px(cx, cy, STONE.groove); p.px(cx + 1, cy, shade(face, 0.2), 0.7); }
+      cy++; if (i % 2 === 1) cx += dx;
+    }
+  };
+  crack(W - 9 - (salt % 4), 0, -1, 6 + (salt % 3));
+  crack(2 + (salt % 3), H - 10, 1, 7);
+  // лишайник в нижних углах — тень с первых шагов
+  for (const [x, y] of [[3, H - 6], [4, H - 5], [3, H - 5], [W - 5, H - 4], [W - 4, H - 6]]) if (inside(x, y)) p.px(x, y, STONE.moss);
+  return inside;
+}
+
+/** Вырезанный в камне прямоугольник (тень сверху-слева, блик снизу-справа). */
+function carveRect(p: Pix, x: number, y: number, w: number, h: number): void {
+  p.rect(x, y, w, 1, STONE.outline); p.rect(x, y, 1, h, STONE.outline);
+  p.rect(x + 1, y + h - 1, w - 1, 1, shade(STONE.faceLight, 0.2)); p.rect(x + w - 1, y + 1, 1, h - 1, shade(STONE.faceLight, 0.15));
+}
+
+/** Плашка Силы: вкладыш из «раскалённой» эмали цвета стихии, утопленный в камень. */
+function powerPlaque(p: Pix, x: number, y: number, w: number, h: number, elColor: number): void {
+  carveRect(p, x - 1, y - 1, w + 2, h + 2);
+  const hdr = lerpColor(elColor, 0x1a1010, 0.18);
+  p.ditherV(x, y, w, h, shade(hdr, 0.1), shade(hdr, -0.3));
+  p.rect(x, y, w, 1, shade(elColor, 0.35));
+  p.rect(x, y + 1, w, 1, shade(hdr, 0.2), 0.6);
+  // жилки свечения по краю (стихия «просвечивает» сквозь камень)
+  for (let i = 0; i < w; i += 3) p.px(x + i, y + h - 1, shade(elColor, 0.15), 0.8);
+}
+
+/** Гнездо знака: круглая выемка, внутри — свечение стихии, вокруг — вырезанные лучи. */
+function runeSocket(p: Pix, cx: number, cy: number, r: number, elColor: number, outerRays = true): void {
+  const glowHot = shade(elColor, 0.45);
+  // ореол свечения на камне вокруг гнезда
+  for (let y = -r - 6; y <= r + 6; y++) for (let x = -r - 6; x <= r + 6; x++) {
+    const d = Math.hypot(x + 0.5, y + 0.5);
+    if (d > r + 1 && d < r + 6 && Pix.bayer(cx + x, cy + y) < (1 - (d - r - 1) / 5) * 0.45) p.px(cx + x, cy + y, elColor, 0.35);
+  }
+  for (let y = -r - 2; y <= r + 2; y++) for (let x = -r - 2; x <= r + 2; x++) {
+    const d = Math.hypot(x + 0.5, y + 0.5);
+    const px = cx + x, py = cy + y;
+    if (d < r) {
+      // дно выемки: тёмный камень + свечение от центра
+      const k = 1 - d / r;
+      let c = lerpColor(0x1c1418, lerpColor(elColor, 0x1c1418, 0.35), Math.min(1, k * 1.6));
+      if (Pix.bayer(px, py) < k * 0.6) c = lerpColor(c, glowHot, 0.35);
+      if (y < 0 && d > r - 2) c = 0x0c080a; // внутренняя тень у верхней кромки
+      p.px(px, py, c);
+    } else if (d < r + 1) p.px(px, py, y < 0 ? STONE.outline : shade(STONE.faceLight, 0.25));
+    else if (d < r + 2 && y > 0) p.px(px, py, shade(STONE.faceLight, 0.1), 0.6);
+  }
+  if (!outerRays) return;
+  // вырезанные лучи-насечки, светятся цветом стихии
+  for (let a = 0; a < 8; a++) {
+    const t = (a / 8) * Math.PI * 2 + Math.PI / 8;
+    const len = a % 2 === 0 ? 3 : 2;
+    for (let k = 0; k < len; k++) {
+      const px = Math.round(cx - 0.5 + Math.cos(t) * (r + 3 + k)), py = Math.round(cy - 0.5 + Math.sin(t) * (r + 3 + k));
+      p.px(px, py, STONE.groove);
+      p.px(px, py, elColor, 0.55);
+    }
+  }
+}
+
+/**
+ * Лицевая сторона руны 56×84 — каменная табличка «Огонь и камень» (v0.8). Раскладка CARD_LAYOUT прежняя:
+ * эмалевая плашка Силы цвета стихии → гнездо со светящимся знаком → подпись стихии на светлом камне →
+ * вырезанная строка свойства → тёмная сланцевая лента имени. Текст рисует ui/views.ts.
+ */
+function cardFace(scene: Phaser.Scene, key: string, elColor: number): void {
+  canvasTexture(scene, key, CARD_W, CARD_H, (p) => {
+    const W = CARD_W, H = CARD_H, L = CARD_LAYOUT;
+    stoneTablet(p, W, H, elColor, key.length * 7 + elColor % 97);
+    powerPlaque(p, 6, L.headerTop + 2, W - 12, L.headerH - 2, elColor);
+    runeSocket(p, W / 2, L.socketY, L.socketR, elColor);
+    // светлая шлифованная полоса под подписью стихии (контраст тёмных чернил)
+    p.rect(8, L.captionY - 5, W - 16, 9, shade(STONE.faceLight, 0.12), 0.55);
+    // строка свойства: двойной вырезанный желобок
+    p.rect(8, L.propY - 6, W - 16, 1, STONE.groove); p.rect(8, L.propY - 5, W - 16, 1, shade(STONE.faceLight, 0.2));
+    p.rect(8, L.propY + 5, W - 16, 1, STONE.groove); p.rect(8, L.propY + 6, W - 16, 1, shade(STONE.faceLight, 0.2));
+    // лента имени: утопленная сланцевая вставка
+    const rib = lerpColor(lerpColor(elColor, 0x2a1a14, 0.55), 0x14100e, 0.45);
+    carveRect(p, 5, L.ribbonTop - 1, W - 10, L.ribbonH + 2);
+    p.rect(6, L.ribbonTop, W - 12, L.ribbonH, rib);
+    p.rect(6, L.ribbonTop, W - 12, 1, shade(rib, 0.25));
+    p.rect(6, L.ribbonTop + L.ribbonH - 1, W - 12, 1, shade(rib, -0.3));
+    // угольки-заклёпки по углам ленты
+    for (const x of [7, W - 8]) { p.px(x, L.ribbonTop + 5, shade(elColor, 0.3)); p.px(x, L.ribbonTop + 6, elColor); }
+  });
+}
+
+/** Мини-руна 40×52 для выбора из колоды: та же табличка, плашка Силы + гнездо знака (текст рисует ui/views.ts). */
+function miniCardFace(scene: Phaser.Scene, key: string, elColor: number): void {
+  canvasTexture(scene, key, MINI_W, MINI_H, (p) => {
+    const W = MINI_W;
+    stoneTablet(p, W, MINI_H, elColor, key.length * 5 + elColor % 89);
+    powerPlaque(p, 6, 6, W - 12, 17, elColor);
+    runeSocket(p, W / 2, 37, 9, elColor, false);
+  });
+}
+
 /** Рамка редкости для слота заклинания (2 px цвета редкости + светлые уголки). Кэш по цвету. */
 export function slotFrameTexture(scene: Phaser.Scene, color: number): string {
   const key = `slot-frame-${color.toString(16)}`;
@@ -272,6 +397,27 @@ export function slotFrameTexture(scene: Phaser.Scene, color: number): string {
     for (const [x, y] of [[2, 2], [n - 4, 2], [2, n - 4], [n - 4, n - 4]]) p.rect(x, y, 2, 2, shade(color, 0.6));
   });
   return key;
+}
+
+function cardBack(scene: Phaser.Scene): void {
+  canvasTexture(scene, 'card-back', CARD_W, CARD_H, (p) => {
+    const W = CARD_W, H = CARD_H;
+    // тёмная базальтовая табличка с вырезанным гербом тропы (полумесяц и глаз), прожилки тлеющих углей
+    stoneTablet(p, W, H, 0x3a2440, 77);
+    for (let y = 6; y < H - 6; y++) for (let x = 6; x < W - 6; x++) {
+      const c = lerpColor(0x2e2630, 0x4a2a44, Pix.bayer(x, y) < y / H ? 0.6 : 0.2);
+      p.px(x, y, c);
+    }
+    for (let y = 8; y < H - 8; y += 4) for (let x = 8 + ((y / 4) % 2) * 2; x < W - 8; x += 4) p.px(x, y, 0x241c26);
+    const cx = W / 2, cy = H / 2;
+    p.circle(cx, cy, 11, STONE.outline);
+    p.circle(cx, cy, 10, CARD_COLORS.goldDark);
+    p.circle(cx, cy, 9, CARD_COLORS.gold);
+    p.circle(cx + 3, cy - 2, 9, 0x2e2630);
+    p.circle(cx - 4, cy + 2, 2, 0xffe8a0);
+    // тлеющие прожилки
+    p.line(8, 12, 16, 20, 0xc0502a); p.line(W - 9, H - 14, W - 16, H - 22, 0xc0502a); p.px(16, 20, 0xffa040); p.px(W - 16, H - 22, 0xffa040);
+  });
 }
 
 /** Рамка панели нужного размера (кэш по ключу). light: пергамент + дерево; dark: сланец + фиолетовое железо. */

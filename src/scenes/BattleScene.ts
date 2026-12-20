@@ -19,7 +19,7 @@ import { uiPalette } from '../visual/palette';
 import { shadowTexture } from '../visual/battleScenery';
 import { placeDarkness } from '../visual/places';
 import { addVignette, ambientTint, type Scenery } from '../visual/scenery';
-import { CARD_H, CARD_SCALE, CARD_W, SLOT } from '../visual/textures';
+import { CARD_H, CARD_W, SLOT } from '../visual/textures';
 import { MarkRow, playExplosion } from '../visual/markArt';
 import { frameTexture } from '../visual/textures';
 
@@ -270,8 +270,8 @@ export class BattleScene extends Phaser.Scene {
     this.warnText = txt(this, W / 2, 222, '', FS.body, '#ff8a8a', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
 
     // Колода и кнопки: Переплавка (до Атаки), Пропустить фазу, Ударить / Защититься
-    this.add.image(36, HAND_Y - 4, 'card-back').setScale(CARD_SCALE);
-    this.deckText = txt(this, 36, HAND_Y + 46, '', FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.add.image(36, HAND_Y, 'card-back').setScale(0.8);
+    this.deckText = txt(this, 36, HAND_Y + 40, '', FS.body, '#fff4d0').setStroke('#000000', 2);
     this.reforgeBtn = button(this, 96, 380, 140, 28, STR.v2.reforge, () => this.onReforgeButton());
     this.skipBtn = button(this, 252, 380, 140, 28, STR.v2.skipPhase, () => void this.onSkip());
     this.confirmBtn = button(this, 470, 380, 176, 28, STR.v2.confirmAttack, () => void this.onConfirm());

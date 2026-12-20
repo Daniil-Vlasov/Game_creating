@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { RARITIES, STR, propById, runeByRank } from '../core/data';
+import { RARITIES, STR, elementById, isAttackElement, propById, runeByRank } from '../core/data';
 import type { Card, Rarity, SpellDef } from '../core/types';
 import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
 import { addVignette, buildScenery, type Scenery } from '../visual/scenery';
-import { CARD_GEM_XY, CARD_H, CARD_LAYOUT, CARD_SCALE, CARD_W, MINI_H, MINI_W, SLOT, runeFaceTex, runeMiniTex, slotFrameTexture } from '../visual/textures';
+import { CARD_H, CARD_LAYOUT, CARD_W, ELEMENT_ICON, MINI_H, MINI_W, SLOT, slotFrameTexture } from '../visual/textures';
 import { FS, type PixText, W, txt } from './widgets';
 
 export interface CardView extends Phaser.GameObjects.Container {
@@ -30,17 +30,19 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   const top = -CARD_H / 2;
   const c = scene.add.container(x, y) as CardView;
   const glow = scene.add.image(0, 0, 'card-glow').setVisible(false);
-  // арт v2: лицо — карта пикселей 28×42 в ×2; медальон стихии тот же, что метка на враге; оправа — цвет редкости
-  const rar = card.rarity ?? 'common';
-  const bg = scene.add.image(0, 0, runeFaceTex(scene, card.element, rar, rarityColor(rar))).setScale(CARD_SCALE);
-  const powerText = txt(scene, -CARD_W / 2 + 4, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 4);
-  const propText = txt(scene, 0, top + L.propY, '', FS.body, ELEMENT_INK[card.element] ?? '#3a2414').setVisible(false);
+  const bg = scene.add.image(0, 0, `card-${card.element}`);
+  const el = elementById(card.element);
+  const icon = scene.add.image(0, top + L.socketY, `icon-${ELEMENT_ICON[card.element]}`).setScale(2);
+  const aff = scene.add.image(16, top + L.socketY - 4, isAttackElement(card.element) ? 'icon-intent-attack' : 'icon-intent-block');
+  const powerText = txt(scene, -CARD_W / 2 + 6, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 2);
+  const caption = txt(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10');
+  const propText = txt(scene, 0, top + L.propY, '', FS.body, '#3a2414').setVisible(false);
   const runeName = runeByRank(card.rank)?.name ?? STR.runeFallback;
   const name = txt(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#fff0d4');
   // Камень энергии (v0.4): правый верх плашки
-  const costGem = scene.add.container(CARD_GEM_XY.x, CARD_GEM_XY.y).setVisible(false);
-  costGem.add([scene.add.image(0, 0, 'card-gem').setScale(CARD_SCALE), txt(scene, 1, 1, '', FS.body, '#ffffff').setStroke('#0e0a14', 2)]);
-  c.add([glow, bg, powerText, propText, name, costGem]);
+  const costGem = scene.add.container(CARD_W / 2 - 11, top + L.headerTop + L.headerH / 2).setVisible(false);
+  costGem.add([scene.add.circle(0, 0, 7, 0x1a0e0a), scene.add.circle(0, 0, 6, 0x4a9ad0), txt(scene, 0, 1, '', FS.body, '#ffffff')]);
+  c.add([glow, bg, icon, aff, powerText, caption, propText, name, costGem]);
   c.card = card;
   c.glow = glow;
   c.powerText = powerText;
@@ -48,11 +50,6 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   c.costGem = costGem;
   c.setSize(CARD_W, CARD_H);
   return c;
-}
-
-/** Цвет оправы редкости руны (spells.json → rarities.color). */
-function rarityColor(r: Rarity): number {
-  return Phaser.Display.Color.HexStringToColor(RARITIES[r]?.color ?? '#a8b0b8').color;
 }
 
 /** Короткое имя свойства руны для строки на карте (≤ 7 символов при 8 px). */
@@ -66,16 +63,16 @@ export function decorateCard(v: CardView, o: { cost: number; power: number; curs
   v.powerText.setText(String(o.power));
   v.propText.setText(propLabel(v.card.props[0])).setVisible(v.card.props.length > 0 && !o.cursed);
   v.costGem.setVisible(o.cost > 0);
-  const label = v.costGem.list[1] as PixText | undefined;
+  const label = v.costGem.list[2] as PixText | undefined;
   label?.setText(String(o.cost));
 }
 
 /** Мини-руна 40×52 (выбор руны из колоды): Сила 16 px + иконка стихии. */
 export function miniCardView(scene: Phaser.Scene, x: number, y: number, card: Card): Phaser.GameObjects.Container {
   const c = scene.add.container(x, y);
-  const rar = card.rarity ?? 'common';
-  c.add(scene.add.image(0, 0, runeMiniTex(scene, card.element, rar, rarityColor(rar))).setScale(CARD_SCALE));
-  c.add(txt(scene, 0, -MINI_H / 2 + 12, String(card.power), FS.title, '#fff6dc').setStroke('#1a0e0a', 4));
+  c.add(scene.add.image(0, 0, `card-mini-${card.element}`));
+  c.add(txt(scene, 0, -MINI_H / 2 + 15, String(card.power), FS.title, '#fff6dc').setStroke('#1a0e0a', 2));
+  c.add(scene.add.image(0, -MINI_H / 2 + 37, `icon-${ELEMENT_ICON[card.element]}`).setScale(2));
   c.setSize(MINI_W, MINI_H);
   return c;
 }
