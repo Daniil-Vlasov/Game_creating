@@ -56,7 +56,7 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   const glow = scene.add.image(0, 0, 'card-glow').setVisible(false);
   const bg = scene.add.image(0, 0, `card-${card.element}`);
   const el = elementById(card.element);
-  // знак стихии нарисован в текстуре гнезда (1:1); редкость — металл оправы (оверлей)
+  // знак стихии нарисован в текстуре гнезда (1:1); редкость — безель гнезда с камнями (оверлей), оправа — металл стихии
   const trimKey = `card-trim-${card.rarity ?? 'common'}`;
   const trim = scene.textures.exists(trimKey) ? [scene.add.image(0, 0, trimKey)] : [];
   const aff = scene.add.image(16, top + L.socketY - 4, isAttackElement(card.element) ? 'icon-intent-attack' : 'icon-intent-block');

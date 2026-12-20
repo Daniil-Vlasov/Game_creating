@@ -7,7 +7,7 @@ import { lerpColor, shade } from './palette';
  * Та же раскладка, что у прежней каменной таблички (CARD_LAYOUT): плашка Силы → гнездо знака → подпись стихии →
  * строка свойства → лента имени. Всё рисуется в целевом размере (1 px текстуры = 1 игровой пиксель), без шума:
  * знаки стихий и руны-насечки — ручные карты пикселей, камень — ровные тона с упорядоченным дизерингом.
- * Яркие акценты — только свечение стихии в гнезде и раскалённая эмаль плашки. Редкость — металл оправы (оверлей).
+ * Яркие акценты — только свечение стихии в гнезде и раскалённая эмаль плашки. Оправа — металл стихии; редкость — безель гнезда с камнями (оверлей).
  */
 
 /** Карта руны: 56×84 — рука из 8 карт помещается в 640 по ширине (шаг 62). */
@@ -33,15 +33,32 @@ const DEEP = 0x0e0b10; // глубокая тень / вырезанная ка�
 const BASALT = { top: 0x3a3640, mid: 0x2e2a33, low: 0x221f27, chip: 0x4c4754 };
 
 interface Metal { hi: number; mid: number; lo: number }
-/** Металл оправы по редкости — приглушённый, без радуги. */
+/**
+ * v0.8.3: оправа, скобы и заклёпки — металл СТИХИИ (одна стихия = одна оправа на всех картах),
+ * редкость — только безель гнезда и камни в нём (оверлей card-trim-*).
+ */
+export const ELEMENT_METAL: Record<string, Metal> = {
+  fire: { hi: 0xd27a4c, mid: 0x86361e, lo: 0x38120a }, // тёмная медь / калёное железо
+  air: { hi: 0xc4d6e0, mid: 0x6a7e8c, lo: 0x283440 }, // холодная сталь
+  earth: { hi: 0xc09a56, mid: 0x6e5024, lo: 0x30220e }, // бронза с охрой
+  water: { hi: 0x78a0d6, mid: 0x2c4a7e, lo: 0x101c38 }, // воронёная синяя сталь
+};
+/** Безель гнезда по редкости: common — тёмное железо без камней. */
 export const TRIM_METAL: Record<string, Metal> = {
-  // v0.8.2: металлы разведены по светлоте и теплу, чтобы читаться издали (без радуги)
   common: { hi: 0x6a6470, mid: 0x3c3842, lo: 0x1e1c22 }, // чёрное железо: самое тёмное
   uncommon: { hi: 0xe0a060, mid: 0x9a5c2a, lo: 0x4a2810 }, // тёплая бронза (медно-рыжая)
   rare: { hi: 0xf0f4f8, mid: 0xa4aebc, lo: 0x4a5260 }, // светлая полированная сталь: почти белый блик, нейтральный серый
   epic: { hi: 0xc496f0, mid: 0x7444a8, lo: 0x341c52 }, // аметистовое железо
   legendary: { hi: 0xfff0a0, mid: 0xd8a830, lo: 0x6a4a10 }, // старое золото: жёлтое, светлее бронзы
   cursed: { hi: 0xe05050, mid: 0x7a1420, lo: 0x2c040a }, // кровавое железо
+};
+/** Камни в безеле (4 по диагоналям): [блик, тон, тень]. У common камней нет — железные заклёпки. */
+const RARITY_GEM: Record<string, [number, number, number]> = {
+  uncommon: [0xffd8a0, 0xd88a3c, 0x6a3410], // янтарь
+  rare: [0xffffff, 0xc8e4f4, 0x5a7488], // горный хрусталь
+  epic: [0xf0d0ff, 0xa860e8, 0x4a1c78], // аметист
+  legendary: [0xfffbe0, 0xffd040, 0x8a5a08], // солнечный камень
+  cursed: [0xff9090, 0xd01828, 0x40040c], // кровавый камень
 };
 
 // ---------------------------------------------------------------- знаки стихий 15×15 (ручные карты)
@@ -272,7 +289,14 @@ function emberPlaque(p: Pix, x: number, y: number, w: number, h: number, el: num
 }
 
 /** Гнездо знака: ореол на камне, кованый безель (металл редкости) с 4 заклёпками, светящееся дно, знак стихии. */
-function socket(p: Pix, cx: number, cy: number, r: number, el: number, sign: string, m: Metal, trimOnly: boolean): void {
+function socket(p: Pix, cx: number, cy: number, r: number, el: number, sign: string, m: Metal, trimOnly: boolean, rarity = 'common'): void {
+  if (rarity === 'legendary') {
+    // свечение золота: редкий дизеринг вокруг безеля (только по бокам, не залезая на плашку и подпись)
+    for (let y = -r; y <= r; y++) for (let x = -r - 6; x <= r + 6; x++) {
+      const dd = Math.hypot(x, y);
+      if (dd > r + 2.6 && dd < r + 5.5 && Pix.bayer(cx + x, cy + y) < (1 - (dd - r - 2.6) / 2.9) * 0.55) p.px(cx + x, cy + y, 0xffd040, 0.55);
+    }
+  }
   if (!trimOnly) {
     // ореол: ступенчатые кольца с упорядоченным дизерингом
     for (let y = -r - 6; y <= r + 6; y++) for (let x = -r - 6; x <= r + 6; x++) {
@@ -298,9 +322,14 @@ function socket(p: Pix, cx: number, cy: number, r: number, el: number, sign: str
   }
   // заклёпки безеля по диагоналям
   const q = Math.round((r + 1) * 0.707);
+  const gem = RARITY_GEM[rarity];
   for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const x = cx + sx * q - (sx > 0 ? 1 : 0), y = cy + sy * q - (sy > 0 ? 1 : 0);
-    p.px(x, y, m.hi); p.px(x + 1, y, m.mid); p.px(x, y + 1, m.mid); p.px(x + 1, y + 1, OUT);
+    if (gem) {
+      // камень 2×2 в контуре: огранка светом сверху-слева
+      p.rect(x - 1, y - 1, 4, 4, OUT);
+      p.px(x, y, gem[0]); p.px(x + 1, y, gem[1]); p.px(x, y + 1, gem[1]); p.px(x + 1, y + 1, gem[2]);
+    } else { p.px(x, y, m.hi); p.px(x + 1, y, m.mid); p.px(x, y + 1, m.mid); p.px(x + 1, y + 1, OUT); }
   }
 }
 
@@ -316,13 +345,14 @@ const CARD_HOLES: Hole[] = [
 ];
 
 /** Лицо руны 56×84. */
-function cardFace(p: Pix, el: string, elColor: number, m: Metal, trimOnly: boolean): void {
+function cardFace(p: Pix, el: string, elColor: number, rarity: string, trimOnly: boolean): void {
+  const m = ELEMENT_METAL[el] ?? TRIM_METAL.common, rm = TRIM_METAL[rarity] ?? TRIM_METAL.common;
   const W = CARD_W, H = CARD_H, L = CARD_LAYOUT;
   if (!trimOnly) {
     basaltFace(p, W, H, elColor, [[42, 22, 3], [8, 24, 3]]);
     emberPlaque(p, 6, L.headerTop + 2, W - 12, L.headerH - 2, elColor, true);
   }
-  ironFrame(p, W, H, m, trimOnly, CARD_HOLES);
+  if (!trimOnly) ironFrame(p, W, H, m, false, CARD_HOLES);
   if (!trimOnly) {
     // подпись стихии + строка свойства: утопленная плита поверх оправы, канавка между строками
     const top = L.captionY - 5, bot = L.propY + 5, x0 = 2, x1 = W - 3;
@@ -339,20 +369,21 @@ function cardFace(p: Pix, el: string, elColor: number, m: Metal, trimOnly: boole
     p.ditherV(x0, rt + 1, x1 - x0 + 1, L.ribbonH - 2, shade(base, 0.08), shade(base, -0.25));
     p.rect(x0, rt + L.ribbonH - 1, x1 - x0 + 1, 1, OUT);
   }
-  socket(p, W / 2, L.socketY, L.socketR, elColor, SIGN_OF[el], m, trimOnly);
+  socket(p, W / 2, L.socketY, L.socketR, elColor, SIGN_OF[el], rm, trimOnly, rarity);
 }
 
 /** Мини-руна 40×52: оправа, плашка Силы (во всю ширину поля — двузначная Сила не упирается в края), гнездо со знаком. */
-function miniFace(p: Pix, el: string, elColor: number, m: Metal, trimOnly: boolean): void {
+function miniFace(p: Pix, el: string, elColor: number, rarity: string, trimOnly: boolean): void {
+  const m = ELEMENT_METAL[el] ?? TRIM_METAL.common, rm = TRIM_METAL[rarity] ?? TRIM_METAL.common;
   const W = MINI_W, H = MINI_H, M = MINI_LAYOUT;
   const px = 4, pw = W - 8;
   const holes: Hole[] = [{ x0: px - 1, y0: M.plaqueY - 1, x1: px + pw, y1: M.plaqueY + M.plaqueH + 1, keep: 3 }];
   if (!trimOnly) {
     basaltFace(p, W, H, elColor, [[30, 45, 3], [7, 47, 2]]);
   }
-  ironFrame(p, W, H, m, trimOnly, holes);
+  if (!trimOnly) ironFrame(p, W, H, m, false, holes);
   if (!trimOnly) emberPlaque(p, px, M.plaqueY, pw, M.plaqueH, elColor, false);
-  socket(p, W / 2, M.socketY, M.socketR, elColor, SIGN_OF[el], m, trimOnly);
+  socket(p, W / 2, M.socketY, M.socketR, elColor, SIGN_OF[el], rm, trimOnly, rarity);
 }
 
 /** Рубашка: базальт в кованой оправе, медальон с тлеющим полумесяцем тропы, руны над и под ним. */
@@ -398,13 +429,14 @@ function costGem(p: Pix): void {
 
 export function registerRuneCards(scene: Phaser.Scene, elementColors: Record<string, number>): void {
   for (const [el, c] of Object.entries(elementColors)) {
-    canvasTexture(scene, `card-${el}`, CARD_W, CARD_H, (p) => cardFace(p, el, c, TRIM_METAL.common, false));
-    canvasTexture(scene, `card-mini-${el}`, MINI_W, MINI_H, (p) => miniFace(p, el, c, TRIM_METAL.common, false));
+    canvasTexture(scene, `card-${el}`, CARD_W, CARD_H, (p) => cardFace(p, el, c, 'common', false));
+    canvasTexture(scene, `card-mini-${el}`, MINI_W, MINI_H, (p) => miniFace(p, el, c, 'common', false));
   }
-  for (const [r, m] of Object.entries(TRIM_METAL)) {
+  // оверлей редкости: только безель гнезда с камнями (оправа остаётся цвета стихии)
+  for (const r of Object.keys(TRIM_METAL)) {
     if (r === 'common') continue;
-    canvasTexture(scene, `card-trim-${r}`, CARD_W, CARD_H, (p) => cardFace(p, 'fire', 0, m, true));
-    canvasTexture(scene, `card-mini-trim-${r}`, MINI_W, MINI_H, (p) => miniFace(p, 'fire', 0, m, true));
+    canvasTexture(scene, `card-trim-${r}`, CARD_W, CARD_H, (p) => cardFace(p, 'fire', 0, r, true));
+    canvasTexture(scene, `card-mini-trim-${r}`, MINI_W, MINI_H, (p) => miniFace(p, 'fire', 0, r, true));
   }
   canvasTexture(scene, 'card-back', CARD_W, CARD_H, (p) => cardBack(p, CARD_W, CARD_H));
   canvasTexture(scene, 'card-back-deck', DECK_W, DECK_H, (p) => cardBack(p, DECK_W, DECK_H));
