@@ -146,8 +146,39 @@ function windowLit(p: Pix, x: number, y: number, w: number, h: number, pal: EnvP
   if (h >= 4) p.rect(x, y + Math.floor(h / 2), w, 1, frame);
 }
 
-function crow(p: Pix, x: number, y: number, c: number): void {
-  p.rect(x, y, 3, 2, c); p.px(x + 3, y - 1, c); p.px(x - 1, y + 1, c); p.px(x + 1, y + 2, c);
+/**
+ * v0.9.1 П91-8: вороны больше не рисуются в текстуру ориентира (нарисованная птица висела неподвижно).
+ * Сидящие вороны — отдельные живые спрайты (scenery.ts), здесь только их кадры и насесты.
+ * Кадр вороны 5×6 (1×, показывается ×2 вместе с ориентиром), якорь (1, 3) = прежняя точка crow(x, y):
+ * 0 — сидит, 1 — клюёт (голова вниз, хвост вверх), 2 — крылья вверх, 3 — крылья в стороны.
+ */
+export const PERCH_W = 5, PERCH_H = 6, PERCH_AX = 1, PERCH_AY = 3, PERCH_FRAMES = 4;
+
+export function perchedCrow(p: Pix, frame: number, c: number): void {
+  const x = PERCH_AX, y = PERCH_AY;
+  p.rect(x, y, 3, 2, c); p.px(x + 1, y + 2, c);
+  if (frame === 1) { p.px(x + 3, y + 1, c); p.px(x - 1, y, c); return; }
+  p.px(x + 3, y - 1, c); p.px(x - 1, y + 1, c);
+  if (frame === 2) { p.px(x, y - 1, c); p.px(x - 1, y - 2, c); p.px(x + 2, y - 1, c); p.px(x + 2, y - 2, c); p.px(x + 2, y - 3, c); }
+  if (frame === 3) { p.px(x - 1, y, c); p.px(x + 2, y - 1, c); p.px(x + 3, y - 2, c); }
+}
+
+/**
+ * Насесты живых ворон ориентира: якорь кадра (лапа в (x+1, y+2)) в координатах холста ориентира (центр ox, основание B).
+ * Лапа стоит на верхнем пикселе ветки/крыши/камня (проверено по альфе холста): прежние вороны частью висели в воздухе.
+ * Не больше одной вороны на место, на курганах и погосте — до двух (правка директора v0.9.1). Мельница — без вороны
+ * (там птица висела в небе у крыльев, а статичной птицы в небе быть не должно).
+ */
+export function landmarkPerches(place: PlaceRef, ox: number, B: number): [number, number][] {
+  switch (PLACES[placeIndex(place)].id) {
+    case 'road': return [[ox - 81, B - 25]]; // на указателе
+    case 'bridge': return [[ox + 70, B - 39]]; // на парапете
+    case 'barrows': return [[ox + 50, B - 80], [ox + 27, B - 74]]; // на мёртвом дереве
+    case 'ruins': return [[ox + 136, B - 96]]; // на сломе башни
+    case 'marsh': return [[ox - 84, B - 59]]; // на мёртвом дереве
+    case 'graveyard': return [[ox - 84, B - 78], [ox - 1, B - 55]]; // на ветке дерева с фонарём и на коньке склепа
+    default: return [];
+  }
 }
 
 function smoke(p: Pix, x: number, y: number, pal: EnvPalette, r: () => number): void {
@@ -250,7 +281,6 @@ function road(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: () =
   p.rect(px - 9, B - 20, 16, 4, lerpColor(0xa07848, pal.bark, 0.5)); p.px(px + 7, B - 18, lerpColor(0xa07848, pal.bark, 0.5));
   p.rect(px - 3, B - 14, 14, 4, lerpColor(0x8a6038, pal.bark, 0.5)); p.px(px - 4, B - 12, lerpColor(0x8a6038, pal.bark, 0.5));
   p.rect(px - 7, B - 19, 10, 1, beam); p.rect(px - 1, B - 13, 9, 1, beam);
-  crow(p, px - 2, B - 25, pal.silhouette);
   return [[hx + 9, B - 17], [hx + 37, B - 17]];
 }
 
@@ -309,7 +339,6 @@ function mill(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: () =
     const sc = lerpColor(c, pal.stoneDark, d * 0.6);
     p.rect(mx - 2, B - 6, 5, 6, sc); p.rect(mx - 1, B - 7, 3, 1, shade(sc, -0.2)); p.rect(mx + 2, B - 5, 1, 5, shade(sc, -0.25));
   }
-  crow(p, hx + 28, hy - 22, pal.silhouette);
   void r;
   return [[ox, B - 30], [ox + 3, B - 48]];
 }
@@ -364,7 +393,6 @@ function bridge(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: ()
   // мох и трещина
   p.rect(ox + 30, deck + 2, 6, 2, pal.grassDark); p.rect(ox - 50, deck + 1, 4, 3, pal.grassDark);
   if (d > 0.3) p.line(ox + 52, deck + 1, ox + 47, deck + 12, shade(stone, -0.5));
-  crow(p, ox + 70, deck - 9, pal.silhouette);
   void r;
   return lamps;
 }
@@ -404,7 +432,6 @@ function barrows(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: (
   for (const [x, h, l] of ring) standingStone(p, pal, x, B - Math.round(22 * Math.pow(1 - Math.pow((x - ox + 100) / 46, 2), 0.7)) + 1, 7, h, l);
   // мёртвое дерево и вороны на кургане
   deadTreeSmall(p, pal, ox + 34, B - 38, 22, r);
-  crow(p, ox + 40, B - 62, pal.silhouette); crow(p, ox + 22, B - 56, pal.silhouette);
   // факел на шесте
   p.rect(ox + 54, B - 30, 2, 30, pal.barkDark);
   p.rect(ox + 53, B - 32, 4, 3, 0x3a2418);
@@ -481,7 +508,6 @@ function ruins(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: () 
     const x = x0 + 10 + Math.floor(r() * (tx - x0)), w = 3 + Math.floor(r() * 4), h = 2 + Math.floor(r() * 3);
     p.rect(x, B - h + 1, w, h, stone); p.rect(x, B - h + 1, w, 1, shade(stone, 0.25)); p.rect(x + w - 1, B - h + 1, 1, h, shade(stone, -0.35));
   }
-  crow(p, tx - 6, B - 100, pal.silhouette);
   void d;
   return [[gate + 11, B - 26], [tx - 1, B - 73]];
 }
@@ -529,7 +555,6 @@ function marsh(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: () 
     for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) if (xx * xx + yy * yy <= 9 && Pix.bayer(wx + xx, wy + yy) < 0.4) p.px(wx + xx, wy + yy, 0x9ae0c8, 0.35);
     p.px(wx, wy, 0xe0fff0); p.px(wx + 1, wy, 0x9ae0c8);
   }
-  crow(p, ox - 96, B - 44, pal.silhouette);
   void d;
   return [[hx - 6, floor - 13], [lx + 7, B - 28]];
 }
@@ -589,7 +614,6 @@ function graveyard(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r:
   deadTreeSmall(p, pal, tx, B, 40, r);
   p.line(tx + 14, B - 44, tx + 14, B - 34, 0x2a1a14);
   p.rect(tx + 12, B - 34, 5, 6, 0x2a1a14); p.rect(tx + 13, B - 33, 3, 4, pal.lampGlow); p.px(tx + 14, B - 32, 0xfff4d0);
-  crow(p, tx - 8, B - 46, pal.silhouette); crow(p, ox + 5, B - 56, pal.silhouette);
   return [[ox, B - 10], [tx + 14, B - 31]];
 }
 

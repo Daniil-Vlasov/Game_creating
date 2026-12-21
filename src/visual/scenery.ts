@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
-import { PLACES, type PlaceRef, drawLandmark, marshPools, placeDarkness, placeIndex, placePalette, riverBand } from './places';
+import { PERCH_AX, PERCH_AY, PERCH_FRAMES, PERCH_H, PERCH_W, PLACES, type PlaceRef, drawLandmark, landmarkPerches, marshPools, perchedCrow, placeDarkness, placeIndex, placePalette, riverBand } from './places';
 import { battleTextureSteps, buildBattleBackdrop } from './battleScenery';
 
 /**
@@ -581,6 +581,8 @@ export function generateSceneryTextures(scene: Phaser.Scene, o: SceneryOpts): Sc
       if (PLACES[place].id === 'marsh') marshPools(p, pal, B - 3, p.h - 1, 6, r);
       marks = drawLandmark(p, pal, place, d, LM_W / 2, B, r).map(([x, y]) => [x * 2, (p.h - y) * 2] as [number, number]);
     });
+    // v0.9.1 П91-8: кадры живой вороны на ориентире (цвет силуэта места)
+    for (let f = 0; f < PERCH_FRAMES; f++) canvasTexture(scene, `${pre}perch-${f}`, PERCH_W, PERCH_H, (p) => perchedCrow(p, f, pal.silhouette));
   }
   let lamps: number[] = [];
   canvasTexture(scene, keys.near, TW, 150, (p) => (lamps = drawNear(p, pal, d, rng(pseed + 3), place).lamps));
@@ -649,6 +651,13 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   const landmark = keys.landmark
     ? [0, 1, 2, 3].map(() => fix(scene.add.image(0, G + 4, keys.landmark!).setOrigin(0, 1).setScale(2)))
     : null;
+  // v0.9.1 П91-8: вороны, сидящие на ориентире, — живые спрайты поверх каждой копии ориентира (тот же параллакс).
+  // Каждые 0,62–0,93 с ворона меняет позу по кругу «сидит → клюёт → повернулась → машет крыльями»:
+  // за любую секунду поза сменяется 1–2 раза и не повторяется — неподвижной вороны нет. Без твинов и частиц.
+  const perches = keys.landmark ? landmarkPerches(place, LM_W / 2, LM_H - 3) : [];
+  const perchKey = keys.landmark ? keys.landmark.replace(/landmark$/, 'perch-') : '';
+  const perched = landmark ? landmark.map(() => perches.map(() => fix(scene.add.image(0, 0, perchKey + '0').setOrigin(0).setScale(2)))) : [];
+  const POSES: [number, boolean][] = [[0, false], [1, false], [0, true], [2, true]];
   // огни повторяются через 640 — копии слева и справа, чтобы на боковых полосах они тоже светились
   const COPIES = [0, -TW, TW];
   const markGlows = marks.flatMap(([, y]) => COPIES.map(() =>
@@ -716,6 +725,17 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
         landmark[1].x = landmark[0].x + TW;
         landmark[2].x = landmark[0].x - TW;
         landmark[3].x = landmark[0].x + 2 * TW;
+        perched.forEach((row, c) => row.forEach((img, i) => {
+          const [px, py] = perches[i];
+          img.x = landmark[c].x + (px - PERCH_AX) * 2;
+          img.y = landmark[c].y - (LM_H - (py - PERCH_AY)) * 2;
+          const beat = 620 + i * 170 + place * 23;
+          const step = Math.floor((time + i * 1300) / beat);
+          const [f, flip] = POSES[step % POSES.length];
+          // взмах: в позе «крылья» кадры 2 и 3 чередуются
+          const frame = f === 2 && Math.floor(time / 140) % 2 ? 3 : f;
+          img.setTexture(perchKey + frame).setFlipX(flip);
+        }));
       }
       if (fogMid) fogMid.tilePositionX = L + 90 + scrollX * 0.45 + time * 0.009;
       markGlows.forEach((g, j) => {
