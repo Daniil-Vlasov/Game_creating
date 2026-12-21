@@ -73,6 +73,12 @@
       "title": "Игра у очага",
       "combos": "Комбинации",
       "combosTitle": "Старшинство комбинаций",
+      "help": {
+        "_doc": "v0.9.1 UI-4 (П91-9): подписи окна «Комбинации» (src/ui/pokerHelpOverlay.ts). Тексты справки — src/data/pokerHelp.json.",
+        "uiClose": "Закрыть",
+        "uiPage": "{n} / {m}",
+        "uiSections": ["Ход раздачи", "Твои ходы", "Кому банк"]
+      },
       "fold": "Фолд",
       "check": "Чек",
       "call": "Колл {n}",

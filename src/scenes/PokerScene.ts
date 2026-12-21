@@ -10,7 +10,8 @@ import {
 import { openPackCards, packAvailable } from '../core/economy';
 import { ECONOMY } from '../core/data';
 import { openPackOverlay } from '../ui/packOverlay';
-import { openCombosOverlay, opponentPortrait, playingCard, type PlayingCardView, type Portrait } from '../ui/minigameViews';
+import { openPokerHelpOverlay } from '../ui/pokerHelpOverlay';
+import { opponentPortrait, playingCard, type PlayingCardView, type Portrait } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
 import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
@@ -134,7 +135,7 @@ export class PokerScene extends Phaser.Scene {
     this.potText = label(W / 2, 238, '#ffd860', [0.5, 0]).setLineSpacing(4);
     // низ строки фиксирован (y 274): лишние строки («… встаёт из-за стола») растут вверх, а не на карты героя
     this.status = label(W / 2, 274, '#ffe8a0', [0.5, 1]);
-    this.add.existing(pin(this, button(this, 576, 300, 112, 26, P.combos, () => openCombosOverlay(this)).setDepth(20), 'right', 64));
+    this.add.existing(pin(this, button(this, 576, 300, 112, 26, P.combos, () => openPokerHelpOverlay(this)).setDepth(20), 'right', 64));
 
     this.skip = fullRect(this, 0, 0.001).setDepth(30).setInteractive().setVisible(false);
     this.skip.on('pointerup', () => this.setSpeed(3));
