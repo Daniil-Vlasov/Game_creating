@@ -3,9 +3,9 @@ import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { game } from '../core/GameState';
 import { canPromptInstall, isIOS, isStandalone, needsHomeScreenHint, onInstallStateChange, promptInstall } from '../pwa';
-import { buildLabel } from '../visual/pixelFont';
 import { backdrop } from '../ui/views';
-import { FS, H, W, button, fadeTo, panel, txt } from '../ui/widgets';
+import { FS, H, W, button, fadeTo, panel, pinBuildLabel, txt } from '../ui/widgets';
+import { fullRect } from '../ui/viewport';
 
 export class TitleScene extends Phaser.Scene {
   private overlay: Phaser.GameObjects.Container | null = null;
@@ -29,7 +29,7 @@ export class TitleScene extends Phaser.Scene {
     txt(this, W / 2, 148, STR.subtitle, FS.body, '#3a2414');
     const tap = txt(this, W / 2, 200, STR.tapToStart, FS.title, '#fff4d0').setStroke('#3a2414', 2);
     this.tweens.add({ targets: tap, alpha: 0.3, duration: 700, yoyo: true, repeat: -1 });
-    buildLabel(this, W, H);
+    pinBuildLabel(this);
 
     // Кнопка установки: системное окно Chrome, либо подсказка для других браузеров
     let installBtn: ReturnType<typeof button> | null = null;
@@ -72,7 +72,7 @@ export class TitleScene extends Phaser.Scene {
   private showInstallHelp(): void {
     const c = this.add.container(0, 0).setDepth(950);
     this.overlay = c;
-    c.add(this.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive());
+    c.add(fullRect(this, 0x000000, 0.6).setInteractive());
     c.add(panel(this, W / 2, H / 2, 480, 220));
     c.add(txt(this, W / 2, H / 2 - 72, STR.installTitle, FS.title, '#3a2414').setWordWrapWidth(440));
     c.add(txt(this, W / 2, H / 2 - 8, isIOS() ? STR.screen.iosInstallText : STR.installText, FS.body, '#5a3a20').setLineSpacing(6).setWordWrapWidth(440));

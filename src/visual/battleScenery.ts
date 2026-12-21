@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
-import { type Scenery, drawClouds, drawSky } from './scenery';
+import { BLEED, type Scenery, drawClouds, drawSky, mirrorWings, skyEdgeTexture, skyEdges } from './scenery';
 import { PLACES, drawLandmark, hazePalette, marshPools, placeIndex, placePalette, riverBand, waterColors } from './places';
 
 /**
@@ -504,6 +504,7 @@ function battleTextures(scene: Phaser.Scene, o: BattleBackdropOpts): { set: Batt
   }
   const steps: (() => void)[] = [
     () => canvasTexture(scene, keys.sky, TW, G + 20, (p) => drawSky(p, pal, d, G, rng(seed), { x: 150, y: Math.round(86 - d * 40) })),
+    () => skyEdgeTexture(scene, keys.sky, pal, d, G, seed),
     () => canvasTexture(scene, keys.clouds, TW, 70, (p) => drawClouds(p, pal, d, rng(seed + 1))),
     () => canvasTexture(scene, keys.far, TW, 50, (p) => drawFar(p, pal, d, rng(seed + 2), place)),
     () => {
@@ -531,48 +532,58 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
   const fieldTop = G - 2;
   const fogK = hasPlace ? PLACES[place].fog : 0;
 
+  // v0.9 «Сцена до краёв»: небо и тайлы — шире (BLEED), остальные слои — зеркальные крылья; центр 0..640 прежний
+  const L = BLEED.left;
+  const BW = BLEED.right - BLEED.left;
+  const MIRROR = [(x: number) => x, (x: number) => -x, (x: number) => 2 * TW - x];
   scene.add.image(0, 0, keys.sky).setOrigin(0);
-  const clouds = scene.add.tileSprite(0, 18, TW, 70, keys.clouds).setOrigin(0).setAlpha(0.9);
+  skyEdges(scene, keys.sky, pal, d, G, hasPlace ? 201 + place * 19 : o.seed ?? 7);
+  const clouds = scene.add.tileSprite(L, 18, BW, 70, keys.clouds).setOrigin(0).setAlpha(0.9);
   scene.add.image(0, G + 2, keys.far).setOrigin(0, 1);
-  const fogFar = scene.add.tileSprite(0, G - 22, TW, 40, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.45 + d * 0.3 + fogK));
-  const markGlows = marks.map(([x, y]) =>
-    scene.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.45 + d * 0.35).setScale(0.6),
-  );
+  mirrorWings(scene, keys.far, G + 2, 1);
+  const fogFar = scene.add.tileSprite(L, G - 22, BW, 40, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.45 + d * 0.3 + fogK));
+  const markGlows = marks.flatMap(([x, y]) => MIRROR.map((m) =>
+    scene.add.image(m(x), y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.45 + d * 0.35).setScale(0.6),
+  ));
   if (hasPlace) {
     scene.add.image(0, 0, keys.hill).setOrigin(0).setDepth(0);
+    mirrorWings(scene, keys.hill, 0, 0, 0);
     markGlows.forEach((g) => g.setDepth(0));
   }
   scene.add.image(0, fieldTop, keys.ground).setOrigin(0);
+  mirrorWings(scene, keys.ground, fieldTop);
   scene.add.image(0, 0, keys.props).setOrigin(0);
-  const lampGlows = lamps.map(([x, y], i) =>
-    scene.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.55 + d * 0.35).setScale(i === 0 ? 1.3 : 0.9),
-  );
-  const fogNear = scene.add.tileSprite(0, G - 6, TW, 40, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.2 + d * 0.35 + fogK * 0.6));
-  fogNear.tilePositionX = 260;
+  mirrorWings(scene, keys.props, 0);
+  const lampGlows = lamps.flatMap(([x, y], i) => MIRROR.map((m) =>
+    scene.add.image(m(x), y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.55 + d * 0.35).setScale(i === 0 ? 1.3 : 0.9),
+  ));
+  const fogNear = scene.add.tileSprite(L, G - 6, BW, 40, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.2 + d * 0.35 + fogK * 0.6));
+  fogNear.tilePositionX = 260 + L;
+  const k = TW / BW;
 
   // Частицы: светлячки над полем (уют) → искры и пепел (мрак)
   const fireflies = Math.round(12 * (1 - d));
   if (fireflies > 0) {
     scene.add.particles(0, 0, 'px', {
-      x: { min: 0, max: TW }, y: { min: G - 10, max: bottom - 10 },
+      x: { min: L, max: BLEED.right }, y: { min: G - 10, max: bottom - 10 },
       lifespan: 4000, speedX: { min: -8, max: 8 }, speedY: { min: -6, max: 4 },
       scale: { min: 0.5, max: 1 }, alpha: { start: 0, end: 0, ease: (t: number) => Math.sin(t * Math.PI) * 2 },
-      tint: 0xe8ff80, blendMode: 'ADD', frequency: 4000 / fireflies, quantity: 1,
+      tint: 0xe8ff80, blendMode: 'ADD', frequency: (4000 / fireflies) * k, quantity: 1,
     });
   }
   if (d > 0.35) {
     scene.add.particles(0, 0, 'px', {
-      x: { min: 0, max: TW }, y: bottom, lifespan: 5000,
+      x: { min: L, max: BLEED.right }, y: bottom, lifespan: 5000,
       speedY: { min: -30, max: -12 }, speedX: { min: -6, max: 10 },
       scale: { start: 1, end: 0.3 }, alpha: { start: 0.9, end: 0 },
-      tint: [0xff7030, 0xffb040, 0xd04020], blendMode: 'ADD', frequency: 600 - d * 400,
+      tint: [0xff7030, 0xffb040, 0xd04020], blendMode: 'ADD', frequency: (600 - d * 400) * k,
     });
   }
   if (d > 0.65) {
     scene.add.particles(0, 0, 'px', {
-      x: { min: 0, max: TW + 100 }, y: 20, lifespan: 9000,
+      x: { min: L, max: BLEED.right + 100 }, y: 20, lifespan: 9000,
       speedY: { min: 10, max: 22 }, speedX: { min: -18, max: -6 },
-      scale: 0.5, alpha: { start: 0.6, end: 0 }, tint: 0x9a8a90, frequency: 260,
+      scale: 0.5, alpha: { start: 0.6, end: 0 }, tint: 0x9a8a90, frequency: 260 * k,
     });
   }
 
@@ -583,18 +594,19 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
   return {
     lamps: [...lampGlows, ...markGlows],
     update(_scrollX: number, time: number) {
-      markGlows.forEach((g, i) => g.setScale(0.6 + Math.sin(time * 0.006 + i * 3) * 0.05));
-      clouds.tilePositionX = time * 0.004;
-      fogFar.tilePositionX = time * 0.005;
-      fogNear.tilePositionX = 260 + time * 0.011;
-      lampGlows.forEach((g, i) => {
+      markGlows.forEach((g, j) => g.setScale(0.6 + Math.sin(time * 0.006 + Math.floor(j / 3) * 3) * 0.05));
+      clouds.tilePositionX = L + time * 0.004;
+      fogFar.tilePositionX = L + time * 0.005;
+      fogNear.tilePositionX = L + 260 + time * 0.011;
+      lampGlows.forEach((g, j) => {
+        const i = Math.floor(j / 3);
         const base = i === 0 ? 1.3 : 0.9;
         g.setScale(base + Math.sin(time * 0.007 + i * 2) * 0.06 + Math.sin(time * 0.019 + i) * 0.04);
       });
       crows.forEach((c, i) => {
-        const period = 16000 + i * 3700;
+        const period = (16000 + i * 3700) / k;
         const t = ((time + i * 5300) % period) / period;
-        c.x = -20 + t * (TW + 60);
+        c.x = L - 20 + t * (BW + 60);
         c.y = 30 + i * 9 + Math.sin(t * 18 + i) * 4;
         c.setTexture(Math.floor(time / 180 + i) % 2 ? 'crow-1' : 'crow-0');
       });
@@ -616,4 +628,39 @@ export function shadowTexture(scene: Phaser.Scene, w: number): string {
     }
   });
   return key;
+}
+
+/**
+ * v0.9 «Сцена до краёв»: доски стола по бокам (−280..0 и 640..920) — та же формула дерева, что у стола
+ * (`tableTexture` в ui/views.ts: доски по 80 px, гвозди), продолжение без шва; сукно остаётся в центре.
+ */
+export function tableWings(scene: Phaser.Scene, darkness: number, top: number, bottom = 400): void {
+  const p = envPalette(darkness);
+  const h = bottom - top;
+  const ew = -BLEED.left;
+  for (const [side, x0] of [['L', BLEED.left], ['R', TW]] as const) {
+    const key = `table-wing-${side}-${Math.round(darkness * 20)}-${top}-${bottom}`;
+    if (!scene.textures.exists(key)) {
+      canvasTexture(scene, key, ew, h, (px) => {
+        for (let y = 0; y < h; y++) for (let lx = 0; lx < ew; lx++) {
+          const x = x0 + lx;
+          const plank = Math.floor(x / 80);
+          const grain = Math.sin(x * 0.05 + y * 0.9 + plank * 3) + Math.sin(y * 0.31 + plank);
+          let c = grain > 1.2 ? p.woodLight : grain < -1.1 ? p.woodDark : p.wood;
+          if (((x % 80) + 80) % 80 === 0) c = shade(p.woodDark, -0.3);
+          px.px(lx, y, c);
+        }
+        px.rect(0, 0, ew, 2, shade(p.woodLight, 0.15));
+        px.rect(0, 2, ew, 1, p.woodDark);
+        for (let lx = 0; lx < ew; lx++) {
+          if (((x0 + lx - 20) % 80 + 80) % 80 !== 0) continue;
+          for (const y of [5, h - 4]) { px.px(lx, y, 0xe0b040); px.px(lx + 1, y, 0x8a6418); }
+        }
+      });
+    }
+    scene.add.image(x0, top, key).setOrigin(0);
+    // ниже 400 (экраны 4:3) — тёмное дерево
+    scene.add.rectangle(x0, bottom, ew, BLEED.bottom - bottom, shade(p.woodDark, -0.3)).setOrigin(0);
+  }
+  scene.add.rectangle(0, bottom, TW, BLEED.bottom - bottom, shade(p.woodDark, -0.3)).setOrigin(0);
 }

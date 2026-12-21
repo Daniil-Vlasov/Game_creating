@@ -13,6 +13,7 @@ import { openPackOverlay } from '../ui/packOverlay';
 import { openCombosOverlay, opponentPortrait, playingCard, type PlayingCardView, type Portrait } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
+import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
 import { uiPalette } from '../visual/palette';
 import { ambientTint } from '../visual/scenery';
 import type { PokerReturn } from './EncounterScene';
@@ -130,9 +131,9 @@ export class PokerScene extends Phaser.Scene {
     this.potText = label(W / 2, 238, '#ffd860', [0.5, 0]).setLineSpacing(4);
     // низ строки фиксирован (y 274): лишние строки («… встаёт из-за стола») растут вверх, а не на карты героя
     this.status = label(W / 2, 274, '#ffe8a0', [0.5, 1]);
-    this.add.existing(button(this, 576, 300, 112, 26, P.combos, () => openCombosOverlay(this)).setDepth(20));
+    this.add.existing(pin(this, button(this, 576, 300, 112, 26, P.combos, () => openCombosOverlay(this)).setDepth(20), 'right', 64));
 
-    this.skip = this.add.rectangle(0, 0, W, 400, 0, 0.001).setOrigin(0).setDepth(30).setInteractive().setVisible(false);
+    this.skip = fullRect(this, 0, 0.001).setDepth(30).setInteractive().setVisible(false);
     this.skip.on('pointerup', () => this.setSpeed(3));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.setSpeed(1));
 
@@ -143,9 +144,11 @@ export class PokerScene extends Phaser.Scene {
 
   private drawRoom(d: number): void {
     backdrop(this, d, 230, { seed: 11 + game.node, vignette: false });
-    this.add.rectangle(0, 24, W, 376, 0x2a1810, 0.82).setOrigin(0);
-    for (const x of [40, 220, 420, 600]) this.add.rectangle(x, 24, 10, 130, 0x1a0e08, 0.9).setOrigin(0.5, 0);
-    this.add.rectangle(0, 60, W, 6, 0x1a0e08, 0.9).setOrigin(0);
+    // v0.9: стены и балки таверны — до краёв экрана (центр 0..640 как раньше)
+    const L = VIEW_MAX.left, BW = VIEW_MAX.right - VIEW_MAX.left;
+    this.add.rectangle(L, 24, BW, VIEW_MAX.bottom - 24, 0x2a1810, 0.82).setOrigin(0);
+    for (const x of [-320, -140, 40, 220, 420, 600, 780, 960]) this.add.rectangle(x, 24, 10, 130, 0x1a0e08, 0.9).setOrigin(0.5, 0);
+    this.add.rectangle(L, 60, BW, 6, 0x1a0e08, 0.9).setOrigin(0);
     for (const x of [210, 430]) {
       const g = this.add.image(x, 96, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.6).setAlpha(0.45);
       this.tweens.add({ targets: g, alpha: 0.32, scale: 1.75, duration: 220, yoyo: true, repeat: -1, repeatDelay: 140 });

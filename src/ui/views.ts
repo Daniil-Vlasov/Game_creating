@@ -5,6 +5,8 @@ import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
 import { addVignette, buildScenery, placeSteps, type Scenery } from '../visual/scenery';
+import { tableWings } from '../visual/battleScenery';
+import { fitView } from './viewport';
 import { CARD_H, CARD_LAYOUT, CARD_W, MINI_H, MINI_W, SLOT, slotFrameTexture, temperTexture } from '../visual/textures';
 import { FS, type PixText, W, pixSafe, txt } from './widgets';
 
@@ -184,7 +186,8 @@ export function backdrop(
   opts: { bottom?: number; foreground?: boolean; seed?: number; vignette?: boolean; place?: number; mode?: 'walk' | 'battle' } = {},
 ): Scenery {
   const s = buildScenery(scene, { darkness, groundY, bottom: opts.bottom, foreground: opts.foreground, seed: opts.seed, place: opts.place, mode: opts.mode });
-  if (opts.vignette !== false) addVignette(scene, opts.place !== undefined ? placeDarkness(opts.place, darkness) : darkness);
+  // v0.9: виньетка — по краям видимой области (экран телефона шире 640×400), а не по краям центральной зоны
+  if (opts.vignette !== false) fitView(scene, addVignette(scene, opts.place !== undefined ? placeDarkness(opts.place, darkness) : darkness));
   return s;
 }
 
@@ -261,6 +264,7 @@ export function tableTexture(scene: Phaser.Scene, darkness: number, top: number,
 export function cardTable(scene: Phaser.Scene, darkness: number, top: number, bottom = 400): void {
   const key = tableTexture(scene, darkness, top, bottom);
   scene.add.image(0, top, key).setOrigin(0);
+  tableWings(scene, darkness, top, bottom); // v0.9: доски стола до краёв экрана
   // Свеча — тёплый огонёк на столе
   const cx = W - 22, cy = top + 30;
   scene.add.rectangle(cx, cy + 8, 6, 14, 0xe8dcc0).setStrokeStyle(1, 0x2a1a14);

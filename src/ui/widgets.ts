@@ -4,6 +4,7 @@ import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
 import { buttonTexture, frameTexture } from '../visual/textures';
 import { buildLabel } from '../visual/pixelFont';
+import { VIEW_MAX, pin } from './viewport';
 
 export const W = 640;
 export const H = 400;
@@ -196,31 +197,41 @@ export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: n
   return scene.add.image(x, y, frameTexture(scene, Math.round(w), Math.round(h), ui.style)).setAlpha(alpha);
 }
 
-/** Верхняя полоса: HP, золото, этап, версия билда, звук. Возвращает функцию обновления. */
+/**
+ * Верхняя полоса: HP, золото, этап, версия билда, звук. Возвращает функцию обновления.
+ * v0.9: полоса — на всю ширину экрана; HP/золото прижаты к левому краю видимой области, звук — к правому
+ * (с отступом от выреза, src/ui/viewport.ts); на планшете 16:10 — как в v0.8.
+ */
 export function topBar(scene: Phaser.Scene, title: string): () => void {
   const bar = scene.add.container(0, 0).setScrollFactor(0).setDepth(900);
-  bar.add(scene.add.rectangle(W / 2, 12, W, 24, 0x0a0610, 0.88));
-  bar.add(scene.add.rectangle(W / 2, 24, W, 1, 0x5a4030, 0.9));
-  bar.add(scene.add.image(13, 12, 'icon-heart').setScale(2));
-  const hp = txt(scene, 26, 12, '', FS.body, '#ff9a9a', [0, 0.5]);
-  bar.add(scene.add.image(122, 12, 'icon-coin').setScale(2));
-  const gold = txt(scene, 135, 12, '', FS.body, '#ffd860', [0, 0.5]);
+  const bw = VIEW_MAX.right - VIEW_MAX.left;
+  bar.add(scene.add.rectangle(VIEW_MAX.left, VIEW_MAX.top, bw, 24 - VIEW_MAX.top, 0x0a0610, 0.88).setOrigin(0));
+  bar.add(scene.add.rectangle(VIEW_MAX.left, 24, bw, 1, 0x5a4030, 0.9).setOrigin(0, 0.5));
+  bar.add(pin(scene, scene.add.image(13, 12, 'icon-heart').setScale(2), 'left', 13));
+  const hp = pin(scene, txt(scene, 26, 12, '', FS.body, '#ff9a9a', [0, 0.5]), 'left', 26);
+  bar.add(pin(scene, scene.add.image(122, 12, 'icon-coin').setScale(2), 'left', 122));
+  const gold = pin(scene, txt(scene, 135, 12, '', FS.body, '#ffd860', [0, 0.5]), 'left', 135);
   const label = txt(scene, W / 2, 12, title, FS.body, '#f0e4cc');
   // Звук: иконка-нота в квадрате ≥ 24px (тач)
-  const muteHit = scene.add.rectangle(W - 14, 12, 26, 24, 0x000000, 0.001);
-  const mute = scene.add.image(W - 14, 12, 'icon-note').setScale(2).setAlpha(Sound.muted ? 0.35 : 1);
+  const muteHit = pin(scene, scene.add.rectangle(W - 14, 12, 26, 24, 0x000000, 0.001), 'right', 14);
+  const mute = pin(scene, scene.add.image(W - 14, 12, 'icon-note').setScale(2).setAlpha(Sound.muted ? 0.35 : 1), 'right', 14);
   muteHit.setInteractive({ useHandCursor: true }).on('pointerup', () => {
     Sound.setMuted(!Sound.muted);
     mute.setAlpha(Sound.muted ? 0.35 : 1);
   });
   bar.add([hp, gold, label, muteHit, mute]);
-  buildLabel(scene, W, H);
+  pinBuildLabel(scene);
   const refresh = () => {
     hp.setText(`${game.hp}/${game.maxHp}`);
     gold.setText(`${game.gold}`);
   };
   refresh();
   return refresh;
+}
+
+/** Метка билда — правый нижний угол видимой области (с отступом от выреза), пиксельный шрифт ×1. */
+export function pinBuildLabel(scene: Phaser.Scene): Phaser.GameObjects.Image {
+  return pin(scene, buildLabel(scene, W, H), 'right', 2, 'bottom', 2);
 }
 
 /** Плавающий текст (урон, +золото и т.п.). */

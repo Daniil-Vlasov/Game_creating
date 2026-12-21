@@ -1,0 +1,121 @@
+{
+ "all": [
+  {
+   "dev": "915x412",
+   "shots": {
+    "01-title": {
+     "lum": {
+      "left": 128,
+      "right": 124,
+      "top": 122,
+      "bottom": 52
+     },
+     "black": []
+    },
+    "02-walk-fork": {
+     "lum": {
+      "left": 128,
+      "right": 128,
+      "top": 24,
+      "bottom": 51
+     },
+     "black": []
+    },
+    "03-battle": {
+     "lum": {
+      "left": 126,
+      "right": 121,
+      "top": 23,
+      "bottom": 89
+     },
+     "black": []
+    },
+    "04-event": {
+     "lum": {
+      "left": 18,
+      "right": 18,
+      "top": 18,
+      "bottom": 18
+     },
+     "black": []
+    },
+    "05-campfire": {
+     "lum": {
+      "left": 117,
+      "right": 117,
+      "top": 16,
+      "bottom": 27
+     },
+     "black": [
+      "top"
+     ]
+    },
+    "06-shop": {
+     "lum": {
+      "left": 92,
+      "right": 91,
+      "top": 12,
+      "bottom": 87
+     },
+     "black": [
+      "top"
+     ]
+    },
+    "07-pack": {
+     "lum": {
+      "left": 92,
+      "right": 91,
+      "top": 10,
+      "bottom": 26
+     },
+     "black": []
+    },
+    "08-poker": {
+     "lum": {
+      "left": 140,
+      "right": 135,
+      "top": 27,
+      "bottom": 63
+     },
+     "black": []
+    }
+   },
+   "vp": {
+    "buf": "2402x1082",
+    "zoom": 2.705,
+    "view": [
+     -123.8,
+     764.1
+    ],
+    "inset": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "taps": [
+    "ok Переплавка (0) @96,381 140x31",
+    "ok Пропустить @252,381 140x31",
+    "ok Ударить @470,381 176x31",
+    "ok ? @26,47 30x33",
+    "MISS 3 Путник @123,300 64x92",
+    "MISS 1 Рост @185,300 64x92",
+    "MISS 6 Обет @247,300 64x92",
+    "MISS 1 Рост @309,300 64x92",
+    "MISS 10 Исток @371,300 64x92",
+    "MISS 5 Камень @433,300 64x92",
+    "MISS 7 Сплоч. @495,300 64x92",
+    "MISS 4 Тлеет @557,300 64x92",
+    "MISS Rectangle @104,128 150x52",
+    "MISS Rectangle @540,130 196x40",
+    "MISS Rectangle @540,218 184x40",
+    "MISS Rectangle @618,36 28x28",
+    "ok Rectangle @626,12 26x24"
+   ]
+  }
+ ],
+ "errors": []
+}

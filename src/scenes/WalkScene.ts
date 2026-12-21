@@ -8,8 +8,8 @@ import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
-import { screenCenterX } from '../ui/viewport';
-import { FS, H, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
+import { fullRect, screenCenterX } from '../ui/viewport';
+import { FS, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
 
 /**
  * Сколько мира после развилки до выбранной точки (≈ 2 с ходьбы). Путь сегмента:
@@ -98,7 +98,7 @@ export class WalkScene extends Phaser.Scene {
       });
     }
     // Плавное потемнение по ходу сегмента
-    this.shade = this.add.rectangle(0, 0, W, H, 0x0a0614, 0).setOrigin(0).setScrollFactor(0);
+    this.shade = fullRect(this, 0x0a0614, 0).setScrollFactor(0);
 
     if (fork) {
       // Указатель развилки на обочине
@@ -204,7 +204,7 @@ export class WalkScene extends Phaser.Scene {
     this.hero.y = 352;
     const opts = game.options;
     const layer = this.add.container(0, 0).setScrollFactor(0).setDepth(500);
-    layer.add(this.add.rectangle(0, 0, W, H, 0x000000, 0.35).setOrigin(0).setInteractive());
+    layer.add(fullRect(this, 0x000000, 0.35).setInteractive());
     layer.add(txt(this, W / 2, 84, STR.forkTitle, FS.title, '#fff4d0').setStroke('#000000', 2));
     layer.add(txt(this, W / 2, 106, STR.forkHint, FS.body, '#e8dcc8').setStroke('#000000', 2));
     const gap = 14;

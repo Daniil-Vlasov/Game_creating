@@ -8,7 +8,8 @@ import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../co
 import { openDeckPicker } from '../ui/deckPicker';
 import { ensureMinigameTextures } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
-import { FS, H, W, button, fadeTo, topBar, txt, type PixText } from '../ui/widgets';
+import { FS, W, button, fadeTo, topBar, txt, type PixText } from '../ui/widgets';
+import { VIEW_MAX, fullRect } from '../ui/viewport';
 import { EventPanel, flyIcon, lineHeight, popIn, screenFlash, tintFlash, wrapLines } from '../ui/eventFx';
 import { SparkFx } from '../ui/sparkFx';
 import type { CardView } from '../ui/views';
@@ -124,7 +125,7 @@ export class EncounterScene extends Phaser.Scene {
     this.blocker?.destroy();
     this.blocker = undefined;
     if (!on) { this.setSpeed(1); return; }
-    const z = this.add.zone(0, 0, W, H).setOrigin(0).setDepth(50).setInteractive();
+    const z = this.add.zone(VIEW_MAX.left, VIEW_MAX.top, VIEW_MAX.right - VIEW_MAX.left, VIEW_MAX.bottom - VIEW_MAX.top).setOrigin(0).setDepth(50).setInteractive();
     z.on('pointerup', onTap ?? (() => this.setSpeed(4)));
     this.blocker = z;
   }
@@ -432,7 +433,8 @@ export class EncounterScene extends Phaser.Scene {
     // крупный объект места (арка, дольмен) стоит ровно за огнём и просвечивал между языками — у костра его прячем
     const lm = generateSceneryTextures(this, { darkness: game.darkness, groundY: 300, seed: 3 + game.node * 5, place: game.place }).keys.landmark;
     if (lm) this.children.list.forEach((o) => { if (o instanceof Phaser.GameObjects.Image && o.texture.key === lm) o.setVisible(false); });
-    this.add.image(0, 0, 'camp-dark').setOrigin(0).setScale(CAMP_SCALE).setDepth(5);
+    // ночь вокруг огня — ровная заливка ('camp-dark' 0x07040c × 0.55) на весь экран
+    fullRect(this, 0x07040c, 0.55).setDepth(5);
     this.fire = addCampFire(this, W / 2, CAMP_GROUND, 10);
     this.add.image(W / 2 - 112, CAMP_GROUND - 4, 'hero-sit').setOrigin(0.5, 1).setScale(CAMP_SCALE).setDepth(8)
       .setTint(lerpColor(0xffffff, 0xffb070, 0.35));

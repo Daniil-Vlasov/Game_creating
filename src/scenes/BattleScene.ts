@@ -15,6 +15,7 @@ import { BATTLE_TABLE_TOP, backdrop, cardTable, cardView, decorateCard, type Car
 import { SparkFx } from '../ui/sparkFx';
 import { TextPool } from '../ui/textPool';
 import { type Button, type PixText, FS, H, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
+import { VIEW_MAX, fullRect, onViewportChange, pin, vp } from '../ui/viewport';
 import { uiPalette } from '../visual/palette';
 import { shadowTexture } from '../visual/battleScenery';
 import { placeDarkness } from '../visual/places';
@@ -199,7 +200,11 @@ export class BattleScene extends Phaser.Scene {
     this.hero = this.add.image(HERO_X, HERO_Y, 'hero-back').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(pd * 0.85));
     this.lantern = this.add.image(HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc060).setScale(1.5).setAlpha(0.45 + d * 0.4);
     this.tweens.add({ targets: this.lantern, scale: 1.65, duration: 160, yoyo: true, repeat: -1, repeatDelay: 90 });
-    addVignette(this, pd, 5).setDisplaySize(W, TABLE_TOP + 6);
+    // виньетка неба — по краям видимой области (на телефоне шире 640), низ — у края стола
+    const vig = addVignette(this, pd, 5);
+    const fitVig = () => { const v = vp(); vig.setPosition(v.left, v.top).setDisplaySize(v.width, TABLE_TOP + 6 - v.top); };
+    fitVig();
+    onViewportChange(this, fitVig);
     cardTable(this, d, TABLE_TOP);
     this.refreshBar = topBar(this, e.name);
 
@@ -313,9 +318,9 @@ export class BattleScene extends Phaser.Scene {
     this.confirmBtn = button(this, 470, 380, 176, 28, STR.v2.confirmAttack, () => void this.onConfirm());
     this.turnText = txt(this, 36, 250, '', FS.body, '#fff4d0').setStroke('#000000', 2);
     // Справочник реакций (≥ 28px, левый верхний угол — там пусто)
-    button(this, 26, 46, 30, 30, STR.combosButton, () => {
+    pin(this, button(this, 26, 46, 30, 30, STR.combosButton, () => {
       if (!this.busy) openReactionsOverlay(this); // оверлей не перекрывает анимацию подсчёта
-    });
+    }), 'left', 26);
     // Подсказка ускорения: в просвете между сыгранными рунами (y≈250) и уехавшей вниз рукой
     this.speedHint = txt(this, W / 2, 299, STR.tapToSpeedUp, FS.body, '#fff4d0').setStroke('#000000', 2).setDepth(130).setVisible(false);
 
@@ -1366,7 +1371,7 @@ export class BattleScene extends Phaser.Scene {
 
   private async phaseBanner(ev: PhaseEvent): Promise<void> {
     Sound.enemyIntent('curse');
-    const strip = this.add.rectangle(W / 2, 196, W, 44, 0x12061c, 0.85).setDepth(150).setAlpha(0);
+    const strip = this.add.rectangle(VIEW_MAX.left, 196, VIEW_MAX.right - VIEW_MAX.left, 44, 0x12061c, 0.85).setOrigin(0, 0.5).setDepth(150).setAlpha(0);
     const t1 = txt(this, W / 2, 184, STR.phaseChange, FS.body, '#c8b8d8').setDepth(151).setAlpha(0);
     const t2 = txt(this, W / 2, 202, ev.title, FS.title, CURSE_COLOR).setStroke('#000000', 2).setDepth(151).setAlpha(0);
     this.cameras.main.flash(200, 120, 40, 160, false);
@@ -1409,7 +1414,7 @@ export class BattleScene extends Phaser.Scene {
     const ui = uiPalette(game.darkness);
     const E = STR.economy;
     const D = 201;
-    this.add.rectangle(0, 0, W, H, 0x000000, 0.55).setOrigin(0).setDepth(200).setInteractive();
+    fullRect(this, 0x000000, 0.55).setDepth(200).setInteractive();
     panel(this, W / 2, H / 2, 440, 256).setDepth(D);
     txt(this, W / 2, 92, STR.victory, FS.title, ui.text).setDepth(D + 1);
     txt(this, W / 2, 114, E.goldTitle, FS.body, ui.textDim).setDepth(D + 1);
@@ -1472,7 +1477,7 @@ export class BattleScene extends Phaser.Scene {
   private resultPanel(title: string, sub: string, btn: string, onClick: () => void): void {
     this.busy = true;
     const ui = uiPalette(game.darkness);
-    this.add.rectangle(0, 0, W, H, 0x000000, 0.55).setOrigin(0).setDepth(200).setInteractive();
+    fullRect(this, 0x000000, 0.55).setDepth(200).setInteractive();
     panel(this, W / 2, H / 2, 440, 150).setDepth(201);
     txt(this, W / 2, H / 2 - 36, title, FS.title, ui.text).setWordWrapWidth(400).setDepth(202);
     txt(this, W / 2, H / 2 - 6, sub, FS.body, ui.textDim).setWordWrapWidth(300).setDepth(202);

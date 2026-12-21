@@ -12,6 +12,41 @@ import { battleTextureSteps, buildBattleBackdrop } from './battleScenery';
  */
 
 const TW = 640;
+
+/**
+ * v0.9 «Сцена до краёв»: сколько максимум бывает видно за пределами 640×400 (логические px; соотношение до 3:1 и до 4:3).
+ * Фоны рисуются до этих границ сразу — смена размера окна их не трогает. Рисунок в центре 0..640 не меняется.
+ * Реэкспорт для UI — `VIEW_MAX` в src/ui/viewport.ts.
+ */
+export const BLEED = { left: -280, right: TW + 280, top: -70, bottom: 400 + 70 } as const;
+/** Ширина боковой полосы фона (слева −280..0 и справа 640..920). */
+export const EDGE_W = -BLEED.left;
+const BLEED_W = BLEED.right - BLEED.left;
+
+/**
+ * Боковые продолжения 640-картинки: зеркальные копии слева и справа (шов без разрыва — соседние пиксели совпадают).
+ * Для слоёв, которые не тайлятся (дальний план боя, земля, реквизит). Возвращает созданные копии.
+ */
+export function mirrorWings(scene: Phaser.Scene, key: string, y: number, originY = 0, depth?: number): Phaser.GameObjects.Image[] {
+  return [-TW, TW].map((x) => {
+    const im = scene.add.image(x, y, key).setOrigin(0, originY).setFlipX(true);
+    if (depth !== undefined) im.setDepth(depth);
+    return im;
+  });
+}
+
+/** Небо по краям: тот же градиент и звёзды, без светила (иначе второе солнце у края). Ключ — `${skyKey}-edge`. */
+export function skyEdgeTexture(scene: Phaser.Scene, skyKey: string, pal: EnvPalette, d: number, G: number, seed: number): string {
+  const key = `${skyKey}-edge`;
+  if (!scene.textures.exists(key)) canvasTexture(scene, key, EDGE_W, G + 20, (p) => drawSky(p, pal, d, G, rng(seed + 977), null));
+  return key;
+}
+export function skyEdges(scene: Phaser.Scene, skyKey: string, pal: EnvPalette, d: number, G: number, seed: number, scrollFactor = 1): void {
+  const key = skyEdgeTexture(scene, skyKey, pal, d, G, seed);
+  for (const x of [BLEED.left, TW]) scene.add.image(x, 0, key).setOrigin(0).setScrollFactor(scrollFactor);
+  // выше неба (экраны 4:3) — цвет верха неба
+  scene.add.rectangle(BLEED.left, BLEED.top, BLEED_W, -BLEED.top, pal.skyTop).setOrigin(0).setScrollFactor(scrollFactor);
+}
 /** Холст крупного объекта места (1×, на экране ×2). */
 const LM_W = 320;
 const LM_H = 110;
@@ -38,27 +73,29 @@ export interface Scenery {
 // ---------------------------------------------------------------- небо
 
 /** Небо до горизонта G (+20px запаса). sun — своя позиция светила (бой «из-за спины»). */
-export function drawSky(p: Pix, pal: EnvPalette, d: number, G: number, r: () => number, sun?: { x: number; y: number }): void {
+export function drawSky(p: Pix, pal: EnvPalette, d: number, G: number, r: () => number, sun?: { x: number; y: number } | null): void {
+  const SW = p.w; // 640 — основное небо; EDGE_W — боковые полосы (v0.9)
   const mid = Math.round(G * 0.5);
-  p.ditherV(0, 0, TW, mid, pal.skyTop, pal.skyMid);
-  p.ditherV(0, mid, TW, G - mid + 20, pal.skyMid, pal.skyBottom);
+  p.ditherV(0, 0, SW, mid, pal.skyTop, pal.skyMid);
+  p.ditherV(0, mid, SW, G - mid + 20, pal.skyMid, pal.skyBottom);
   // Свечение горизонта (закат с первых шагов — уют, переходящий в тревогу)
   const gh = 46;
   for (let y = 0; y < gh; y++) {
     const a = (y / gh) * (0.55 + d * 0.25);
-    for (let x = 0; x < TW; x++) if (Pix.bayer(x, y) < a) p.px(x, G - gh + y, pal.horizonGlow, 0.6);
+    for (let x = 0; x < SW; x++) if (Pix.bayer(x, y) < a) p.px(x, G - gh + y, pal.horizonGlow, 0.6);
   }
   // Звёзды
   if (d > 0.2) {
     const k = Math.min(1, (d - 0.2) * 1.6);
-    for (let i = 0; i < 160; i++) {
-      const x = Math.floor(r() * TW), y = Math.floor(r() * G * 0.6);
+    for (let i = 0, n = Math.round((160 * SW) / TW); i < n; i++) {
+      const x = Math.floor(r() * SW), y = Math.floor(r() * G * 0.6);
       const big = r() < 0.08;
       p.px(x, y, pal.star, k * (0.4 + r() * 0.6));
       if (big) { p.px(x - 1, y, pal.star, k * 0.5); p.px(x + 1, y, pal.star, k * 0.5); p.px(x, y - 1, pal.star, k * 0.5); p.px(x, y + 1, pal.star, k * 0.5); }
     }
   }
-  // Солнце → кровавая луна
+  // Солнце → кровавая луна (боковые полосы неба — без светила)
+  if (sun === null) return;
   const sx = Math.round(sun?.x ?? 500 - d * 330);
   const sy = Math.round(sun?.y ?? G * (0.42 - d * 0.22));
   const disc = d < 0.5 ? pal.sun : lerpColor(pal.sun, 0xd04040, Math.max(0, (d - 0.7) * 2.5));
@@ -601,50 +638,57 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   const fogK = hasPlace ? PLACES[place].fog : 0;
   const fix = <T extends Phaser.GameObjects.Components.ScrollFactor>(g: T) => g.setScrollFactor(0);
 
+  // v0.9: слои-тайлы шириной BLEED (−280..920) со сдвигом тайла на BLEED.left — центр 0..640 пиксель в пиксель как раньше
+  const L = BLEED.left;
   fix(scene.add.image(0, 0, keys.sky).setOrigin(0));
-  const clouds = fix(scene.add.tileSprite(0, 4, TW, Math.round(G * 0.55), keys.clouds).setOrigin(0));
-  const mountains = fix(scene.add.tileSprite(0, G - 20, TW, 130, keys.mountains).setOrigin(0, 1));
-  const fogFar = fix(scene.add.tileSprite(0, G - 70, TW, 60, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.5 + d * 0.3 + fogK)));
-  const hills = fix(scene.add.tileSprite(0, G + 2, TW, 90, keys.hills).setOrigin(0, 1));
+  skyEdges(scene, keys.sky, pal, d, G, hasPlace ? 101 + place * 17 : (o.seed ?? 7), 0);
+  const clouds = fix(scene.add.tileSprite(L, 4, BLEED_W, Math.round(G * 0.55), keys.clouds).setOrigin(0));
+  const mountains = fix(scene.add.tileSprite(L, G - 20, BLEED_W, 130, keys.mountains).setOrigin(0, 1));
+  const fogFar = fix(scene.add.tileSprite(L, G - 70, BLEED_W, 60, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.5 + d * 0.3 + fogK)));
+  const hills = fix(scene.add.tileSprite(L, G + 2, BLEED_W, 90, keys.hills).setOrigin(0, 1));
   const landmark = keys.landmark
-    ? [0, 1].map(() => fix(scene.add.image(0, G + 4, keys.landmark!).setOrigin(0, 1).setScale(2)))
+    ? [0, 1, 2, 3].map(() => fix(scene.add.image(0, G + 4, keys.landmark!).setOrigin(0, 1).setScale(2)))
     : null;
-  const markGlows = marks.map(([, y]) =>
-    fix(scene.add.image(0, G + 3 - y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.5 + d * 0.35).setScale(0.8)),
+  // огни повторяются через 640 — копии слева и справа, чтобы на боковых полосах они тоже светились
+  const COPIES = [0, -TW, TW];
+  const markGlows = marks.flatMap(([, y]) => COPIES.map(() =>
+    fix(scene.add.image(0, G + 3 - y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.5 + d * 0.35).setScale(0.8))),
   );
-  const fogMid = landmark && fogK > 0 ? fix(scene.add.tileSprite(0, G - 34, TW, 60, keys.fog).setOrigin(0).setAlpha(fogK * 1.4)) : null;
-  const near = fix(scene.add.tileSprite(0, G + 4, TW, 150, keys.near).setOrigin(0, 1));
-  const lampGlows = lamps.map(() =>
-    fix(scene.add.image(0, G + 4 - 24, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.55 + d * 0.3).setScale(1.2)),
+  const fogMid = landmark && fogK > 0 ? fix(scene.add.tileSprite(L, G - 34, BLEED_W, 60, keys.fog).setOrigin(0).setAlpha(fogK * 1.4)) : null;
+  const near = fix(scene.add.tileSprite(L, G + 4, BLEED_W, 150, keys.near).setOrigin(0, 1));
+  const lampGlows = lamps.flatMap(() => COPIES.map(() =>
+    fix(scene.add.image(0, G + 4 - 24, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.55 + d * 0.3).setScale(1.2))),
   );
-  const ground = fix(scene.add.tileSprite(0, G, TW, bottom - G, keys.ground).setOrigin(0));
-  const fogNear = fix(scene.add.tileSprite(0, G - 40, TW, 60, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.25 + d * 0.45 + fogK * 0.5)));
-  fogNear.tilePositionX = 200;
+  const ground = fix(scene.add.tileSprite(L, G, BLEED_W, bottom - G, keys.ground).setOrigin(0));
+  const fogNear = fix(scene.add.tileSprite(L, G - 40, BLEED_W, 60, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.25 + d * 0.45 + fogK * 0.5)));
+  fogNear.tilePositionX = 200 + L;
+  // плотность частиц прежняя: область шире в BLEED_W / TW раз — частиц во столько же раз чаще
+  const k = TW / BLEED_W;
 
   // Частицы: светлячки (уют) → угли и пепел (мрак)
   if (o.particles !== false) {
     const fireflies = Math.round(14 * (1 - d));
     if (fireflies > 0) {
       scene.add.particles(0, 0, 'px', {
-        x: { min: 0, max: TW }, y: { min: G - 90, max: G + 10 },
+        x: { min: BLEED.left, max: BLEED.right }, y: { min: G - 90, max: G + 10 },
         lifespan: 4000, speedX: { min: -8, max: 8 }, speedY: { min: -6, max: 4 },
         scale: { min: 0.5, max: 1 }, alpha: { start: 0, end: 0, ease: (t: number) => Math.sin(t * Math.PI) * 2 },
-        tint: 0xe8ff80, blendMode: 'ADD', frequency: 4000 / fireflies, quantity: 1,
+        tint: 0xe8ff80, blendMode: 'ADD', frequency: (4000 / fireflies) * k, quantity: 1,
       }).setScrollFactor(0);
     }
     if (d > 0.35) {
       scene.add.particles(0, 0, 'px', {
-        x: { min: 0, max: TW }, y: G + 20, lifespan: 5000,
+        x: { min: BLEED.left, max: BLEED.right }, y: G + 20, lifespan: 5000,
         speedY: { min: -30, max: -12 }, speedX: { min: -6, max: 10 },
         scale: { start: 1, end: 0.3 }, alpha: { start: 0.9, end: 0 },
-        tint: [0xff7030, 0xffb040, 0xd04020], blendMode: 'ADD', frequency: 600 - d * 400,
+        tint: [0xff7030, 0xffb040, 0xd04020], blendMode: 'ADD', frequency: (600 - d * 400) * k,
       }).setScrollFactor(0);
     }
     if (d > 0.65) {
       scene.add.particles(0, 0, 'px', {
-        x: { min: 0, max: TW + 100 }, y: -4, lifespan: 9000,
+        x: { min: BLEED.left, max: BLEED.right + 100 }, y: -4, lifespan: 9000,
         speedY: { min: 10, max: 22 }, speedX: { min: -18, max: -6 },
-        scale: 0.5, alpha: { start: 0.6, end: 0 }, tint: 0x9a8a90, frequency: 260,
+        scale: 0.5, alpha: { start: 0.6, end: 0 }, tint: 0x9a8a90, frequency: 260 * k,
       }).setScrollFactor(0);
     }
   }
@@ -657,39 +701,44 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   }
 
   let fg: Phaser.GameObjects.TileSprite | null = null;
-  if (o.foreground) fg = fix(scene.add.tileSprite(0, bottom, TW, 50, keys.fg).setOrigin(0, 1).setDepth(50));
+  if (o.foreground) fg = fix(scene.add.tileSprite(L, bottom, BLEED_W, 50, keys.fg).setOrigin(0, 1).setDepth(50));
 
   return {
     lamps: [...lampGlows, ...markGlows],
     update(scrollX: number, time: number) {
-      clouds.tilePositionX = scrollX * 0.04 + time * 0.004;
-      mountains.tilePositionX = scrollX * 0.1;
-      fogFar.tilePositionX = scrollX * 0.15 + time * 0.006;
-      hills.tilePositionX = scrollX * 0.25;
+      clouds.tilePositionX = L + scrollX * 0.04 + time * 0.004;
+      mountains.tilePositionX = L + scrollX * 0.1;
+      fogFar.tilePositionX = L + scrollX * 0.15 + time * 0.006;
+      hills.tilePositionX = L + scrollX * 0.25;
       if (landmark) {
         const lx = -((((scrollX * 0.4) % TW) + TW) % TW);
         landmark[0].x = Math.round(lx / 2) * 2;
         landmark[1].x = landmark[0].x + TW;
+        landmark[2].x = landmark[0].x - TW;
+        landmark[3].x = landmark[0].x + 2 * TW;
       }
-      if (fogMid) fogMid.tilePositionX = 90 + scrollX * 0.45 + time * 0.009;
-      markGlows.forEach((g, i) => {
+      if (fogMid) fogMid.tilePositionX = L + 90 + scrollX * 0.45 + time * 0.009;
+      markGlows.forEach((g, j) => {
+        const i = Math.floor(j / COPIES.length);
         const lx = marks[i][0] - scrollX * 0.4;
-        g.x = ((lx % TW) + TW) % TW;
+        g.x = (((lx % TW) + TW) % TW) + COPIES[j % COPIES.length];
         g.setScale(0.75 + Math.sin(time * 0.006 + i * 3) * 0.06 + Math.sin(time * 0.017 + i) * 0.04);
       });
-      near.tilePositionX = scrollX * 0.55;
-      ground.tilePositionX = scrollX;
-      fogNear.tilePositionX = 200 + scrollX * 0.8 + time * 0.012;
-      if (fg) fg.tilePositionX = scrollX * 1.35;
-      lampGlows.forEach((g, i) => {
+      near.tilePositionX = L + scrollX * 0.55;
+      ground.tilePositionX = L + scrollX;
+      fogNear.tilePositionX = L + 200 + scrollX * 0.8 + time * 0.012;
+      if (fg) fg.tilePositionX = L + scrollX * 1.35;
+      lampGlows.forEach((g, j) => {
+        const i = Math.floor(j / COPIES.length);
         const lx = lamps[i] - scrollX * 0.55;
-        g.x = ((lx % TW) + TW) % TW;
+        g.x = (((lx % TW) + TW) % TW) + COPIES[j % COPIES.length];
         g.setScale(1.15 + Math.sin(time * 0.007 + i * 2) * 0.06 + Math.sin(time * 0.019 + i) * 0.04);
       });
       crows.forEach((c, i) => {
-        const period = 14000 + i * 3100;
+        // путь через всю ширину BLEED, скорость прежняя (период длиннее во столько же раз)
+        const period = (14000 + i * 3100) / k;
         const t = ((time + i * 4700) % period) / period;
-        c.x = -20 + t * (TW + 60);
+        c.x = BLEED.left - 20 + t * (BLEED_W + 60);
         c.y = 26 + i * 11 + Math.sin(t * 20 + i) * 4;
         c.setTexture(Math.floor(time / 180 + i) % 2 ? 'crow-1' : 'crow-0');
       });
