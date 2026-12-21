@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, type BEvent } from '../core/battle';
-import { ELEMENT_ORDER, RARITIES, REFORGE, STR, elementById, explosionFor, markByElement, statusById, traitById } from '../core/data';
+import { ELEMENT_ORDER, RARITIES, REACTIONS, REFORGE, STR, elementById, explosionFor, markByElement, statusById, traitById } from '../core/data';
 import type { EnemyEvent, PhaseEvent } from '../core/enemyAI';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
@@ -56,6 +56,22 @@ const FAST_SPEED = 3;
 const SCORE_STEPS_MS = 1050;
 /** Масштаб времени твинов во время хит-стопа. */
 const HIT_STOP_SCALE = 0.02;
+/**
+ * v0.9.1 П91-4 «экран стоит»: камера в бою не трясётся и не вспыхивает. Удар показывают фигуры — одно движение
+ * туда-обратно на событие (без колебаний), вспышка на фигуре одна на событие, не чаще FIG.flashGapMs (≤ 3 раз/с).
+ */
+const FIG = {
+  /** Отшатывание врага от удара героя: ≤ 12 px суммарно, туда+обратно ≤ 220 мс. */
+  recoilMin: 3, recoilMax: 10, recoilMs: 100,
+  /** Выпад врага к герою: сдвиг ≤ 24 px. */
+  lungeX: -18, lungeY: 14, lungeScale: 1.15,
+  /** Отшатывание героя от удара врага: ≤ 10 px. */
+  heroRecoilX: -8, heroRecoilY: 5, heroRecoilMs: 90,
+  /** Вспышка на фигуре: длительность ≥ 80 мс; пауза между вспышками одной фигуры (реальное время). */
+  flashMs: 110, flashGapMs: 340,
+  /** Отшатывание врага от взрыва меток: по 2 px за метку, не больше 8. */
+  boomRecoilPerMark: 2, boomRecoilMax: 8,
+} as const;
 const ELEMENT_FLASH: Record<string, number> = { fire: 0xff7a3a, water: 0x4aa0ff, earth: 0xc0a050, air: 0xa8f0ff };
 const INTENT_COLOR: Record<EnemyActionType, string> = {
   attack: '#ffb0a0', heavy: '#ff4a3a', multi: '#ffb0a0', steal: '#ffd860', silence: CURSE_COLOR, drain: ENERGY_COLOR,
@@ -157,6 +173,8 @@ export class BattleScene extends Phaser.Scene {
   /** После победы/поражения позы не применяются — работают финальные твины. */
   private posesLocked = false;
   private enemyLift = 0;
+  /** П91-4: время последней вспышки фигуры (game.loop.time, реальные мс) — не чаще FIG.flashGapMs. */
+  private lastFlash = { hero: -1e9, enemy: -1e9 };
   /** Номер сборки сцены: отложенные кадры create() прежнего запуска не трогают новый. */
   private buildGen = 0;
 
@@ -198,6 +216,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyPose = { x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE };
     this.posesLocked = false;
     this.enemyLift = FLOATING.has(e.sprite) ? 8 : 0;
+    this.lastFlash = { hero: -1e9, enemy: -1e9 };
     const enemyKey = `enemy-${e.sprite}`;
     this.enemyShadow = this.add.image(ENEMY_X, ENEMY_Y, shadowTexture(this, this.textures.get(enemyKey).getSourceImage().width)).setScale(ENEMY_SCALE);
     this.enemyAura = this.add.image(ENEMY_X, ENEMY_Y - 48, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(e.boss ? 0xb040ff : 0xff5050).setScale(2.8).setAlpha(0.16 + d * 0.3);
@@ -831,6 +850,7 @@ export class BattleScene extends Phaser.Scene {
         const fit = this.reactionText.scaleX;
         this.reactionText.setScale(fit * 1.25);
         this.tweens.add({ targets: this.reactionText, scale: fit, duration: 200, ease: 'Back.easeOut' });
+        this.reactionFx(this.reactionRank(step.reaction.id, s.phase) + step.level - 1, rowColor);
         if (step.echo) this.texts.float(W / 2, 100, STR.v2.echoDouble, '#ffe070', FS.body);
         changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.6));
       } else if (step.kind === 'card') {
@@ -886,7 +906,11 @@ export class BattleScene extends Phaser.Scene {
             plateKey: (w, h) => frameTexture(this, w, h, 'dark'),
           });
         });
-        this.cameras.main.shake(80 + step.marks * 30, 0.002 + step.marks * 0.0008);
+        // П91-4: взрыв показывает враг — вспышка цветом взрыва и отшатывание (крупнее от числа меток), экран стоит
+        this.time.delayedCall(120, () => {
+          this.figureFlash('enemy', col, 0.9 + Math.min(5, step.marks) * 0.25);
+          this.enemyRecoil(Math.min(FIG.boomRecoilMax, FIG.boomRecoilPerMark * Math.max(1, step.marks)));
+        });
         this.stepPopups(step.popups, dt);
         if (step.effect.type === 'power') this.sparks({ x: ex, y: ey }, row.power.anchor, col, 8, travel);
         this.time.delayedCall(travel, () => changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5)));
@@ -935,11 +959,9 @@ export class BattleScene extends Phaser.Scene {
     // не выходить за «=» и правую рамку панели даже на отскоке Back.easeOut (≈ +10 %)
     const peak = Math.min(1, row.fitScale(t.width, cx) / 1.1);
     t.setScale(0.3 * peak);
+    // П91-4: сила итога — в размере свечения и числа частиц; без тряски/вспышки экрана и дрожи числа
     this.burst(cx, cy, col, 8 + tier * 10, 40 + tier * 30);
-    this.cameras.main.shake(120 + tier * 80, 0.002 + tier * 0.003);
-    if (tier === 2) this.cameras.main.flash(120, 255, 230, 160, false);
     await this.tweenP({ targets: t, scale: peak, duration: 140, ease: 'Back.easeOut' });
-    if (tier > 0) this.tweens.add({ targets: t, angle: { from: -3, to: 3 }, duration: 50, yoyo: true, repeat: tier * 2 });
     await this.wait(100 + tier * 130);
     await this.tweenP({ targets: t, x: row.total.x, y: row.total.y, scale: 0.4 * peak, alpha: 0.2, duration: 120, ease: 'Cubic.easeIn' });
     this.texts.release(t);
@@ -1244,7 +1266,7 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Удар героя: тряска, хит-стоп и вспышка пропорционально итогу; крупное число урона. */
+  /** Удар героя (П91-4 «экран стоит»): выпад героя, росчерк, вспышка на враге, хит-стоп, отшатывание врага и число урона. */
   private async heroStrike(r: { attack: number; absorbed: number; damage: number; broke: boolean; hp: number }): Promise<void> {
     const attack = r.attack;
     const tier = scoreTier(attack);
@@ -1259,20 +1281,17 @@ export class BattleScene extends Phaser.Scene {
     }
     if (r.damage > 0) {
       Sound.hit(Math.min(2, 1 + r.damage / 300));
-      this.enemy.setTintFill(0xffffff);
-      this.cameras.main.shake(140 + 220 * w, 0.004 + 0.014 * w);
-      if (attack >= 300) this.cameras.main.flash(80 + 60 * tier, 255, 240, 220, false);
+      // вспышка на враге (белая, на больших ударах — тёплая и с бо́льшим свечением) вместо вспышки экрана
+      this.figureFlash('enemy', attack >= 300 ? 0xfff0dc : 0xffffff, 1 + w, FIG.flashMs + tier * 30);
       const dmg = this.damageNumber(r.damage, tier);
       this.burst(this.enemy.x, this.enemy.y - 40, 0xff7a5a, 6 + tier * 8, 30 + tier * 20);
-      // Хит-стоп: все твины почти замирают, камера продолжает трястись
+      // Хит-стоп: все твины почти замирают (камера стоит)
       this.setHitStop(true);
       await this.wait(Math.round(60 + 60 * w));
       this.setHitStop(false); // возврат к текущей скорости (1 или ускоренной), а не к 1
       dmg();
-      this.time.delayedCall(60 + tier * 30, () => this.enemy.clearTint());
-      // отдача: враг отлетает от камеры (выше и мельче) и дрожит
-      this.tweens.add({ targets: this.enemyPose, y: ENEMY_Y - 3 - tier * 2, s: ENEMY_SCALE * (0.95 - tier * 0.02), duration: 70, yoyo: true, ease: 'Cubic.easeOut' });
-      this.tweens.add({ targets: this.enemyPose, x: { from: ENEMY_X + 3 + tier * 2, to: ENEMY_X }, duration: 50, repeat: 1 + tier });
+      // отдача: враг один раз отшатывается назад-вверх (амплитуда растёт с ударом, ≤ 12 px) и возвращается
+      this.enemyRecoil(Math.round(FIG.recoilMin + (FIG.recoilMax - FIG.recoilMin) * w), true);
     } else Sound.block();
     this.updateEnemyUi(r.hp);
     await this.tweenP({ targets: this.heroPose, x: HERO_X, y: HERO_Y, s: HERO_SCALE, duration: 220, ease: 'Cubic.easeOut' });
@@ -1285,6 +1304,64 @@ export class BattleScene extends Phaser.Scene {
       .setAngle(-32).setDepth(70).setScale(2, 1 + tier).setAlpha(1);
     this.tweens.add({ targets: s, scaleX: 70 + tier * 12, duration: 90, ease: 'Cubic.easeOut' });
     this.tweens.add({ targets: s, alpha: 0, scaleY: 0.5, delay: 90, duration: 160, onComplete: () => s.destroy() });
+  }
+
+  /**
+   * П91-4: вспышка на фигуре вместо вспышки экрана — заливка цветом ≥ 80 мс реального времени + свечение вокруг.
+   * Одна на событие и не чаще FIG.flashGapMs на фигуру (≤ 3 раз/с, в т.ч. при ускорении касанием).
+   */
+  private figureFlash(who: 'hero' | 'enemy', color: number, glowScale: number, ms: number = FIG.flashMs): void {
+    const now = this.game.loop.time;
+    if (now - this.lastFlash[who] < FIG.flashGapMs) return;
+    this.lastFlash[who] = now;
+    const spr = who === 'enemy' ? this.enemy : this.hero;
+    spr.setTintFill(color);
+    this.time.delayedCall(ms * this.speed, () => { if (spr.active) spr.clearTint(); });
+    const k = (spr.displayHeight / 48) * 0.8 * glowScale;
+    const g = this.add.image(spr.x, spr.y - spr.displayHeight * 0.5, 'glow').setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(color).setDepth(spr.depth + 1).setScale(k).setAlpha(0.6);
+    this.tweens.add({ targets: g, alpha: 0, scale: k * 1.15, duration: ms + 160, ease: 'Cubic.easeOut', onComplete: () => g.destroy() });
+  }
+
+  /** П91-4: враг один раз отшатывается назад (вверх и чуть вправо, мельче) и возвращается; amp ≤ FIG.recoilMax. */
+  private enemyRecoil(amp: number, force = false): void {
+    if (this.posesLocked || amp <= 0) return;
+    if (this.tweens.isTweening(this.enemyPose)) {
+      if (!force) return;
+      this.tweens.killTweensOf(this.enemyPose);
+    }
+    const a = Math.min(FIG.recoilMax, amp);
+    this.tweens.add({
+      targets: this.enemyPose, x: ENEMY_X + Math.round(a / 2), y: ENEMY_Y - a, s: ENEMY_SCALE * (1 - a * 0.004),
+      duration: FIG.recoilMs, yoyo: true, ease: 'Cubic.easeOut',
+      onComplete: () => { this.enemyPose.x = ENEMY_X; this.enemyPose.y = ENEMY_Y; this.enemyPose.s = ENEMY_SCALE; },
+    });
+  }
+
+  /** П91-4: герой отшатывается от удара (≤ 10 px) один раз и возвращается. */
+  private heroRecoil(): void {
+    if (this.posesLocked) return;
+    this.tweens.killTweensOf(this.heroPose);
+    this.heroPose.x = HERO_X; this.heroPose.y = HERO_Y; this.heroPose.s = HERO_SCALE;
+    this.tweens.add({ targets: this.heroPose, x: HERO_X + FIG.heroRecoilX, y: HERO_Y + FIG.heroRecoilY, duration: FIG.heroRecoilMs, yoyo: true, ease: 'Cubic.easeOut' });
+  }
+
+  /** Ранг реакции 0..4 по силе базы 1-го уровня (из reactions.json): чем сильнее, тем крупнее анимация. */
+  private reactionRank(id: string, phase: 'atk' | 'def'): number {
+    const base = (r: (typeof REACTIONS)[number]) => { const l = r.levels[phase][0]; return l ? l[0] * l[1] : 0; };
+    const i = [...REACTIONS].sort((x, y) => base(x) - base(y)).findIndex((r) => r.id === id);
+    return Math.max(0, i);
+  }
+
+  /** П91-4: объявление реакции — свечение и искры над панелью подсчёта, размер растёт с рангом (без тряски). */
+  private reactionFx(rank: number, color: number): void {
+    const r = Phaser.Math.Clamp(rank, 0, 6);
+    const x = this.reactionText.x, y = this.reactionText.y;
+    const g = this.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(color)
+      .setDepth(this.reactionText.depth).setScale(1 + r * 0.45).setAlpha(0.35 + r * 0.06);
+    this.children.moveBelow(g, this.reactionText); // над панелью, под надписью реакции
+    this.tweens.add({ targets: g, alpha: 0, scaleX: (1 + r * 0.45) * 1.6, duration: 320 + r * 60, ease: 'Cubic.easeOut', onComplete: () => g.destroy() });
+    if (r > 0) this.burst(x, y, color, 3 + r * 3, 22 + r * 8);
   }
 
   /** Число урона над врагом: появляется крупным во время хит-стопа, после — оседает и уплывает. */
@@ -1301,8 +1378,11 @@ export class BattleScene extends Phaser.Scene {
   /** Удар врага по герою (одно попадание серии). */
   private async playHit(ev: { index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }): Promise<void> {
     const multi = ev.hits > 1;
-    // Атака «на камеру»: враг надвигается — крупнее и ниже (ноги уходят за край стола)
-    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X - 34, y: ENEMY_Y + 26, s: ENEMY_SCALE * 1.3, duration: multi ? 100 : 160, ease: 'Cubic.easeIn' });
+    // П91-4: выпад врага «на камеру» (≤ 24 px, чуть крупнее) — экран стоит; цикл серии ≥ 340 мс (вспышки ≤ 3 раз/с)
+    await this.tweenP({
+      targets: this.enemyPose, x: ENEMY_X + FIG.lungeX, y: ENEMY_Y + FIG.lungeY, s: ENEMY_SCALE * FIG.lungeScale,
+      duration: multi ? 130 : 160, ease: 'Cubic.easeIn',
+    });
     if (ev.blocked > 0) {
       this.texts.float(this.hero.x + 30, this.hero.y - 70, `${STR.shield} ${ev.blocked}`, DEF_COLOR, 16);
     }
@@ -1310,14 +1390,18 @@ export class BattleScene extends Phaser.Scene {
     this.updateHeroUi();
     if (ev.taken > 0) {
       Sound.hurt();
-      this.hero.setTintFill(0xff4040);
-      this.cameras.main.shake(140, 0.008);
-      this.tweens.add({ targets: this.heroPose, y: HERO_Y + 6, duration: 70, yoyo: true, ease: 'Cubic.easeOut' });
+      this.figureFlash('hero', 0xff4040, 1);
+      this.heroRecoil();
       this.texts.float(this.hero.x - 8 + ev.index * 14, this.hero.y - 56 - ev.index * 8, `-${ev.taken}`, '#ff5050', 18);
-      this.time.delayedCall(120, () => this.hero.clearTint());
-    } else Sound.block();
+    } else {
+      Sound.block();
+      // удар целиком в щит: щит вспыхивает на герое, «Заблокировано»
+      this.figureFlash('hero', 0x9ad0ff, 1.1);
+      this.burst(this.hero.x + 24, this.hero.y - 60, 0x7ab8ff, 8, 30);
+      this.texts.float(this.hero.x + 30, this.hero.y - 88, STR.v2.blocked, DEF_COLOR, FS.body);
+    }
     this.refreshBar();
-    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE, duration: multi ? 140 : 220, ease: 'Cubic.easeOut' });
+    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE, duration: multi ? 210 : 220, ease: 'Cubic.easeOut' });
   }
 
   /** События самого врага (Щит сгорает, Ярость, Щит/усиление/лечение). */
@@ -1394,9 +1478,13 @@ export class BattleScene extends Phaser.Scene {
     this.intentBox.setScale(1);
     if (announce) this.tweens.add({ targets: this.intentBox, scale: 1.25, duration: 120, yoyo: true });
     if (it.type === 'heavy') {
-      // Телеграф тяжёлого удара: тряска значка и лёгкая тряска камеры
-      this.tweens.add({ targets: this.intentBox, angle: { from: -8, to: 8 }, duration: 60, yoyo: true, repeat: 3, onComplete: () => this.intentBox.setAngle(0) });
-      if (announce) this.cameras.main.shake(160, 0.004);
+      // Телеграф тяжёлого удара: значок один раз наклоняется и возвращается; враг замахивается (П91-4: экран стоит)
+      this.tweens.killTweensOf(this.intentBox);
+      this.intentBox.setScale(1).setAngle(0);
+      this.tweens.add({ targets: this.intentBox, angle: 8, scale: announce ? 1.25 : 1, duration: 140, yoyo: true, ease: 'Sine.easeOut', onComplete: () => this.intentBox.setAngle(0) });
+      if (announce && !this.posesLocked) {
+        this.tweens.add({ targets: this.enemyPose, y: ENEMY_Y - 6, s: ENEMY_SCALE * 1.04, duration: 160, yoyo: true, ease: 'Sine.easeOut' });
+      }
     }
     this.updateRage();
   }
@@ -1451,7 +1539,9 @@ export class BattleScene extends Phaser.Scene {
     const strip = this.add.rectangle(VIEW_MAX.left, 196, VIEW_MAX.right - VIEW_MAX.left, 44, 0x12061c, 0.85).setOrigin(0, 0.5).setDepth(150).setAlpha(0);
     const t1 = txt(this, W / 2, 184, STR.phaseChange, FS.body, '#c8b8d8').setDepth(151).setAlpha(0);
     const t2 = txt(this, W / 2, 202, ev.title, FS.title, CURSE_COLOR).setStroke('#000000', 2).setDepth(151).setAlpha(0);
-    this.cameras.main.flash(200, 120, 40, 160, false);
+    // П91-4: вспыхивает полоса баннера, а не экран — светлая накладка на полосе гаснет один раз
+    const glint = this.add.rectangle(strip.x, strip.y, strip.width, strip.height, 0x7828a0, 0.7).setOrigin(0, 0.5).setDepth(150).setAlpha(0);
+    this.tweens.add({ targets: glint, alpha: { from: 0.8, to: 0 }, delay: 120, duration: 320, onComplete: () => glint.destroy() });
     await this.tweenP({ targets: [strip, t1, t2], alpha: 1, duration: 220 });
     this.updateEnemyUi();
     for (const e of ev.events) await this.playEnemyEvent(e);

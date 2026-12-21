@@ -345,6 +345,7 @@
     "noEnergy": "Не хватает энергии",
     "maxRunes": "Не больше 4 рун",
     "reactionLevel": "ур.{n}",
+    "blocked": "Заблокировано",
     "lethal": "Добьёт!",
     "willTake": "Получишь {v}",
     "foreignHalf": "½ Силы: чужая фаза",

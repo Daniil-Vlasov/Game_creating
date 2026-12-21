@@ -201,10 +201,9 @@ export function playBoom(scene: Phaser.Scene, x: number, y: number, id: BoomId, 
   scene.tweens.add({ targets: flash, alpha: 0, delay: 200, duration: 140, onComplete: () => flash.destroy() });
   if (id === 'storm') {
     const bolt = scene.add.image(x, y + 4, 'boom-bolt').setOrigin(0.5, 1).setDepth(depth + 1);
-    scene.tweens.add({ targets: bolt, alpha: { from: 1, to: 0 }, duration: 80, yoyo: true, repeat: 1, ease: 'Stepped', onComplete: () => bolt.destroy() });
-    scene.cameras.main.shake(120, 0.004);
+    // v0.9.1 П91-4: экран в бою стоит — без тряски камеры; молния гаснет один раз (без мигания)
+    scene.tweens.add({ targets: bolt, alpha: { from: 1, to: 0 }, delay: 90, duration: 160, ease: 'Stepped', easeParams: [2], onComplete: () => bolt.destroy() });
   }
-  if (id === 'magma') scene.cameras.main.shake(90, 0.003);
   const tex: Record<BoomId, string> = { steam: 'fx-puff', magma: 'fx-chunk', flare: 'fx-spark', storm: 'fx-spark', sandwall: 'fx-chunk', spring: 'fx-drop' };
   const S = Math.max(1, spread);
   let left = n;

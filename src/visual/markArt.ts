@@ -209,20 +209,17 @@ export function playExplosion(scene: Phaser.Scene, o: BoomOpts): void {
         const b = img(ex, ey, 'bx-blob', depth + 1);
         move(b, ex + dx, ey + 34 + (k % 3) * 6, 420 + (k % 3) * 60, 60, 'Quad.easeIn');
       }
-      scene.cameras.main.shake(100, 0.003);
-      break;
+      break; // v0.9.1 П91-4: без тряски камеры — удар показывает враг (BattleScene)
     case 'flare': { // звезда держится и мигает ступенями
       const s = img(ex, ey, 'bx-star', depth + 1).setAlpha(0);
       scene.time.delayedCall(90, () => s.active && s.setAlpha(1));
       scene.tweens.add({ targets: s, alpha: 0.4, delay: 260, duration: 300, ease: 'Stepped', easeParams: [3], onComplete: () => s.destroy() });
       break;
     }
-    case 'storm': { // молния бьёт сверху в центр врага: вспыхивает, гаснет, вспыхивает снова
+    case 'storm': { // молния бьёт сверху в центр врага: один удар и гаснет (v0.9.1 П91-4: без мигания и тряски камеры)
       const b = img(ex + 6, ey + 8, 'bx-bolt', depth + 2).setOrigin(0.5, 1);
-      scene.time.delayedCall(90, () => b.active && b.setVisible(false));
-      scene.time.delayedCall(150, () => b.active && b.setVisible(true));
+      scene.time.delayedCall(200, () => b.active && b.setAlpha(0.5));
       scene.time.delayedCall(300, () => b.destroy());
-      scene.cameras.main.shake(140, 0.004);
       break;
     }
     case 'sandwall': { // стена песчаника поднимается перед героем
