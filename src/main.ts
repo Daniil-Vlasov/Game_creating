@@ -7,20 +7,24 @@ import { ShopScene } from './scenes/ShopScene';
 import { EncounterScene } from './scenes/EncounterScene';
 import { PokerScene } from './scenes/PokerScene';
 import { game as runState } from './core/GameState';
-import { FONT_FAMILY } from './ui/widgets';
+import { FONT_FAMILY, SYMBOL_FAMILY } from './ui/widgets';
 import { initialBufferSize, installViewport, vp } from './ui/viewport';
 import { STR } from './core/data';
-import '@fontsource/press-start-2p/400.css';
+import './assets/fonts/fonts.css';
 import { installAutoFullscreen } from './pwa';
 
 /**
- * Пиксельный шрифт (Press Start 2P, латиница + кириллица) лежит в сборке — работает офлайн.
- * Phaser.Text меряет шрифт при создании, поэтому игра стартует только после загрузки
- * (с таймаутом: если шрифт не загрузился — запускаемся на запасном моноширинном).
+ * Шрифт игры — Kurale (кириллица + латиница) и Trail Symbols (→ ≥ ≤ ★), файлы лежат в сборке — работает офлайн
+ * (src/assets/fonts/fonts.css, public/sw.js кэширует url() из CSS). Phaser.Text меряет шрифт при создании,
+ * поэтому игра стартует только после загрузки, до первого txt() и прогрева TextPool
+ * (с таймаутом: если шрифт не загрузился — запускаемся на запасном serif).
  */
 async function loadFonts(): Promise<void> {
-  const load = document.fonts.load(`8px "${FONT_FAMILY}"`, 'Аа Жж Ыы 0123 Ab').then(() => undefined);
-  const timeout = new Promise<void>((r) => setTimeout(r, 3000));
+  const load = Promise.all([
+    document.fonts.load(`12px "${FONT_FAMILY}"`, 'Аа Жж Ыы 0123 Ab'),
+    document.fonts.load(`12px "${SYMBOL_FAMILY}"`, '→←≥≤★'),
+  ]).then(() => undefined);
+  const timeout = new Promise<void>((r) => setTimeout(r, 4000));
   await Promise.race([load.catch(() => undefined), timeout]);
 }
 

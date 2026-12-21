@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PixText, crispSize, crispStroke, pixStyle } from './widgets';
+import { PixText, fontPx, pixStyle, textStroke } from './widgets';
 
 /**
  * Пул Text-объектов для всплывающих чисел (подсчёт, урон, события врага).
@@ -29,8 +29,8 @@ export class TextPool {
     const t = this.free.pop() ?? this.make();
     this.scene.tweens.killTweensOf(t);
     const st = t.style;
-    const fontSize = `${crispSize(size)}px`;
-    stroke = crispStroke(stroke);
+    const fontSize = `${fontPx(size)}px`;
+    stroke = textStroke(stroke);
     const restyle = st.fontSize !== fontSize || st.color !== color || st.strokeThickness !== stroke;
     st.color = color;
     st.stroke = '#000000';

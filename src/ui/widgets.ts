@@ -4,55 +4,60 @@ import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
 import { buttonTexture, frameTexture } from '../visual/textures';
 import { buildLabel } from '../visual/pixelFont';
-import { VIEW_MAX, pinCorner } from './viewport';
+import { VIEW_MAX, pinCorner, textResolution } from './viewport';
 
 export const W = 640;
 export const H = 400;
-/** Пиксельный шрифт с кириллицей (npm @fontsource/press-start-2p, грузится в main.ts до старта). */
-export const FONT_FAMILY = 'Press Start 2P';
-export const FONT = `"${FONT_FAMILY}", monospace`;
+/**
+ * Шрифт игры v0.9.1 (гейт А, вариант В2): Kurale везде (книжный с засечками, кириллица + латиница),
+ * недостающие в нём → ← ≥ ≤ ★ — из Trail Symbols. Файлы в сборке (src/assets/fonts/), грузятся в main.ts до старта.
+ * Метка билда остаётся пиксельной (src/visual/pixelFont.ts).
+ */
+export const FONT_FAMILY = 'Kurale';
+export const SYMBOL_FAMILY = 'Trail Symbols';
+export const FONT = `"${FONT_FAMILY}", "${SYMBOL_FAMILY}", serif`;
 
 /**
- * Кегли шрифта. Press Start 2P нарисован на сетке 8×8: чётким он получается только на кратных 8 px
- * (8 — основной текст, 16 — заголовки и крупные числа, 24/32 — «удары» итогов).
- * Любой запрошенный размер приводится к ближайшему чёткому (≤12→8, ≤20→16, ≤28→24, иначе 32).
+ * Кегли. Вызовы по-прежнему передают ступени FS (8 — основной текст, 16 — заголовки и крупные числа,
+ * 24/32 — «удары» итогов) — раскладка экранов рассчитана на них; fontPx переводит ступень в кегль Kurale
+ * по превью В2 (8→12, 16→18, 24→26, 32→34 логических px). Промежуточные размеры — к ближайшей ступени.
  */
 export const FS = { body: 8, title: 16, big: 24, huge: 32 } as const;
-export function crispSize(size: number): number {
-  return size <= 12 ? 8 : size <= 20 ? 16 : size <= 28 ? 24 : 32;
+const KURALE_PX: Record<number, number> = { 8: 12, 16: 18, 24: 26, 32: 34 };
+export function fontPx(size: number): number {
+  return KURALE_PX[size <= 12 ? 8 : size <= 20 ? 16 : size <= 28 ? 24 : 32];
 }
-/** Обводка тоже должна быть чётной (контур по 1/2 px на сторону), иначе края мылятся. */
-export function crispStroke(t: number): number {
-  return t <= 0 ? 0 : Math.max(2, Math.floor(t / 2) * 2);
+/**
+ * Обводка: Phaser рисует контур по центру линии буквы, наружу выходит половина. Вызовы передают «пиксельные» 2–4;
+ * для Kurale берём ¾ (2 → 1.5, 3 → 2.25, 4 → 3): снаружи 0.75–1.5 px — буква читается на любом фоне и не «толстеет».
+ */
+export function textStroke(t: number): number {
+  return t <= 0 ? 0 : Math.min(3, Math.max(1.5, t * 0.75));
 }
 
-/** Символы, которых нет в шрифте, — заменяем на ближайшие имеющиеся (иначе браузер подставит мыльный системный). */
-const GLYPH_FIX: Record<string, string> = {
-  '−': '-', '→': '>', '←': '<', '⚔': '', '⛨': '', '☠': '', '♪': '', '⬇': '', '⋮': ':', '≡': '=',
-  '≈': '~', '≥': '>=', '≤': '<=', '★': '*', '✦': '*', '×': 'x', '…': '...',
-};
+/** Символы, которых нет ни в Kurale, ни в Trail Symbols, — ближайшие имеющиеся (иначе браузер подставит системный). */
+const GLYPH_FIX: Record<string, string> = { '⚔': '', '⛨': '', '☠': '', '♪': '', '⬇': '', '⋮': ':', '≡': '=', '≈': '~', '≲': '≤', '✦': '★' };
 const GLYPH_RE = new RegExp(`[${Object.keys(GLYPH_FIX).join('')}]`, 'g');
-export function pixSafe(s: string): string {
+export function glyphSafe(s: string): string {
   return s.replace(GLYPH_RE, (ch) => GLYPH_FIX[ch]).replace(/^ +| +$/gm, '');
 }
 
-/** Контур пиксельного текста — с прямыми углами (Phaser по умолчанию скругляет и мылит углы букв). */
+/** Контур гладкого шрифта — со скруглёнными стыками (острые «усы» miter на засечках Kurale видны при обводке). */
 const styleProto = Phaser.GameObjects.TextStyle.prototype as unknown as {
   syncStyle(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void;
 };
 const baseSync = styleProto.syncStyle;
 styleProto.syncStyle = function (canvas, ctx) {
   baseSync.call(this, canvas, ctx);
-  ctx.lineJoin = 'miter';
-  ctx.lineCap = 'square';
-  ctx.miterLimit = 2;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
 };
 
 type GlRenderer = Phaser.Renderer.WebGL.WebGLRenderer;
 type TextInternals = { renderer: GlRenderer | Phaser.Renderer.Canvas.CanvasRenderer | null };
 
 /**
- * Text с пиксельным шрифтом: подменяет недостающие глифы и держит обводку чётной.
+ * Text игры: подменяет недостающие глифы, переводит кегль/обводку в шкалу Kurale, рисуется в разрешении экрана.
  * Загрузка в GPU отложена до отрисовки: txt().setStroke().setWordWrapWidth() и setText() в create()
  * перерисовывают canvas 3–4 раза, а texImage2D — один раз и только для видимого текста (рывок входа в бой).
  * Размеры (width/height/origin) по-прежнему считаются сразу.
@@ -82,15 +87,15 @@ export class PixText extends Phaser.GameObjects.Text {
   }
 
   override setText(value: string | string[]): this {
-    return super.setText(Array.isArray(value) ? value.map(pixSafe) : pixSafe(String(value)));
+    return super.setText(Array.isArray(value) ? value.map(glyphSafe) : glyphSafe(String(value)));
   }
 
   override setStroke(color: string, thickness: number): this {
-    return super.setStroke(color, crispStroke(thickness));
+    return super.setStroke(color, textStroke(thickness));
   }
 
   override setFontSize(size: number | string): this {
-    return super.setFontSize(typeof size === 'number' ? `${crispSize(size)}px` : size);
+    return super.setFontSize(typeof size === 'number' ? `${fontPx(size)}px` : size);
   }
 }
 
@@ -110,14 +115,18 @@ export class PixText extends Phaser.GameObjects.Text {
  */
 const METRICS = new Map<number, Phaser.Types.GameObjects.Text.TextMetrics>();
 function rememberMetrics(t: Phaser.GameObjects.Text, px: number): void {
-  if (METRICS.has(px) || !document.fonts?.check(`${px}px ${FONT}`)) return;
+  if (METRICS.has(px) || !document.fonts?.check(`${px}px "${FONT_FAMILY}"`, 'Аа')) return;
   METRICS.set(px, t.style.getTextMetrics());
 }
 
+/**
+ * Стиль текста: кегль Kurale, resolution = буферных px на логический (textResolution, viewport.ts) — буквы
+ * растеризуются в физических px экрана, без «мыла» растяжения. Межстрочный — 0: у Kurale свой интерлиньяж.
+ */
 export function pixStyle(size: number, color: string): Phaser.Types.GameObjects.Text.TextStyle {
-  const px = crispSize(size);
+  const px = fontPx(size);
   const metrics = METRICS.get(px);
-  return { fontFamily: FONT, fontSize: `${px}px`, color, resolution: 1, align: 'center', lineSpacing: 4, ...(metrics ? { metrics: { ...metrics } } : {}) };
+  return { fontFamily: FONT, fontSize: `${px}px`, color, resolution: textResolution(), align: 'center', lineSpacing: 0, ...(metrics ? { metrics: { ...metrics } } : {}) };
 }
 
 export function txt(
@@ -130,7 +139,7 @@ export function txt(
   origin: [number, number] = [0.5, 0.5],
 ): PixText {
   const t = new PixText(scene, x, y, text, pixStyle(size, color));
-  rememberMetrics(t, crispSize(size));
+  rememberMetrics(t, fontPx(size));
   scene.add.existing(t);
   return t.setOrigin(origin[0], origin[1]);
 }
@@ -218,7 +227,9 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
   bar.add([heart, coin]);
   const label = txt(scene, W / 2, 12, title, FS.body, '#f0e4cc');
   // Звук: иконка-нота в квадрате ≥ 24px (тач)
-  const muteHit = scene.add.rectangle(W - 14, 12, 26, 24, 0x000000, 0.001);
+  // scrollFactor 0 и у самой зоны: проверка касания берёт scrollFactor объекта, а не контейнера —
+  // на прогулке с прокрученной камерой зона «уезжала» от значка (наблюдение C-1b)
+  const muteHit = scene.add.rectangle(W - 14, 12, 26, 24, 0x000000, 0.001).setScrollFactor(0);
   const mute = scene.add.image(W - 14, 12, 'icon-note').setScale(2).setAlpha(Sound.muted ? 0.35 : 1);
   pinCorner(scene, mute, 'right', 14, 'top', null, half(mute), 'x', [{ obj: muteHit, dx: 14 }]);
   muteHit.setInteractive({ useHandCursor: true }).on('pointerup', () => {

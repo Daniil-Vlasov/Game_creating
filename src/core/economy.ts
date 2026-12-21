@@ -1,7 +1,8 @@
-import { ECONOMY, ELEMENTS, MASTERY, RARITIES, REACTIONS, RUNES, SPELLS, SPELL_PACK, STR, actOf, masteryTrack, packById, runeByRank } from './data';
+import { ECONOMY, ELEMENTS, ELEMENT_ORDER, MARKS, MASTERY, RARITIES, REACTIONS, RUNES, SPELLS, SPELL_PACK, STR, actOf, masteryTrack, packById, runeByRank } from './data';
 import { fmt } from './format';
 import { nextUid } from './deck';
-import { battleEndGold } from './spells';
+import { battleEndGold, buildRules } from './spells';
+import { affinityRatio, scorePhase, type ScoreCtx } from './scoring';
 import type { BattleStats, Card, ElementId, GoldLine, PackCard, PackDef, PackId, Rarity, SpellDef } from './types';
 
 /**
@@ -85,33 +86,64 @@ export function masteryMax(id: string): number {
   return isAffinity(id) ? MASTERY.affinity.maxLevel : MASTERY.maxLevel;
 }
 
-/** Что даёт карточка мастерства: для UI (заголовок, прирост, печать). */
+/** Что даёт карточка мастерства: для UI (карточка К1 — фаза, рецепт, «было → стало», печать). */
 export interface MasteryCardInfo {
   affinity: boolean;
-  /** Реакция (или стихия для родства). */
+  /** Название реакции (для родства — нет). */
   reaction?: string;
+  /** id реакции (рецепт значками: reactions.json → requirement). */
+  reactionId?: string;
   element?: ElementId;
   phase?: 'atk' | 'def';
+  /** Прирост базы: Сила и Множ. (stat − was). */
   power: number;
   mult: number;
+  /** База реакции [Сила, Множ.] до и после — тем же подсчётом, что в бою (scorePhase). */
+  was?: [number, number];
+  stat?: [number, number];
+  /** Родство: доля Силы в чужой фазе до и после (affinityRatio из подсчёта боя). */
   ratioFrom: number;
   ratioTo: number;
   seal?: string;
 }
 
+/** Руны-пример для реакции: Одиночная — 1 руна, Чистая — 2 руны одной стихии, иначе k разных стихий. */
+function sampleRunes(reactionId: string): Card[] {
+  const q = REACTIONS.find((r) => r.id === reactionId)?.requirement;
+  const k = q?.type === 'distinct' ? q.count ?? 1 : 0;
+  const els: ElementId[] = k === 0 ? ['fire'] : k === 1 ? ['fire', 'fire'] : ELEMENT_ORDER.slice(0, k);
+  return els.map((element, i) => ({ uid: -1 - i, element, power: 1, rank: 1, props: [], rarity: 'common' as Rarity }));
+}
+
+/**
+ * База реакции [Сила, Множ.] при уровне мастерства трека — тем же scorePhase, что считает розыгрыш в бою
+ * («превью = факт»): без заклинаний, статусов и меток, только уровень мастерства (Корона/заклинания не учитываются).
+ */
+function battleBase(reactionId: string, phase: 'atk' | 'def', track: string, level: number): [number, number] {
+  const ctx: ScoreCtx = {
+    phase, mastery: { [track]: level }, spells: [], rules: buildRules([]), enemy: {}, enemyShield: 0, silenced: false,
+    energyLeft: 0, cursedInHand: 0, stored: {}, rune: () => ({ growth: 0, wear: 0, cursed: false }), replayed: () => false,
+    heroHpRatio: 1, stacks: {}, marks: { element: null, count: 0 }, resist: null, markLimit: MARKS.limit, battleBooms: 0,
+    keepUsed: 0, statusSim: (snap, id, amount) => (snap[id] ?? 0) + amount,
+  };
+  const base = scorePhase(sampleRunes(reactionId), ctx).base;
+  return [base[0], base[1]];
+}
+
 export function masteryCardInfo(track: string, from: number, to: number): MasteryCardInfo {
   if (isAffinity(track)) {
-    const t = MASTERY.affinity.tracks.find((x) => x.id === track);
-    const r = MASTERY.affinity.ratios;
-    return { affinity: true, element: t?.element, power: 0, mult: 0, ratioFrom: r[from - 1] ?? 0, ratioTo: r[to - 1] ?? 0 };
+    const el = MASTERY.affinity.tracks.find((x) => x.id === track)?.element;
+    if (!el) return { affinity: true, power: 0, mult: 0, ratioFrom: 0, ratioTo: 0 };
+    return { affinity: true, element: el, power: 0, mult: 0, ratioFrom: affinityRatio({ [track]: from }, el), ratioTo: affinityRatio({ [track]: to }, el) };
   }
   const tr = masteryTrack(track);
   const re = REACTIONS.find((x) => x.id === tr?.reaction);
   const phase = tr?.phase ?? 'atk';
-  const a = re?.levels[phase][from - 1] ?? [0, 0];
-  const b = re?.levels[phase][to - 1] ?? a;
   const seal = tr?.seals.find((s) => s.level === to)?.name;
-  return { affinity: false, reaction: re?.name, phase, power: b[0] - a[0], mult: b[1] - a[1], ratioFrom: 0, ratioTo: 0, seal };
+  if (!re) return { affinity: false, phase, power: 0, mult: 0, ratioFrom: 0, ratioTo: 0, seal };
+  const was = battleBase(re.id, phase, track, from);
+  const stat = battleBase(re.id, phase, track, to);
+  return { affinity: false, reaction: re.name, reactionId: re.id, phase, power: stat[0] - was[0], mult: stat[1] - was[1], was, stat, ratioFrom: 0, ratioTo: 0, seal };
 }
 
 /** Подпись трека: «Пожар · Атака» или «Родство: Огонь». */

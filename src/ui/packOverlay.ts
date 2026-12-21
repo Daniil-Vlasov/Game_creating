@@ -1,16 +1,18 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { MASTERY, RARITIES, STR, elementById, propById, runeByRank } from '../core/data';
-import { masteryCardInfo, trackTitle } from '../core/economy';
+import { MASTERY, RARITIES, STR, elementById, nativePhase, propById, runeByRank } from '../core/data';
+import { masteryCardInfo, trackTitle, type MasteryCardInfo } from '../core/economy';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import type { PackCard, PackOffer, Rarity } from '../core/types';
+import type { ElementId, PackCard, PackOffer, Phase, Rarity } from '../core/types';
 import { SparkFx } from './sparkFx';
 import { addRarityGlow, playPackOpen } from '../visual/packFx';
 import { cardView, decorateCard, spellView } from './views';
 import { FS, H, W, button, floatText, panel, txt } from './widgets';
+import { VIEW_MAX, fullRect } from './viewport';
 import { shade, uiPalette } from '../visual/palette';
 import { runeCost } from '../core/scoring';
+import { ELEMENT_ICON } from '../visual/textures';
 import { PACK_KINDS, type PackKind } from '../visual/packArt';
 import { playMasteryScroll, registerCampArt } from '../visual/campArt';
 
@@ -51,10 +53,11 @@ function tapZone(scene: Phaser.Scene, x: number, y: number, w: number, h: number
 export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: () => void): Phaser.GameObjects.Container {
   const ui = uiPalette(game.darkness);
   const root = scene.add.container(0, 0).setDepth(DEPTH);
-  const blocker = scene.add.rectangle(0, 0, W, H, 0x000000, 0.7).setOrigin(0).setInteractive();
+  // затемнение до краёв экрана (Р-9): касание за краем 640 не доходит до кнопок сцены под окном
+  const blocker = fullRect(scene, 0x000000, 0.7).setInteractive();
   root.add([blocker, panel(scene, W / 2, H / 2 + 6, 620, 360)]);
   root.add(txt(scene, W / 2, 44, offer.pack.name, FS.title, ui.text));
-  const hint = txt(scene, W / 2, 64, STR.tapToSpeedUp, FS.body, ui.textDim);
+  const hint = txt(scene, W / 2, 61, STR.tapToSpeedUp, FS.body, ui.textDim);
   root.add(hint);
   const fx = new SparkFx(scene, DEPTH + 5);
 
@@ -136,7 +139,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
       announce(scene, c, true);
     };
     let done = false;
-    const tap = scene.add.zone(0, 0, W, H).setOrigin(0).setInteractive();
+    const tap = scene.add.zone(VIEW_MAX.left, VIEW_MAX.top, VIEW_MAX.right - VIEW_MAX.left, VIEW_MAX.bottom - VIEW_MAX.top).setOrigin(0).setInteractive();
     tap.on('pointerup', () => (done ? end() : setSpeed(3)));
     root.add(tap);
     Sound.masteryScroll();
@@ -245,7 +248,6 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
   const ui = uiPalette(game.darkness);
   const top = cy - 114;
   const wrap = cw - 12;
-  const light = ui.style === 'light';
   const out: Phaser.GameObjects.GameObject[] = [];
   if (c.kind === 'spell') {
     const s = c.spell;
@@ -257,15 +259,7 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
       txt(scene, x, top + 126, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
     );
   } else if (c.kind === 'mastery') {
-    const info = masteryCardInfo(c.track, c.from, c.to);
-    out.push(
-      txt(scene, x, top + 22, trackTitle(c.track), FS.body, light ? '#8a5a00' : '#ffd860').setWordWrapWidth(wrap),
-      txt(scene, x, top + 52, fmt(E.masteryLevelUp, { a: c.from, b: c.to }), FS.title, ui.text),
-      txt(scene, x, top + 82, info.affinity
-        ? fmt(E.affinityGain, { a: Math.round(info.ratioFrom * 100), b: Math.round(info.ratioTo * 100) })
-        : fmt(E.masteryGain, { p: info.power, m: info.mult }), FS.body, ui.text, [0.5, 0]).setWordWrapWidth(wrap),
-    );
-    if (info.seal) out.push(txt(scene, x, top + 140, fmt(E.masterySealNext, { name: info.seal }), FS.body, light ? '#2a6a1a' : '#9ae07a', [0.5, 0]).setWordWrapWidth(wrap));
+    out.push(...masteryCard(scene, c, x, cy, cw));
   } else {
     const card = c.card;
     const v = cardView(scene, x, top + 62, card);
@@ -280,6 +274,116 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
       out.push(txt(scene, x, top + 136 + i * 34, fmt(E.runeRarityNote, { prop: def?.name ?? p }), FS.body, ui.text, [0.5, 0]).setWordWrapWidth(wrap));
     });
   }
+  return out;
+}
+
+// ---------------------------------------------------------------- карточка мастерства К1 (гейт А, v0.9.1 UI-2)
+// Лента фазы (меч/щит; родство — латунь с вырезами) → рецепт значками стихий на каменной плите с подписью →
+// крупно «было → стало» (база реакции из подсчёта боя, masteryCardInfo) → мелко реакция и уровни → печать.
+
+const PHASE_RIBBON: Record<Phase, number> = { atk: 0x8a2a1c, def: 0x1e4a8a };
+/** Лента родства — латунь (не путается с красной Атакой и синей Защитой при любой стихии). */
+const AFFINITY_RIBBON = 0x7a5414;
+/** Пример стихий рецепта (иллюстрация «любые разные»; Чистая — три одинаковые). */
+const RECIPE_ELS: Record<string, ElementId[]> = {
+  lone: ['fire'], pure: ['water', 'water', 'water'], duo: ['fire', 'water'], triad: ['fire', 'air', 'earth'], circle: ['fire', 'air', 'earth', 'water'],
+};
+const elIcon = (el: string) => `icon-${ELEMENT_ICON[el]}`;
+/** Чужая фаза стихии (родство поднимает долю Силы в ней). */
+const foreignPhase = (el: ElementId): Phase => (nativePhase(el) === 'atk' ? 'def' : 'atk');
+
+/** Каменное гнездо под значок (шаг пикселя s). */
+function socket(scene: Phaser.Scene, out: Phaser.GameObjects.GameObject[], x: number, y: number, s: number, rim = 0x8a7a6a): void {
+  const n = 14 * s;
+  out.push(scene.add.rectangle(x, y, n, n, 0x140c12), scene.add.rectangle(x, y, n - 2 * s, n - 2 * s, rim), scene.add.rectangle(x, y, n - 4 * s, n - 4 * s, 0x241a20));
+}
+
+/** Ряд значков в гнёздах: до 3 — с «+» между ними, 4 — плотнее и мельче (влезает в плиту). */
+function iconRow(scene: Phaser.Scene, out: Phaser.GameObjects.GameObject[], keys: string[], cx: number, y: number, maxW: number): void {
+  let s = 3;
+  const width = (s: number) => { const plus = keys.length <= 3; return keys.length * 14 * s + (keys.length - 1) * (plus ? 6 * s : 2 * s); };
+  while (s > 1 && width(s) > maxW) s--;
+  const n = 14 * s, plus = keys.length <= 3, gap = plus ? 6 * s : 2 * s, w = width(s);
+  keys.forEach((k, i) => {
+    const x = cx - w / 2 + n / 2 + i * (n + gap);
+    socket(scene, out, x, y, s);
+    out.push(scene.add.image(x, y, k).setScale(s));
+    if (plus && i > 0) out.push(txt(scene, x - n / 2 - gap / 2, y, '+', FS.title, '#f2dfb8'));
+  });
+}
+
+function masteryCard(scene: Phaser.Scene, c: Extract<PackCard, { kind: 'mastery' }>, x: number, cy: number, cw: number): Phaser.GameObjects.GameObject[] {
+  const ui = uiPalette(game.darkness);
+  const light = ui.style === 'light';
+  const info: MasteryCardInfo = masteryCardInfo(c.track, c.from, c.to);
+  const out: Phaser.GameObjects.GameObject[] = [];
+  const top = cy - 114;
+  const inner = cw - 16;
+  const art = cw >= 180 ? 3 : 2;
+  // ---- лента: что качаем (фаза или родство) — читается до текста
+  let ribbon: { color: number; icon: string; label: string; notched: boolean };
+  let recipe: string;
+  let numLabel: string;
+  let from: string;
+  let to: string;
+  let name: string;
+  if (info.affinity && info.element) {
+    const el = info.element;
+    const ph = foreignPhase(el);
+    const where = E.affinityWhere[ph];
+    ribbon = { color: AFFINITY_RIBBON, icon: elIcon(el), label: E.masteryRibbonAffinity, notched: true };
+    recipe = fmt(E.affinityRecipe, { el: elementById(el).name, where });
+    numLabel = fmt(E.affinityNum, { el: (E.elementGen as Record<string, string>)[el] ?? '', where });
+    from = `${Math.round(info.ratioFrom * 100)} %`;
+    to = `${Math.round(info.ratioTo * 100)} %`;
+    name = fmt(E.masteryLevels, { name: trackTitle(c.track), a: c.from, b: c.to });
+  } else {
+    const ph: Phase = info.phase ?? 'atk';
+    ribbon = { color: PHASE_RIBBON[ph], icon: ph === 'atk' ? 'icon-intent-attack' : 'icon-intent-block', label: ph === 'atk' ? E.masteryPhaseAtk : E.masteryPhaseDef, notched: false };
+    recipe = (E.masteryRecipe as Record<string, string>)[info.reactionId ?? ''] ?? '';
+    numLabel = ph === 'atk' ? E.masteryNumAtk : E.masteryNumDef;
+    const [wp, wm] = info.was ?? [0, 0];
+    const [sp, sm] = info.stat ?? [0, 0];
+    from = `${wp}×${wm}`;
+    to = `${sp}×${sm}`;
+    name = fmt(E.masteryLevels, { name: info.reaction ?? '', a: c.from, b: c.to });
+  }
+  const ry = top + 26;
+  out.push(scene.add.rectangle(x, ry, cw - 12, 40, ribbon.color).setStrokeStyle(2, 0x140c12));
+  if (ribbon.notched) for (const sx of [-1, 1]) out.push(scene.add.triangle(x + sx * (cw / 2 - 6), ry, 0, -20, sx * -10, 0, 0, 20, ui.panel).setOrigin(0, 0));
+  out.push(scene.add.image(x - cw / 2 + 12 + 7 * art, ry, ribbon.icon).setScale(art));
+  out.push(txt(scene, x + 7 * art - 4, ry, ribbon.label, FS.title, '#fff6dc').setStroke('#140c12', 2));
+  // ---- плита с рецептом
+  const py = top + 92;
+  out.push(scene.add.rectangle(x, py, inner, 80, 0x2a2228).setStrokeStyle(2, 0x140c12));
+  if (info.affinity && info.element) {
+    const ph = foreignPhase(info.element);
+    const d = 14 * art;
+    socket(scene, out, x - d, py - 10, art, 0x9ab8e0);
+    out.push(scene.add.image(x - d, py - 10, elIcon(info.element)).setScale(art));
+    out.push(txt(scene, x, py - 10, '→', FS.title, '#f2dfb8'));
+    socket(scene, out, x + d, py - 10, art, ph === 'atk' ? 0xc06a50 : 0x6a8ad0);
+    out.push(scene.add.image(x + d, py - 10, ph === 'atk' ? 'icon-intent-attack' : 'icon-intent-block').setScale(art));
+  } else {
+    iconRow(scene, out, (RECIPE_ELS[info.reactionId ?? ''] ?? []).map(elIcon), x, py - 10, inner - 12);
+  }
+  out.push(txt(scene, x, py + 26, recipe, FS.body, '#f2dfb8').setWordWrapWidth(inner - 8));
+  // ---- ключевое число: «было → стало» (иерархия: лента → число → подписи)
+  out.push(txt(scene, x, top + 148, numLabel, FS.body, ui.textDim).setWordWrapWidth(cw - 10));
+  const ny = top + 174;
+  const fromT = txt(scene, 0, ny, from, FS.title, ui.textDim);
+  const arrow = txt(scene, 0, ny, '→', FS.title, ui.textDim);
+  const toT = txt(scene, 0, ny, to, FS.big, light ? '#1f6a1a' : '#9ae07a');
+  const gap = 6;
+  const w = fromT.width + arrow.width + toT.width + gap * 2;
+  fromT.setX(x - w / 2 + fromT.width / 2);
+  arrow.setX(x - w / 2 + fromT.width + gap + arrow.width / 2);
+  toT.setX(x + w / 2 - toT.width / 2);
+  out.push(fromT, arrow, toT);
+  const nameT = txt(scene, x, top + 199, name, FS.body, ui.textDim);
+  if (nameT.width > cw - 10) nameT.setWordWrapWidth(cw - 10);
+  out.push(nameT);
+  if (info.seal) out.push(txt(scene, x, top + 216, fmt(E.masterySeal, { name: info.seal }), FS.body, light ? '#2a6a1a' : '#9ae07a').setWordWrapWidth(cw - 10));
   return out;
 }
 
@@ -298,7 +402,7 @@ function openReplace(scene: Phaser.Scene, offer: PackOffer, idx: number, onTaken
   const c = offer.cards[idx];
   if (c.kind !== 'spell') return;
   const root = scene.add.container(0, 0).setDepth(DEPTH + 10);
-  root.add([scene.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive(), panel(scene, W / 2, H / 2, 440, 330)]);
+  root.add([fullRect(scene, 0x000000, 0.6).setInteractive(), panel(scene, W / 2, H / 2, 440, 330)]);
   root.add(txt(scene, W / 2, 54, E.packReplaceTitle, FS.title, ui.text));
   root.add(txt(scene, W / 2, 80, fmt(E.packReplaceHint, { name: c.spell.name }), FS.body, ui.textDim).setWordWrapWidth(400));
   game.spells.forEach((s, i) => {

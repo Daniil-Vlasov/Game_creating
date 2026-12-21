@@ -6,9 +6,9 @@ import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
 import { addVignette, buildScenery, placeSteps, type Scenery } from '../visual/scenery';
 import { tableWings } from '../visual/battleScenery';
-import { fitView } from './viewport';
+import { fitView, textResolution } from './viewport';
 import { CARD_H, CARD_LAYOUT, CARD_W, MINI_H, MINI_W, SLOT, slotFrameTexture, temperTexture } from '../visual/textures';
-import { FS, type PixText, W, pixSafe, txt } from './widgets';
+import { FS, type PixText, W, txt } from './widgets';
 
 export interface CardView extends Phaser.GameObjects.Container {
   card: Card;
@@ -47,12 +47,16 @@ function inkCentered(t: PixText, cx: number, size: number): PixText {
 }
 
 /**
- * Неизменная подпись карты (стихия, имя руны), центрированная по чернилам, — картинкой из кэша текстур:
+ * Неизменная подпись карты (стихия, имя руны), по центру, — картинкой из кэша текстур:
  * Text = свой canvas и GPU-текстура на каждую карту (рука из 8 карт — 16 лишних Text при входе в бой),
- * а пикселей у подписи столько же, сколько у Text с тем же стилем. Текстура рисуется один раз на строку/кегль/цвет.
+ * а пикселей у подписи столько же, сколько у Text с тем же стилем. Текстура рисуется один раз на строку/кегль/цвет/разрешение.
+ * v0.9.1 (UI-2): Text растеризуется с resolution = буферных px на логический, canvas копируется 1:1 — картинку
+ * уменьшаем на 1/resolution (иначе подписи на картах раздуются). Центр — по ширине строки: подгонка «по чернилам»
+ * была под клетку 8 px Press Start 2P, у Kurale пропорциональные глифы.
  */
 function bakedText(scene: Phaser.Scene, cx: number, y: number, s: string, size: number, color: string): Phaser.GameObjects.Image {
-  const key = `ptxt-${size}-${color}-${s}`;
+  const res = textResolution();
+  const key = `ptxt-${size}-${color}-${res}-${s}`;
   if (!scene.textures.exists(key)) {
     const t = txt(scene, 0, 0, s, size, color);
     const tex = scene.textures.createCanvas(key, t.canvas.width, t.canvas.height);
@@ -60,7 +64,7 @@ function bakedText(scene: Phaser.Scene, cx: number, y: number, s: string, size: 
     tex?.refresh();
     t.destroy();
   }
-  return scene.add.image(cx + inkShift(pixSafe(s), size), y, key);
+  return scene.add.image(cx, y, key).setScale(1 / res);
 }
 
 /**

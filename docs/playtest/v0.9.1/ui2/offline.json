@@ -1,0 +1,29 @@
+{
+  "cachedFonts": [
+    "/assets/index-DvueOBfp.css",
+    "/assets/kurale-cyrillic-400-normal-C0GZNd3f.woff2",
+    "/assets/kurale-latin-400-normal-CwiEG1qi.woff2"
+  ],
+  "fontReqs": [
+    {
+      "url": "assets/kurale-cyrillic-400-normal-C0GZNd3f.woff2",
+      "status": 200,
+      "fromSW": true
+    },
+    {
+      "url": "assets/kurale-latin-400-normal-CwiEG1qi.woff2",
+      "status": 200,
+      "fromSW": true
+    }
+  ],
+  "fonts": {
+    "kurale": [
+      "U+301, U+400-4… loaded",
+      "U+0-FF, U+131,… loaded"
+    ],
+    "check": true,
+    "online": false
+  },
+  "errors": [],
+  "ok": true
+}

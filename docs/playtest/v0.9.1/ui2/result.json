@@ -1,0 +1,382 @@
+{
+  "devices": {
+    "892x412": {
+      "font": {
+        "kurale": true,
+        "sym": true,
+        "zoom": 2.705
+      },
+      "reactionsOutsideTap-n1": {
+        "closed": true
+      },
+      "reactions-n1-p1": {
+        "problems": 0
+      },
+      "reactions-n1-p2": {
+        "problems": 0
+      },
+      "state-n1": {
+        "problems": 0,
+        "texts": 22
+      },
+      "reactionsOutsideTap-n11": {
+        "closed": true
+      },
+      "reactions-n11-p1": {
+        "problems": 0
+      },
+      "reactions-n11-p2": {
+        "problems": 0
+      },
+      "state-n11": {
+        "problems": 0,
+        "texts": 22
+      },
+      "textResolution": 2.705,
+      "packMastery": {
+        "problems": 0,
+        "cards": [
+          {
+            "track": "duo.atk",
+            "was": [
+              15,
+              3
+            ],
+            "stat": [
+              20,
+              4
+            ],
+            "ratio": [
+              0,
+              0
+            ]
+          },
+          {
+            "track": "triad.def",
+            "was": [
+              15,
+              2
+            ],
+            "stat": [
+              20,
+              3
+            ],
+            "ratio": [
+              0,
+              0
+            ]
+          },
+          {
+            "track": "affinity.water",
+            "ratio": [
+              0.5,
+              0.75
+            ]
+          }
+        ]
+      },
+      "masteryVsBattle": [
+        {
+          "ok": true,
+          "line": "duo.atk: карточка 15×3 → 20×4 / бой после выбора: 20×4 (реакция duo, ур.3)"
+        },
+        {
+          "ok": true,
+          "line": "triad.def: карточка 15×2 → 20×3 / бой после выбора: 20×3 (реакция triad, ур.2)"
+        },
+        {
+          "ok": true,
+          "line": "affinity.water: карточка 50 % → 75 % / бой после выбора: 75 %"
+        }
+      ],
+      "takenLevel": 3,
+      "walkMute": {
+        "scrollX": 240,
+        "toggled": true
+      }
+    },
+    "800x360": {
+      "font": {
+        "kurale": true,
+        "sym": true,
+        "zoom": 1.8
+      },
+      "reactionsOutsideTap-n1": {
+        "closed": true
+      },
+      "reactions-n1-p1": {
+        "problems": 0
+      },
+      "reactions-n1-p2": {
+        "problems": 0
+      },
+      "state-n1": {
+        "problems": 0,
+        "texts": 22
+      },
+      "reactionsOutsideTap-n11": {
+        "closed": true
+      },
+      "reactions-n11-p1": {
+        "problems": 0
+      },
+      "reactions-n11-p2": {
+        "problems": 0
+      },
+      "state-n11": {
+        "problems": 0,
+        "texts": 22
+      },
+      "textResolution": 1.8,
+      "packMastery": {
+        "problems": 0,
+        "cards": [
+          {
+            "track": "duo.atk",
+            "was": [
+              15,
+              3
+            ],
+            "stat": [
+              20,
+              4
+            ],
+            "ratio": [
+              0,
+              0
+            ]
+          },
+          {
+            "track": "triad.def",
+            "was": [
+              15,
+              2
+            ],
+            "stat": [
+              20,
+              3
+            ],
+            "ratio": [
+              0,
+              0
+            ]
+          },
+          {
+            "track": "affinity.water",
+            "ratio": [
+              0.5,
+              0.75
+            ]
+          }
+        ]
+      },
+      "masteryVsBattle": [
+        {
+          "ok": true,
+          "line": "duo.atk: карточка 15×3 → 20×4 / бой после выбора: 20×4 (реакция duo, ур.3)"
+        },
+        {
+          "ok": true,
+          "line": "triad.def: карточка 15×2 → 20×3 / бой после выбора: 20×3 (реакция triad, ур.2)"
+        },
+        {
+          "ok": true,
+          "line": "affinity.water: карточка 50 % → 75 % / бой после выбора: 75 %"
+        }
+      ],
+      "takenLevel": 3,
+      "walkMute": {
+        "scrollX": 240,
+        "toggled": false
+      }
+    },
+    "915x412": {
+      "font": {
+        "kurale": true,
+        "sym": true,
+        "zoom": 2.705
+      },
+      "reactionsOutsideTap-n1": {
+        "closed": true
+      },
+      "reactions-n1-p1": {
+        "problems": 0
+      },
+      "reactions-n1-p2": {
+        "problems": 0
+      },
+      "state-n1": {
+        "problems": 0,
+        "texts": 22
+      },
+      "reactionsOutsideTap-n11": {
+        "closed": true
+      },
+      "reactions-n11-p1": {
+        "problems": 0
+      },
+      "reactions-n11-p2": {
+        "problems": 0
+      },
+      "state-n11": {
+        "problems": 0,
+        "texts": 22
+      },
+      "textResolution": 2.705,
+      "packMastery": {
+        "problems": 0,
+        "cards": [
+          {
+            "track": "duo.atk",
+            "was": [
+              15,
+              3
+            ],
+            "stat": [
+              20,
+              4
+            ],
+            "ratio": [
+              0,
+              0
+            ]
+          },
+          {
+            "track": "triad.def",
+            "was": [
+              15,
+              2
+            ],
+            "stat": [
+              20,
+              3
+            ],
+            "ratio": [
+              0,
+              0
+            ]
+          },
+          {
+            "track": "affinity.water",
+            "ratio": [
+              0.5,
+              0.75
+            ]
+          }
+        ]
+      },
+      "masteryVsBattle": [
+        {
+          "ok": true,
+          "line": "duo.atk: карточка 15×3 → 20×4 / бой после выбора: 20×4 (реакция duo, ур.3)"
+        },
+        {
+          "ok": true,
+          "line": "triad.def: карточка 15×2 → 20×3 / бой после выбора: 20×3 (реакция triad, ур.2)"
+        },
+        {
+          "ok": true,
+          "line": "affinity.water: карточка 50 % → 75 % / бой после выбора: 75 %"
+        }
+      ],
+      "takenLevel": 3,
+      "walkMute": {
+        "scrollX": 240,
+        "toggled": true
+      }
+    },
+    "1280x800": {
+      "font": {
+        "kurale": true,
+        "sym": true,
+        "zoom": 4
+      },
+      "reactions-n1-p1": {
+        "problems": 0
+      },
+      "reactions-n1-p2": {
+        "problems": 0
+      },
+      "state-n1": {
+        "problems": 0,
+        "texts": 22
+      },
+      "reactions-n11-p1": {
+        "problems": 0
+      },
+      "reactions-n11-p2": {
+        "problems": 0
+      },
+      "state-n11": {
+        "problems": 0,
+        "texts": 22
+      },
+      "textResolution": 4,
+      "packMastery": {
+        "problems": 0,
+        "cards": [
+          {
+            "track": "duo.atk",
+            "was": [
+              15,
+              3
+            ],
+            "stat": [
+              20,
+              4
+            ],
+            "ratio": [
+              0,
+              0
+            ]
+          },
+          {
+            "track": "triad.def",
+            "was": [
+              15,
+              2
+            ],
+            "stat": [
+              20,
+              3
+            ],
+            "ratio": [
+              0,
+              0
+            ]
+          },
+          {
+            "track": "affinity.water",
+            "ratio": [
+              0.5,
+              0.75
+            ]
+          }
+        ]
+      },
+      "masteryVsBattle": [
+        {
+          "ok": true,
+          "line": "duo.atk: карточка 15×3 → 20×4 / бой после выбора: 20×4 (реакция duo, ур.3)"
+        },
+        {
+          "ok": true,
+          "line": "triad.def: карточка 15×2 → 20×3 / бой после выбора: 20×3 (реакция triad, ур.2)"
+        },
+        {
+          "ok": true,
+          "line": "affinity.water: карточка 50 % → 75 % / бой после выбора: 75 %"
+        }
+      ],
+      "takenLevel": 3,
+      "walkMute": {
+        "scrollX": 240,
+        "toggled": true
+      }
+    }
+  },
+  "fails": [
+    "[800x360] звук на прогулке (scrollX 240) не переключился"
+  ],
+  "errors": []
+}
