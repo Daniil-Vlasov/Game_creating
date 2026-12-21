@@ -43,7 +43,8 @@ async function open(browser, dev, query = '') {
   }, [x, y, key, sf]);
   P.tapLogical = async (x, y, key, sf = 0) => { const c = await P.css(x, y, key, sf); await page.touchscreen.tap(c.x, c.y); await sleep(150); };
   P.shot = async (name) => { const f = path.join(OUT, `${dev.id}-${name}.png`); await page.screenshot({ path: f }); return f; };
-  P.waitScene = async (key, ms = 30000) => {
+  P.waitScene = async (key, ms = 120000) => {
+    if (process.env.DEBUG) setTimeout(async () => console.log('  [state]', await page.evaluate((k) => { const s = window.__game.scene.getScene(k); return [s.sys.isActive(), s.cameras.main.fadeEffect.isRunning, s.cameras.main.fadeEffect.progress, window.__game.loop.actualFps, window.__game.scene.getScenes(true).map((x) => x.sys.settings.key)]; }, key).catch((e) => e.message)), 8000);
     await page.waitForFunction((k) => {
       const s = window.__game.scene.getScene(k);
       return s && s.sys.isActive() && !s.cameras.main.fadeEffect.isRunning;
@@ -67,7 +68,7 @@ async function open(browser, dev, query = '') {
       poker: () => 'Poker',
     };
     const key = pick[kind]();
-    window.__game.scene.getScenes(true).forEach((s) => s.scene.stop());
+    window.__game.scene.getScenes(true).forEach((s) => window.__game.scene.stop(s.sys.settings.key));
     window.__game.scene.start(key, kind === 'poker' ? { table: '' } : undefined);
     return key;
   }, kind);
@@ -150,7 +151,7 @@ async function screens(browser, dev, query = '', suffix = '') {
   await sleep(1500);
   await take('02-walk-fork');
 
-  await P.goto('battle'); await P.waitScene('Battle', 40000); await sleep(1500);
+  await P.goto('battle'); await P.waitScene('Battle'); await sleep(1500);
   const battleFile = await take('03-battle');
 
   await P.goto('event'); await P.waitScene('Encounter'); await sleep(600);
@@ -179,7 +180,7 @@ async function screens(browser, dev, query = '', suffix = '') {
 async function tapTest(browser, dev) {
   const P = await open(browser, dev, 'fs=0');
   const { page } = P;
-  await P.goto('battle'); await P.waitScene('Battle', 40000); await sleep(1500);
+  await P.goto('battle'); await P.waitScene('Battle'); await sleep(1500);
   const targets = await page.evaluate(() => {
     const s = window.__game.scene.getScene('Battle');
     const out = [];
@@ -192,7 +193,8 @@ async function tapTest(browser, dev) {
       if (o.list && o.type === 'Container') rec(o.list);
     });
     rec(s.children.list);
-    return out.filter((t) => t.w < 600);
+    // «?» открывает окно реакций (оно перекрывает остальное) — касаемся его последним
+    return out.filter((t) => t.w < 600).sort((a, b) => (a.label === '?') - (b.label === '?'));
   });
   const results = [];
   for (const t of targets) {
@@ -238,7 +240,7 @@ async function tapTest(browser, dev) {
   if (!only || only === '915x412') {
     const dev = DEVICES.find((d) => d.id === '915x412');
     const P = await open(browser, dev, 'insets=32,0,0,0');
-    await P.goto('battle'); await P.waitScene('Battle', 40000); await sleep(1500);
+    await P.goto('battle'); await P.waitScene('Battle'); await sleep(1500);
     await P.shot('09-battle-inset32');
     await P.ctx.close();
     // ×4 фрагменты (пиксель-арт, метка билда) и шов фона ×3
@@ -257,6 +259,58 @@ async function tapTest(browser, dev) {
     await P2.ctx.close();
     const taps = await tapTest(browser, dev);
     all.push({ taps: taps.map((t) => `${t.ok ? 'ok' : 'MISS'} ${t.label} @${Math.round(t.x)},${Math.round(t.y)} ${t.w}x${t.h}`) });
+  }
+  // Критерий 4: планшет 1280×800 — бой v0.8 (сборка до RE-1, --base=URL) против v0.9: доля отличающихся пикселей
+  const baseUrl = (args.find((a) => a.startsWith('--base=')) || '').slice(7);
+  if (baseUrl && (!only || only === '1280x800')) {
+    const dev = DEVICES.find((d) => d.id === '1280x800');
+    const shotsOf = async (url, name) => {
+      const ctx = await browser.newContext({ viewport: { width: dev.w, height: dev.h }, deviceScaleFactor: dev.dpr, hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+      await page.addInitScript(`(() => { let a = ${SEED} >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();`);
+      await page.goto(url + '?adapt=0&fs=0');
+      await page.waitForFunction(() => window.__game && window.__game.scene.getScenes(true).length, null, { timeout: 60000 });
+      await sleep(1500);
+      await page.evaluate(async () => {
+        const data = await import('/src/core/data.ts');
+        const r = window.__run; r.reset();
+        const L = data.ROUTE_LAYERS;
+        const n = L.findIndex((l) => l.some((x) => x.type === 'enemy')); r.qaStartAt(n); r.choose(L[n].findIndex((x) => x.type === 'enemy'));
+        window.__game.scene.getScenes(true).forEach((s) => window.__game.scene.stop(s.sys.settings.key));
+        window.__game.scene.start('Battle');
+      });
+      await page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return s.sys.isActive() && !s.cameras.main.fadeEffect.isRunning; }, null, { timeout: 120000 });
+      await sleep(2500);
+      // заморозить анимацию (облака, частицы, вороны) — сравниваем статичную раскладку
+      await page.evaluate(() => { window.__game.loop.sleep(); });
+      const f = path.join(OUT, `1280x800-cmp-${name}.png`);
+      await page.screenshot({ path: f });
+      await ctx.close();
+      return f;
+    };
+    const fa = await shotsOf(baseUrl, 'v080');
+    const fb = await shotsOf(BASE, 'v090');
+    const P = await open(browser, dev, 'fs=0');
+    const diff = await P.page.evaluate(async ([a, b]) => {
+      const load = async (b64) => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
+      const A = await load(a), B = await load(b);
+      const out = document.createElement('canvas'); out.width = A.width; out.height = A.height;
+      const og = out.getContext('2d'); const od = og.createImageData(A.width, A.height);
+      let n = 0, big = 0;
+      for (let i = 0; i < A.data.length; i += 4) {
+        const d = Math.abs(A.data[i] - B.data[i]) + Math.abs(A.data[i + 1] - B.data[i + 1]) + Math.abs(A.data[i + 2] - B.data[i + 2]);
+        if (d > 0) n++;
+        if (d > 60) big++;
+        od.data[i] = d > 60 ? 255 : d > 0 ? 120 : 0; od.data[i + 1] = 0; od.data[i + 2] = 0; od.data[i + 3] = 255;
+      }
+      og.putImageData(od, 0, 0);
+      window.__crop = out.toDataURL('image/png');
+      const total = A.data.length / 4;
+      return { anyDiff: +(n / total * 100).toFixed(2), strongDiff: +(big / total * 100).toFixed(2) };
+    }, [fs.readFileSync(fa).toString('base64'), fs.readFileSync(fb).toString('base64')]);
+    fs.writeFileSync(path.join(OUT, '1280x800-cmp-diff.png'), Buffer.from((await P.page.evaluate(() => window.__crop)).split(',')[1], 'base64'));
+    await P.ctx.close();
+    all.push({ tabletBattleDiffPercent: diff });
   }
   fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify({ all, errors }, null, 1));
   log(JSON.stringify(all, null, 1));

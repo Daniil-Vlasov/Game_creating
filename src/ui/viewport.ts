@@ -176,10 +176,10 @@ interface Pin { obj: { x: number; y: number; scene?: Phaser.Scene; active?: bool
 const listeners = new Map<Phaser.Scene, Set<() => void>>();
 
 function anchorX(a: Anchor, d: number): number {
-  return a === 'left' ? edgeLeft(d) : a === 'right' ? edgeRight(-d) : SAFE_W / 2 + d;
+  return a === 'left' ? edgeLeft(d) : a === 'right' ? edgeRight(d) : SAFE_W / 2 + d;
 }
 function anchorY(a: Anchor, d: number): number {
-  return a === 'top' ? edgeTop(d) : a === 'bottom' ? edgeBottom(-d) : SAFE_H / 2 + d;
+  return a === 'top' ? edgeTop(d) : a === 'bottom' ? edgeBottom(d) : SAFE_H / 2 + d;
 }
 
 /** Колбэк при смене размера экрана; снимается сам на shutdown сцены. Возвращает функцию отписки. */
