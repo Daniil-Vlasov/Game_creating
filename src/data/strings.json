@@ -409,6 +409,10 @@
     "statusesTitle": "Статусы",
     "traitLabel": "Черта",
     "noStatuses": "Статусов нет",
+    "enemyStateTitle": "Состояние врага",
+    "heroStateTitle": "Состояние героя",
+    "stateIntent": "Намерение",
+    "heroShieldDesc": "Щит снимает урон от ударов врага в этом ходу",
     "energyShort2": "{e}/{m}",
     "reforgeMode": "Переплавка: выбери руны",
     "reforgeCostLine": "Цена: {c} эн.",
@@ -436,6 +440,7 @@
     "resisted": "резист ½",
     "resistLabel": "Резист",
     "helpTitle": "Метки и взрывы",
-    "helpResist": "Руны стихии резиста дают ½ Силы и не ставят метки, но взрывать ими можно"
+    "helpResist": "Руны стихии резиста дают ½ Силы и не ставят метки, но взрывать ими можно",
+    "explodeBy": "{el} взорвёт: {name}"
   }
 }
