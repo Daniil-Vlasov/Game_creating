@@ -20,7 +20,9 @@ export interface HStyle {
 }
 export interface HTable {
   title: string; chipsPerGold: number; sb: number; bb: number; minBuyIn: number; maxBuyIn: number;
-  maxHands: number; seats: { opp: string; stack: number }[];
+  maxHands: number;
+  /** v0.9.1: места соперников по часовой от героя — только стек; кто сидит, решает раскладка забега (dealTableOpponents). Первое место — хозяин стола. */
+  seats: { stack: number }[];
 }
 export interface HOpponent { name: string; portrait: string; style: string; trophy?: string }
 
@@ -521,12 +523,51 @@ export function cashOut(tableId: string, chips: number, buyInGold: number): Cash
   const gold = profit > 0 ? buyInGold + Math.floor(mult * profit) : base;
   return { gold, base, profit, tip: chips - base * t.chipsPerGold };
 }
-/** Трофеи: тип пака каждого выбитого соперника (стек 0), по порядку мест. */
+/**
+ * Трофеи v0.9.1 (П91-1, решение владельца В3 «выбил сам — пак твой»): тип пака каждого соперника из v.trophies —
+ * только тех, кого выбил герой (см. knockouts/endHand), по порядку выбывания.
+ */
 export function visitTrophies(v: Visit): string[] {
-  const out: string[] = [];
-  v.table.seats.forEach((s, i) => {
-    const tr = HOLDEM.opponents[s.opp].trophy;
-    if (v.stacks[i + 1] === 0 && tr) out.push(tr);
+  return v.trophies.map((id) => HOLDEM.opponents[id]?.trophy).filter((t): t is string => !!t);
+}
+
+/** Id 20 соперников пула (poker.json → holdem.opponents, без служебных ключей). */
+export function opponentPool(): string[] {
+  return Object.keys(HOLDEM.opponents).filter((k) => !k.startsWith('_'));
+}
+/** Id столов (poker.json → holdem.tables, без служебных ключей), в порядке файла. */
+export function tableIds(): string[] {
+  return Object.keys(HOLDEM.tables).filter((k) => !k.startsWith('_'));
+}
+/**
+ * Р-6: раскладка соперников забега — места всех столов заполняются случайно из пула без повторов
+ * (столов-мест меньше, чем соперников в пуле). Результат: стол → id соперников по местам 1..n.
+ */
+export function dealTableOpponents(rnd: Rng): Record<string, string[]> {
+  const pool = shuffle(opponentPool(), rnd);
+  const out: Record<string, string[]> = {};
+  let k = 0;
+  for (const id of tableIds()) {
+    out[id] = HOLDEM.tables[id].seats.map(() => pool[k++ % pool.length]);
+  }
+  return out;
+}
+
+/**
+ * П91-1: кто выбит в законченной раздаче и кем. Выбывший — место, которое начало раздачу с фишками и закончило с нулём.
+ * Для него берётся один банк — старший из тех, где он участвовал (туда ушли его последние фишки), и его победители
+ * (событие award). При делёже победителей несколько.
+ */
+export function knockouts(h: HandState, before: number[]): { seat: number; pot: number; by: number[] }[] {
+  const out: { seat: number; pot: number; by: number[] }[] = [];
+  if (h.street !== 'done') return out;
+  const awards = new Map<number, number[]>();
+  for (const e of h.events) if (e.t === 'award') awards.set(e.pot, e.winners);
+  h.players.forEach((p, seat) => {
+    if (!(before[seat] > 0) || p.stack !== 0) return;
+    let pot = -1;
+    h.pots.forEach((x, i) => { if (x.eligible.includes(seat)) pot = i; });
+    out.push({ seat, pot, by: pot >= 0 ? (awards.get(pot) ?? []) : [] });
   });
   return out;
 }
@@ -534,20 +575,34 @@ export function visitTrophies(v: Visit): string[] {
 export type VisitEnd = 'busted' | 'empty' | 'closed' | null;
 export interface Visit {
   tableId: string; table: HTable;
+  /** v0.9.1: id соперника на месте i+1 (раскладка забега). */
+  opps: string[];
   stacks: number[];          // место 0 — герой, далее seats по часовой
   styles: string[];          // '' у героя
+  /** П91-1: id соперников, которых выбил герой за визит (без дублей); остаются, даже если герой потом вылетел. */
+  trophies: string[];
   handsPlayed: number;
   prevBB: number;            // −1 до первой раздачи
   button: number;
   hand: HandState | null;
   ended: VisitEnd;
 }
-export function createVisit(tableId: string, heroChips: number, rnd: Rng): Visit {
+/**
+ * opps — соперники по местам (из раскладки забега GameState.tableOpponents); без него — случайные из пула без повторов
+ * (тесты и симуляция).
+ */
+export function createVisit(tableId: string, heroChips: number, rnd: Rng, opps?: string[]): Visit {
   const table = HOLDEM.tables[tableId];
+  const ids = opps && opps.length === table.seats.length
+    ? opps.slice()
+    : shuffle(opponentPool(), rnd).slice(0, table.seats.length);
   const stacks = [heroChips, ...table.seats.map((s) => s.stack)];
-  const styles = ['', ...table.seats.map((s) => HOLDEM.opponents[s.opp].style)];
+  const styles = ['', ...ids.map((id) => HOLDEM.opponents[id].style)];
   const active = stacks.map((_, i) => i);
-  return { tableId, table, stacks, styles, handsPlayed: 0, prevBB: -1, button: drawButton(active, rnd).button, hand: null, ended: null };
+  return {
+    tableId, table, opps: ids, stacks, styles, trophies: [], handsPlayed: 0, prevBB: -1,
+    button: drawButton(active, rnd).button, hand: null, ended: null,
+  };
 }
 export function startHand(v: Visit, rnd: Rng): HandState {
   const n = v.stacks.length;
@@ -557,10 +612,14 @@ export function startHand(v: Visit, rnd: Rng): HandState {
   v.hand = createHand({ stacks: v.stacks.slice(), button: pos.button, sbSeat: pos.sb, bbSeat: pos.bb, sb: v.table.sb, bb: v.table.bb, rnd });
   return v.hand;
 }
-/** После раздачи: перенос стеков, проверка конца визита (1.3). */
+/** После раздачи: перенос стеков, трофеи «выбил сам» (П91-1), проверка конца визита (1.3). */
 export function endHand(v: Visit): VisitEnd {
   const h = v.hand!;
   const before = v.stacks.reduce((a, b) => a + b, 0);
+  for (const k of knockouts(h, v.stacks)) {
+    const id = v.opps[k.seat - 1];
+    if (k.seat > 0 && id && k.by.includes(0) && !v.trophies.includes(id)) v.trophies.push(id);
+  }
   v.stacks = h.players.map((p) => p.stack);
   if (v.stacks.reduce((a, b) => a + b, 0) !== before) throw new Error('holdem: chip sum changed');
   v.prevBB = h.bbSeat;

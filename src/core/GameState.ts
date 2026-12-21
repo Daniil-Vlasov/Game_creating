@@ -2,6 +2,7 @@ import { ECONOMY, ENEMIES, EVENTS, MASTERY, RARITIES, ROUTE_LAYERS, ROUTE_PLACES
 import { createDeck } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
+import { dealTableOpponents, mulberry32 } from './holdem';
 import { handSizeOf } from './spells';
 import type { BattleStats, Card, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
@@ -32,6 +33,8 @@ export class GameState {
   visitedEvents: string[] = [];
   /** Сид забега для детерминированной подмены повторных событий (новый при reset()). */
   runSeed = Math.floor(Math.random() * 0x7fffffff);
+  /** Р-6 (v0.9.1): соперники холдема забега — стол → id по местам; 20 из пула без повторов, от сида забега (новый состав при reset()). */
+  tableOpponents: Record<string, string[]> = dealTableOpponents(mulberry32(this.runSeed ^ 0x5eed));
   /** Роуд-муви v0.8: индекс места поля (route.json → places), меняется после победы. */
   place = 0;
   /** Место предыдущей прогулки (для плавного перехода в WalkScene). */

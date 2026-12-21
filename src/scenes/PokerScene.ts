@@ -5,7 +5,7 @@ import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import {
   HOLDEM, act, aiDecide, bestFive, best7, buyIn, cashOut, createVisit, endHand, handName, legal, positionName, potTotal,
-  startHand, visitTrophies, type HAction, type HEvent, type HandState, type Visit,
+  opponentPool, startHand, type HAction, type HEvent, type HandState, type Visit,
 } from '../core/holdem';
 import { openPackCards, packAvailable } from '../core/economy';
 import { ECONOMY } from '../core/data';
@@ -66,6 +66,8 @@ export class PokerScene extends Phaser.Scene {
   private v: Visit | null = null;
   private h: HandState | null = null;
   private tableId = '';
+  /** Соперники за столом по местам 1..n (раскладка забега, Р-6). */
+  private opps: string[] = [];
   private buyInGold = 0;
   private payout = 0;
   private refreshBar!: () => void;
@@ -104,15 +106,16 @@ export class PokerScene extends Phaser.Scene {
     this.fast = false;
     this.tableId = HOLDEM.tables[data.table] ? data.table : Object.keys(HOLDEM.tables).filter((k) => k !== '_doc')[0];
     const table = HOLDEM.tables[this.tableId];
+    this.opps = this.tableOpps();
     this.cameras.main.fadeIn(300);
     Sound.playTheme('tavern');
     const d = game.darkness;
     this.drawRoom(d);
 
     const layout = SEATS[table.seats.length] ?? SEATS[3];
-    table.seats.forEach((st, i) => {
+    table.seats.forEach((_, i) => {
       const L = layout[i];
-      const opp = HOLDEM.opponents[st.opp];
+      const opp = HOLDEM.opponents[this.opps[i]];
       const pt = opponentPortrait(this, L.x, L.y, opp.portrait).setScale(1.5).setDepth(2);
       this.seats[i + 1] = this.seatView(L.x, L.y, L.dir, L.betX, L.betY, opp.name, pt);
     });
@@ -206,23 +209,30 @@ export class PokerScene extends Phaser.Scene {
     };
   }
 
+  /** Соперники стола из раскладки забега (GameState.tableOpponents); если её нет — первые из пула (страховка). */
+  private tableOpps(): string[] {
+    const n = HOLDEM.tables[this.tableId].seats.length;
+    const run = game.tableOpponents[this.tableId];
+    return run && run.length === n ? run.slice() : opponentPool().slice(0, n);
+  }
+
   private nameOf(seat: number): string {
-    return seat === 0 ? P.you : HOLDEM.opponents[HOLDEM.tables[this.tableId].seats[seat - 1].opp].name;
+    return seat === 0 ? P.you : HOLDEM.opponents[this.opps[seat - 1]]?.name ?? '';
   }
 
   /** Реплика соперника: случайная из pools.<стиль>.<key> → lines.<стиль> → voices.<id>. */
   private voice(seat: number, key: 'greet' | 'tell' | 'win' | 'lose'): string {
-    const st = HOLDEM.tables[this.tableId].seats[seat - 1];
-    if (!st) return '';
+    const id = this.opps[seat - 1];
+    if (!id) return '';
     const S = P as unknown as {
       pools?: Record<string, Record<string, string[]>>;
       lines?: Record<string, Record<string, string>>;
       voices?: Record<string, Record<string, string>>;
     };
-    const style = HOLDEM.opponents[st.opp].style;
+    const style = HOLDEM.opponents[id].style;
     const pool = S.pools?.[style]?.[key];
     if (pool && pool.length > 0) return pool[Math.floor(Math.random() * pool.length)];
-    return S.lines?.[style]?.[key] ?? S.voices?.[st.opp]?.[key] ?? '';
+    return S.lines?.[style]?.[key] ?? S.voices?.[id]?.[key] ?? '';
   }
 
   // ---------------------------------------------------------------- служебное
@@ -338,7 +348,7 @@ export class PokerScene extends Phaser.Scene {
     this.buyInGold = ci.buyInGold;
     game.gold -= ci.buyInGold;
     Sound.chips();
-    this.v = createVisit(this.tableId, ci.chips, Math.random);
+    this.v = createVisit(this.tableId, ci.chips, Math.random, this.opps);
     this.nextHand();
   }
 
@@ -686,11 +696,13 @@ export class PokerScene extends Phaser.Scene {
     this.setRow([{ label: STR.ok, on: () => this.runTrophies(trophies), w: 120 }]);
   }
 
-  /** Трофеи v0.8: выбитый соперник → бесплатный пак его типа (poker.json → opponents.trophy). */
+  /**
+   * Трофеи (П91-1, В3 «выбил сам — пак твой»): список выбитых героем соперников ведёт core (Visit.trophies);
+   * сцена его не пересчитывает. Заработанные паки положены и после вылета героя (busted).
+   */
   private trophyPacks(v: Visit): { opp: string; pack: (typeof ECONOMY.packs)[number] }[] {
-    const ids = visitTrophies(v);
-    const opps = v.table.seats.filter((s, i) => v.stacks[i + 1] === 0 && HOLDEM.opponents[s.opp].trophy).map((s) => s.opp);
-    return ids.map((id, i) => ({ opp: opps[i], pack: ECONOMY.packs.find((p) => p.id === id)! }))
+    return v.trophies
+      .map((opp) => ({ opp, pack: ECONOMY.packs.find((p) => p.id === HOLDEM.opponents[opp]?.trophy)! }))
       .filter((t) => t.pack && packAvailable(game, t.pack));
   }
 

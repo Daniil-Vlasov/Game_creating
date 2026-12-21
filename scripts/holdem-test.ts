@@ -1,8 +1,9 @@
 // Тесты правил холдема (docs/design/holdem-v0.7.md, разд. 9). Запуск: npm run holdem-test
 import tests from './holdem-tests.json';
 import {
-  act, aiDecide, buyIn, cashOut, chen, createHand, createVisit, endHand, legal, mulberry32,
-  nextPositions, parseCards, startHand, type HAction, type ActionKind, type HandState,
+  HOLDEM, act, aiDecide, buyIn, cashOut, chen, createHand, createVisit, dealTableOpponents, endHand, legal, mulberry32,
+  nextPositions, opponentPool, parseCards, startHand, tableIds, visitTrophies,
+  type HAction, type ActionKind, type HandState, type Visit, type VisitEnd,
 } from '../src/core/holdem';
 
 interface PotExp { amount: number; eligible: number[]; winners: number[] }
@@ -118,8 +119,132 @@ for (let seed = 1; seed <= 60; seed++) {
   }
 }
 
+// ---------- П91-1: трофей «выбил сам — пак твой» (решение владельца В3) ----------
+// Ручная сдача: карты и ставки заданы, борд «2f7a9e4w3a» не даёт ни стрита, ни флеша — решают карманные пары.
+const BOARD = '2f7a9e4w3a';
+const AA = 'AfAa', KK = 'KfKa', KK2 = 'KeKw', QQ = 'QfQa', JJ = 'JfJa', TT = 'TfTa';
+type Plan = Record<number, 'allin' | 'fold'>;
+/** Раздача визита с заданными картами: места из plan — олл-ин или фолд, остальные — фолд. */
+function scripted(v: Visit, button: number, holes: string[], plan: Plan): VisitEnd {
+  const h = createHand({
+    stacks: v.stacks.slice(), button, sb: v.table.sb, bb: v.table.bb,
+    holes: holes.map((x) => parseCards(x)), board: parseCards(BOARD),
+  });
+  v.hand = h;
+  for (let g = 0; h.street !== 'done' && g < 50; g++) {
+    const s = h.toAct;
+    const kind: ActionKind = plan[s] ?? 'fold';
+    let err = act(h, s, { kind });
+    if (err && kind === 'fold') err = act(h, s, { kind: 'check' });
+    if (err && kind === 'allin') err = act(h, s, { kind: 'call' }); // рейз закрыт (короткий олл-ин) — уравнять
+    if (err) throw new Error(`место ${s}: ${kind} — ${err}`);
+  }
+  if (h.street !== 'done') throw new Error('раздача не закончилась');
+  return endHand(v);
+}
+function visitWith(table: string, opps: string[], stacks: number[]): Visit {
+  const v = createVisit(table, stacks[0], mulberry32(7), opps);
+  v.stacks = stacks.slice();
+  return v;
+}
+const trophyOf = (id: string) => HOLDEM.opponents[id].trophy;
+let trophyPassed = 0, trophyTotal = 0;
+function scenario(id: string, fn: () => [string, unknown, unknown][]): void {
+  trophyTotal++;
+  let ok = true;
+  try {
+    for (const [what, exp, got] of fn()) ok = check(`П91-1 ${id}`, what, exp, got) && ok;
+  } catch (e) { fails.push(`П91-1 ${id}: ${(e as Error).message}`); ok = false; }
+  if (ok) trophyPassed++;
+}
+
+// а) Герой забрал банк, где соперник отдал последние фишки → пак есть.
+scenario('а выбил герой', () => {
+  const v = visitWith('wagoner', ['wagoner', 'fisher'], [100, 80, 30]);
+  const end = scripted(v, 1, [AA, QQ, KK], { 0: 'allin', 2: 'allin' });
+  return [['стек выбывшего', 0, v.stacks[2]], ['trophies', ['fisher'], v.trophies], ['паки', [trophyOf('fisher')], visitTrophies(v)], ['конец', null, end]];
+});
+// б) Соперника выбил другой соперник, герой сбросил и ушёл живым → пака нет.
+scenario('б выбил соперник, герой жив', () => {
+  const v = visitWith('wagoner', ['wagoner', 'fisher'], [100, 80, 30]);
+  const end = scripted(v, 0, [QQ, AA, KK], { 1: 'allin', 2: 'allin' });
+  v.ended = 'closed'; // герой встаёт из-за стола
+  return [['стек выбывшего', 0, v.stacks[2]], ['герой жив', true, v.stacks[0] > 0], ['trophies', [], v.trophies], ['паки', [], visitTrophies(v)], ['конец', null, end]];
+});
+// в) Сценарий владельца: возница выбил Ерёму, герой вылетел в той же раздаче → пака нет.
+scenario('в сценарий владельца', () => {
+  const v = visitWith('wagoner', ['wagoner', 'fisher'], [60, 200, 40]);
+  const end = scripted(v, 0, [QQ, AA, KK], { 0: 'allin', 1: 'allin', 2: 'allin' });
+  return [['стеки', [0, 300, 0], v.stacks], ['конец', 'busted', end], ['trophies', [], v.trophies], ['паки', [], visitTrophies(v)]];
+});
+// г) Делёж банка с героем → пак есть.
+scenario('г делёж с героем', () => {
+  const v = visitWith('seer', ['seer', 'wagoner', 'fisher'], [100, 30, 100, 50]);
+  scripted(v, 3, [KK, QQ, KK2, TT], { 0: 'allin', 1: 'allin', 2: 'allin' });
+  const pot0 = v.hand!.pots[0];
+  return [['банк выбывшего поделен', [0, 2], pot0.winners], ['стек выбывшего', 0, v.stacks[1]], ['trophies', ['seer'], v.trophies]];
+});
+// д) Основной банк забрал герой, а последние фишки соперник отдал в побочном банке другому → пака нет (В3, правка директора 6).
+scenario('д побочный банк у другого', () => {
+  const v = visitWith('seer', ['seer', 'wagoner', 'fisher'], [20, 50, 100, 60]);
+  scripted(v, 3, [AA, JJ, KK, TT], { 0: 'allin', 1: 'allin', 2: 'allin' });
+  const pots = v.hand!.pots;
+  return [['основной у героя', [0], pots[0].winners], ['побочный у другого', [2], pots[1].winners],
+    ['стек выбывшего', 0, v.stacks[1]], ['герой жив', 60, v.stacks[0]], ['trophies', [], v.trophies]];
+});
+// е) Двое выбиты в одной раздаче разными игроками: одного — герой (пак), другого — соперник (пака нет).
+scenario('е двое выбиты разными', () => {
+  const v = visitWith('seer', ['seer', 'wagoner', 'fisher'], [30, 100, 20, 50]);
+  scripted(v, 0, [AA, KK, QQ, JJ], { 0: 'allin', 1: 'allin', 2: 'allin', 3: 'allin' });
+  return [['стеки', [110, 90, 0, 0], v.stacks], ['trophies', ['wagoner'], v.trophies], ['паки', [trophyOf('wagoner')], visitTrophies(v)]];
+});
+// ж) Герой выбил соперника, в следующей раздаче вылетел сам → заработанный пак остаётся.
+scenario('ж пак остаётся после вылета', () => {
+  const v = visitWith('wagoner', ['wagoner', 'fisher'], [100, 200, 30]);
+  scripted(v, 1, [AA, QQ, KK], { 0: 'allin', 2: 'allin' });
+  const mid = v.trophies.slice();
+  const end = scripted(v, 0, [QQ, AA, ''], { 0: 'allin', 1: 'allin' });
+  return [['после 1-й', ['fisher'], mid], ['конец', 'busted', end], ['стек героя', 0, v.stacks[0]],
+    ['trophies', ['fisher'], v.trophies], ['паки', [trophyOf('fisher')], visitTrophies(v)]];
+});
+// Трофей работает с любым из 20 соперников пула: а) и в) для каждого id на «выбиваемом» месте.
+for (const id of opponentPool()) {
+  scenario(`пул ${id}`, () => {
+    const other = opponentPool().find((x) => x !== id)!;
+    const a = visitWith('wagoner', [other, id], [100, 80, 30]);
+    scripted(a, 1, [AA, QQ, KK], { 0: 'allin', 2: 'allin' });
+    const c = visitWith('wagoner', [other, id], [60, 200, 40]);
+    scripted(c, 0, [QQ, AA, KK], { 0: 'allin', 1: 'allin', 2: 'allin' });
+    return [['а', [trophyOf(id)], visitTrophies(a)], ['в', [], visitTrophies(c)], ['тип пака задан', true, !!trophyOf(id)]];
+  });
+}
+
+// ---------- Р-6: пул 20 соперников за забег ----------
+{
+  const pool = opponentPool();
+  let seatsTotal = 0;
+  for (const t of tableIds()) seatsTotal += HOLDEM.tables[t].seats.length;
+  const seen = new Set<string>();
+  const comps = new Set<string>();
+  let rep = 0;
+  for (let run = 1; run <= 200; run++) {
+    const deal = dealTableOpponents(mulberry32(run * 7919));
+    const all = tableIds().flatMap((t) => deal[t]);
+    if (all.length !== seatsTotal) fails.push(`Р-6 забег ${run}: мест ${all.length} ≠ ${seatsTotal}`);
+    if (new Set(all).size !== all.length) rep++;
+    if (all.some((id) => !HOLDEM.opponents[id])) fails.push(`Р-6 забег ${run}: неизвестный соперник`);
+    all.forEach((id) => seen.add(id));
+    comps.add(all.join(','));
+  }
+  trophyTotal += 3;
+  if (check('Р-6', 'пул', 20, pool.length)) trophyPassed++;
+  if (check('Р-6', 'повторов внутри забега', 0, rep)) trophyPassed++;
+  if (check('Р-6', 'каждый из 20 встречается / составы разные', [20, true], [seen.size, comps.size > 150])) trophyPassed++;
+}
+
 const totalTests = tests.hands.length + tests.positions.length + tests.cash.length + tests.chen.length;
 console.log(`holdem: ${passed}/${totalTests} тестов правил, ИИ-стресс: ${simHands} раздач`);
+console.log(`П91-1 трофей и Р-6 пул: ${trophyPassed}/${trophyTotal}`);
 if (fails.length) {
   console.log(fails.join('\n'));
   process.exit(1);
