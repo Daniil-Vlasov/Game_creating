@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Тропа Рун — превью пака мастерства v0.9</title>
+  <link rel="stylesheet" href="./fonts.css" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #120c18; overflow: hidden; }
+    #game { position: fixed; inset: 0; }
+    #game canvas { display: block; }
+    .tag { position: fixed; left: 6px; top: 6px; z-index: 5; color: #fff6dc; background: rgba(0,0,0,.72); padding: 4px 6px;
+      font: 700 12px/1.2 "PT Sans", sans-serif; border: 1px solid #c8a040; border-radius: 3px; max-width: 106px; pointer-events: none; }
+    .tag b { display: block; font-size: 26px; color: #ffd860; line-height: 1; }
+    .tag small { display: block; font-weight: 400; font-size: 10px; color: #d8c8a8; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div class="tag" id="tag"></div>
+  <script type="module" src="./mastery.ts"></script>
+</body>
+</html>
