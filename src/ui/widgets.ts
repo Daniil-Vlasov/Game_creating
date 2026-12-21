@@ -4,7 +4,7 @@ import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
 import { buttonTexture, frameTexture } from '../visual/textures';
 import { buildLabel } from '../visual/pixelFont';
-import { VIEW_MAX, pin } from './viewport';
+import { VIEW_MAX, pinCorner } from './viewport';
 
 export const W = 640;
 export const H = 400;
@@ -207,14 +207,20 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
   const bw = VIEW_MAX.right - VIEW_MAX.left;
   bar.add(scene.add.rectangle(VIEW_MAX.left, VIEW_MAX.top, bw, 24 - VIEW_MAX.top, 0x0a0610, 0.88).setOrigin(0));
   bar.add(scene.add.rectangle(VIEW_MAX.left, 24, bw, 1, 0x5a4030, 0.9).setOrigin(0, 0.5));
-  bar.add(pin(scene, scene.add.image(13, 12, 'icon-heart').setScale(2), 'left', 13));
-  const hp = pin(scene, txt(scene, 26, 12, '', FS.body, '#ff9a9a', [0, 0.5]), 'left', 26);
-  bar.add(pin(scene, scene.add.image(122, 12, 'icon-coin').setScale(2), 'left', 122));
-  const gold = pin(scene, txt(scene, 135, 12, '', FS.body, '#ffd860', [0, 0.5]), 'left', 135);
+  // v0.9.1 (RE-2): сердце и звук — с угловым отступом телефона (скругление 40 CSS-px), HP/золото и зона касания
+  // звука сдвигаются вместе с ними; на планшете 16:10 — как в v0.9.0.
+  const heart = scene.add.image(13, 12, 'icon-heart').setScale(2);
+  const hp = txt(scene, 26, 12, '', FS.body, '#ff9a9a', [0, 0.5]);
+  const coin = scene.add.image(122, 12, 'icon-coin').setScale(2);
+  const gold = txt(scene, 135, 12, '', FS.body, '#ffd860', [0, 0.5]);
+  const half = (o: Phaser.GameObjects.Image) => ({ l: -o.displayWidth / 2, r: o.displayWidth / 2, t: -o.displayHeight / 2, b: o.displayHeight / 2 });
+  pinCorner(scene, heart, 'left', 13, 'top', null, half(heart), 'x', [{ obj: hp, dx: 26 }, { obj: coin, dx: 122 }, { obj: gold, dx: 135 }]);
+  bar.add([heart, coin]);
   const label = txt(scene, W / 2, 12, title, FS.body, '#f0e4cc');
   // Звук: иконка-нота в квадрате ≥ 24px (тач)
-  const muteHit = pin(scene, scene.add.rectangle(W - 14, 12, 26, 24, 0x000000, 0.001), 'right', 14);
-  const mute = pin(scene, scene.add.image(W - 14, 12, 'icon-note').setScale(2).setAlpha(Sound.muted ? 0.35 : 1), 'right', 14);
+  const muteHit = scene.add.rectangle(W - 14, 12, 26, 24, 0x000000, 0.001);
+  const mute = scene.add.image(W - 14, 12, 'icon-note').setScale(2).setAlpha(Sound.muted ? 0.35 : 1);
+  pinCorner(scene, mute, 'right', 14, 'top', null, half(mute), 'x', [{ obj: muteHit, dx: 14 }]);
   muteHit.setInteractive({ useHandCursor: true }).on('pointerup', () => {
     Sound.setMuted(!Sound.muted);
     mute.setAlpha(Sound.muted ? 0.35 : 1);
@@ -229,9 +235,14 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
   return refresh;
 }
 
-/** Метка билда — правый нижний угол видимой области (с отступом от выреза), пиксельный шрифт ×1. */
+/**
+ * Метка билда — правый нижний угол видимой области (с отступом от выреза), пиксельный шрифт ×1.
+ * v0.9.1 (RE-2): на телефоне сдвигается влево из-под скругления угла (40 CSS-px), остаётся в нижней строке
+ * (выше — кнопки сцен: лавка «В путь» до y 388); на 16:10 — как в v0.9.0.
+ */
 export function pinBuildLabel(scene: Phaser.Scene): Phaser.GameObjects.Image {
-  return pin(scene, buildLabel(scene, W, H), 'right', 2, 'bottom', 2);
+  const img = buildLabel(scene, W, H);
+  return pinCorner(scene, img, 'right', 2, 'bottom', 2, { l: -img.displayWidth, r: 0, t: -img.displayHeight, b: 0 });
 }
 
 /** Плавающий текст (урон, +золото и т.п.). */

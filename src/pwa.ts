@@ -117,3 +117,52 @@ export function installAutoFullscreen(): void {
   window.addEventListener('pointerup', onTap, true);
   window.addEventListener('touchend', onTap, true);
 }
+
+// ------------------------------------------------------------------ диагностика экрана (v0.9.1, RE-2)
+
+/**
+ * `?diag=1` — проверка «чья полоса сверху» на устройстве владельца (П91-3): по верхнему и нижнему краю окна
+ * страницы рисуется пурпурная линия 4 px, фон страницы — пурпурный, в углу — размеры окна/экрана, DPR, режим
+ * отображения и safe-area. Если над пурпурной линией остаётся серая полоса — она вне окна страницы (система или
+ * браузер), игра закрасить её не может. Без параметра модуль ничего не делает.
+ */
+function installScreenDiagnostics(): void {
+  if (new URLSearchParams(location.search).get('diag') !== '1') return;
+  const start = () => {
+    document.documentElement.style.background = '#ff00ff';
+    document.body.style.background = '#ff00ff';
+    const line = (pos: 'top' | 'bottom') => {
+      const d = document.createElement('div');
+      d.style.cssText = `position:fixed;left:0;right:0;${pos}:0;height:4px;background:#ff00ff;z-index:50;pointer-events:none;`;
+      document.body.appendChild(d);
+    };
+    line('top');
+    line('bottom');
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:50%;top:40%;transform:translateX(-50%);z-index:51;pointer-events:none;'
+      + 'background:rgba(0,0,0,0.8);color:#fff;font:12px/1.4 monospace;padding:6px 10px;white-space:pre;';
+    document.body.appendChild(box);
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;'
+      + 'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);';
+    document.body.appendChild(probe);
+    const show = () => {
+      const mode = ['fullscreen', 'standalone', 'minimal-ui', 'browser'].find((m) => window.matchMedia(`(display-mode: ${m})`).matches) ?? '?';
+      const cs = getComputedStyle(probe);
+      const vv = window.visualViewport;
+      box.textContent = [
+        `окно ${window.innerWidth}×${window.innerHeight} css, DPR ${window.devicePixelRatio}`,
+        `экран ${screen.width}×${screen.height} css (физ. ${Math.round(screen.width * devicePixelRatio)}×${Math.round(screen.height * devicePixelRatio)})`,
+        `visualViewport ${vv ? `${Math.round(vv.width)}×${Math.round(vv.height)} +${Math.round(vv.offsetTop)}` : '—'}`,
+        `режим ${mode}, fullscreen API ${isFullscreen() ? 'да' : 'нет'}`,
+        `safe-area T${cs.paddingTop} R${cs.paddingRight} B${cs.paddingBottom} L${cs.paddingLeft}`,
+      ].join('\n');
+    };
+    show();
+    window.addEventListener('resize', show);
+    document.addEventListener('fullscreenchange', show);
+  };
+  if (document.body) start();
+  else window.addEventListener('DOMContentLoaded', start);
+}
+installScreenDiagnostics();

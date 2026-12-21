@@ -32,6 +32,9 @@ import { BLEED } from '../visual/scenery';
  *   edgeLeft(m) / edgeRight(m) / edgeTop(m) / edgeBottom(m) — край видимой области за вычетом выреза ± отступ m;
  *   pin(scene, obj, ax, dx, ay?, dy?) — привязать объект к краю: x = edge(ax)+dx (ax: 'left'|'right'|'center'|null),
  *                               y — аналогично ('top'|'bottom'|'center'|null); пересчитывается при смене размера;
+ *   pinCorner(scene, obj, ax, dx, ay, dy, box, slide?, followers?) — pin с угловым отступом телефона (v0.9.1):
+ *                               объект не заходит под скругление угла радиусом CORNER_RADIUS_CSS (40 CSS-px);
+ *                               включается только там, где вызван (на 16:10 = pin); cornerShift() — сам сдвиг;
  *   onViewportChange(scene, cb) — колбэк при смене размера (снимается на shutdown сцены);
  *   fitView(scene, obj)       — растянуть объект (виньетка, затемнение) ровно на видимую область, с пересчётом;
  *   fullRect(scene, color, a) — прямоугольник на всю VIEW_MAX (модальные подложки, затемнения; origin 0);
@@ -205,6 +208,88 @@ export function pin<T extends { x: number; y: number; active?: boolean }>(scene:
     if (p.obj.active === false) return;
     if (p.ax) p.obj.x = anchorX(p.ax, p.dx);
     if (p.ay) p.obj.y = anchorY(p.ay, p.dy);
+  };
+  place();
+  onViewportChange(scene, place);
+  return obj;
+}
+
+// ------------------------------------------------------------------ углы телефона (v0.9.1, RE-2)
+
+/** Радиус скругления углов экрана телефона, CSS-px. Safe-area скругление не сообщает — задаём явно. */
+export const CORNER_RADIUS_CSS = 40;
+/** Экран не уже этого соотношения сторон считается телефонным (19.5:9 ≈ 2.17); планшет 16:10 = 1.6 — без углового отступа. */
+export const PHONE_ASPECT = 1.9;
+/** Запас от дуги скругления, логических px. */
+const CORNER_MARGIN = 3;
+
+/** Телефонная форма экрана (по CSS-размеру окна). */
+export function isPhoneShape(): boolean {
+  const s = state;
+  return Math.max(s.cssW, s.cssH) / Math.min(s.cssW, s.cssH) >= PHONE_ASPECT;
+}
+
+/** Радиус скругления угла в логических px (0 — не телефон: угловой отступ не нужен). */
+export function cornerRadius(): number {
+  if (!isPhoneShape()) return 0;
+  return CORNER_RADIUS_CSS * (state.bufW / state.cssW) / state.zoom;
+}
+
+/**
+ * Минимальный зазор по одной оси, при котором прямоугольник не заходит под четверть круга скругления.
+ * gap — зазор от физического края экрана по этой оси, other — по другой оси (логические px).
+ */
+function clearGap(gap: number, other: number, r: number): number {
+  if (r <= 0 || other >= r || gap >= r) return gap;
+  const o = Math.max(0, other);
+  const need = r - Math.sqrt(r * r - (r - o) * (r - o)) + CORNER_MARGIN;
+  return Math.max(gap, Math.min(r, need));
+}
+
+/** Прямоугольник объекта относительно его (x, y), логические px: x+l … x+r, y+t … y+b. */
+export interface Box { l: number; r: number; t: number; b: number }
+
+/**
+ * Сдвиг внутрь экрана (≥ 0, логические px) по оси `slide`, чтобы прямоугольник у угла (sx, sy) целиком
+ * вышел из-под маски скругления. Зазоры считаются от физического края экрана (вырез safe-area уже даёт зазор).
+ * На планшете (не телефонная форма) — всегда 0.
+ */
+export function cornerShift(sx: 'left' | 'right', sy: 'top' | 'bottom', x0: number, x1: number, y0: number, y1: number, slide: 'x' | 'y' = 'x'): number {
+  const r = cornerRadius();
+  if (r <= 0) return 0;
+  const s = state;
+  const gx = sx === 'right' ? s.right - x1 : x0 - s.left;
+  const gy = sy === 'top' ? y0 - s.top : s.bottom - y1;
+  return slide === 'x' ? clearGap(gx, gy, r) - gx : clearGap(gy, gx, r) - gy;
+}
+
+/**
+ * Как `pin`, но с угловым отступом (явный, только где вызван — `topBar`, метка билда): объект встаёт как
+ * pin(ax, dx, ay, dy), а на телефоне сдвигается вдоль `slide` так, чтобы прямоугольник `box` не заходил
+ * под скругление угла (ax, ay) радиусом CORNER_RADIUS_CSS. dy = null — y не меняется (угол всё равно ay).
+ * followers — объекты той же группы (pin по своей dx), получают тот же сдвиг.
+ * На 16:10 результат совпадает с pin(...) побайтно.
+ */
+export function pinCorner<T extends { x: number; y: number; active?: boolean }>(
+  scene: Phaser.Scene, obj: T, ax: 'left' | 'right', dx: number, ay: 'top' | 'bottom', dy: number | null, box: Box,
+  slide: 'x' | 'y' = 'x', followers: { obj: { x: number; y: number; active?: boolean }; dx: number }[] = [],
+): T {
+  const y0 = obj.y;
+  const fy0 = followers.map((f) => f.obj.y);
+  const place = () => {
+    if (obj.active === false) return;
+    const x = anchorX(ax, dx);
+    const y = dy === null ? y0 : anchorY(ay, dy);
+    const shift = cornerShift(ax, ay, x + box.l, x + box.r, y + box.t, y + box.b, slide);
+    const sxSign = ax === 'right' ? -1 : 1;
+    const sySign = ay === 'bottom' ? -1 : 1;
+    obj.x = slide === 'x' ? x + sxSign * shift : x;
+    obj.y = slide === 'y' ? y + sySign * shift : y;
+    followers.forEach((f, i) => {
+      if (f.obj.active === false) return;
+      f.obj.x = anchorX(ax, f.dx) + (slide === 'x' ? sxSign * shift : 0);
+      if (slide === 'y') f.obj.y = fy0[i] + sySign * shift;
+    });
   };
   place();
   onViewportChange(scene, place);

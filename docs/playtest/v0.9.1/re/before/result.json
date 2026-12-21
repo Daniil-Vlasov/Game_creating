@@ -1,0 +1,1681 @@
+{
+ "all": {
+  "800x360": {
+   "title": {
+    "vp": {
+     "css": "800x360",
+     "buf": "1600x720",
+     "zoom": 1.8,
+     "dpr": 2
+    },
+    "sound": null,
+    "build": {
+     "x0": 667.7,
+     "y0": 351.9,
+     "x1": 798.2,
+     "y1": 358.2,
+     "masked": 128,
+     "gapR": 1.8,
+     "gapB": 1.8
+    },
+    "others": [],
+    "tap": "—"
+   },
+   "walk": {
+    "vp": {
+     "css": "800x360",
+     "buf": "1600x720",
+     "zoom": 1.8,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 777.5,
+     "y0": 0.9,
+     "x1": 797.3,
+     "y1": 20.7,
+     "masked": 230,
+     "gapR": 2.7,
+     "gapT": 0.9
+    },
+    "build": {
+     "x0": 667.7,
+     "y0": 351.9,
+     "x1": 798.2,
+     "y1": 358.2,
+     "masked": 128,
+     "gapR": 1.8,
+     "gapB": 1.8
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 1.8,
+      "y0": 0.9,
+      "x1": 21.6,
+      "y1": 20.7,
+      "masked": 268
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 775.7,
+      "y0": 0,
+      "x1": 799.1,
+      "y1": 21.6,
+      "masked": 283
+     }
+    ],
+    "tap": "MISS (787,11)"
+   },
+   "battle": {
+    "vp": {
+     "css": "800x360",
+     "buf": "1600x720",
+     "zoom": 1.8,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 777.5,
+     "y0": 0.9,
+     "x1": 797.3,
+     "y1": 20.7,
+     "masked": 230,
+     "gapR": 2.7,
+     "gapT": 0.9
+    },
+    "build": {
+     "x0": 667.7,
+     "y0": 351.9,
+     "x1": 798.2,
+     "y1": 358.2,
+     "masked": 128,
+     "gapR": 1.8,
+     "gapB": 1.8
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 1.8,
+      "y0": 0.9,
+      "x1": 21.6,
+      "y1": 20.7,
+      "masked": 268
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 775.7,
+      "y0": 0,
+      "x1": 799.1,
+      "y1": 21.6,
+      "masked": 283
+     }
+    ],
+    "tap": "ok (787,11)"
+   },
+   "event": {
+    "vp": {
+     "css": "800x360",
+     "buf": "1600x720",
+     "zoom": 1.8,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 777.5,
+     "y0": 0.9,
+     "x1": 797.3,
+     "y1": 20.7,
+     "masked": 230,
+     "gapR": 2.7,
+     "gapT": 0.9
+    },
+    "build": {
+     "x0": 667.7,
+     "y0": 351.9,
+     "x1": 798.2,
+     "y1": 358.2,
+     "masked": 128,
+     "gapR": 1.8,
+     "gapB": 1.8
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 1.8,
+      "y0": 0.9,
+      "x1": 21.6,
+      "y1": 20.7,
+      "masked": 268
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 775.7,
+      "y0": 0,
+      "x1": 799.1,
+      "y1": 21.6,
+      "masked": 283
+     }
+    ],
+    "tap": "ok (787,11)"
+   },
+   "campfire": {
+    "vp": {
+     "css": "800x360",
+     "buf": "1600x720",
+     "zoom": 1.8,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 777.5,
+     "y0": 0.9,
+     "x1": 797.3,
+     "y1": 20.7,
+     "masked": 230,
+     "gapR": 2.7,
+     "gapT": 0.9
+    },
+    "build": {
+     "x0": 667.7,
+     "y0": 351.9,
+     "x1": 798.2,
+     "y1": 358.2,
+     "masked": 128,
+     "gapR": 1.8,
+     "gapB": 1.8
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 1.8,
+      "y0": 0.9,
+      "x1": 21.6,
+      "y1": 20.7,
+      "masked": 268
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 775.7,
+      "y0": 0,
+      "x1": 799.1,
+      "y1": 21.6,
+      "masked": 283
+     }
+    ],
+    "tap": "ok (787,11)"
+   },
+   "shop": {
+    "vp": {
+     "css": "800x360",
+     "buf": "1600x720",
+     "zoom": 1.8,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 777.5,
+     "y0": 0.9,
+     "x1": 797.3,
+     "y1": 20.7,
+     "masked": 230,
+     "gapR": 2.7,
+     "gapT": 0.9
+    },
+    "build": {
+     "x0": 667.7,
+     "y0": 351.9,
+     "x1": 798.2,
+     "y1": 358.2,
+     "masked": 128,
+     "gapR": 1.8,
+     "gapB": 1.8
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 1.8,
+      "y0": 0.9,
+      "x1": 21.6,
+      "y1": 20.7,
+      "masked": 268
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 775.7,
+      "y0": 0,
+      "x1": 799.1,
+      "y1": 21.6,
+      "masked": 283
+     }
+    ],
+    "tap": "ok (787,11)"
+   },
+   "pack": {
+    "vp": {
+     "css": "800x360",
+     "buf": "1600x720",
+     "zoom": 1.8,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 777.5,
+     "y0": 0.9,
+     "x1": 797.3,
+     "y1": 20.7,
+     "masked": 230,
+     "gapR": 2.7,
+     "gapT": 0.9
+    },
+    "build": {
+     "x0": 667.7,
+     "y0": 351.9,
+     "x1": 798.2,
+     "y1": 358.2,
+     "masked": 128,
+     "gapR": 1.8,
+     "gapB": 1.8
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 1.8,
+      "y0": 0.9,
+      "x1": 21.6,
+      "y1": 20.7,
+      "masked": 268
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 775.7,
+      "y0": 0,
+      "x1": 799.1,
+      "y1": 21.6,
+      "masked": 283
+     }
+    ],
+    "tap": "—"
+   },
+   "poker": {
+    "vp": {
+     "css": "800x360",
+     "buf": "1600x720",
+     "zoom": 1.8,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 777.5,
+     "y0": 0.9,
+     "x1": 797.3,
+     "y1": 20.7,
+     "masked": 230,
+     "gapR": 2.7,
+     "gapT": 0.9
+    },
+    "build": {
+     "x0": 667.7,
+     "y0": 351.9,
+     "x1": 798.2,
+     "y1": 358.2,
+     "masked": 128,
+     "gapR": 1.8,
+     "gapB": 1.8
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 1.8,
+      "y0": 0.9,
+      "x1": 21.6,
+      "y1": 20.7,
+      "masked": 268
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 775.7,
+      "y0": 0,
+      "x1": 799.1,
+      "y1": 21.6,
+      "masked": 283
+     }
+    ],
+    "tap": "ok (787,11)"
+   },
+   "defeat": {
+    "vp": {
+     "css": "800x360",
+     "buf": "1600x720",
+     "zoom": 1.8,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 777.5,
+     "y0": 0.9,
+     "x1": 797.3,
+     "y1": 20.7,
+     "masked": 230,
+     "gapR": 2.7,
+     "gapT": 0.9
+    },
+    "build": {
+     "x0": 667.7,
+     "y0": 351.9,
+     "x1": 798.2,
+     "y1": 358.2,
+     "masked": 128,
+     "gapR": 1.8,
+     "gapB": 1.8
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 1.8,
+      "y0": 0.9,
+      "x1": 21.6,
+      "y1": 20.7,
+      "masked": 268
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 775.7,
+      "y0": 0,
+      "x1": 799.1,
+      "y1": 21.6,
+      "masked": 283
+     }
+    ],
+    "tap": "—"
+   }
+  },
+  "915x412": {
+   "title": {
+    "vp": {
+     "css": "915x412",
+     "buf": "2402x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": null,
+    "build": {
+     "x0": 763.6,
+     "y0": 402.9,
+     "x1": 913,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 2,
+     "gapB": 1.9
+    },
+    "others": [],
+    "tap": "—"
+   },
+   "walk": {
+    "vp": {
+     "css": "915x412",
+     "buf": "2402x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 889.3,
+     "y0": 1,
+     "x1": 912,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 3,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 763.6,
+     "y0": 402.9,
+     "x1": 913,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 2,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 887.2,
+      "y0": 0,
+      "x1": 914,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "MISS (901,12)"
+   },
+   "battle": {
+    "vp": {
+     "css": "915x412",
+     "buf": "2402x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 889.3,
+     "y0": 1,
+     "x1": 912,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 3,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 763.6,
+     "y0": 402.9,
+     "x1": 913,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 2,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 887.2,
+      "y0": 0,
+      "x1": 914,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (901,12)"
+   },
+   "event": {
+    "vp": {
+     "css": "915x412",
+     "buf": "2402x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 889.3,
+     "y0": 1,
+     "x1": 912,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 3,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 763.6,
+     "y0": 402.9,
+     "x1": 913,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 2,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 887.2,
+      "y0": 0,
+      "x1": 914,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (901,12)"
+   },
+   "campfire": {
+    "vp": {
+     "css": "915x412",
+     "buf": "2402x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 889.3,
+     "y0": 1,
+     "x1": 912,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 3,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 763.6,
+     "y0": 402.9,
+     "x1": 913,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 2,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 887.2,
+      "y0": 0,
+      "x1": 914,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (901,12)"
+   },
+   "shop": {
+    "vp": {
+     "css": "915x412",
+     "buf": "2402x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 889.3,
+     "y0": 1,
+     "x1": 912,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 3,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 763.6,
+     "y0": 402.9,
+     "x1": 913,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 2,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 887.2,
+      "y0": 0,
+      "x1": 914,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (901,12)"
+   },
+   "pack": {
+    "vp": {
+     "css": "915x412",
+     "buf": "2402x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 889.3,
+     "y0": 1,
+     "x1": 912,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 3,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 763.6,
+     "y0": 402.9,
+     "x1": 913,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 2,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 887.2,
+      "y0": 0,
+      "x1": 914,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "—"
+   },
+   "poker": {
+    "vp": {
+     "css": "915x412",
+     "buf": "2402x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 889.3,
+     "y0": 1,
+     "x1": 912,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 3,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 763.6,
+     "y0": 402.9,
+     "x1": 913,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 2,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 887.2,
+      "y0": 0,
+      "x1": 914,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (901,12)"
+   },
+   "defeat": {
+    "vp": {
+     "css": "915x412",
+     "buf": "2402x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 889.3,
+     "y0": 1,
+     "x1": 912,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 3,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 763.6,
+     "y0": 402.9,
+     "x1": 913,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 2,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 887.2,
+      "y0": 0,
+      "x1": 914,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "—"
+   }
+  },
+  "892x412": {
+   "title": {
+    "vp": {
+     "css": "892x412",
+     "buf": "2342x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": null,
+    "build": {
+     "x0": 740.7,
+     "y0": 402.9,
+     "x1": 890.1,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 1.9,
+     "gapB": 1.9
+    },
+    "others": [],
+    "tap": "—"
+   },
+   "walk": {
+    "vp": {
+     "css": "892x412",
+     "buf": "2342x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 866.4,
+     "y0": 1,
+     "x1": 889.1,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 2.9,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 740.7,
+     "y0": 402.9,
+     "x1": 890.1,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 1.9,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 864.4,
+      "y0": 0,
+      "x1": 891.2,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "MISS (878,12)"
+   },
+   "battle": {
+    "vp": {
+     "css": "892x412",
+     "buf": "2342x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 866.4,
+     "y0": 1,
+     "x1": 889.1,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 2.9,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 740.7,
+     "y0": 402.9,
+     "x1": 890.1,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 1.9,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 864.4,
+      "y0": 0,
+      "x1": 891.2,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (878,12)"
+   },
+   "event": {
+    "vp": {
+     "css": "892x412",
+     "buf": "2342x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 866.4,
+     "y0": 1,
+     "x1": 889.1,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 2.9,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 740.7,
+     "y0": 402.9,
+     "x1": 890.1,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 1.9,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 864.4,
+      "y0": 0,
+      "x1": 891.2,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (878,12)"
+   },
+   "campfire": {
+    "vp": {
+     "css": "892x412",
+     "buf": "2342x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 866.4,
+     "y0": 1,
+     "x1": 889.1,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 2.9,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 740.7,
+     "y0": 402.9,
+     "x1": 890.1,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 1.9,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 864.4,
+      "y0": 0,
+      "x1": 891.2,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (878,12)"
+   },
+   "shop": {
+    "vp": {
+     "css": "892x412",
+     "buf": "2342x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 866.4,
+     "y0": 1,
+     "x1": 889.1,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 2.9,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 740.7,
+     "y0": 402.9,
+     "x1": 890.1,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 1.9,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 864.4,
+      "y0": 0,
+      "x1": 891.2,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (878,12)"
+   },
+   "pack": {
+    "vp": {
+     "css": "892x412",
+     "buf": "2342x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 866.4,
+     "y0": 1,
+     "x1": 889.1,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 2.9,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 740.7,
+     "y0": 402.9,
+     "x1": 890.1,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 1.9,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 864.4,
+      "y0": 0,
+      "x1": 891.2,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "—"
+   },
+   "poker": {
+    "vp": {
+     "css": "892x412",
+     "buf": "2342x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 866.4,
+     "y0": 1,
+     "x1": 889.1,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 2.9,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 740.7,
+     "y0": 402.9,
+     "x1": 890.1,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 1.9,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 864.4,
+      "y0": 0,
+      "x1": 891.2,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "ok (878,12)"
+   },
+   "defeat": {
+    "vp": {
+     "css": "892x412",
+     "buf": "2342x1082",
+     "zoom": 2.705,
+     "dpr": 2.625
+    },
+    "sound": {
+     "x0": 866.4,
+     "y0": 1,
+     "x1": 889.1,
+     "y1": 23.7,
+     "masked": 221,
+     "gapR": 2.9,
+     "gapT": 1
+    },
+    "build": {
+     "x0": 740.7,
+     "y0": 402.9,
+     "x1": 890.1,
+     "y1": 410.1,
+     "masked": 140,
+     "gapR": 1.9,
+     "gapB": 1.9
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 2.1,
+      "y0": 1,
+      "x1": 24.7,
+      "y1": 23.7,
+      "masked": 242
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 864.4,
+      "y0": 0,
+      "x1": 891.2,
+      "y1": 24.7,
+      "masked": 298
+     }
+    ],
+    "tap": "—"
+   }
+  },
+  "1280x800": {
+   "title": {
+    "vp": {
+     "css": "1280x800",
+     "buf": "2560x1600",
+     "zoom": 4,
+     "dpr": 2
+    },
+    "sound": null,
+    "build": {
+     "x0": 986,
+     "y0": 782,
+     "x1": 1276,
+     "y1": 796,
+     "masked": 128,
+     "gapR": 4,
+     "gapB": 4
+    },
+    "others": [],
+    "tap": "—"
+   },
+   "walk": {
+    "vp": {
+     "css": "1280x800",
+     "buf": "2560x1600",
+     "zoom": 4,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 1230,
+     "y0": 2,
+     "x1": 1274,
+     "y1": 46,
+     "masked": 138,
+     "gapR": 6,
+     "gapT": 2
+    },
+    "build": {
+     "x0": 986,
+     "y0": 782,
+     "x1": 1276,
+     "y1": 796,
+     "masked": 128,
+     "gapR": 4,
+     "gapB": 4
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 4,
+      "y0": 2,
+      "x1": 48,
+      "y1": 46,
+      "masked": 176
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 1226,
+      "y0": 0,
+      "x1": 1278,
+      "y1": 48,
+      "masked": 281
+     }
+    ],
+    "tap": "MISS (1252,24)"
+   },
+   "battle": {
+    "vp": {
+     "css": "1280x800",
+     "buf": "2560x1600",
+     "zoom": 4,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 1230,
+     "y0": 2,
+     "x1": 1274,
+     "y1": 46,
+     "masked": 138,
+     "gapR": 6,
+     "gapT": 2
+    },
+    "build": {
+     "x0": 986,
+     "y0": 782,
+     "x1": 1276,
+     "y1": 796,
+     "masked": 128,
+     "gapR": 4,
+     "gapB": 4
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 4,
+      "y0": 2,
+      "x1": 48,
+      "y1": 46,
+      "masked": 176
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 1226,
+      "y0": 0,
+      "x1": 1278,
+      "y1": 48,
+      "masked": 281
+     }
+    ],
+    "tap": "ok (1252,24)"
+   },
+   "event": {
+    "vp": {
+     "css": "1280x800",
+     "buf": "2560x1600",
+     "zoom": 4,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 1230,
+     "y0": 2,
+     "x1": 1274,
+     "y1": 46,
+     "masked": 138,
+     "gapR": 6,
+     "gapT": 2
+    },
+    "build": {
+     "x0": 986,
+     "y0": 782,
+     "x1": 1276,
+     "y1": 796,
+     "masked": 128,
+     "gapR": 4,
+     "gapB": 4
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 4,
+      "y0": 2,
+      "x1": 48,
+      "y1": 46,
+      "masked": 176
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 1226,
+      "y0": 0,
+      "x1": 1278,
+      "y1": 48,
+      "masked": 281
+     }
+    ],
+    "tap": "ok (1252,24)"
+   },
+   "campfire": {
+    "vp": {
+     "css": "1280x800",
+     "buf": "2560x1600",
+     "zoom": 4,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 1230,
+     "y0": 2,
+     "x1": 1274,
+     "y1": 46,
+     "masked": 138,
+     "gapR": 6,
+     "gapT": 2
+    },
+    "build": {
+     "x0": 986,
+     "y0": 782,
+     "x1": 1276,
+     "y1": 796,
+     "masked": 128,
+     "gapR": 4,
+     "gapB": 4
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 4,
+      "y0": 2,
+      "x1": 48,
+      "y1": 46,
+      "masked": 176
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 1226,
+      "y0": 0,
+      "x1": 1278,
+      "y1": 48,
+      "masked": 281
+     }
+    ],
+    "tap": "ok (1252,24)"
+   },
+   "shop": {
+    "vp": {
+     "css": "1280x800",
+     "buf": "2560x1600",
+     "zoom": 4,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 1230,
+     "y0": 2,
+     "x1": 1274,
+     "y1": 46,
+     "masked": 138,
+     "gapR": 6,
+     "gapT": 2
+    },
+    "build": {
+     "x0": 986,
+     "y0": 782,
+     "x1": 1276,
+     "y1": 796,
+     "masked": 128,
+     "gapR": 4,
+     "gapB": 4
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 4,
+      "y0": 2,
+      "x1": 48,
+      "y1": 46,
+      "masked": 176
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 1226,
+      "y0": 0,
+      "x1": 1278,
+      "y1": 48,
+      "masked": 281
+     }
+    ],
+    "tap": "ok (1252,24)"
+   },
+   "pack": {
+    "vp": {
+     "css": "1280x800",
+     "buf": "2560x1600",
+     "zoom": 4,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 1230,
+     "y0": 2,
+     "x1": 1274,
+     "y1": 46,
+     "masked": 138,
+     "gapR": 6,
+     "gapT": 2
+    },
+    "build": {
+     "x0": 986,
+     "y0": 782,
+     "x1": 1276,
+     "y1": 796,
+     "masked": 128,
+     "gapR": 4,
+     "gapB": 4
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 4,
+      "y0": 2,
+      "x1": 48,
+      "y1": 46,
+      "masked": 176
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 1226,
+      "y0": 0,
+      "x1": 1278,
+      "y1": 48,
+      "masked": 281
+     }
+    ],
+    "tap": "—"
+   },
+   "poker": {
+    "vp": {
+     "css": "1280x800",
+     "buf": "2560x1600",
+     "zoom": 4,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 1230,
+     "y0": 2,
+     "x1": 1274,
+     "y1": 46,
+     "masked": 138,
+     "gapR": 6,
+     "gapT": 2
+    },
+    "build": {
+     "x0": 986,
+     "y0": 782,
+     "x1": 1276,
+     "y1": 796,
+     "masked": 128,
+     "gapR": 4,
+     "gapB": 4
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 4,
+      "y0": 2,
+      "x1": 48,
+      "y1": 46,
+      "masked": 176
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 1226,
+      "y0": 0,
+      "x1": 1278,
+      "y1": 48,
+      "masked": 281
+     }
+    ],
+    "tap": "ok (1252,24)"
+   },
+   "defeat": {
+    "vp": {
+     "css": "1280x800",
+     "buf": "2560x1600",
+     "zoom": 4,
+     "dpr": 2
+    },
+    "sound": {
+     "x0": 1230,
+     "y0": 2,
+     "x1": 1274,
+     "y1": 46,
+     "masked": 138,
+     "gapR": 6,
+     "gapT": 2
+    },
+    "build": {
+     "x0": 986,
+     "y0": 782,
+     "x1": 1276,
+     "y1": 796,
+     "masked": 128,
+     "gapR": 4,
+     "gapB": 4
+    },
+    "others": [
+     {
+      "what": "Image:icon-heart",
+      "interactive": false,
+      "x0": 4,
+      "y0": 2,
+      "x1": 48,
+      "y1": 46,
+      "masked": 176
+     },
+     {
+      "what": "Rectangle:",
+      "interactive": true,
+      "x0": 1226,
+      "y0": 0,
+      "x1": 1278,
+      "y1": 48,
+      "masked": 281
+     }
+    ],
+    "tap": "—"
+   }
+  },
+  "top": {
+   "tab": {
+    "rows": {
+     "0": [
+      "#101120",
+      "#131424",
+      "#10101e"
+     ],
+     "10": [
+      "#101120",
+      "#131424",
+      "#101120"
+     ],
+     "24": [
+      "#121220",
+      "#131424",
+      "#101120"
+     ],
+     "40": [
+      "#121220",
+      "#151726",
+      "#101120"
+     ],
+     "50": [
+      "#121220",
+      "#151726",
+      "#101120"
+     ],
+     "60": [
+      "#10101e",
+      "#131424",
+      "#121220"
+     ],
+     "80": [
+      "#121220",
+      "#151726",
+      "#101120"
+     ]
+    },
+    "theme": "#2b1d3a",
+    "body": "rgb(18, 12, 24)"
+   },
+   "inset25": {
+    "rows": {
+     "0": [
+      "#101120",
+      "#131424",
+      "#10101e"
+     ],
+     "10": [
+      "#101120",
+      "#131424",
+      "#101120"
+     ],
+     "24": [
+      "#101120",
+      "#131424",
+      "#101120"
+     ],
+     "40": [
+      "#101120",
+      "#131526",
+      "#101120"
+     ],
+     "50": [
+      "#101120",
+      "#131526",
+      "#101120"
+     ],
+     "60": [
+      "#10101e",
+      "#131424",
+      "#101120"
+     ],
+     "80": [
+      "#101120",
+      "#131526",
+      "#101120"
+     ]
+    },
+    "theme": "#2b1d3a",
+    "body": "rgb(18, 12, 24)"
+   }
+  }
+ },
+ "errors": []
+}
