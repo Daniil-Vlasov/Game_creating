@@ -1,0 +1,140 @@
+{
+  "_doc": "v0.9.1 (П91-9, В4 «Две страницы»): справка окна «Комбинации» за столом в таверне. Стр. 1 — hands (от старшей к младшей) + royal + legend; стр. 2 — rules. Названия комбинаций здесь НЕ дублируются: окно берёт их из poker.json → hands (HAND_NAMES, handName). id = poker.json → hands.list[].id. example — 5 карт {rank 2..14, suit из poker.json → deck.suits}, слева направо; used — индексы карт в example, которые образуют комбинацию (их выделяет окно). Каждый пример проверен по evaluate5() из src/core/holdem.ts: даёт ровно свою категорию, royal — royalName. Строки line ≤ 44 символов, legend и rules ≤ 60.",
+  "hands": [
+    {
+      "id": "straightFlush",
+      "line": "Пять подряд, и все одной масти",
+      "example": [
+        { "rank": 9, "suit": "earth" },
+        { "rank": 8, "suit": "earth" },
+        { "rank": 7, "suit": "earth" },
+        { "rank": 6, "suit": "earth" },
+        { "rank": 5, "suit": "earth" }
+      ],
+      "used": [0, 1, 2, 3, 4]
+    },
+    {
+      "id": "quads",
+      "line": "Четыре карты одного достоинства",
+      "example": [
+        { "rank": 7, "suit": "fire" },
+        { "rank": 7, "suit": "air" },
+        { "rank": 7, "suit": "earth" },
+        { "rank": 7, "suit": "water" },
+        { "rank": 13, "suit": "fire" }
+      ],
+      "used": [0, 1, 2, 3]
+    },
+    {
+      "id": "fullHouse",
+      "line": "Тройка и пара в одной пятёрке",
+      "example": [
+        { "rank": 10, "suit": "fire" },
+        { "rank": 10, "suit": "air" },
+        { "rank": 10, "suit": "earth" },
+        { "rank": 4, "suit": "water" },
+        { "rank": 4, "suit": "fire" }
+      ],
+      "used": [0, 1, 2, 3, 4]
+    },
+    {
+      "id": "flush",
+      "line": "Пять карт одной масти, не подряд",
+      "example": [
+        { "rank": 13, "suit": "water" },
+        { "rank": 10, "suit": "water" },
+        { "rank": 8, "suit": "water" },
+        { "rank": 5, "suit": "water" },
+        { "rank": 3, "suit": "water" }
+      ],
+      "used": [0, 1, 2, 3, 4]
+    },
+    {
+      "id": "straight",
+      "line": "Пять подряд, масти любые; Т-2-3-4-5 тоже",
+      "example": [
+        { "rank": 8, "suit": "fire" },
+        { "rank": 7, "suit": "air" },
+        { "rank": 6, "suit": "water" },
+        { "rank": 5, "suit": "earth" },
+        { "rank": 4, "suit": "fire" }
+      ],
+      "used": [0, 1, 2, 3, 4]
+    },
+    {
+      "id": "trips",
+      "line": "Три карты одного достоинства",
+      "example": [
+        { "rank": 12, "suit": "fire" },
+        { "rank": 12, "suit": "air" },
+        { "rank": 12, "suit": "water" },
+        { "rank": 9, "suit": "earth" },
+        { "rank": 3, "suit": "fire" }
+      ],
+      "used": [0, 1, 2]
+    },
+    {
+      "id": "twoPair",
+      "line": "Две пары разного достоинства",
+      "example": [
+        { "rank": 11, "suit": "fire" },
+        { "rank": 11, "suit": "water" },
+        { "rank": 6, "suit": "air" },
+        { "rank": 6, "suit": "earth" },
+        { "rank": 14, "suit": "fire" }
+      ],
+      "used": [0, 1, 2, 3]
+    },
+    {
+      "id": "pair",
+      "line": "Две карты одного достоинства",
+      "example": [
+        { "rank": 14, "suit": "earth" },
+        { "rank": 14, "suit": "water" },
+        { "rank": 10, "suit": "fire" },
+        { "rank": 7, "suit": "air" },
+        { "rank": 2, "suit": "earth" }
+      ],
+      "used": [0, 1]
+    },
+    {
+      "id": "high",
+      "line": "Ничего не сложилось — решает старшая карта",
+      "example": [
+        { "rank": 14, "suit": "air" },
+        { "rank": 11, "suit": "fire" },
+        { "rank": 8, "suit": "water" },
+        { "rank": 6, "suit": "earth" },
+        { "rank": 3, "suit": "air" }
+      ],
+      "used": [0]
+    }
+  ],
+  "royal": {
+    "_doc": "Не отдельная категория, а высший стрит-флеш (cat 8, старшая — Туз). Имя — poker.json → hands.royalName. Показывать строкой над straightFlush или не показывать — решает UI-4.",
+    "line": "Высший стрит-флеш: от Туза до Десятки",
+    "example": [
+      { "rank": 14, "suit": "fire" },
+      { "rank": 13, "suit": "fire" },
+      { "rank": 12, "suit": "fire" },
+      { "rank": 11, "suit": "fire" },
+      { "rank": 10, "suit": "fire" }
+    ],
+    "used": [0, 1, 2, 3, 4]
+  },
+  "legend": "Достоинства по росту: 2 … 10, В, Д, К, Т. Масти равны",
+  "pageTitles": ["Комбинации: от старшей к младшей", "Как идёт раздача"],
+  "rules": [
+    "2 свои карты и 5 общих: флоп (3), тёрн (1), ривер (1).",
+    "До раздачи двое ставят вслепую: малый и большой блайнд.",
+    "Ставят 4 круга: до флопа, после флопа, тёрна и ривера.",
+    "Чек — пропустить ход, если ставок нет. Бет — первая ставка.",
+    "Колл — добавить фишек, чтобы сравняться с чужой ставкой.",
+    "Рейз — поднять чужую ставку; остальным снова отвечать.",
+    "Фолд — сбросить карты и выйти; ставки остаются в банке.",
+    "Олл-ин — поставить все фишки; ходов больше нет до вскрытия.",
+    "Все, кроме одного, сбросили — банк его. Иначе — вскрытие.",
+    "Банк берёт лучшая пятёрка из 7: своих в ней 0, 1 или 2.",
+    "Равные пятёрки делят банк поровну; масть не в счёт."
+  ]
+}
