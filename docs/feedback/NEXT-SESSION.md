@@ -13,7 +13,7 @@
 ## В работе на момент чекпоинта (WIP закоммичен, сборка проходила)
 - release-engineer RE-1a/RE-1b: рендер в разрешении экрана, «сцена до краёв», safe-area (`src/ui/viewport.ts`,
   `main.ts`, `pwa.ts`, сцены, фоны). Проверить, доделано ли; скрипт `scripts/playtest/v09-screen.cjs`.
-- game-designer GD-1: `docs/design/events-fog-v0.9.md` + урон в `enemies.json` («Защита каждый ход»); затем BS-1 → GD-2.
+- game-designer GD-1 ГОТОВ: спека Тумана; HP не ниже 1 от событий — принято. **Урон мобов не меняем** (владелец: сложность через пассивки v0.10) — BS-1/GD-2 по урону отменены, `enemies.json` = v0.8.
 - ui-designer: финальный кадр боя шрифтом Kurale на рендере RE-1a (после RE-1a).
 
 ## Дальше
