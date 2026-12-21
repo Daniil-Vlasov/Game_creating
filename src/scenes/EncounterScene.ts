@@ -24,7 +24,8 @@ import { masteryLevel, trackTitle } from '../core/economy';
 
 /** Земля у костра (низ камней) и ряд кнопок. */
 const CAMP_GROUND = 352;
-const CAMP_BTN_Y = 380;
+/** Низ кнопок ≤ 388: ниже — строка метки версии (y 391–398), на телефоне она сдвинута влево из-под скругления. */
+const CAMP_BTN_Y = 372;
 
 /** Окно события: верх рамки (под верхней полосой) и ширина; высота — по содержимому (≤ 300). */
 const PANEL_TOP = 36;
@@ -426,8 +427,8 @@ export class EncounterScene extends Phaser.Scene {
     const heal = Math.round((game.maxHp * ROUTE_CFG.campfire.healPercent) / 100);
     const amt = ROUTE_CFG.campfire.upgradeAmount;
     this.layer.add(txt(this, W / 2, 40, STR.campfireText, FS.body, '#f4dcb0').setWordWrapWidth(520).setStroke('#120a08', 2));
-    this.layer.add(button(this, W / 2 - 150, CAMP_BTN_Y, 260, 30, `${STR.rest} (+${heal} HP)`, () => this.campRest(heal)));
-    this.layer.add(button(this, W / 2 + 150, CAMP_BTN_Y, 260, 30, `${STR.temper} (+${amt})`, () => {
+    this.layer.add(button(this, W / 2 - 128, CAMP_BTN_Y, 236, 30, `${STR.rest} (+${heal} HP)`, () => this.campRest(heal)));
+    this.layer.add(button(this, W / 2 + 128, CAMP_BTN_Y, 236, 30, `${STR.temper} (+${amt})`, () => {
       openDeckPicker(this, `${STR.temper}: +${amt} ${STR.power}`, (c) => this.campTemper(c.uid));
     }));
   }

@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
+import { RARITIES } from '../core/data';
 import { game } from '../core/GameState';
+import type { Rarity } from '../core/types';
 import { uiPalette } from '../visual/palette';
 import { buttonTexture, frameTexture } from '../visual/textures';
 import { buildLabel } from '../visual/pixelFont';
@@ -258,11 +260,40 @@ export function pinBuildLabel(scene: Phaser.Scene): Phaser.GameObjects.Image {
 
 /** Плавающий текст (урон, +золото и т.п.). */
 export function floatText(scene: Phaser.Scene, x: number, y: number, text: string, color: string, size = 16, rise = 30): void {
-  const t = txt(scene, x, y, text, size, color).setStroke('#000000', 2).setDepth(100);
+  // тёмные чернила (на пергаменте) — со светлой обводкой, светлые — с чёрной
+  const darkInk = relLum(Phaser.Display.Color.HexStringToColor(color).color) < 0.2;
+  const t = txt(scene, x, y, text, size, color).setStroke(darkInk ? '#f4e4c1' : '#000000', 2).setDepth(100);
   scene.tweens.add({ targets: t, y: y - rise, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
 }
 
 export function fadeTo(scene: Phaser.Scene, key: string, data?: object): void {
   scene.cameras.main.fadeOut(300, 0, 0, 0);
   scene.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => scene.scene.start(key, data));
+}
+
+/** Относительная яркость цвета (WCAG). */
+function relLum(c: number): number {
+  const ch = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * ch((c >> 16) & 255) + 0.7152 * ch((c >> 8) & 255) + 0.0722 * ch(c & 255);
+}
+
+/**
+ * Плашка редкости (UI-3, П91-6 6.3: жёлтого/светлого текста на пергаменте нет): цветная плашка цвета редкости в тёмной
+ * рамке, надпись — тёмная или белая, смотря что контрастнее к плашке (≥ 4.5:1). Проклятое — багрово-чёрная плашка,
+ * надпись цветом проклятия. Центр (x, y); возвращает контейнер.
+ */
+export function rarityChip(scene: Phaser.Scene, x: number, y: number, rarity: Rarity): Phaser.GameObjects.Container {
+  const rar = RARITIES[rarity];
+  const cursed = rarity === 'cursed';
+  const fill = cursed ? 0x2a0810 : Phaser.Display.Color.HexStringToColor(rar.color).color;
+  const L = relLum(fill);
+  const dark = (L + 0.05) / (relLum(0x120a0e) + 0.05);
+  const light = 1.05 / (L + 0.05);
+  const ink = cursed ? '#ff6a7a' : dark >= light ? '#120a0e' : '#ffffff';
+  const t = txt(scene, 0, 1, rar.name, FS.body, ink);
+  const w = Math.ceil(t.width) + 12;
+  const c = scene.add.container(x, y);
+  c.add([scene.add.rectangle(0, 0, w + 2, 16, 0x120a0e), scene.add.rectangle(0, 0, w, 14, fill), t]);
+  c.setSize(w + 2, 16);
+  return c;
 }

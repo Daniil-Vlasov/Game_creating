@@ -6,13 +6,14 @@ import { miniCardView } from './views';
 import { FS, H, W, button, panel, txt } from './widgets';
 import { MINI_H, MINI_W } from '../visual/textures';
 import { uiPalette } from '../visual/palette';
+import { fullRect } from './viewport';
 
 /** Оверлей выбора руны из колоды (для улучшения/удаления). Сетка мини-рун 40×52 в масштабе ×1 (чёткий текст). */
 export function openDeckPicker(scene: Phaser.Scene, title: string, onPick: (card: Card) => void): void {
   const ui = uiPalette(game.darkness);
   const layer = scene.add.container(0, 0).setDepth(500);
   const close = () => layer.destroy();
-  layer.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.65).setOrigin(0).setInteractive());
+  layer.add(fullRect(scene, 0x000000, 0.65).setInteractive()); // Р-9: затемнение до краёв экрана
   layer.add(panel(scene, W / 2, H / 2 + 8, 600, 360));
   layer.add(txt(scene, W / 2, 46, title, FS.title, ui.text).setWordWrapWidth(560));
 

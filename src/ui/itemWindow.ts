@@ -7,7 +7,7 @@ import { uiPalette } from '../visual/palette';
 import { SLOT } from '../visual/textures';
 import { spellView, type SpellView } from './views';
 import { fullRect } from './viewport';
-import { FS, H, W, button, panel, txt } from './widgets';
+import { FS, H, W, button, panel, rarityChip, txt } from './widgets';
 
 /** shop — лавка, bag — сумка на прогулке (продажа по цене лавки), battle — бой (продажи нет). */
 export type ItemMode = 'shop' | 'bag' | 'battle';
@@ -83,18 +83,15 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
     fixToScreen(layer);
     return layer;
   }
-  const rar = RARITIES[spell.rarity];
-  const rarColor = Phaser.Display.Color.HexStringToColor(rar.color).color;
   const curseInk = light ? '#7a1020' : RARITIES.cursed.ink;
 
   // Шапка: слот с иконкой → имя (16 px) → плашка редкости → номер слота
   layer.add(spellView(scene, left + SLOT / 2, top + 16 + SLOT / 2, spell, index));
   const tx = left + SLOT + 12;
   layer.add(txt(scene, tx, top + 22, spell.name, FS.title, ui.text, [0, 0.5]));
-  const chipW = rar.name.length * 8 + 10;
-  layer.add(scene.add.rectangle(tx, top + 42, chipW + 2, 14, 0x120a0e).setOrigin(0, 0.5));
-  layer.add(scene.add.rectangle(tx + 1, top + 42, chipW, 12, rarColor).setOrigin(0, 0.5));
-  layer.add(txt(scene, tx + 1 + chipW / 2, top + 43, rar.name, FS.body, spell.rarity === 'cursed' ? rar.ink : '#120a0e'));
+  const chip = rarityChip(scene, 0, top + 42, spell.rarity);
+  chip.x = tx + chip.width / 2;
+  layer.add(chip);
   layer.add(txt(scene, tx, top + 60, fmt(STR.itemSlot, { n: index + 1, t: RULES.maxSpellSlots }), FS.body, ui.textDim, [0, 0.5]));
 
   // Описание: эффект, затем проклятие

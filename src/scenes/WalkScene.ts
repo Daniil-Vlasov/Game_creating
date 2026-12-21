@@ -8,7 +8,7 @@ import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
-import { fullRect, pin, screenCenterX } from '../ui/viewport';
+import { fullRect, pinCorner, screenCenterX } from '../ui/viewport';
 import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { FS, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
 
@@ -25,11 +25,11 @@ const FORK_CARD_W = 172;
 const BATTLE_PRELOAD_DELAY = 600;
 const FORK_CARD_H = 132;
 /**
- * Кнопка «Сумка» у правого края верхней полосы, левее значка звука (он на 14 px от края, цель 26 px): отступ центра
- * от края с запасом под угловой отступ звука на телефоне (RE-2, маска скругления 40 CSS-px). Значок временный (UI-3).
+ * Кнопка «Сумка» у правого края верхней полосы, левее значка звука (он на 14 px от края, цель 26 px; между целями 6 px).
+ * На телефоне сдвигается вместе со звуком (тот же угловой отступ RE-2, `pinCorner`) — не наезжает на ноту на 800×360.
  */
-const BAG_DX = 62;
-const BAG_ICON = 'icon-urn';
+const BAG_DX = 48;
+const BAG_ICON = 'icon-bag';
 /** Касание выше этой линии (верхняя полоса) не двигает героя. */
 const BAR_BOTTOM = 26;
 
@@ -205,8 +205,10 @@ export class WalkScene extends Phaser.Scene {
 
   /** Кнопка «Сумка» (Р-5): на прогулке и развилке; касание открывает/закрывает окно сумки. Цель 28×24 px. */
   private bagButton(refreshBar: () => void): void {
-    const hit = pin(this, this.add.rectangle(W - BAG_DX, 12, 28, 24, 0x000000, 0.001), 'right', BAG_DX).setScrollFactor(0).setDepth(901);
-    const icon = pin(this, this.add.image(W - BAG_DX, 12, BAG_ICON).setScale(2), 'right', BAG_DX).setScrollFactor(0).setDepth(902);
+    const hit = this.add.rectangle(W - BAG_DX, 12, 28, 24, 0x000000, 0.001).setScrollFactor(0).setDepth(901);
+    const icon = this.add.image(W - BAG_DX, 12, BAG_ICON).setScale(2).setScrollFactor(0).setDepth(902);
+    // прямоугольник для углового отступа — до правого края значка звука (W − 5): сдвиг тот же, что у звука
+    pinCorner(this, icon, 'right', BAG_DX, 'top', null, { l: -9, r: BAG_DX - 5, t: -9, b: 9 }, 'x', [{ obj: hit, dx: BAG_DX }]);
     hit.setInteractive({ useHandCursor: true });
     let armed = false;
     hit.on('pointerdown', () => {

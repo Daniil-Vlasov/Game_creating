@@ -1,15 +1,12 @@
 import Phaser from 'phaser';
-import { STR } from '../core/data';
-import { HAND_NAMES, rankLabel, type HCard } from '../core/holdem';
-import { game } from '../core/GameState';
-import { uiPalette } from '../visual/palette';
+import { rankLabel, type HCard } from '../core/holdem';
 import { canvasTexture } from '../visual/pixelArt';
 import { ELEMENT_COLOR, ELEMENT_ICON } from '../visual/textures';
-import { FS, H, W, button, panel, txt } from './widgets';
+import { FS, txt } from './widgets';
 
 /**
  * Виджеты мини-игр (minigames-v0.6.md, holdem-v0.7.md): кубик, игральные карты холдема, портрет соперника,
- * таблица комбинаций. Текстуры кубика и лица карт — процедурные, создаются по требованию.
+ * (окно «Комбинации» — pokerHelpOverlay.ts). Текстуры кубика и лица карт — процедурные, создаются по требованию.
  */
 
 export const PCARD_W = 52;
@@ -127,31 +124,4 @@ export function opponentPortrait(scene: Phaser.Scene, x: number, y: number, key:
     img.x = on ? 1 : 0;
   };
   return c;
-}
-
-function blocker(scene: Phaser.Scene, onTap: () => void): Phaser.GameObjects.Rectangle {
-  const r = scene.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive();
-  let armed = false;
-  r.on('pointerdown', () => (armed = true));
-  r.on('pointerup', () => { if (armed) onTap(); armed = false; });
-  return r;
-}
-
-/** Таблица старшинства комбинаций покера (9 строк), закрывается касанием или кнопкой. */
-export function openCombosOverlay(scene: Phaser.Scene): Phaser.GameObjects.Container {
-  const ui = uiPalette(game.darkness);
-  const P = STR.minigames.poker;
-  const layer = scene.add.container(0, 0).setDepth(500);
-  const close = () => layer.destroy();
-  layer.add(blocker(scene, close));
-  layer.add(panel(scene, W / 2, 206, 320, 300));
-  layer.add(txt(scene, W / 2, 72, P.combosTitle, FS.body, ui.text));
-  const list = [...HAND_NAMES.list].sort((a, b) => b.cat - a.cat);
-  list.forEach((h, i) => {
-    const y = 96 + i * 22;
-    layer.add(txt(scene, W / 2 - 120, y, `${9 - i}.`, FS.body, ui.textDim, [0, 0.5]));
-    layer.add(txt(scene, W / 2 - 90, y, h.name, FS.body, ui.text, [0, 0.5]));
-  });
-  layer.add(button(scene, W / 2, 330, 132, 28, STR.ok, close));
-  return layer;
 }

@@ -103,6 +103,8 @@ const ICONS: Record<string, { rows: string[]; colors: Record<string, string> }> 
   heart: { rows: ['.........', '.aa...aa.', 'abba.abba', 'abbbabbba', 'abbbbbbba', '.abbbbba.', '..abbba..', '...aba...', '....a....'], colors: { a: '#5a0a1a', b: '#e03040' } },
   tree: { rows: ['..aaaaa..', '.aabaaba.', 'aabaaaaba', 'aaaabaaaa', '.aaaaaaa.', '...ccc...', '....c....', '...ccc...', '..c.c.c..'], colors: { a: '#3a9a4a', b: '#8ae070', c: '#7a4e2b' } },
   skull: { rows: ['..aaaaa..', '.aaaaaaa.', 'aaaaaaaaa', 'ab..a..ba', 'aa..a..aa', '.aaa.aaa.', '..aaaaa..', '..a.a.a..', '.........'], colors: { a: '#e8e0d0', b: '#8a1a2a' } },
+  // «Сумка» на прогулке (Р-5, UI-3): кожаная сумка с ручкой, клапаном и латунной пряжкой
+  bag: { rows: ['..aaaaa..', '.a.....a.', 'aaaaaaaaa', 'abccccbba', 'abbbdbbba', 'aaaadaaaa', 'abbbbbbba', 'abbbbbbca', '.aaaaaaa.'], colors: { a: '#3a2210', b: '#a86a34', c: '#d89a58', d: '#f0c040' } },
   crown: { rows: ['.........', 'a...a...a', 'aa.aaa.aa', 'abaaaaaba', 'aaaaaaaaa', 'acacacaca', 'aaaaaaaaa', '.........', '.........'], colors: { a: '#e0b030', b: '#8a1a2a', c: '#8a6010' } },
 };
 

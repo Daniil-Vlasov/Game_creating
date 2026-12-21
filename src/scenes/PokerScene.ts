@@ -38,7 +38,8 @@ const SEATS: Record<number, { x: number; y: number; dir: number; betX: number; b
     { x: 544, y: 88, dir: -1, betX: 448, betY: 168 },
   ],
 };
-const HERO = { infoX: 258, nameY: 292, stackY: 304, bubbleY: 316, betX: 236, betY: 334, cardX: [292, 348], cardY: 314, handY: 358 };
+// UI-3: строки имени/фишек/реплики через 14 px — строки Kurale 12 px не касаются друг друга
+const HERO = { infoX: 258, nameY: 289, stackY: 303, bubbleY: 317, betX: 236, betY: 335, cardX: [292, 348], cardY: 314, handY: 358 };
 const BOARD = { y: 200, step: 44, scale: 0.75 };
 const OPP_CARD = 0.6;
 const ROW_Y = 377; // низ ряда 390: метка билда (y 391–398) не накрывает кнопки
@@ -179,6 +180,10 @@ export class PokerScene extends Phaser.Scene {
     const lx = x + 30 * s, ly = bottom - (44 - 29) * s; // центр стекла фонаря (с учётом обводки)
     const halo = this.add.image(lx, ly + 18, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa040).setScale(2.4, 1.6).setAlpha(0.32).setDepth(5);
     const hand = this.add.image(x, bottom, 'hero-hand-lantern').setOrigin(0, 1).setScale(s).setTint(ambientTint(d * 0.4)).setDepth(6);
+    // Р-10: на телефоне 20:9 рукав выходит из левого края экрана (а не из края 640×400 — рука «висела в воздухе»);
+    // на планшете 16:10 левый край видимой области = 0, вид как в v0.9.0
+    pin(this, hand, 'left', x);
+    pin(this, halo, 'left', lx);
     const keys = ['hero-hand-lantern', 'hero-hand-lantern-1', 'hero-hand-lantern-2'];
     this.time.addEvent({ delay: 160, loop: true, callback: () => {
       const k = Phaser.Math.Between(0, 2);
@@ -190,9 +195,9 @@ export class PokerScene extends Phaser.Scene {
   private seatView(x: number, y: number, dir: number, betX: number, betY: number, name: string, portrait: Portrait): SeatView {
     const t = (yy: number, color: string, xx = x) => txt(this, xx, yy, '', FS.body, color).setStroke('#000000', 2).setDepth(10);
     const cards = [0, 1].map((k) => playingCard(this, x + dir * (54 + 34 * k), y, null, OPP_CARD).setDepth(4).setVisible(false));
-    const nameT = t(y + 44, '#f0e4cc').setText(name);
+    const nameT = t(y + 41, '#f0e4cc').setText(name);
     return {
-      portrait, name: nameT, stack: t(y + 56, '#ffd860'), bubble: t(y + 68, '#ffe8a0'), hand: t(y + 30, '#ffffff', x + dir * 71),
+      portrait, name: nameT, stack: t(y + 57, '#ffd860'), bubble: t(y + 71, '#ffe8a0'), hand: t(y + 30, '#ffffff', x + dir * 71),
       betIcon: this.add.image(betX - 10, betY, 'icon-coin').setScale(2).setDepth(9).setVisible(false),
       bet: t(betY, '#ffd860', betX + 2).setOrigin(0, 0.5), cards, x, y,
     };

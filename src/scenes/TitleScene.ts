@@ -27,8 +27,9 @@ export class TitleScene extends Phaser.Scene {
     this.add.image(W / 2 - 120, 352, 'hero-0').setOrigin(0.5, 1).setScale(2);
     txt(this, W / 2, 110, STR.title, FS.huge, '#fff4d0').setStroke('#3a2414', 4);
     txt(this, W / 2, 148, STR.subtitle, FS.body, '#3a2414');
-    const tap = txt(this, W / 2, 200, STR.tapToStart, FS.title, '#fff4d0').setStroke('#3a2414', 2);
-    this.tweens.add({ targets: tap, alpha: 0.3, duration: 700, yoyo: true, repeat: -1 });
+    // UI-3: на небе подпись читается всегда — обводка плотнее, мерцание не ниже 0.7 (раньше гасла до 0.3 и «бледнела»)
+    const tap = txt(this, W / 2, 200, STR.tapToStart, FS.title, '#fff4d0').setStroke('#2a1608', 4);
+    this.tweens.add({ targets: tap, alpha: 0.7, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     pinBuildLabel(this);
 
     // Кнопка установки: системное окно Chrome, либо подсказка для других браузеров

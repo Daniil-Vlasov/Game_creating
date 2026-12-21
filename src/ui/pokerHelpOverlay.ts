@@ -31,7 +31,7 @@ const LEFT = PANEL.x - PANEL.w / 2;
 const TOP = PANEL.y - PANEL.h / 2;
 const COL_W = 296;
 const COL_X = [LEFT + 14, LEFT + 14 + COL_W + 4];
-const ROW = { top: TOP + 40, h: 58, name: 6, cards: 14 };
+const ROW = { top: TOP + 40, h: 58, name: 5, cards: 15 }; // UI-3: имя не касается рамок карт (Kurale)
 const CARD = { scale: 0.55, step: 31 };
 const NAV_Y = TOP + PANEL.h - 22;
 

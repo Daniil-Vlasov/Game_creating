@@ -26,6 +26,8 @@ import { frameTexture } from '../visual/textures';
 
 const TABLE_TOP = BATTLE_TABLE_TOP;
 const HAND_Y = 300;
+/** Ряд кнопок боя: низ ≤ 388 — не заходит на строку метки версии (y 391–398; RE-2: планшет 1280×800, «Ударить»). */
+const BTN_Y = 372;
 const ATK_COLOR = '#ff7a5a';
 const DEF_COLOR = '#7ab8ff';
 const CURSE_COLOR = '#e0485a';
@@ -45,6 +47,19 @@ const LANTERN_DY = -50;
 const ENEMY_X = 540;
 const ENEMY_Y = TABLE_TOP - 6;
 const ENEMY_SCALE = 3;
+/** Колонка врага (П91-5): центр и ширина строк, верх подсказки удара, ряд намерения и резист справа от него. */
+const COL_X = ENEMY_X + 2;
+const COL_W = 188;
+const INTENT_Y = 36;
+const COL_HINT_TOP = 50;
+const COL_GAP = 1;
+const RESIST_X = ENEMY_X + 78;
+/** Правый край пары «иконка + число» намерения — левее рамки резиста (RESIST_X − 13) с зазором. */
+const INTENT_RIGHT = RESIST_X - 17;
+const COL_LEFT = COL_X - COL_W / 2;
+/** Высота полос HP и Щита врага (текст 12 px Kurale внутри). */
+const HP_H = 12;
+const SH_H = 10;
 /** Центр ряда медальонов меток (32×32) у ног врага. */
 const MARKS_Y = 218;
 /** Парящие враги висят над своей тенью. */
@@ -145,6 +160,9 @@ export class BattleScene extends Phaser.Scene {
   private heroStatusText!: Phaser.GameObjects.Text;
   private turnText!: Phaser.GameObjects.Text;
   private enemyShieldBg!: Phaser.GameObjects.Rectangle;
+  private enemyHpBg!: Phaser.GameObjects.Rectangle;
+  private intentZone!: Phaser.GameObjects.Rectangle;
+  private enemyStatusZone!: Phaser.GameObjects.Rectangle;
   private enemyShieldBar!: Phaser.GameObjects.Rectangle;
   private enemyShieldText!: Phaser.GameObjects.Text;
   private shieldText!: Phaser.GameObjects.Text;
@@ -285,65 +303,103 @@ export class BattleScene extends Phaser.Scene {
     // зона героя: Щит (y≈104) и статусы под ним
     this.addTapZone(HERO_X, 124, 150, 60, () => this.openHeroState());
     // Энергия — слева под кнопкой справочника
-    txt(this, 34, 68, STR.v2.energy, FS.body, '#fff4d0').setStroke('#000000', 2);
-    this.add.circle(18, 84, 7, 0x1a3a5a).setStrokeStyle(2, 0x6ac0ff);
-    this.energyText = txt(this, 32, 84, '', FS.title, ENERGY_COLOR, [0, 0.5]).setStroke('#000000', 2);
+    txt(this, 34, 67, STR.v2.energy, FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.add.circle(18, 88, 7, 0x1a3a5a).setStrokeStyle(2, 0x6ac0ff);
+    this.energyText = txt(this, 32, 88, '', FS.title, ENERGY_COLOR, [0, 0.5]).setStroke('#000000', 2);
     // Над врагом (колонка ~200 px): намерение (иконка + число + подсказка), ярость, HP, Щит врага, фаза, статусы.
     // Колонка поджата на 4–9 px вверх, чтобы крупный спрайт врага (до 108 px) не налезал на текст.
-    this.intentBox = this.add.container(ENEMY_X, 36);
+    this.intentBox = this.add.container(ENEMY_X, INTENT_Y);
     this.intentIcon = this.add.image(-4, 0, 'icon-intent-attack').setScale(2).setOrigin(1, 0.5);
     this.intentText = txt(this, 0, 1, '', FS.title, INTENT_COLOR.attack, [0, 0.5]).setStroke('#000000', 2);
     this.intentBox.add([this.intentIcon, this.intentText]);
-    // левее центра и уже (160): правый край ≤ 604 — не заходит под иконку резиста (605..631)
-    this.intentHint = txt(this, ENEMY_X - 16, 56, '', FS.body, '#ffe8d0').setStroke('#000000', 2).setWordWrapWidth(160);
-    this.rageText = txt(this, ENEMY_X, 76, '', FS.body, '#ff6a4a').setStroke('#000000', 2);
-    this.add.rectangle(ENEMY_X, 88, BAR_W + 4, 12, 0x120a0e, 0.85).setStrokeStyle(1, 0x5a3a3a);
-    this.enemyBar = this.add.rectangle(ENEMY_X - BAR_W / 2, 88, BAR_W, 8, 0xd03a4a).setOrigin(0, 0.5);
-    this.enemyHpText = txt(this, ENEMY_X, 89, '', FS.body, '#ffffff').setStroke('#000000', 2);
-    this.enemyShieldBg = this.add.rectangle(ENEMY_X, 100, BAR_W + 4, 10, 0x0a0e1a, 0.85).setStrokeStyle(1, 0x2a4a7a);
-    this.enemyShieldBar = this.add.rectangle(ENEMY_X - BAR_W / 2, 100, BAR_W, 6, 0x5a9ae0).setOrigin(0, 0.5);
-    this.enemyShieldText = txt(this, ENEMY_X, 101, '', FS.body, '#d8ecff').setStroke('#000000', 2);
-    this.phaseText = txt(this, ENEMY_X, 112, '', FS.body, CURSE_COLOR).setStroke('#000000', 2);
-    this.enemyStatusText = txt(this, ENEMY_X, 122, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(196);
-    this.addTapZone(ENEMY_X, 130, 196, 40, () => this.openEnemyState());
-    // намерение (иконка + число + подсказка, y 36–64): левее зоны резиста (ENEMY_X+64…+92), не перекрывает её
-    this.addTapZone(ENEMY_X - 16, 50, 140, 30, () => this.openEnemyState());
+    // v0.9.1 П91-5: колонка врага раскладывается стопкой сверху вниз (layoutEnemyColumn) по фактической высоте строк Kurale —
+    // подсказка удара (1–2 строки), ярость, HP, Щит, фаза босса и статусы не касаются друг друга при любых длинах.
+    this.intentHint = txt(this, COL_X, COL_HINT_TOP, '', FS.body, '#ffe8d0', [0.5, 0]).setStroke('#000000', 2)
+      .setWordWrapWidth(COL_W).setLineSpacing(-2).setAlign('center');
+    this.rageText = txt(this, COL_X, 0, '', FS.body, '#ff6a4a', [0.5, 0]).setStroke('#000000', 2);
+    this.enemyHpBg = this.add.rectangle(ENEMY_X, 0, BAR_W + 4, HP_H + 4, 0x120a0e, 0.85).setStrokeStyle(1, 0x5a3a3a);
+    this.enemyBar = this.add.rectangle(ENEMY_X - BAR_W / 2, 0, BAR_W, HP_H, 0xd03a4a).setOrigin(0, 0.5);
+    this.enemyHpText = txt(this, ENEMY_X, 0, '', FS.body, '#ffffff').setStroke('#000000', 2);
+    this.enemyShieldBg = this.add.rectangle(ENEMY_X, 0, BAR_W + 4, SH_H + 4, 0x0a0e1a, 0.85).setStrokeStyle(1, 0x2a4a7a);
+    this.enemyShieldBar = this.add.rectangle(ENEMY_X - BAR_W / 2, 0, BAR_W, SH_H, 0x5a9ae0).setOrigin(0, 0.5);
+    this.enemyShieldText = txt(this, ENEMY_X, 0, '', FS.body, '#d8ecff').setStroke('#000000', 2);
+    this.phaseText = txt(this, COL_X, 0, '', FS.body, CURSE_COLOR, [0.5, 0]).setStroke('#000000', 2);
+    this.enemyStatusText = txt(this, COL_X, 0, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2)
+      .setWordWrapWidth(COL_W).setLineSpacing(-2).setAlign('center');
+    this.enemyStatusZone = this.addTapZone(COL_X, 130, COL_W, 40, () => this.openEnemyState());
+    // намерение (иконка + число + подсказка): левее зоны резиста (ENEMY_X+65…+91), не перекрывает её
+    this.intentZone = this.addTapZone(ENEMY_X - 16, 50, 140, 30, () => this.openEnemyState());
     // v0.8: метки — слева от врага; резист — справа от намерения
     // арт v2: ряд медальонов 32×32 у ног врага (заходит на кромку стола), по медальону на метку
     this.marksRow = new MarkRow(this, ENEMY_X, MARKS_Y, 30);
     this.addTapZone(ENEMY_X, MARKS_Y, 184, 40, () => this.openEnemyState());
-    this.resistBox = this.add.container(ENEMY_X + 78, 36).setDepth(30).setVisible(false);
+    this.resistBox = this.add.container(RESIST_X, INTENT_Y).setDepth(30).setVisible(false);
     this.resistBox.add(this.add.rectangle(0, 0, 26, 26, 0x0a0e1a, 0.8).setStrokeStyle(1, 0x8a7a5a));
     this.resistIcon = this.add.image(0, 0, 'icon-flame').setScale(2);
     this.resistBox.add([this.resistIcon, this.add.rectangle(0, 0, 22, 2, 0xe0e0e0, 0.9).setAngle(-45)]);
-    this.addTapZone(ENEMY_X + 78, 36, 28, 28, () => this.openEnemyState());
+    this.addTapZone(RESIST_X, INTENT_Y, 28, 28, () => this.openEnemyState());
+  }
+
+  /**
+   * П91-5: колонка врага стопкой — каждая строка ставится под нижний край предыдущей (высота Text уже учитывает
+   * перенос и обводку), пустые строки и скрытый Щит места не занимают. Зоны касания следуют за строками.
+   */
+  private layoutEnemyColumn(): void {
+    let y = COL_HINT_TOP;
+    this.intentHint.setY(y);
+    if (this.intentHint.text) y += this.intentHint.height + COL_GAP;
+    this.intentZone.setPosition(this.intentZone.x, Math.round((INTENT_Y - 12 + y) / 2)).setSize(140, Math.max(30, y - INTENT_Y + 12));
+    this.intentZone.input?.hitArea.setSize(this.intentZone.width, this.intentZone.height);
+    this.rageText.setY(y);
+    if (this.rageText.text) y += this.rageText.height + COL_GAP;
+    // полоса HP: текст 12 px внутри полосы высотой HP_H + 4
+    const hpC = y + (HP_H + 4) / 2;
+    this.enemyHpBg.setY(hpC);
+    this.enemyBar.setY(hpC);
+    this.enemyHpText.setY(hpC + 1);
+    y += HP_H + 4 + COL_GAP + 1;
+    if (this.enemyShieldBg.visible) {
+      const shC = y + (SH_H + 4) / 2;
+      this.enemyShieldBg.setY(shC);
+      this.enemyShieldBar.setY(shC);
+      this.enemyShieldText.setY(shC + 1);
+      y += SH_H + 4 + COL_GAP + 1;
+    }
+    this.phaseText.setY(y);
+    if (this.phaseText.text) y += this.phaseText.height + COL_GAP;
+    this.enemyStatusText.setY(y);
+    const top = hpC - (HP_H + 4) / 2;
+    const bottom = this.enemyStatusText.text ? y + this.enemyStatusText.height : y;
+    this.enemyStatusZone.setPosition(COL_X, Math.round((top + bottom) / 2)).setSize(COL_W, Math.max(28, bottom - top));
+    this.enemyStatusZone.input?.hitArea.setSize(this.enemyStatusZone.width, this.enemyStatusZone.height);
   }
 
   /** Кадр 2 сборки: панель подсчёта, колода, кнопки, пул чисел и ускорение касанием. */
   private buildTableUi(): void {
     const d = game.darkness;
     // Панель подсчёта: фаза, реакция, «Сила × Множ. = ИТОГ», цена и исход
-    panel(this, W / 2, 150, 252, 88, 0.9);
+    // П91-5/UI-2: строки панели в Kurale не касаются друг друга — панель выше (96…200), шаг строк по высоте Kurale
+    panel(this, W / 2, 148, 252, 104, 0.9);
     const ui = uiPalette(d);
-    this.phaseLabel = txt(this, W / 2, 118, '', FS.body, ATK_COLOR).setStroke('#000000', 2);
-    this.reactionText = txt(this, W / 2, 131, STR.v2.selectHintV2, FS.title, ui.text);
+    this.phaseLabel = txt(this, W / 2, 106, '', FS.body, ATK_COLOR).setStroke('#000000', 2);
+    this.reactionText = txt(this, W / 2, 124, STR.v2.selectHintV2, FS.title, ui.text);
     this.scoreHeads = [
-      txt(this, W / 2 - 56, 144, STR.power, FS.body, ui.textDim),
-      txt(this, W / 2 + 4, 144, STR.mult, FS.body, ui.textDim),
+      txt(this, W / 2 - 56, 141, STR.power, FS.body, ui.textDim),
+      txt(this, W / 2 + 4, 141, STR.mult, FS.body, ui.textDim),
     ];
     this.atkRow = new ScoreRow(this, W / 2, 157, 'icon-intent-attack', ATK_COLOR);
     this.defRow = new ScoreRow(this, W / 2, 157, 'icon-intent-block', DEF_COLOR);
-    this.costLine = txt(this, W / 2, 171, '', FS.body, ENERGY_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
-    this.outcomeLine = txt(this, W / 2, 182, '', FS.body, GOOD_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
-    this.hintText = txt(this, W / 2, 198, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
+    this.costLine = txt(this, W / 2, 173, '', FS.body, ENERGY_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
+    this.outcomeLine = txt(this, W / 2, 188, '', FS.body, GOOD_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
+    this.hintText = txt(this, W / 2, 202, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
     this.warnText = txt(this, W / 2, 222, '', FS.body, '#ff8a8a', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
 
     // Колода и кнопки: Переплавка (до Атаки), Пропустить фазу, Ударить / Защититься
     this.add.image(36, HAND_Y, 'card-back-deck'); // 44×66, масштаб 1
     this.deckText = txt(this, 36, HAND_Y + 40, '', FS.body, '#fff4d0').setStroke('#000000', 2);
-    this.reforgeBtn = button(this, 96, 380, 140, 28, STR.v2.reforge, () => this.onReforgeButton());
-    this.skipBtn = button(this, 252, 380, 140, 28, STR.v2.skipPhase, () => void this.onSkip());
-    this.confirmBtn = button(this, 470, 380, 176, 28, STR.v2.confirmAttack, () => void this.onConfirm());
+    this.reforgeBtn = button(this, 96, BTN_Y, 140, 28, STR.v2.reforge, () => this.onReforgeButton());
+    this.skipBtn = button(this, 252, BTN_Y, 140, 28, STR.v2.skipPhase, () => void this.onSkip());
+    this.confirmBtn = button(this, 470, BTN_Y, 176, 28, STR.v2.confirmAttack, () => void this.onConfirm());
     this.turnText = txt(this, 36, 250, '', FS.body, '#fff4d0').setStroke('#000000', 2);
     // Справочник реакций (≥ 28px, левый верхний угол — там пусто)
     pin(this, button(this, 26, 46, 30, 30, STR.combosButton, () => {
@@ -379,6 +435,8 @@ export class BattleScene extends Phaser.Scene {
 
   update(time: number): void {
     this.scenery.update(0, time);
+    // предупреждение — сразу под подсказкой (подсказка бывает в 1–2 строки)
+    if (this.warnText && this.hintText) this.warnText.y = this.hintText.text ? Math.round(this.hintText.y + this.hintText.height) : this.hintText.y;
     if (this.posesLocked) return;
     // Дыхание героя: плечи поднимаются на 1–2 px (целые пиксели — без «мыла»)
     const h = this.heroPose;
@@ -400,7 +458,7 @@ export class BattleScene extends Phaser.Scene {
    * Срабатывает, только если pointerdown и pointerup одного пальца пришлись на неё; не во время подсчёта
    * и не при открытом окне (П91-7 / Р-8: окно не закрывается тем же касанием, что открыло).
    */
-  private addTapZone(x: number, y: number, w: number, h: number, onTap: () => void): void {
+  private addTapZone(x: number, y: number, w: number, h: number, onTap: () => void): Phaser.GameObjects.Rectangle {
     const z = this.add.rectangle(x, y, w, h, 0x000000, 0.001).setDepth(40).setInteractive();
     const idle = () => !this.busy && !this.stateOpen && !this.b.over;
     z.on('pointerdown', (p: Phaser.Input.Pointer) => {
@@ -411,6 +469,7 @@ export class BattleScene extends Phaser.Scene {
       this.zoneDown = null;
       if (d && d.zone === z && d.pointer === p.id && idle()) onTap();
     });
+    return z;
   }
 
   private onAnyPointerUp(p: Phaser.Input.Pointer): void {
@@ -1079,7 +1138,7 @@ export class BattleScene extends Phaser.Scene {
 
   private enemyFloat(text: string, color: string, size = 8): void {
     const dy = (this.floatSlot % 3) * 14;
-    this.texts.float(this.enemy.x, this.enemy.y - 116 - dy, text, color, size);
+    this.texts.float(this.enemy.x, this.enemy.y - 84 - dy, text, color, size); // на враге, под колонкой намерения
   }
 
   private heroFloat(text: string, color: string, size = 8): void {
@@ -1127,7 +1186,7 @@ export class BattleScene extends Phaser.Scene {
           this.enemy.setTintFill(ev.source === 'burn' ? 0xff9a4a : 0xffffff);
           this.time.delayedCall(90, () => this.enemy.clearTint());
           const col = ev.source === 'burn' ? STATUS_COLOR.burn : ev.source === 'blast' ? '#ffffff' : STATUS_COLOR.thorns;
-          this.texts.float(this.enemy.x + (this.floatSlot % 2) * 16 - 8, this.enemy.y - 100, `-${ev.amount}`, col, 16);
+          this.texts.float(this.enemy.x + (this.floatSlot % 2) * 16 - 8, this.enemy.y - 70, `-${ev.amount}`, col, 16);
           this.burst(this.enemy.x, this.enemy.y - 40, ev.source === 'burn' ? 0xff9a4a : 0xffffff, 6, 26);
         }
         this.updateEnemyUi(ev.hp);
@@ -1272,12 +1331,13 @@ export class BattleScene extends Phaser.Scene {
     const tier = scoreTier(attack);
     const w = Phaser.Math.Clamp((Math.log10(Math.max(1, attack)) - 1) / 2, 0, 1); // 10→0, 50→0.35, 300→0.74, 1000→1
     // Выпад «вглубь»: герой уходит к врагу — выше к горизонту и мельче
-    await this.tweenP({ targets: this.heroPose, x: HERO_X + 92, y: HERO_Y - 26, s: HERO_SCALE * 0.82, duration: 150, ease: 'Cubic.easeIn' });
+    // (UI-3: выпад короче — герой не уходит за панель подсчёта)
+    await this.tweenP({ targets: this.heroPose, x: HERO_X + 50, y: HERO_Y - 16, s: HERO_SCALE * 0.86, duration: 150, ease: 'Cubic.easeIn' });
     this.slash(tier);
-    if (r.absorbed > 0) this.texts.float(this.enemy.x + 34, this.enemy.y - 110, `${STR.shield} -${r.absorbed}`, DEF_COLOR, 16);
+    if (r.absorbed > 0) this.texts.float(this.enemy.x + 40, this.enemy.y - 88, `${STR.shield} -${r.absorbed}`, DEF_COLOR, 16);
     if (r.broke) {
       Sound.shieldBreak();
-      this.texts.float(this.enemy.x, this.enemy.y - 126, STR.shieldBroken, '#d8ecff', 16);
+      this.texts.float(this.enemy.x, this.enemy.y - 104, STR.shieldBroken, '#d8ecff', 16);
     }
     if (r.damage > 0) {
       Sound.hit(Math.min(2, 1 + r.damage / 300));
@@ -1367,7 +1427,7 @@ export class BattleScene extends Phaser.Scene {
   /** Число урона над врагом: появляется крупным во время хит-стопа, после — оседает и уплывает. */
   private damageNumber(dmg: number, tier: 0 | 1 | 2): () => void {
     const size = [20, 28, 36][tier];
-    const y = this.enemy.y - 96;
+    const y = this.enemy.y - 64; // на теле врага: не налезает на строку статусов колонки
     const t = this.texts.get(this.enemy.x, y, `−${dmg}`, size, tier === 2 ? '#ffe070' : ATK_COLOR, 4, 100).setScale(1.6);
     return () => {
       this.tweens.add({ targets: t, scale: 1, duration: 160, ease: 'Back.easeOut' });
@@ -1384,7 +1444,7 @@ export class BattleScene extends Phaser.Scene {
       duration: multi ? 130 : 160, ease: 'Cubic.easeIn',
     });
     if (ev.blocked > 0) {
-      this.texts.float(this.hero.x + 30, this.hero.y - 70, `${STR.shield} ${ev.blocked}`, DEF_COLOR, 16);
+      this.texts.float(this.hero.x + 52, this.hero.y - 92, `${STR.shield} ${ev.blocked}`, DEF_COLOR, 16); // выше и правее «−N»
     }
     this.shownShield = ev.shieldLeft;
     this.updateHeroUi();
@@ -1392,7 +1452,7 @@ export class BattleScene extends Phaser.Scene {
       Sound.hurt();
       this.figureFlash('hero', 0xff4040, 1);
       this.heroRecoil();
-      this.texts.float(this.hero.x - 8 + ev.index * 14, this.hero.y - 56 - ev.index * 8, `-${ev.taken}`, '#ff5050', 18);
+      this.texts.float(this.hero.x - 22 + ev.index * 14, this.hero.y - 50 - ev.index * 8, `-${ev.taken}`, '#ff5050', 18);
     } else {
       Sound.block();
       // удар целиком в щит: щит вспыхивает на герое, «Заблокировано»
@@ -1474,7 +1534,10 @@ export class BattleScene extends Phaser.Scene {
     // центрируем пару «иконка + число»
     this.intentIcon.x = -4;
     this.intentText.x = -2;
-    this.intentBox.x = Math.round(ENEMY_X - (this.intentText.width - this.intentIcon.displayWidth - 6) / 2);
+    // пара «иконка + число» по центру колонки, но правым краем не ближе 4 px к рамке резиста
+    const iw = this.intentIcon.displayWidth + 2 + this.intentText.width;
+    const left = Phaser.Math.Clamp(Math.round(ENEMY_X - iw / 2), COL_LEFT, INTENT_RIGHT - iw);
+    this.intentBox.x = left + this.intentIcon.displayWidth + 4;
     this.intentBox.setScale(1);
     if (announce) this.tweens.add({ targets: this.intentBox, scale: 1.25, duration: 120, yoyo: true });
     if (it.type === 'heavy') {
@@ -1495,6 +1558,7 @@ export class BattleScene extends Phaser.Scene {
     this.turnText.setText(`${STR.turn} ${f.turn + 1}`);
     if (r > 0) this.rageText.setText(`${STR.rage} +${r}`).setColor('#ff6a4a');
     else this.rageText.setText(fmt(STR.rageHint, { t: f.rageFrom, v: f.rageStep })).setColor('#c8b8a8');
+    this.layoutEnemyColumn();
   }
 
   private updateEnemyUi(hpOverride?: number): void {
@@ -1514,6 +1578,7 @@ export class BattleScene extends Phaser.Scene {
       parts.push(id === 'stun' ? statusName(id) : id === 'stunImmune' ? fmt(STR.v2.stunImmune, { n }) : `${statusName(id)} ${n}`);
     }
     this.enemyStatusText.setText(parts.join(' · '));
+    this.layoutEnemyColumn();
   }
 
   private heroStatusIds(): string[] {
@@ -1603,7 +1668,8 @@ export class BattleScene extends Phaser.Scene {
     const cMinus = light ? '#a01818' : '#ff8080';
     const cGood = light ? '#2a6a1a' : '#9ae07a';
     this.startPlay();
-    this.speedHint.setPosition(W / 2, 316).setDepth(D + 2);
+    // подсказка — чернилами окна внутри рамки (на пергаменте светлый текст не читается), под кнопкой «В лавку»
+    this.speedHint.setPosition(W / 2, 312).setDepth(D + 2).setColor(ui.textDim).setStroke('#000000', 0);
     let y = 132;
     for (const l of r.lines) {
       await this.wait(260);
@@ -1612,7 +1678,7 @@ export class BattleScene extends Phaser.Scene {
       const v = txt(this, R, y, val, FS.body, l.gold >= 0 ? cGold : cMinus, [1, 0.5]).setDepth(D + 1).setAlpha(0);
       this.tweens.add({ targets: [a, v], alpha: 1, duration: 140 });
       Sound.coin();
-      y += 12;
+      y += 13; // строки Kurale 12 px не касаются
     }
     await this.wait(300);
     txt(this, W / 2, 228, fmt(E.goldTotal, { g: r.gold }), FS.body, cGold).setDepth(D + 1);

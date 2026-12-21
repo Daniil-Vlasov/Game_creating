@@ -8,7 +8,7 @@ import type { ElementId, PackCard, PackOffer, Phase, Rarity } from '../core/type
 import { SparkFx } from './sparkFx';
 import { addRarityGlow, playPackOpen } from '../visual/packFx';
 import { cardView, decorateCard, spellView } from './views';
-import { FS, H, W, button, floatText, panel, txt } from './widgets';
+import { FS, H, W, button, floatText, panel, rarityChip, txt } from './widgets';
 import { VIEW_MAX, fullRect } from './viewport';
 import { shade, uiPalette } from '../visual/palette';
 import { runeCost } from '../core/scoring';
@@ -251,9 +251,8 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
   const out: Phaser.GameObjects.GameObject[] = [];
   if (c.kind === 'spell') {
     const s = c.spell;
-    const rar = RARITIES[s.rarity];
     out.push(
-      txt(scene, x, top + 12, rar.name, FS.body, rar.ink).setStroke('#120a0e', 2),
+      rarityChip(scene, x, top + 12, s.rarity),
       spellView(scene, x, top + 62, s).setScale(2),
       txt(scene, x, top + 112, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
       txt(scene, x, top + 126, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
@@ -266,8 +265,7 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
     decorateCard(v, { cost: runeCost(card), power: card.power, cursed: false });
     out.push(v);
     if (card.rarity) {
-      const rar = RARITIES[card.rarity];
-      out.push(txt(scene, x, top + 118, rar.name, FS.body, rar.ink).setStroke('#120a0e', 2));
+      out.push(rarityChip(scene, x, top + 118, card.rarity));
     }
     card.props.slice(1).forEach((p, i) => {
       const def = propById(p);
@@ -393,7 +391,8 @@ function announce(scene: Phaser.Scene, c: PackCard, quiet = false): void {
   else if (c.kind === 'mastery') { text = fmt(E.packMasteryGot, { name: trackTitle(c.track), n: c.to }); if (!quiet) Sound.cast(2); }
   else { text = fmt(E.packRuneGot, { name: `${elementById(c.card.element).name} ${runeByRank(c.card.rank).name} ${c.card.power}` }); Sound.cast(1); }
   // в зазоре между паками (низ y=240) и панелью заклинаний (верх y=263): не наезжает на описание среднего пака
-  floatText(scene, W / 2, 252, text, '#ffd860', 8, 8);
+  // П91-6 6.3: на пергаменте — тёмные чернила (жёлтый остаётся только на тёмной палитре)
+  floatText(scene, W / 2, 252, text, uiPalette(game.darkness).style === 'light' ? '#2a6a1a' : '#ffd860', 8, 8);
 }
 
 /** Окно замены: все 5 слотов заняты — продать одно заклинание, новое встаёт на его место. */
