@@ -8,7 +8,8 @@ import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
-import { fullRect, screenCenterX } from '../ui/viewport';
+import { fullRect, pin, screenCenterX } from '../ui/viewport';
+import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { FS, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
 
 /**
@@ -23,6 +24,14 @@ const FORK_CARD_W = 172;
 /** Через сколько мс после появления точки начинать предзагрузку фона боя (первые кадры сцены и так тяжёлые). */
 const BATTLE_PRELOAD_DELAY = 600;
 const FORK_CARD_H = 132;
+/**
+ * Кнопка «Сумка» у правого края верхней полосы, левее значка звука (он на 14 px от края, цель 26 px): отступ центра
+ * от края с запасом под угловой отступ звука на телефоне (RE-2, маска скругления 40 CSS-px). Значок временный (UI-3).
+ */
+const BAG_DX = 62;
+const BAG_ICON = 'icon-urn';
+/** Касание выше этой линии (верхняя полоса) не двигает героя. */
+const BAR_BOTTOM = 26;
 
 type PoiKind = keyof typeof ROUTE_CFG.poi;
 
@@ -52,6 +61,7 @@ export class WalkScene extends Phaser.Scene {
   /** Предзагрузка фона боя по кадрам (null — точка не бой или ещё не выбрана): finish() догенерирует остаток. */
   private battlePreload: (() => void) | null = null;
   private camMaxX = 0;
+  private bag: BagHandle | null = null;
 
   constructor() {
     super('Walk');
@@ -61,6 +71,7 @@ export class WalkScene extends Phaser.Scene {
     this.arrived = false;
     this.forkOpen = false;
     this.battlePreload = null;
+    this.bag = null;
     this.walkTime = 0;
     this.cameras.main.fadeIn(300);
     this.dStart = game.darknessAt(game.node - 1);
@@ -114,7 +125,8 @@ export class WalkScene extends Phaser.Scene {
     this.followHero(true);
 
     const depth = fmt(STR.routeDepth, { n: game.node + 1, t: game.routeLength });
-    topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
+    const refreshBar = topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
+    this.bagButton(refreshBar);
     const hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
     this.tweens.add({ targets: hint, alpha: 0, delay: 3500, duration: 800 });
     if (newPlace) {
@@ -159,7 +171,9 @@ export class WalkScene extends Phaser.Scene {
     if (this.arrived) return;
     const p = this.input.activePointer;
     let dir = 0;
-    if (p.isDown && !this.forkOpen) dir = p.x > screenCenterX() ? 1 : -1;
+    if (p.isDown && !this.forkOpen && !this.bag?.open && this.cameras.main.getWorldPoint(p.x, p.y).y > BAR_BOTTOM) {
+      dir = p.x > screenCenterX() ? 1 : -1;
+    }
     if (dir !== 0) {
       this.hero.x = Phaser.Math.Clamp(this.hero.x + dir * HERO_SPEED * dt, 30, this.stopX);
       this.hero.setFlipX(dir < 0);
@@ -187,6 +201,30 @@ export class WalkScene extends Phaser.Scene {
       if (this.stopX === this.forkX && !this.forkOpen) this.openFork();
       else if (this.stopX === this.poiX) this.arrive();
     }
+  }
+
+  /** Кнопка «Сумка» (Р-5): на прогулке и развилке; касание открывает/закрывает окно сумки. Цель 28×24 px. */
+  private bagButton(refreshBar: () => void): void {
+    const hit = pin(this, this.add.rectangle(W - BAG_DX, 12, 28, 24, 0x000000, 0.001), 'right', BAG_DX).setScrollFactor(0).setDepth(901);
+    const icon = pin(this, this.add.image(W - BAG_DX, 12, BAG_ICON).setScale(2), 'right', BAG_DX).setScrollFactor(0).setDepth(902);
+    hit.setInteractive({ useHandCursor: true });
+    let armed = false;
+    hit.on('pointerdown', () => {
+      armed = true;
+      icon.setScale(1.8);
+    });
+    hit.on('pointerout', () => {
+      armed = false;
+      icon.setScale(2);
+    });
+    hit.on('pointerup', () => {
+      icon.setScale(2);
+      if (!armed || this.arrived) return;
+      armed = false;
+      Sound.click();
+      if (this.bag?.open) { this.bag.close(); return; }
+      this.bag = openBag(this, { onGold: refreshBar });
+    });
   }
 
   /** Прокрутка камеры за героем (как прежний startFollow: lerp 0.15, смещение 80, границы мира, целые px). */
@@ -259,6 +297,7 @@ export class WalkScene extends Phaser.Scene {
 
   private arrive(): void {
     this.arrived = true;
+    this.bag?.close();
     Sound.startMusic(this.dEnd);
     const node = game.current;
     // Остаток предзагрузки фона боя (если герой дошёл раньше, чем она закончилась по кадрам)

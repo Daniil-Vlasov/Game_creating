@@ -64,13 +64,19 @@ export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, poi: routeJso
 export const ROUTE_PLACES = routeJson.places as { min: number[]; max: number[]; names: string[] };
 export const EVENTS = eventsJson.events as unknown as EventDef[];
 
-/** Проверка данных событий с кубиком: диапазоны покрывают 1–6 без дыр и пересечений (minigames-v0.6.md §1.1). */
+/** Флаги экрана событий (events.json → ui): значок кубика до выбора (решение владельца В7 — «Без значка»). */
+export const EVENT_UI = (eventsJson as unknown as { ui?: { dieIconBeforeChoice?: boolean } }).ui ?? {};
+
+/** Проверка исходов «Тумана» (events-fog-v0.9.md §1): веса > 0, концы диапазона одного знака, min ≤ max. */
 for (const ev of EVENTS) {
   ev.options.forEach((o, i) => {
-    if (!o.dice) return;
-    const hit = [0, 0, 0, 0, 0, 0];
-    for (const d of o.dice) for (let f = d.range[0]; f <= d.range[1]; f++) if (f >= 1 && f <= 6) hit[f - 1]++;
-    console.assert(hit.every((n) => n === 1), `events.json: ${ev.id}[${i}] — диапазоны кубика должны покрывать 1–6 ровно по разу`);
+    for (const f of o.outcomes ?? []) {
+      console.assert(f.weight > 0, `events.json: ${ev.id}[${i}] — вес исхода должен быть > 0`);
+      for (const r of [f.hp, f.gold, f.upgradeRandom]) {
+        if (!r) continue;
+        console.assert(r[0] <= r[1] && Math.sign(r[0]) * Math.sign(r[1]) >= 0, `events.json: ${ev.id}[${i}] — диапазон [${r}] должен быть [min, max] одного знака`);
+      }
+    }
   });
 }
 export const STR = stringsJson;

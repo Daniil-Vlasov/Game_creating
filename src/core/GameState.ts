@@ -293,13 +293,18 @@ export class GameState {
   /** Применяет исход события, возвращает список изменений для показа. */
   applyOutcome(o: EventOutcome, rnd: () => number = Math.random): string[] {
     const log: string[] = [];
-    // HP — первым: если исход убивает героя, остальные награды (золото, заклинание…) не применяются
+    // HP — первым. Предохранитель Тумана (events-fog-v0.9.md §1.7): исход события не опускает HP ниже 1.
     if (o.hp) {
-      const d = this.heal(o.hp);
-      log.push(`${d >= 0 ? '+' : ''}${d} HP`);
+      const d = this.heal(Math.max(o.hp, Math.min(0, 1 - this.hp)));
+      log.push(`${d > 0 ? '+' : ''}${d} HP`);
       if (this.hp <= 0) return log;
     }
-    if (o.gold) { this.gold = Math.max(0, this.gold + o.gold); log.push(`${o.gold > 0 ? '+' : ''}${o.gold} золота`); }
+    if (o.gold) {
+      const before = this.gold;
+      this.gold = Math.max(0, this.gold + o.gold);
+      const d = this.gold - before;
+      log.push(`${d > 0 ? '+' : ''}${d} золота`);
+    }
     if (o.upgradeRandom) {
       const c = this.deck[Math.floor(rnd() * this.deck.length)];
       this.upgradeCard(c.uid, o.upgradeRandom);

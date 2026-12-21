@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { ROUTE_CFG, STR, eventById } from '../core/data';
-import { previewDice, rollOption, type OptionRoll } from '../core/dice';
+import { EVENT_UI, ROUTE_CFG, STR, eventById } from '../core/data';
+import { fillOutcome, rollOption, type OptionRoll } from '../core/dice';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../core/types';
@@ -54,8 +54,9 @@ export interface PokerReturn {
 const isTavern = (n: RouteNode): boolean => n.type === 'event' && eventById(n.id).kind === 'tavern';
 
 /**
- * Точки интереса без боя: события (таверны, события с кубиком 1–6, старые с шансом) и костёр.
- * Событие с кубиком: choose → preview (исходы по диапазонам) → rolling (касание ускоряет) → result.
+ * Точки интереса без боя: события «Туман» (таверны, события с кубиком) и костёр.
+ * До выбора видны только подписи и цена золотом; исход тайный. Опция с кубиком: choose → rolling (грань случайная,
+ * касание ускоряет) → result; без кубика: choose → result.
  */
 export class EncounterScene extends Phaser.Scene {
   private layer!: Phaser.GameObjects.Container;
@@ -169,9 +170,10 @@ export class EncounterScene extends Phaser.Scene {
     const body = this.textBlock(ev.text, FS.body, title.y + title.height + 12, ui.text);
     let y = body.y + 30;
     const btns = ev.options.map((opt, i) => {
-      const b = button(this, W / 2, y, 344, 30, opt.label, () => this.choose(id, i));
+      const label = opt.cost ? fmt(STR.minigames.dice.optionCost, { label: opt.label, c: opt.cost }) : opt.label;
+      const b = button(this, W / 2, y, 344, 30, label, () => this.choose(id, i));
       if (opt.cost && game.gold < opt.cost) b.setEnabled(false);
-      if (opt.dice) b.add(this.add.image(-344 / 2 + 14, 0, 'icon-die'));
+      if (opt.dice && EVENT_UI.dieIconBeforeChoice) b.add(this.add.image(-344 / 2 + 14, 0, 'icon-die'));
       this.layer.add(b);
       y += 38;
       return b;
@@ -190,70 +192,44 @@ export class EncounterScene extends Phaser.Scene {
       fadeTo(this, 'Poker', { table: opt.minigame.table, eventId, optionIndex: index });
       return;
     }
-    if (opt.dice) { this.showPreview(eventId, index); return; }
-    if (opt.cost) { game.gold -= opt.cost; this.refreshBar(); }
+    if (opt.cost) {
+      if (game.gold < opt.cost) return;
+      game.gold -= opt.cost;
+      this.refreshBar();
+    }
     const r = rollOption(opt, Math.random);
-    this.applyAndShow(r.outcome, r.result);
+    if (opt.dice && r.roll !== undefined) this.showRoll(opt, r);
+    else this.applyAndShow(r);
   }
 
-  /** Превью исходов кубика: строки по диапазонам, плата, кубик на «столе», «Бросить кубик» / «Назад». */
-  private showPreview(eventId: string, index: number): void {
-    const D = STR.minigames.dice;
-    const opt = eventById(eventId).options[index];
+  /** Окно броска: подпись выбранного варианта и кубик на «столе»; после появления — бросок (исход уже выбран ядром). */
+  private showRoll(opt: EventOption, r: OptionRoll): void {
     this.layer.removeAll(true);
     const ui = uiPalette(game.darkness);
     const t = txt(this, W / 2, PANEL_TOP + 14, opt.label, opt.label.length <= 22 ? FS.title : FS.body, ui.text, [0.5, 0]).setWordWrapWidth(368);
     this.layer.add(t);
-    let y = t.y + t.height + 16;
-    const lines = previewDice(opt).map((s) => {
-      const l = txt(this, W / 2, y, s, FS.body, ui.text, [0.5, 0]).setWordWrapWidth(360);
-      y += l.height + 8;
-      return l;
-    });
-    this.layer.add(lines);
-    const extra: Pos[] = [];
-    if (opt.cost) {
-      const c = txt(this, W / 2, y + 4, fmt(D.costNote, { c: opt.cost }), FS.body, ui.textDim, [0.5, 0]);
-      this.layer.add(c);
-      extra.push(c);
-      y += 16;
-    }
-    const dieY = even(y + 40);
+    const dieY = even(t.y + t.height + 56);
     const shadow = this.add.rectangle(W / 2, dieY + 26, 40, 4, 0x000000, 0.2);
     const die = this.add.image(W / 2, dieY, 'die-6').setScale(3);
     this.layer.add([shadow, die]);
     const by = dieY + 62;
-    const roll = button(this, W / 2 - 66, by, 200, 30, D.roll, () => {
-      if (opt.cost) {
-        if (game.gold < opt.cost) return;
-        game.gold -= opt.cost;
-        this.refreshBar();
-      }
-      roll.destroy();
-      back.destroy();
-      this.rollDice(opt, lines, die, shadow, by);
+    die.setVisible(false);
+    shadow.setVisible(false);
+    this.present(by + 15 + 16 - PANEL_TOP, [{ objs: [t], gap: 160 }], () => {
+      die.setVisible(true);
+      shadow.setVisible(true);
+      this.rollDice(r, die, shadow, by);
     });
-    const back = button(this, W / 2 + 110, by, 120, 30, D.back, () => this.showEvent(eventId));
-    if (opt.cost && game.gold < opt.cost) roll.setEnabled(false);
-    this.layer.add([roll, back]);
-    this.present(by + 15 + 16 - PANEL_TOP, [
-      { objs: [t], gap: 120 },
-      ...lines.map((l) => ({ objs: [l], gap: 70 })),
-      ...(extra.length ? [{ objs: extra, gap: 70 }] : []),
-      { objs: [die, shadow], gap: 90 },
-      { objs: [roll, back], gap: 60 },
-    ]);
   }
 
   /**
    * Бросок: кубик летит с места кнопки дугой, кувыркается гранями (повороты по 90°), бьётся о стол с пылью
-   * и тремя затухающими отскоками в такт звуку; выпавшая строка мигает и подсвечивается, остальные гаснут.
+   * и тремя затухающими отскоками в такт звуку. Грань — случайная (r.roll), с исходом не связана.
    * Касание во время полёта — сразу итог броска; после — сразу окно исхода.
    */
-  private rollDice(opt: EventOption, lines: Phaser.GameObjects.Text[], die: Phaser.GameObjects.Image, shadow: Phaser.GameObjects.Rectangle, hintY: number): void {
+  private rollDice(r: OptionRoll, die: Phaser.GameObjects.Image, shadow: Phaser.GameObjects.Rectangle, hintY: number): void {
     const D = STR.minigames.dice;
     const ui = uiPalette(game.darkness);
-    const r: OptionRoll = rollOption(opt, Math.random);
     const hint = txt(this, W / 2, hintY, D.tapToSkip, FS.body, ui.textDim);
     this.layer.add(hint);
     const rx = die.x, ry = die.y;
@@ -298,7 +274,7 @@ export class EncounterScene extends Phaser.Scene {
       if (gone) return;
       gone = true;
       this.busy(false);
-      this.applyAndShow(r.outcome, r.result, r.roll);
+      this.applyAndShow(r);
     };
     const finish = () => {
       if (finished) return;
@@ -312,23 +288,21 @@ export class EncounterScene extends Phaser.Scene {
       const rolled = txt(this, W / 2, hintY, fmt(D.rolled, { n: r.roll ?? 0 }), FS.title, ui.text);
       this.layer.add(rolled);
       popIn(this, rolled);
-      lines.forEach((l, i) => { if (i !== r.diceIndex) l.setAlpha(0.4); });
-      const hl = lines[r.diceIndex ?? -1];
-      if (hl) {
-        hl.setColor(ui.accentText);
-        const bg = this.add.rectangle(W / 2, hl.y + hl.height / 2, 372, hl.height + 6, ui.accent, 0.85);
-        this.layer.addAt(bg, this.layer.getIndex(hl));
-        [80, 160, 240, 320].forEach((ms, k) => this.time.delayedCall(ms, () => bg.active && bg.setVisible(k % 2 === 1)));
-      }
       this.busy(true, go);
       this.time.delayedCall(950, go);
     };
     this.busy(true, finish);
   }
 
-  /** Применить исход, звук и окно итога (для кубика — «Выпало: N» в заголовке). */
-  private applyAndShow(text: string, res: EventOutcome, roll?: number): void {
+  /**
+   * Применить исход, звук и окно итога (для кубика — «Выпало: N» в заголовке). Если предел (HP ≥ 1, золото ≥ 0, Сила ≥ 1)
+   * срезал потерю, текст исхода получает фактическое число, а не выпавшее.
+   */
+  private applyAndShow(r: OptionRoll): void {
+    const res = r.result;
+    const roll = r.roll;
     const before = {
+      hp: game.hp,
       gold: game.gold,
       power: new Map(game.deck.map((c) => [c.uid, c.power] as const)),
       spells: game.spells.length,
@@ -342,6 +316,11 @@ export class EncounterScene extends Phaser.Scene {
     const rune = game.deck.find((c) => before.power.has(c.uid) && before.power.get(c.uid) !== c.power);
     const spell = game.spells.length > before.spells ? game.spells[game.spells.length - 1] : undefined;
     const track = Object.keys(game.mastery).find((t) => masteryLevel(game.mastery, t) > masteryLevel(before.mastery, t));
+    const actual: EventOutcome = { ...res };
+    if ((res.hp ?? 0) < 0) actual.hp = game.hp - before.hp;
+    if ((res.gold ?? 0) < 0) actual.gold = game.gold - before.gold;
+    if ((res.upgradeRandom ?? 0) < 0) actual.upgradeRandom = rune ? rune.power - (before.power.get(rune.uid) ?? rune.power) : 0;
+    const text = fillOutcome(r.template, actual);
     const g: Gains = {
       rune: rune ? { card: rune, before: before.power.get(rune.uid) ?? rune.power } : undefined,
       spell,

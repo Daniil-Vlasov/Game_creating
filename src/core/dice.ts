@@ -1,20 +1,48 @@
 import { RARITIES, STR } from './data';
 import { fmt } from './format';
-import type { DiceOutcome, EventOption, EventOutcome } from './types';
+import type { EventOption, EventOutcome, FogOutcome } from './types';
 
 /**
- * События с кубиком 1–6 (docs/design/minigames-v0.6.md, §1). Чистая логика без Phaser:
- * бросок, выбор исхода по грани, строки предпросмотра, общий розыгрыш опции события (для сцены и симулятора).
+ * События «Туман» (v0.9, docs/design/events-fog-v0.9.md). Чистая логика без Phaser: выбор исхода по весам,
+ * бросок чисел из диапазонов, текст исхода с подстановками, ожидание для симулятора.
+ * Кубик — только анимация: грань (rollD6) бросается отдельно и с исходом не связана.
  */
 
 type Rnd = () => number;
 
 export const rollD6 = (rnd: Rnd): number => Math.min(6, 1 + Math.floor(rnd() * 6));
 
-/** Исход опции для грани roll (диапазоны покрывают 1–6, проверка — в data.ts). */
-export function pickDice(opt: EventOption, roll: number): DiceOutcome {
-  const list = opt.dice ?? [];
-  return list.find((d) => roll >= d.range[0] && roll <= d.range[1]) ?? list[list.length - 1];
+/** Целое в [a, b] включительно (равномерно). */
+const rollRange = ([a, b]: [number, number], rnd: Rnd): number => {
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  return Math.min(hi, lo + Math.floor(rnd() * (hi - lo + 1)));
+};
+
+/** Исход по весам (целые, сумма любая). */
+export function pickOutcome(list: FogOutcome[], rnd: Rnd): FogOutcome {
+  const total = list.reduce((a, o) => a + Math.max(0, o.weight), 0);
+  let r = rnd() * total;
+  for (const o of list) {
+    r -= Math.max(0, o.weight);
+    if (r < 0) return o;
+  }
+  return list[list.length - 1];
+}
+
+/** Числа исхода: каждый диапазон бросается заново. */
+export function rollFog(o: FogOutcome, rnd: Rnd): EventOutcome {
+  const r: EventOutcome = {};
+  if (o.hp) r.hp = rollRange(o.hp, rnd);
+  if (o.gold) r.gold = rollRange(o.gold, rnd);
+  if (o.upgradeRandom) r.upgradeRandom = rollRange(o.upgradeRandom, rnd);
+  if (o.spell) r.spell = o.spell;
+  if (o.mastery) r.mastery = o.mastery;
+  return r;
+}
+
+/** Текст исхода: {hp} {gold} {rune} — модуль числа (знак несёт сам текст: «−{hp} HP»). */
+export function fillOutcome(text: string, r: EventOutcome): string {
+  return fmt(text, { hp: Math.abs(r.hp ?? 0), gold: Math.abs(r.gold ?? 0), rune: Math.abs(r.upgradeRandom ?? 0) });
 }
 
 const signed = (v: number): string => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
@@ -31,37 +59,39 @@ export function describeOutcome(o: EventOutcome): string {
   return parts.length ? parts.join(', ') : D.nothing;
 }
 
-/** Подпись диапазона: «1» или «2–4». */
-export function rangeLabel(d: DiceOutcome): string {
-  const D = STR.minigames.dice;
-  const [a, b] = d.range;
-  return a === b ? fmt(D.rangeOne, { a }) : fmt(D.range, { a, b });
-}
-
-/** Строки предпросмотра: «1: −14 HP», «2–4: +2 зол.», «5–6: +7 зол.». */
-export function previewDice(opt: EventOption): string[] {
-  return (opt.dice ?? []).map((d) => `${rangeLabel(d)}: ${describeOutcome(d.result)}`);
-}
-
 /** Результат розыгрыша опции события (без побочных эффектов: применяет GameState.applyOutcome). */
 export interface OptionRoll {
-  /** Грань кубика (только для опций с dice). */
+  /** Грань кубика (только для опций с dice: true) — случайная, с исходом не связана. */
   roll?: number;
-  /** Индекс исхода в dice (для подсветки превью). */
-  diceIndex?: number;
   result: EventOutcome;
+  /** Текст исхода с подстановками выпавших чисел. */
   outcome: string;
+  /** Текст исхода без подстановок (сцена подставляет фактические числа, если их срезали пределы: HP ≥ 1, золото ≥ 0, Сила ≥ 1). */
+  template: string;
 }
 
-/** Розыгрыш опции: кубик (dice), шанс (chance/fail) или гарантированный исход. Плату списывает вызывающий. */
+/** Розыгрыш опции: исход по весам + числа из диапазонов (+ грань для анимации). Плату списывает вызывающий. */
 export function rollOption(opt: EventOption, rnd: Rnd): OptionRoll {
-  if (opt.dice && opt.dice.length) {
-    const roll = rollD6(rnd);
-    const d = pickDice(opt, roll);
-    return { roll, diceIndex: opt.dice.indexOf(d), result: d.result, outcome: d.outcome };
+  if (opt.outcomes && opt.outcomes.length) {
+    const o = pickOutcome(opt.outcomes, rnd);
+    const result = rollFog(o, rnd);
+    const roll = opt.dice ? rollD6(rnd) : undefined;
+    return { roll, result, outcome: fillOutcome(o.outcome, result), template: o.outcome };
   }
-  const success = opt.chance === undefined || rnd() < opt.chance;
-  return success
-    ? { result: opt.result ?? {}, outcome: opt.outcome ?? '' }
-    : { result: opt.fail ?? {}, outcome: opt.failOutcome ?? '' };
+  const text = opt.outcome ?? '';
+  return { result: opt.result ?? {}, outcome: text, template: text };
+}
+
+/**
+ * Ожидание опции для симулятора: исходы с вероятностями (по весам), числа — середины диапазонов (дробные).
+ * Опция без outcomes — один исход result с вероятностью 1.
+ */
+export function optionExpectations(opt: EventOption): { p: number; result: EventOutcome }[] {
+  if (!opt.outcomes || !opt.outcomes.length) return [{ p: 1, result: opt.result ?? {} }];
+  const total = opt.outcomes.reduce((a, o) => a + Math.max(0, o.weight), 0) || 1;
+  const mid = (r?: [number, number]): number | undefined => (r ? (r[0] + r[1]) / 2 : undefined);
+  return opt.outcomes.map((o) => ({
+    p: Math.max(0, o.weight) / total,
+    result: { hp: mid(o.hp), gold: mid(o.gold), upgradeRandom: mid(o.upgradeRandom), spell: o.spell, mastery: o.mastery },
+  }));
 }

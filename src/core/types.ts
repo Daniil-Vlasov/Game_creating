@@ -331,22 +331,31 @@ export interface EventOutcome {
   mastery?: number;
 }
 
-/** Грань(и) кубика 1–6 → исход (events.json, kind: dice). */
-export interface DiceOutcome {
-  range: [number, number];
-  result: EventOutcome;
+/**
+ * Исход «Тумана» (v0.9, docs/design/events-fog-v0.9.md §1): выбирается по weight; числа — [min, max] включительно,
+ * бросаются заново при каждом розыгрыше. В outcome подстановки {hp} {gold} {rune} — модуль выпавшего числа.
+ */
+export interface FogOutcome {
+  weight: number;
+  hp?: [number, number];
+  gold?: [number, number];
+  upgradeRandom?: [number, number];
+  spell?: Rarity;
+  mastery?: number;
   outcome: string;
 }
 
 export interface EventOption {
+  /** Подпись без чисел исхода (цена — в cost, экран показывает её сам). */
   label: string;
+  /** Плата золотом: единственное число, видимое до выбора; списывается до розыгрыша. */
   cost?: number;
-  chance?: number;
+  /** Туман: набор исходов, выбирается один по весам. Нет — опция без исхода (уход, покер): result/outcome. */
+  outcomes?: FogOutcome[];
+  /** Бросок кубика после выбора — только анимация (грань не несёт смысла). */
+  dice?: boolean;
   result?: EventOutcome;
   outcome?: string;
-  fail?: EventOutcome;
-  failOutcome?: string;
-  dice?: DiceOutcome[];
   minigame?: { type: 'poker'; table: string };
 }
 

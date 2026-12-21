@@ -6,9 +6,22 @@ import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
 import { SLOT } from '../visual/textures';
 import { spellView, type SpellView } from './views';
+import { fullRect } from './viewport';
 import { FS, H, W, button, panel, txt } from './widgets';
 
-export type ItemMode = 'shop' | 'battle';
+/** shop — лавка, bag — сумка на прогулке (продажа по цене лавки), battle — бой (продажи нет). */
+export type ItemMode = 'shop' | 'bag' | 'battle';
+
+const canSell = (m: ItemMode): boolean => m === 'shop' || m === 'bag';
+
+/**
+ * Закрепить объект (и всех потомков) на экране: scrollFactor 0. Нужно в сценах с прокруткой камеры (прогулка):
+ * ввод проверяет scrollFactor каждого объекта, а не контейнера. В сценах без прокрутки ничего не меняет.
+ */
+export function fixToScreen(o: Phaser.GameObjects.GameObject): void {
+  (o as Phaser.GameObjects.GameObject & Partial<Phaser.GameObjects.Components.ScrollFactor>).setScrollFactor?.(0);
+  if (o instanceof Phaser.GameObjects.Container) o.list.forEach(fixToScreen);
+}
 
 const DEPTH = 950;
 const WIN_W = 392;
@@ -21,9 +34,9 @@ function splitDesc(desc: string): { effect: string; curse: string } {
   return { effect: desc.slice(0, i).trim().replace(/\.$/, ''), curse: desc.slice(i + 'Проклятие:'.length).trim() };
 }
 
-/** Модальный фон: затемнение, закрытие касанием вне окна (pointerdown → pointerup на фоне). */
+/** Модальный фон на весь экран (fullRect, Р-9): затемнение, закрытие касанием вне окна (pointerdown → pointerup на фоне). */
 function modalBlocker(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, alpha: number, onTap: () => void): void {
-  const blocker = scene.add.rectangle(0, 0, W, H, 0x000000, alpha).setOrigin(0).setInteractive();
+  const blocker = fullRect(scene, 0x000000, alpha).setInteractive();
   let armed = false;
   blocker.on('pointerdown', () => (armed = true));
   blocker.on('pointerup', () => {
@@ -67,6 +80,7 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
   layer.add(win);
   if (!spell) {
     layer.add(button(scene, cx, cy, 120, 28, STR.itemClose, close));
+    fixToScreen(layer);
     return layer;
   }
   const rar = RARITIES[spell.rarity];
@@ -126,12 +140,12 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
 
   // Кнопки
   const by = top + WIN_H - 26;
-  const sellLabel = opts.mode === 'shop' ? fmt(STR.itemSell, { g: game.sellPrice(spell) }) : STR.itemSellShopOnly;
+  const sellLabel = canSell(opts.mode) ? fmt(STR.itemSell, { g: game.sellPrice(spell) }) : STR.itemSellShopOnly;
   const sell = button(scene, cx - 112, by, 158, 28, sellLabel, () => {
     close();
     opts.onSell?.();
   });
-  if (opts.mode !== 'shop' || !opts.onSell) sell.setEnabled(false);
+  if (!canSell(opts.mode) || !opts.onSell) sell.setEnabled(false);
   const move = button(scene, cx + 46, by, 108, 28, STR.itemMove, () => {
     close();
     opts.onMove?.();
@@ -139,6 +153,7 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
   if (game.spells.length < 2 || !opts.onMove) move.setEnabled(false);
   const closeBtn = button(scene, cx + 148, by, 80, 28, STR.itemClose, close);
   layer.add([sell, move, closeBtn]);
+  fixToScreen(layer);
 
   layer.setAlpha(0);
   scene.tweens.add({ targets: layer, alpha: 1, duration: 120 });
@@ -206,6 +221,7 @@ export class SpellRow {
       this.slots.push(v);
       this.container.add(v);
     }
+    fixToScreen(this.container);
   }
 
   private allowed(): boolean {
@@ -217,7 +233,7 @@ export class SpellRow {
     Sound.click();
     openItemWindow(this.scene, i, {
       mode: this.opts.mode,
-      onSell: this.opts.mode === 'shop' ? () => this.sell(i) : undefined,
+      onSell: canSell(this.opts.mode) ? () => this.sell(i) : undefined,
       onMove: () => this.startMove(i),
     });
   }
@@ -278,5 +294,7 @@ export class SpellRow {
       });
       marks.add([frame, hit]);
     }
+    fixToScreen(layer);
+    fixToScreen(marks);
   }
 }

@@ -1,0 +1,958 @@
+{
+ "errors": [],
+ "devices": {
+  "800x360": {
+   "fog": {
+    "beforeChoice": {
+     "texts": [
+      "Брод в тумане",
+      "Река тонет в молоке тумана. На том берегу",
+      "теплится окно сторожки, на этом — кричит",
+      "выпь.",
+      "Перейти вброд",
+      "Медяк паромщику (1 зол.)"
+     ],
+     "dieIcons": 0,
+     "digitsInButtons": [
+      "Медяк паромщику (1 зол.)"
+     ]
+    },
+    "firstRoll": {
+     "face": 5,
+     "o": {
+      "hp": -10
+     }
+    },
+    "fiveSame": {
+     "outcomes": [
+      {
+       "gold": 4
+      },
+      {
+       "hp": -16
+      },
+      {
+       "gold": 5
+      },
+      {
+       "gold": 7
+      },
+      {
+       "hp": -10
+      }
+     ],
+     "distinct": 5
+    },
+    "faces": [
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 3
+      }
+     },
+     {
+      "face": 6,
+      "bad": false,
+      "o": {
+       "gold": 6
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 7
+      }
+     },
+     {
+      "face": 6,
+      "bad": true,
+      "o": {
+       "hp": -14
+      }
+     },
+     {
+      "face": 1,
+      "bad": true,
+      "o": {
+       "hp": -9
+      }
+     },
+     {
+      "face": 5,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 3,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 3
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 8,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 3,
+      "bad": false,
+      "o": {
+       "gold": 6,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 5
+      }
+     },
+     {
+      "face": 5,
+      "bad": true,
+      "o": {
+       "hp": -12
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 1,
+      "bad": true,
+      "o": {
+       "hp": -10
+      }
+     },
+     {
+      "face": 6,
+      "bad": true,
+      "o": {
+       "hp": -8
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 8,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 4,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 4,
+      "bad": true,
+      "o": {
+       "hp": -9
+      }
+     },
+     {
+      "face": 3,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 5,
+      "bad": false,
+      "o": {
+       "gold": 3
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 3
+      }
+     },
+     {
+      "face": 3,
+      "bad": false,
+      "o": {
+       "gold": 4,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 3,
+      "bad": false,
+      "o": {
+       "gold": 6
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 5
+      }
+     }
+    ],
+    "sixBad": true,
+    "hpFloor": {
+     "runs": [
+      {
+       "hp": 1,
+       "o": {
+        "hp": -8,
+        "gold": 10,
+        "spell": "cursed"
+       },
+       "log": [
+        "-2 HP",
+        "+10 золота",
+        "Заклинание: Долговая расписка"
+       ]
+      },
+      {
+       "hp": 1,
+       "o": {
+        "hp": -9,
+        "gold": 6
+       },
+       "log": [
+        "-2 HP",
+        "+6 золота"
+       ]
+      },
+      {
+       "hp": 1,
+       "o": {
+        "hp": -8,
+        "gold": 6
+       },
+       "log": [
+        "-2 HP",
+        "+6 золота"
+       ]
+      }
+     ],
+     "ok": true
+    }
+   },
+   "bag": {
+    "button": {
+     "x": 702.4444444444445,
+     "y": 12,
+     "w": 28,
+     "h": 24
+    },
+    "heroMovedOnBagTap": false,
+    "afterOpen": {
+     "gold": 10,
+     "spells": [
+      "rainBarrel",
+      "hollowCrown",
+      "nightLantern"
+     ],
+     "hand": 7,
+     "open": true
+    },
+    "rowY": 194,
+    "before": {
+     "gold": 10,
+     "spells": [
+      "rainBarrel",
+      "hollowCrown",
+      "nightLantern"
+     ],
+     "hand": 7,
+     "open": true
+    },
+    "afterSell": {
+     "gold": 13,
+     "spells": [
+      "rainBarrel",
+      "nightLantern"
+     ],
+     "hand": 8,
+     "open": true
+    },
+    "afterMove": {
+     "before": [
+      "rainBarrel",
+      "nightLantern"
+     ],
+     "after": [
+      "nightLantern",
+      "rainBarrel"
+     ]
+    },
+    "closedByBackdrop": true,
+    "forkOpenBag": true,
+    "battle": {
+     "handSize": 8,
+     "hand": 8,
+     "spells": [
+      "nightLantern",
+      "rainBarrel"
+     ]
+    }
+   }
+  },
+  "915x412": {
+   "fog": {
+    "beforeChoice": {
+     "texts": [
+      "Брод в тумане",
+      "Река тонет в молоке тумана. На том берегу",
+      "теплится окно сторожки, на этом — кричит",
+      "выпь.",
+      "Перейти вброд",
+      "Медяк паромщику (1 зол.)"
+     ],
+     "dieIcons": 0,
+     "digitsInButtons": [
+      "Медяк паромщику (1 зол.)"
+     ]
+    },
+    "firstRoll": {
+     "face": 1,
+     "o": {
+      "gold": 7
+     }
+    },
+    "fiveSame": {
+     "outcomes": [
+      {
+       "hp": -14
+      },
+      {
+       "hp": -10
+      },
+      {
+       "gold": 4
+      },
+      {
+       "hp": -14
+      },
+      {
+       "gold": 2
+      }
+     ],
+     "distinct": 4
+    },
+    "faces": [
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 6,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 8,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 6,
+      "bad": true,
+      "o": {
+       "hp": -14
+      }
+     },
+     {
+      "face": 1,
+      "bad": true,
+      "o": {
+       "hp": -12
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 5
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 7
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 5
+      }
+     },
+     {
+      "face": 2,
+      "bad": true,
+      "o": {
+       "hp": -9
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 5,
+      "bad": false,
+      "o": {
+       "gold": 8,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 3
+      }
+     },
+     {
+      "face": 5,
+      "bad": false,
+      "o": {
+       "gold": 7,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 6,
+      "bad": false,
+      "o": {
+       "gold": 5
+      }
+     },
+     {
+      "face": 5,
+      "bad": true,
+      "o": {
+       "hp": -10
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 6
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 6
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 6
+      }
+     },
+     {
+      "face": 6,
+      "bad": true,
+      "o": {
+       "hp": -13
+      }
+     },
+     {
+      "face": 5,
+      "bad": false,
+      "o": {
+       "gold": 6
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 8,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 1,
+      "bad": true,
+      "o": {
+       "hp": -11
+      }
+     },
+     {
+      "face": 1,
+      "bad": true,
+      "o": {
+       "hp": -9
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 6,
+      "bad": false,
+      "o": {
+       "gold": 4,
+       "spell": "cursed"
+      }
+     }
+    ],
+    "sixBad": true,
+    "hpFloor": {
+     "runs": [
+      {
+       "hp": 1,
+       "o": {
+        "hp": -14
+       },
+       "log": [
+        "-2 HP"
+       ]
+      },
+      {
+       "hp": 1,
+       "o": {
+        "hp": -14
+       },
+       "log": [
+        "-2 HP"
+       ]
+      },
+      {
+       "hp": 1,
+       "o": {
+        "hp": -9,
+        "gold": 8
+       },
+       "log": [
+        "-2 HP",
+        "+8 золота"
+       ]
+      }
+     ],
+     "ok": true
+    }
+   },
+   "bag": {
+    "button": {
+     "x": 702.1404805914972,
+     "y": 12,
+     "w": 28,
+     "h": 24
+    },
+    "heroMovedOnBagTap": false,
+    "afterOpen": {
+     "gold": 10,
+     "spells": [
+      "rainBarrel",
+      "hollowCrown",
+      "nightLantern"
+     ],
+     "hand": 7,
+     "open": true
+    },
+    "rowY": 194,
+    "before": {
+     "gold": 10,
+     "spells": [
+      "rainBarrel",
+      "hollowCrown",
+      "nightLantern"
+     ],
+     "hand": 7,
+     "open": true
+    },
+    "afterSell": {
+     "gold": 13,
+     "spells": [
+      "rainBarrel",
+      "nightLantern"
+     ],
+     "hand": 8,
+     "open": true
+    },
+    "afterMove": {
+     "before": [
+      "rainBarrel",
+      "nightLantern"
+     ],
+     "after": [
+      "nightLantern",
+      "rainBarrel"
+     ]
+    },
+    "closedByBackdrop": true,
+    "forkOpenBag": true,
+    "battle": {
+     "handSize": 8,
+     "hand": 8,
+     "spells": [
+      "nightLantern",
+      "rainBarrel"
+     ]
+    }
+   }
+  },
+  "1280x800": {
+   "fog": {
+    "beforeChoice": {
+     "texts": [
+      "Брод в тумане",
+      "Река тонет в молоке тумана. На том берегу",
+      "теплится окно сторожки, на этом — кричит",
+      "выпь.",
+      "Перейти вброд",
+      "Медяк паромщику (1 зол.)"
+     ],
+     "dieIcons": 0,
+     "digitsInButtons": [
+      "Медяк паромщику (1 зол.)"
+     ]
+    },
+    "firstRoll": {
+     "face": 5,
+     "o": {
+      "gold": 5
+     }
+    },
+    "fiveSame": {
+     "outcomes": [
+      {
+       "gold": 5
+      },
+      {
+       "hp": -16
+      },
+      {
+       "gold": 4
+      },
+      {
+       "gold": 4
+      },
+      {
+       "hp": -14
+      }
+     ],
+     "distinct": 4
+    },
+    "faces": [
+     {
+      "face": 2,
+      "bad": true,
+      "o": {
+       "hp": -14
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 7
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 8,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 8,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 6,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 3
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 6,
+      "bad": true,
+      "o": {
+       "hp": -9
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 5
+      }
+     },
+     {
+      "face": 3,
+      "bad": false,
+      "o": {
+       "gold": 6
+      }
+     },
+     {
+      "face": 2,
+      "bad": false,
+      "o": {
+       "gold": 4,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 3,
+      "bad": false,
+      "o": {
+       "gold": 3
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 4,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 3,
+      "bad": true,
+      "o": {
+       "hp": -9
+      }
+     },
+     {
+      "face": 4,
+      "bad": false,
+      "o": {
+       "gold": 5,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 6,
+      "bad": false,
+      "o": {
+       "gold": 7,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 4,
+      "bad": true,
+      "o": {
+       "hp": -14
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 5
+      }
+     },
+     {
+      "face": 6,
+      "bad": false,
+      "o": {
+       "gold": 4
+      }
+     },
+     {
+      "face": 1,
+      "bad": false,
+      "o": {
+       "gold": 6,
+       "spell": "cursed"
+      }
+     },
+     {
+      "face": 4,
+      "bad": true,
+      "o": {
+       "hp": -13
+      }
+     },
+     {
+      "face": 1,
+      "bad": true,
+      "o": {
+       "hp": -8
+      }
+     }
+    ],
+    "sixBad": true,
+    "hpFloor": {
+     "runs": [
+      {
+       "hp": 1,
+       "o": {
+        "hp": -7,
+        "gold": 6
+       },
+       "log": [
+        "-2 HP",
+        "+6 золота"
+       ]
+      },
+      {
+       "hp": 1,
+       "o": {
+        "hp": -5,
+        "gold": 8
+       },
+       "log": [
+        "-2 HP",
+        "+8 золота"
+       ]
+      },
+      {
+       "hp": 1,
+       "o": {
+        "hp": -9,
+        "gold": 9
+       },
+       "log": [
+        "-2 HP",
+        "+9 золота"
+       ]
+      }
+     ],
+     "ok": true
+    }
+   },
+   "bag": {
+    "button": {
+     "x": 578,
+     "y": 12,
+     "w": 28,
+     "h": 24
+    },
+    "heroMovedOnBagTap": false,
+    "afterOpen": {
+     "gold": 10,
+     "spells": [
+      "rainBarrel",
+      "hollowCrown",
+      "nightLantern"
+     ],
+     "hand": 7,
+     "open": true
+    },
+    "rowY": 194,
+    "before": {
+     "gold": 10,
+     "spells": [
+      "rainBarrel",
+      "hollowCrown",
+      "nightLantern"
+     ],
+     "hand": 7,
+     "open": true
+    },
+    "afterSell": {
+     "gold": 13,
+     "spells": [
+      "rainBarrel",
+      "nightLantern"
+     ],
+     "hand": 8,
+     "open": true
+    },
+    "afterMove": {
+     "before": [
+      "rainBarrel",
+      "nightLantern"
+     ],
+     "after": [
+      "nightLantern",
+      "rainBarrel"
+     ]
+    },
+    "closedByBackdrop": true,
+    "forkOpenBag": true,
+    "battle": {
+     "handSize": 8,
+     "hand": 8,
+     "spells": [
+      "nightLantern",
+      "rainBarrel"
+     ]
+    }
+   }
+  }
+ }
+}

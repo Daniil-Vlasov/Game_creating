@@ -31,7 +31,7 @@ import { Battle } from '../src/core/battle';
 import type { BEvent } from '../src/core/battle';
 import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
-import { rollOption } from '../src/core/dice';
+import { optionExpectations, rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
 import { MARKS, boomWeight, explosionFor, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
 import { openPackCards } from '../src/core/economy';
@@ -351,22 +351,17 @@ function outcomeValue(st: GameState, o: EventOutcome, allowSpells: boolean): num
   let v = o.gold ?? 0;
   if (o.hp) {
     const hpW = st.hp < st.maxHp * 0.5 ? 1 : 0.5;
-    v += o.hp > 0 ? Math.min(o.hp, st.maxHp - st.hp) * hpW : o.hp * hpW;
-    if (st.hp + o.hp <= 0) v -= 1000;
+    // предохранитель Тумана: исход события не опускает HP ниже 1 (GameState.applyOutcome)
+    v += o.hp > 0 ? Math.min(o.hp, st.maxHp - st.hp) * hpW : Math.max(o.hp, 1 - st.hp) * hpW;
   }
   v += (o.upgradeRandom ?? 0) * 1.2 + (o.mastery ?? 0) * 5;
   if (o.spell) v += allowSpells && st.spells.length < RULES.maxSpellSlots ? SPELL_VALUE[o.spell] ?? 5 : 2;
   return v;
 }
 
-/** Ожидаемая ценность опции: среднее по граням кубика (или шанс × исход) минус плата. */
+/** Ожидаемая ценность опции (Туман): по весам исходов и серединам диапазонов (core: optionExpectations) минус плата. */
 function optionEV(st: GameState, o: EventOption, allowSpells: boolean): number {
-  let v: number;
-  if (o.dice) v = o.dice.reduce((a, d) => a + (d.range[1] - d.range[0] + 1) * outcomeValue(st, d.result, allowSpells), 0) / 6;
-  else {
-    const p = o.chance ?? 1;
-    v = p * outcomeValue(st, o.result ?? {}, allowSpells) + (1 - p) * outcomeValue(st, o.fail ?? {}, allowSpells);
-  }
+  const v = optionExpectations(o).reduce((a, e) => a + e.p * outcomeValue(st, e.result, allowSpells), 0);
   return v - (o.cost ?? 0);
 }
 
@@ -410,7 +405,7 @@ function smartEvent(st: GameState, ev: EventDef, allowSpells: boolean): number {
   const last = ev.options.length - 1;
   switch (ev.kind === 'tavern' ? '__tavern' : ev.id) {
     case '__tavern': {
-      const heal = ev.options[0].result?.hp ?? 0;
+      const heal = Math.round(optionExpectations(ev.options[0]).reduce((a, e) => a + e.p * (e.result.hp ?? 0), 0));
       if (st.hp <= st.maxHp - heal && can(0)) return 0;
       // HP почти полное — за стол (внимательный игрок, pokerVisit), если хватает золота сесть
       const pi = ev.options.findIndex((o) => o.minigame?.type === 'poker');
@@ -742,7 +737,7 @@ function runOnce(p: Policy, S: Stats): void {
       const o = ev.options[p.event(st, ev)];
       if (o.cost) st.gold -= o.cost;
       if (o.minigame?.type === 'poker') pokerVisit(st, o.minigame.table, S, layer);
-      st.applyOutcome(rollOption(o, Math.random).result); // кубик / шанс — сидированный Math.random
+      st.applyOutcome(rollOption(o, Math.random).result); // Туман: исход по весам, числа из диапазонов — сидированный Math.random
       noteSpells();
       if (st.hp <= 0) { deathAt = `${layer}:event:${ev.id}`; S.eventDeaths++; break; }
     } else {
