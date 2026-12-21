@@ -25,3 +25,15 @@
 
 ## Отчёт
 Что проверено, найденные нарушения (файл:строка), версия, хэш коммита.
+
+## Правки директора (2026-12-21)
+1. Тега `v0.9.0` нет: база для диффа — коммит **`c1d75a5`** (`git diff c1d75a5..HEAD -- src/core/scoring.ts src/data/{cards,spells,combinations,marks,enemies}.json` — пусто).
+2. П.4: grep шире — `grep -n "cameras.main.\(shake\|flash\)" src/scenes/BattleScene.ts src/visual/markFx.ts src/visual/markArt.ts` пусто (вспышки тоже, Д2 порядка).
+3. Числа подсчёта сверять с `docs/playtest/v0.9.1/coder/score-baseline.txt` (Д5 порядка). `holdem-test` — от C-1c.
+
+
+## Сверка intent-keeper (`docs/feedback/intent/v091-сверка-брифов.md`)
+- П.4: `grep "cameras.main.flash"` по `BattleScene.ts`, `markFx.ts`, `markArt.ts` — пусто.
+- Сообщение о выкладке владельцу обязательно содержит: просьбу прислать кадр с телефона (2.4); объяснение серой плашки, если она
+  системная (3.3); строку «вспышки всего экрана тоже убраны»; отклонение Тумана — платные услуги таверны только с хорошими исходами
+  (спека `docs/design/events-fog-v0.9.md`, владелец выбирал «у каждого варианта хорошие и плохие»); список перенесённого в v0.9.2, если был.
