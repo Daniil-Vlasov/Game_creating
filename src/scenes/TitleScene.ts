@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { game } from '../core/GameState';
-import { canPromptInstall, isStandalone, onInstallStateChange, promptInstall } from '../pwa';
+import { canPromptInstall, isIOS, isStandalone, needsHomeScreenHint, onInstallStateChange, promptInstall } from '../pwa';
 import { buildLabel } from '../visual/pixelFont';
 import { backdrop } from '../ui/views';
 import { FS, H, W, button, fadeTo, panel, txt } from '../ui/widgets';
@@ -44,6 +44,8 @@ export class TitleScene extends Phaser.Scene {
       });
     };
     refreshInstall();
+    // iPhone (и iPad без Fullscreen API): странице нельзя на весь экран — только «На экран Домой»
+    if (needsHomeScreenHint()) txt(this, W / 2, 274, STR.screen.iosHint, FS.body, '#fff4d0').setStroke('#3a2414', 2);
     const off = onInstallStateChange(refreshInstall);
 
     const start = (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
@@ -51,12 +53,7 @@ export class TitleScene extends Phaser.Scene {
       this.input.off('pointerup', start);
       Sound.unlock();
       Sound.click();
-      // В обычной вкладке браузера — сразу на весь экран и в альбомную ориентацию
-      if (!isStandalone() && this.sys.game.device.fullscreen.available && !this.scale.isFullscreen) {
-        this.scale.startFullscreen();
-        const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
-        o.lock?.('landscape').catch(() => undefined);
-      }
+      // Полный экран и альбомную ориентацию включает это же касание (pwa.ts → installAutoFullscreen)
       game.reset();
       // QA: ?node=N — начать забег с N-й точки маршрута (проверка тёмных этапов на планшете)
       const n = Number(new URLSearchParams(location.search).get('node'));
@@ -78,7 +75,7 @@ export class TitleScene extends Phaser.Scene {
     c.add(this.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive());
     c.add(panel(this, W / 2, H / 2, 480, 220));
     c.add(txt(this, W / 2, H / 2 - 72, STR.installTitle, FS.title, '#3a2414').setWordWrapWidth(440));
-    c.add(txt(this, W / 2, H / 2 - 8, STR.installText, FS.body, '#5a3a20').setLineSpacing(6).setWordWrapWidth(440));
+    c.add(txt(this, W / 2, H / 2 - 8, isIOS() ? STR.screen.iosInstallText : STR.installText, FS.body, '#5a3a20').setLineSpacing(6).setWordWrapWidth(440));
     c.add(button(this, W / 2, H / 2 + 70, 150, 28, STR.close, () => {
       c.destroy();
       // даём отпустить палец, чтобы это касание не стартовало игру

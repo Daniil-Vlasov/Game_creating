@@ -8,6 +8,7 @@ import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
+import { screenCenterX } from '../ui/viewport';
 import { FS, H, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
 
 /**
@@ -50,6 +51,7 @@ export class WalkScene extends Phaser.Scene {
   private lantern!: Phaser.GameObjects.Image;
   /** Предзагрузка фона боя по кадрам (null — точка не бой или ещё не выбрана): finish() догенерирует остаток. */
   private battlePreload: (() => void) | null = null;
+  private camMaxX = 0;
 
   constructor() {
     super('Walk');
@@ -107,8 +109,9 @@ export class WalkScene extends Phaser.Scene {
     this.lantern = this.add.image(60, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc060).setScale(1.6).setAlpha(0.35 + this.dStart * 0.4);
     this.tweens.add({ targets: this.lantern, scale: 1.75, duration: 160, yoyo: true, repeat: -1, repeatDelay: 90 });
     this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.tStart));
-    this.cameras.main.setBounds(0, 0, worldW, H);
-    this.cameras.main.startFollow(this.hero, true, 0.15, 0.15, -80, 0);
+    // Камера за героем — вручную (follow/setBounds Phaser не совместимы с зумом viewport.ts): герой на x≈240 зоны
+    this.camMaxX = worldW - W;
+    this.followHero(true);
 
     const depth = fmt(STR.routeDepth, { n: game.node + 1, t: game.routeLength });
     topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
@@ -156,7 +159,7 @@ export class WalkScene extends Phaser.Scene {
     if (this.arrived) return;
     const p = this.input.activePointer;
     let dir = 0;
-    if (p.isDown && !this.forkOpen) dir = p.x > W / 2 ? 1 : -1;
+    if (p.isDown && !this.forkOpen) dir = p.x > screenCenterX() ? 1 : -1;
     if (dir !== 0) {
       this.hero.x = Phaser.Math.Clamp(this.hero.x + dir * HERO_SPEED * dt, 30, this.stopX);
       this.hero.setFlipX(dir < 0);
@@ -172,6 +175,7 @@ export class WalkScene extends Phaser.Scene {
       this.hero.y = 352;
     }
 
+    this.followHero(false);
     this.layers.update(this.cameras.main.scrollX, this.time.now);
     this.oldLayers?.update(this.cameras.main.scrollX, this.time.now);
     this.lantern.setPosition(this.hero.x + (this.hero.flipX ? -14 : 14), this.hero.y - 16);
@@ -183,6 +187,14 @@ export class WalkScene extends Phaser.Scene {
       if (this.stopX === this.forkX && !this.forkOpen) this.openFork();
       else if (this.stopX === this.poiX) this.arrive();
     }
+  }
+
+  /** Прокрутка камеры за героем (как прежний startFollow: lerp 0.15, смещение 80, границы мира, целые px). */
+  private followHero(snap: boolean): void {
+    const cam = this.cameras.main;
+    const target = this.hero.x + 80 - W / 2;
+    const sx = snap ? target : Phaser.Math.Linear(cam.scrollX, target, 0.15);
+    cam.scrollX = Phaser.Math.Clamp(Math.floor(sx), 0, Math.max(0, this.camMaxX));
   }
 
   /** Развилка: 2–3 таблички следующих точек, выбор касанием (pointerdown → pointerup на той же). */

@@ -10,15 +10,22 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-    <title>Тропа Карт</title>
+    <title>Тропа Рун</title>
     <style>
       html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #120c18; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-      #game { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-      canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+      /* «Сцена до краёв»: канвас на всё окно (буфер в физ. px задаёт src/ui/viewport.ts), под вырезы тоже — фон до краёв */
+      #game { position: fixed; inset: 0; overflow: hidden; }
+      #game canvas { display: block; width: 100% !important; height: 100% !important; image-rendering: pixelated; image-rendering: crisp-edges; }
+      /* Портрет на сенсорном устройстве — просим повернуть (игра только в альбомной ориентации) */
+      #rotate { display: none; position: fixed; inset: 0; z-index: 10; background: #120c18; color: #f0e4cc; align-items: center; justify-content: center; flex-direction: column; gap: 24px; font: 16px/1.5 system-ui, sans-serif; text-align: center; padding: 24px; box-sizing: border-box; }
+      #rotate .phone { width: 44px; height: 76px; border: 4px solid #f0c060; border-radius: 8px; animation: turn 2.4s ease-in-out infinite; }
+      @keyframes turn { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
+      @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
     </style>
   </head>
   <body>
     <div id="game"></div>
+    <div id="rotate"><div class="phone"></div><p></p></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

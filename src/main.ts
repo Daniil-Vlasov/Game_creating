@@ -7,9 +7,11 @@ import { ShopScene } from './scenes/ShopScene';
 import { EncounterScene } from './scenes/EncounterScene';
 import { PokerScene } from './scenes/PokerScene';
 import { game as runState } from './core/GameState';
-import { FONT_FAMILY, H, W } from './ui/widgets';
+import { FONT_FAMILY } from './ui/widgets';
+import { initialBufferSize, installViewport, vp } from './ui/viewport';
+import { STR } from './core/data';
 import '@fontsource/press-start-2p/400.css';
-import './pwa';
+import { installAutoFullscreen } from './pwa';
 
 /**
  * Пиксельный шрифт (Press Start 2P, латиница + кириллица) лежит в сборке — работает офлайн.
@@ -22,21 +24,33 @@ async function loadFonts(): Promise<void> {
   await Promise.race([load.catch(() => undefined), timeout]);
 }
 
+/** Экран «Поверни устройство» (DOM поверх канваса, показывается CSS-правилом в портретной ориентации). */
+function setupRotateHint(): void {
+  const el = document.getElementById('rotate');
+  if (el) el.querySelector('p')!.textContent = STR.screen.rotate;
+}
+
+setupRotateHint();
+installAutoFullscreen();
+
 void loadFonts().then(() => {
+  // «Сцена до краёв»: буфер канваса — в физических px экрана, логика 640×400 — через зум камер (src/ui/viewport.ts)
+  const size = initialBufferSize();
   const g = new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  width: W,
-  height: H,
-  backgroundColor: '#120c18',
-  pixelArt: true,
-  roundPixels: true,
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
-  scene: [BootScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene, PokerScene],
+    type: Phaser.AUTO,
+    parent: 'game',
+    width: size.width,
+    height: size.height,
+    backgroundColor: '#120c18',
+    pixelArt: true,
+    roundPixels: true,
+    scale: { mode: Phaser.Scale.NONE },
+    input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
+    scene: [BootScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene, PokerScene],
   });
+  g.events.once(Phaser.Core.Events.READY, () => installViewport(g));
   // QA (только dev-сервер): window.__game / window.__run для плейтеста
-  if (import.meta.env.DEV) Object.assign(window, { __game: g, __run: runState });
+  if (import.meta.env.DEV) Object.assign(window, { __game: g, __run: runState, __vp: vp });
 });
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
