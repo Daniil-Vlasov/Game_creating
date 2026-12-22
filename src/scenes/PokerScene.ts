@@ -2,17 +2,17 @@ import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { fmt } from '../core/format';
-import { game } from '../core/GameState';
-import { profile, saveRun } from '../core/save';
+import { game, type PokerSave } from '../core/GameState';
+import { noteRoll, profile, saveRun } from '../core/save';
 import {
   HOLDEM, act, aiDecide, bestFive, best7, buyIn, cashOut, createVisit, endHand, handName, legal, positionName, potTotal,
-  opponentPool, startHand, type HAction, type HEvent, type HandState, type Visit,
+  angrySeat, brawlResult, opponentPool, rollBrawl, startHand, type HAction, type HEvent, type HandState, type Visit,
 } from '../core/holdem';
 import { openPackCards, packAvailable } from '../core/economy';
 import { ECONOMY } from '../core/data';
 import { openPackOverlay } from '../ui/packOverlay';
 import { openPokerHelpOverlay } from '../ui/pokerHelpOverlay';
-import { opponentPortrait, playingCard, type PlayingCardView, type Portrait } from '../ui/minigameViews';
+import { ensureMinigameTextures, opponentPortrait, playingCard, type PlayingCardView, type Portrait } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
 import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
@@ -99,7 +99,9 @@ export class PokerScene extends Phaser.Scene {
   }
 
   create(data: PokerData): void {
-    this.data0 = data;
+    const saved = game.poker;
+    this.data0 = saved ? { table: saved.visit.tableId, eventId: saved.eventId, optionIndex: saved.optionIndex } : data;
+    ensureMinigameTextures(this);
     this.returned = false;
     this.v = null;
     this.h = null;
@@ -110,7 +112,7 @@ export class PokerScene extends Phaser.Scene {
     this.buyInGold = 0;
     this.payout = 0;
     this.fast = false;
-    this.tableId = HOLDEM.tables[data.table] ? data.table : Object.keys(HOLDEM.tables).filter((k) => k !== '_doc')[0];
+    this.tableId = HOLDEM.tables[this.data0.table] ? this.data0.table : Object.keys(HOLDEM.tables).filter((k) => k !== '_doc')[0];
     const table = HOLDEM.tables[this.tableId];
     this.opps = this.tableOpps();
     this.cameras.main.fadeIn(300);
@@ -150,7 +152,8 @@ export class PokerScene extends Phaser.Scene {
     this.skip.on('pointerup', () => this.setSpeed(3));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.setSpeed(1));
 
-    this.showIntro();
+    if (saved) this.returnToTable(saved);
+    else this.showIntro();
   }
 
   // ---------------------------------------------------------------- фон и места
@@ -379,13 +382,30 @@ export class PokerScene extends Phaser.Scene {
     Sound.chips();
     this.v = createVisit(this.tableId, ci.chips, Math.random, this.opps);
     game.tally.poker.visits++;
+    game.poker = { eventId: this.data0.eventId, optionIndex: this.data0.optionIndex, visit: this.v, buyInGold: this.buyInGold, brawl: -1 };
     this.keep();
     this.nextHand();
   }
 
-  /** Сохранение посреди визита: если игру закроют, герой встал из-за стола с тем, что перед ним лежит. */
+  /** «Продолжить»: тот же стол, те же фишки и карты. Начатая раздача быстро проигрывается заново до места, где ее оставили. */
+  private returnToTable(p: PokerSave): void {
+    const v = p.visit;
+    this.v = v;
+    this.buyInGold = p.buyInGold;
+    this.dStack = v.stacks.slice();
+    this.dBet = [];
+    this.drawAll();
+    v.stacks.forEach((s, i) => { if (i && s <= 0) { this.seats[i].portrait?.setAlpha(0.35); this.seats[i].name.setAlpha(0.5); } });
+    if (p.paid) { this.payout = p.paid.payout; this.wait(500, () => this.runTrophies()); return; }
+    if (v.hand) { this.playHand(v.hand, true); return; }
+    if (v.ended) { this.visitOver(v.ended); return; }
+    if (p.brawl > 0) { this.startBrawl(p.brawl); return; }
+    this.betweenHands();
+  }
+
+  /** Сохранение за столом: пишется после каждого хода, чтобы выход из игры не менял раздачу. */
   private keep(): void {
-    saveRun('Encounter', undefined, { gold: game.gold + cashOut(this.tableId, this.v!.stacks[0], this.buyInGold).gold, eventDone: true });
+    saveRun('Poker');
   }
 
   // ---------------------------------------------------------------- раздача
@@ -393,12 +413,19 @@ export class PokerScene extends Phaser.Scene {
   private nextHand(): void {
     const v = this.v;
     if (!v || v.ended) return;
+    const h = startHand(v, Math.random);
+    this.keep();
+    this.playHand(h, false);
+  }
+
+  /** Показать раздачу с начала; replay — она уже начата: ходы из журнала идут быстро. */
+  private playHand(h: HandState, replay: boolean): void {
+    const v = this.v!;
     this.closePanel();
     this.fast = false;
-    this.setSpeed(1);
+    this.setSpeed(replay ? 3 : 1);
     this.busy(true);
     this.status.setText('');
-    const h = startHand(v, Math.random);
     this.h = h;
     this.evIdx = 0;
     this.dStack = v.stacks.slice();
@@ -607,6 +634,7 @@ export class PokerScene extends Phaser.Scene {
       const d = aiDecide(h, seat, v.styles[seat], Math.random);
       const go = () => {
         if (act(h, seat, d.action)) act(h, seat, legal(h, seat).check ? { kind: 'check' } : { kind: 'fold' });
+        this.keep();
         this.step();
       };
       if (d.tell) {
@@ -678,6 +706,7 @@ export class PokerScene extends Phaser.Scene {
     const h = this.h;
     if (!h || h.toAct !== 0) return;
     if (act(h, 0, a)) return;
+    this.keep();
     this.busy(true);
     this.step();
   }
@@ -688,6 +717,9 @@ export class PokerScene extends Phaser.Scene {
     const v = this.v!;
     const before = v.stacks.slice();
     const ended = endHand(v);
+    v.hand = null;
+    const foe = rollBrawl(v, Math.random);
+    if (game.poker) game.poker.brawl = foe;
     game.tally.poker.hands++;
     if (v.stacks[0] > before[0]) game.tally.poker.won++;
     this.keep();
@@ -703,11 +735,18 @@ export class PokerScene extends Phaser.Scene {
       s.hand.setText('');
       s.bubble.setText('');
     });
+    const angry = foe < 0 ? angrySeat(v) : -1;
+    if (angry > 0) msgs.push(fmt(P.angry, { name: this.nameOf(angry) }));
     if (msgs.length) this.status.setText([this.status.text, ...msgs].join('\n'));
     this.fast = false;
     this.setSpeed(1);
     this.busy(false);
     if (ended) { this.wait(600, () => this.visitOver(ended)); return; }
+    if (foe > 0) { this.clearRow(); this.wait(1100, () => this.startBrawl(foe)); return; }
+    this.betweenHands();
+  }
+
+  private betweenHands(): void {
     this.updateInfo();
     this.setRow([
       { label: P.next, on: () => this.nextHand(), w: 150 },
@@ -715,34 +754,92 @@ export class PokerScene extends Phaser.Scene {
     ]);
   }
 
+  // ---------------------------------------------------------------- драка
+
+  /** Проигравшийся гость лезет в драку: стол закрыт, исход решает кубик. */
+  private startBrawl(seat: number): void {
+    const B = HOLDEM.brawl;
+    const pt = this.seats[seat].portrait;
+    Sound.holdemAllIn();
+    this.cameras.main.shake(260, 0.012);
+    this.seats.forEach((s) => { s.cards.forEach((c) => c.setVisible(false)); s.bubble.setText(''); s.hand.setText(''); });
+    this.board.forEach((c) => c.setVisible(false));
+    pt?.setAlpha(1).tell(true);
+    if (pt) this.tweens.add({ targets: pt, x: pt.x + 4, duration: 50, yoyo: true, repeat: 7 });
+    const loss = brawlResult(1, 0, 0, game.hp, game.maxHp).hp;
+    this.panelText([fmt(P.brawlStart, { name: this.nameOf(seat) }), fmt(P.brawlRule, { w: B.win, hp: loss })]);
+    this.setRow([{ label: P.brawlRoll, on: () => this.throwDie(), w: 180 }]);
+  }
+
+  private throwDie(): void {
+    this.clearRow();
+    this.closePanel();
+    const n = Phaser.Math.Between(1, 6);
+    noteRoll(n);
+    // исход записан до анимации: выход из игры его не отменит
+    const show = this.settle(null, n);
+    const x = W / 2, y = 214;
+    const die = this.add.image(x - 90, y + 70, 'die-6').setScale(3).setDepth(16);
+    const p = { t: 0 };
+    Sound.dice();
+    this.tweens.add({
+      targets: p, t: 1, duration: 760, ease: 'Cubic.easeOut',
+      onUpdate: () => {
+        die.setPosition(Math.round(x - 90 * (1 - p.t)), Math.round(y + 70 * (1 - p.t) - 260 * p.t * (1 - p.t))).setAngle(90 * (Math.floor(p.t * 9) % 4));
+        die.setTexture(`die-${1 + (Math.floor(p.t * 11) % 6)}`);
+      },
+      onComplete: () => {
+        die.setPosition(x, y).setAngle(0).setTexture(`die-${n}`);
+        this.wait(800, () => {
+          die.destroy();
+          if (n >= HOLDEM.brawl.win) Sound.pokerWin();
+          else { Sound.hurt(); this.cameras.main.shake(220, 0.012); }
+          show();
+        });
+      },
+    });
+  }
+
   private visitOver(reason: Visit['ended']): void {
+    this.settle(reason)();
+  }
+
+  /** Расчет за визит: золото, HP и счетчики меняются и сохраняются сразу; возвращает показ окна итога. */
+  private settle(reason: Visit['ended'], die = 0): () => void {
     const v = this.v!;
     this.clearRow();
     const chips = v.stacks[0];
     const co = cashOut(this.tableId, chips, this.buyInGold);
-    this.payout = reason === 'busted' ? 0 : co.gold;
+    const paid = reason === 'busted' ? 0 : co.gold;
+    const fight = die ? brawlResult(die, paid, this.buyInGold, game.hp, game.maxHp) : null;
+    this.payout = paid - (fight?.gold ?? 0);
     const net = this.payout - this.buyInGold;
-    const why = reason === 'busted' ? P.busted : reason === 'empty' ? P.tableEmpty : reason === 'closed' ? P.closed : '';
+    const brawl = !fight ? '' : fight.win ? fmt(P.brawlWin, { n: die }) : [fmt(P.brawlLose, { n: die, hp: fight.hp }), fight.gold ? fmt(P.brawlGold, { g: fight.gold }) : ''].filter(Boolean).join('\n');
+    const why = fight ? brawl : reason === 'busted' ? P.busted : reason === 'empty' ? P.tableEmpty : reason === 'closed' ? P.closed : '';
     const k = HOLDEM.rules.profitMult ?? 1;
     const tip = co.tip > 0 ? `\n${fmt(P.cashOutTip, { m: co.tip })}` : '';
-    const ex = reason === 'busted' ? ''
+    const ex = reason === 'busted' || fight ? ''
       : co.gold > co.base ? `${fmt(P.cashOutProfit, { b: this.buyInGold, k, p: co.profit, g: co.gold })}${tip}`
       : co.tip > 0 ? fmt(P.cashOut, { g: co.gold, m: co.tip }) : fmt(P.cashOutEven, { g: co.gold });
     const sum = net > 0 ? fmt(P.summaryWin, { v: net }) : net < 0 ? fmt(P.summaryLose, { v: -net }) : P.summaryEven;
-    const quip = this.voice(1, net > 0 ? 'win' : 'lose');
+    const quip = fight ? '' : this.voice(1, net > 0 ? 'win' : 'lose');
     const trophies = this.trophyPacks(v);
     const tr = trophies.map((t) => fmt(P.trophy, { name: HOLDEM.opponents[t.opp].name, pack: t.pack.name })).join('\n');
-    this.status.setText('');
-    this.panelText([why, ex, sum, tr, quip]);
     game.gold += this.payout;
+    if (fight?.hp) { game.heal(-fight.hp); game.tally.damageTaken += fight.hp; }
     const T = game.tally.poker;
     T.net += net;
     T.best = Math.max(T.best, net);
     T.trophies += v.trophies.length;
     game.eventDone = true;
-    saveRun('Encounter');
-    this.refreshBar();
-    this.setRow([{ label: STR.ok, on: () => this.runTrophies(trophies), w: 120 }]);
+    if (game.poker) { game.poker.brawl = -1; game.poker.paid = { payout: this.payout, left: trophies.map((t) => t.opp) }; }
+    this.keep();
+    return () => {
+      this.status.setText('');
+      this.panelText([why, ex, sum, tr, quip]);
+      this.refreshBar();
+      this.setRow([{ label: STR.ok, on: () => this.runTrophies(), w: 120 }]);
+    };
   }
 
   /**
@@ -755,20 +852,32 @@ export class PokerScene extends Phaser.Scene {
       .filter((t) => t.pack && packAvailable(game, t.pack));
   }
 
-  private runTrophies(list: { opp: string; pack: (typeof ECONOMY.packs)[number] }[]): void {
-    const t = list.shift();
-    if (!t) { this.exit(); return; }
+  private runTrophies(): void {
+    const left = game.poker?.paid?.left ?? [];
+    const pack = ECONOMY.packs.find((p) => p.id === HOLDEM.opponents[left[0]]?.trophy);
+    if (!pack) { this.exit(); return; }
     this.clearRow();
     this.closePanel();
     Sound.pokerTrophy();
-    const offer = { pack: { ...t.pack, price: 0 }, cards: openPackCards(game, t.pack, Math.random) };
-    this.wait(500, () => openPackOverlay(this, offer, () => this.runTrophies(list)));
+    // открытый пак лежит в сохранении: после выхода из игры в нем те же карты
+    game.offer ??= { pack: { ...pack, price: 0 }, cards: openPackCards(game, pack, Math.random) };
+    const offer = game.offer;
+    this.keep();
+    this.wait(500, () => openPackOverlay(this, offer, () => {
+      left.shift();
+      game.offer = null;
+      this.keep();
+      this.runTrophies();
+    }));
   }
 
   private exit(): void {
     if (this.returned) return;
     this.returned = true;
     const total = this.v ? this.payout - this.buyInGold : 0;
+    game.poker = null;
+    game.offer = null;
+    if (this.v) saveRun('Encounter');
     const ret: PokerReturn = { eventId: this.data0.eventId, optionIndex: this.data0.optionIndex, total };
     fadeTo(this, 'Encounter', { poker: ret });
   }

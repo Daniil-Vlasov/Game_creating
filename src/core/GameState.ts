@@ -1,12 +1,22 @@
 import type { BattleSnap } from './battle';
 import { ECONOMY, ELITE, ENEMIES, EVENTS, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById, packById, traitById } from './data';
 import { createDeck } from './deck';
-import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
+import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
-import { dealTableOpponents, mulberry32 } from './holdem';
+import { dealTableOpponents, mulberry32, type Visit } from './holdem';
 import { handSizeOf } from './spells';
 import { bump, newTally, type Tally } from './tally';
 import type { BattleStats, Card, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
+
+/** Покер в сохранении. brawl — место того, кто полез в драку (кубик еще не брошен); paid — золото уже выдано, left — неоткрытые трофеи. */
+export interface PokerSave {
+  eventId: string;
+  optionIndex: number;
+  visit: Visit;
+  buyInGold: number;
+  brawl: number;
+  paid?: { payout: number; left: string[] };
+}
 
 /** Состояние забега (без Phaser-зависимостей). */
 export class GameState {
@@ -53,6 +63,8 @@ export class GameState {
   offer: PackOffer | null = null;
   /** Исход события или костра уже получен (сохранение: событие не проходится второй раз). */
   eventDone = false;
+  /** Незаконченный визит за покерный стол: «Продолжить» возвращает за него, в ту же раздачу. */
+  poker: PokerSave | null = null;
   /** Фонарь спас героя, и HP ещё не поднялись до четверти: «Последний вздох» молчит. */
   rescued = false;
   /** Снимок боя, который продолжает BattleScene (после «Продолжить»). */
@@ -230,11 +242,8 @@ export class GameState {
     this.rollPacks(rnd);
   }
 
-  /** Перекатить непроданные слоты (при входе — все). */
   rollPacks(rnd: () => number = Math.random): void {
-    const fresh = rollShopPacks(this.node, rnd);
-    const first = this.packsNode !== this.node || this.packs.length === 0;
-    this.packs = first ? fresh : this.packs.map((p, i) => (p ? fresh[i] ?? p : null));
+    this.packs = rollShopPacks(this.node, rnd);
     this.packsNode = this.node;
   }
 
@@ -242,12 +251,12 @@ export class GameState {
     return rerollCostOf(this.rerolls);
   }
 
-  /** «Обновить паки»: списать цену и перекатить непроданные слоты. */
+  /** «Обновить паки»: списать цену и выставить три новых пака, даже если старые скуплены. */
   rerollPacks(rnd: () => number = Math.random): boolean {
-    if (this.gold < this.rerollCost || !this.packs.some((p) => p)) return false;
+    if (this.gold < this.rerollCost) return false;
     this.gold -= this.rerollCost;
     this.rerolls++;
-    this.rollPacks(rnd);
+    this.packs = rerollShopPacks(this.node, this.packs, rnd);
     return true;
   }
 

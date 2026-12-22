@@ -165,13 +165,12 @@ export function spellView(scene: Phaser.Scene, x: number, y: number, spell: Spel
     c.add(scene.add.rectangle(-h + 6, -h + 6, 12, 12, 0x120a0e, spell ? 1 : 0.7));
     c.add(txt(scene, -h + 7, -h + 7, String(index + 1), FS.body, spell ? '#ffe8a0' : '#8a7a6a'));
   }
-  const plate = scene.add.rectangle(h, -h, 10, 13, 0x120a0e, 0.92).setOrigin(1, 0).setVisible(false);
-  const count = txt(scene, h - 1, -h + 6, '', FS.body, '#ffe070', [1, 0.5]);
-  c.add([plate, count]);
+  // без подложки: картинка артефакта видна целиком, число держит темная обводка
+  const count = txt(scene, h - 1, -h + 6, '', FS.body, '#ffe070', [1, 0.5]).setStroke('#120a0e', 4);
+  c.add(count);
   c.setCounter = (text) => {
     if (count.text === text) return;
     count.setText(text);
-    plate.setVisible(!!text).setSize(count.width + 4, 13).setOrigin(1, 0);
   };
   c.spell = spell;
   c.index = index;

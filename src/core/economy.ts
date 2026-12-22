@@ -172,6 +172,22 @@ export function rollShopPacks(node: number, rnd: Rnd): PackDef[] {
   return out;
 }
 
+/** Обновленная витрина: каждый слот независимо от других (возможны три одинаковых вида), но набор не повторяет прежний. */
+export function rerollShopPacks(node: number, old: readonly (PackDef | null)[], rnd: Rnd): PackDef[] {
+  const sh = ECONOMY.shop, w: Record<string, number> = sh.rerollWeights;
+  const key = (l: readonly (PackDef | null)[]): string => l.map((p) => p?.id ?? '-').sort().join();
+  const one = (): PackDef => {
+    const id = pickWeighted(Object.keys(w), (k) => w[k], rnd) as PackId;
+    return packById(id === 'spell' && actOf(node).act >= sh.rareFromAct && rnd() < sh.rareChance ? 'spellRare' : id);
+  };
+  let out: PackDef[] = [];
+  for (let i = 0; i < 20; i++) {
+    out = Array.from({ length: sh.slots }, one);
+    if (key(out) !== key(old)) break;
+  }
+  return out;
+}
+
 export const rerollCostOf = (rerolls: number) => ECONOMY.shop.rerollBase + ECONOMY.shop.rerollStep * rerolls;
 
 function spellPool(h: EconHero, pack: PackDef): SpellDef[] {

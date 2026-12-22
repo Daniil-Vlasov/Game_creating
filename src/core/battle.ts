@@ -604,7 +604,7 @@ export class Battle {
       ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, hp: this.enemy.hp });
       const back = this.enemy.rules.mirror;
       if (back) this.enemy.grudge = Math.floor((r.damage * back.v) / 100);
-      this.lastAtk = { reaction: score.reaction.kind === 'none' ? null : score.reaction.id, element: played[0].element };
+      this.lastAtk = { reaction: score.reaction.kind === 'none' ? null : score.reaction.id, element: score.runes.find((r) => !r.cursed || this.rules.cursedPowerRatio > 0)?.card.element ?? null };
       if (vuln > 0 && score.total > 0) this.enemy.setSt('vuln', vuln - 1);
     } else {
       this.heroShield += score.total;

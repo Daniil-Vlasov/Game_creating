@@ -73,6 +73,7 @@ export interface HandState {
 
 // ---------- данные ----------
 interface HoldemData {
+  brawl: { at: number; chance: number; step: number; max: number; win: number; hp: number; profit: number };
   rules: { burn: boolean; minBetBB: number; profitMult?: number };
   tables: Record<string, HTable>;
   opponents: Record<string, HOpponent>;
@@ -586,6 +587,8 @@ export interface Visit {
   button: number;
   hand: HandState | null;
   ended: VisitEnd;
+  /** Сколько раздач подряд кто-то из оставшихся сидит почти без фишек после выбитого гостя (драка). */
+  rage: number;
 }
 /**
  * opps — соперники по местам (из раскладки забега GameState.tableOpponents); без него — случайные из пула без повторов
@@ -601,7 +604,7 @@ export function createVisit(tableId: string, heroChips: number, rnd: Rng, opps?:
   const active = stacks.map((_, i) => i);
   return {
     tableId, table, opps: ids, stacks, styles, trophies: [], handsPlayed: 0, prevBB: -1,
-    button: drawButton(active, rnd).button, hand: null, ended: null,
+    button: drawButton(active, rnd).button, hand: null, ended: null, rage: 0,
   };
 }
 export function startHand(v: Visit, rnd: Rng): HandState {
@@ -628,6 +631,32 @@ export function endHand(v: Visit): VisitEnd {
   else if (v.stacks.slice(1).every((s) => s === 0)) v.ended = 'empty';
   else if (v.handsPlayed >= v.table.maxHands) v.ended = 'closed';
   return v.ended;
+}
+
+// ---------- драка за столом ----------
+/** Кто готов полезть в драку: герой уже выбил гостя, а этот проиграл почти все. −1 — никто. */
+export function angrySeat(v: Visit): number {
+  if (v.ended || !v.trophies.length) return -1;
+  let seat = -1, low = HOLDEM.brawl.at;
+  v.table.seats.forEach((s, i) => {
+    const part = v.stacks[i + 1] / s.stack;
+    if (part > 0 && part <= low) { low = part; seat = i + 1; }
+  });
+  return seat;
+}
+export const brawlChance = (rage: number): number => (rage > 0 ? Math.min(HOLDEM.brawl.max, HOLDEM.brawl.chance + HOLDEM.brawl.step * (rage - 1)) : 0);
+/** После раздачи (за endHand): место того, кто бросился в драку, или −1. Шанс растет с каждой раздачей. */
+export function rollBrawl(v: Visit, rnd: Rng): number {
+  const seat = angrySeat(v);
+  v.rage = seat < 0 ? 0 : v.rage + 1;
+  return seat >= 0 && rnd() * 100 < brawlChance(v.rage) ? seat : -1;
+}
+export interface BrawlResult { win: boolean; hp: number; gold: number }
+/** Чем кончилась драка: hp и gold — сколько герой теряет. */
+export function brawlResult(die: number, payout: number, buyInGold: number, hp: number, maxHp: number): BrawlResult {
+  const B = HOLDEM.brawl;
+  if (die >= B.win) return { win: true, hp: 0, gold: 0 };
+  return { win: false, hp: Math.max(0, Math.min(hp - 1, Math.round(maxHp * B.hp))), gold: Math.round(Math.max(0, payout - buyInGold) * B.profit) };
 }
 
 // ---------- ИИ ----------

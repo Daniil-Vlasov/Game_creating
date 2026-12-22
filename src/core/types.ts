@@ -398,6 +398,7 @@ export interface EconomyDef {
     weights: Record<string, number>;
     rareFromAct: number;
     rareChance: number;
+    rerollWeights: Record<string, number>;
     rerollBase: number;
     rerollStep: number;
   };

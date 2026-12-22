@@ -225,7 +225,7 @@ export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
 
 // ---------------------------------------------------------------- незаконченный забег
 
-export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter';
+export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker';
 
 interface RunSave {
   v: number;
@@ -243,10 +243,10 @@ let screen: RunScreen | null = null;
 
 type SavedCard = { kind: 'spell'; id: string } | Exclude<PackCard, { kind: 'spell' }>;
 
-/** Записать забег. patch — поля, которые в сохранении должны быть не такими, как сейчас (покер: фишки — уже золотом). */
-export function saveRun(where: RunScreen, battle?: Battle, patch: Partial<GameState> = {}): void {
+/** Записать забег. */
+export function saveRun(where: RunScreen, battle?: Battle): void {
   screen = where;
-  const { spells, packs, offer, runTrackPlays, resume: _r, ...rest } = { ...game, ...patch } as GameState;
+  const { spells, packs, offer, runTrackPlays, resume: _r, ...rest } = { ...game } as GameState;
   const state = {
     ...rest, spells: spells.map((s) => s.id), packs: packs.map((p) => p?.id ?? null), runTrackPlays: [...runTrackPlays],
     offer: offer && { pack: offer.pack.id, cards: offer.cards.map((c): SavedCard => (c.kind === 'spell' ? { kind: 'spell', id: c.spell.id } : c)) },
