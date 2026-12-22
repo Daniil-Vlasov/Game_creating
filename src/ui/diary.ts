@@ -17,7 +17,7 @@ type Add = <T extends Phaser.GameObjects.GameObject>(o: T) => T;
 
 const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const signed = (n: number): string => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '0');
-export const enemyName = (id: string | null): string => ENEMIES.find((e) => e.id === id)?.name ?? '—';
+export const enemyName = (id: string | null): string => ENEMIES.find((e) => e.id === id)?.name ?? '-';
 const date = (at: number): string => {
   const d = new Date(at), p = (n: number): string => String(n).padStart(2, '0');
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${p(d.getFullYear() % 100)}`;
@@ -150,7 +150,7 @@ export function openDiary(scene: Phaser.Scene): void {
     y = pageHead(scene, add, PAGE.rx, PAGE.y, D.dice) + 6;
     for (const [i, k] of ['die-1', 'die-6'].entries()) if (scene.textures.exists(k)) add(scene.add.image(PAGE.rx + PAGE.w / 2 + (i * 2 - 1) * 22, y + 10, k).setScale(1.5));
     y += 34;
-    for (const [l, v] of [[D.rolls, num(K.rolls)], [D.avg, K.rolls ? (K.sum / K.rolls).toFixed(1).replace('.', ',') : '—'], [D.six, num(K.six)], [D.one, num(K.one)]]) y = line(add, PAGE.rx, y, l, v) + 4;
+    for (const [l, v] of [[D.rolls, num(K.rolls)], [D.avg, K.rolls ? (K.sum / K.rolls).toFixed(1).replace('.', ',') : '-'], [D.six, num(K.six)], [D.one, num(K.one)]]) y = line(add, PAGE.rx, y, l, v) + 4;
   };
 
   const runs = (p: number, add: Add): void => {

@@ -1303,6 +1303,26 @@ export class BattleScene extends Phaser.Scene {
     this.texts.float(this.hero.x, this.hero.y - 74 - dy, text, color, size);
   }
 
+  /** Враг наложил на героя состояние: имя кровью над головой дрожит, с букв срываются капли, герой темнеет красным. */
+  private async bloodName(text: string): Promise<void> {
+    const x = this.hero.x, y = this.hero.y - 152;
+    const t = txt(this, x, y, text, FS.title, '#d01424').setStroke('#1a0004', 4).setDepth(200).setAlpha(0);
+    const tint = this.hero.tintTopLeft;
+    this.hero.setTint(0xff6070);
+    this.tweens.add({ targets: t, alpha: 1, duration: 90 });
+    const shake = this.time.addEvent({ delay: 34, loop: true, callback: () => t.setPosition(x + Phaser.Math.Between(-2, 2), y + Phaser.Math.Between(-1, 1)) });
+    for (let i = 0; i < 9; i++) {
+      const dx = Phaser.Math.Between(-t.width / 2 + 4, t.width / 2 - 4), h = Phaser.Math.Between(3, 7);
+      const drop = this.add.rectangle(x + dx, y + 8, 2, h, i % 3 ? 0xb0101c : 0x7a0812).setDepth(199);
+      this.tweens.add({ targets: drop, y: y + 8 + Phaser.Math.Between(26, 52), alpha: { from: 1, to: 0 }, delay: 120 + i * 60, duration: 520, ease: 'Quad.easeIn', onComplete: () => drop.destroy() });
+    }
+    await this.wait(620);
+    this.hero.setTint(tint);
+    shake.remove();
+    t.setPosition(x, y);
+    this.tweens.add({ targets: t, alpha: 0, delay: 260, duration: 380, onComplete: () => t.destroy() });
+  }
+
   private async playEvent(ev: BEvent): Promise<void> {
     const b = this.b;
     switch (ev.k) {
@@ -1416,7 +1436,7 @@ export class BattleScene extends Phaser.Scene {
         this.syncHand();
         Sound.curseRune();
         this.texts.float(W / 2, HAND_Y - 60, STR.cursedRune, CURSE_COLOR, 16);
-        await this.wait(260);
+        await this.bloodName(STR.curse);
         break;
       case 'enemy':
         await this.playEnemyEvent(ev.ev);
@@ -1451,13 +1471,12 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(300);
         break;
       case 'silence':
-        this.heroFloat(statusName('silence'), CURSE_COLOR, 8);
-        await this.wait(200);
+        await this.bloodName(statusName('silence'));
         break;
       case 'drain':
         this.heroFloat(fmt(STR.v2.drainedNote, { v: ev.energy }), ENERGY_COLOR, 8);
         this.updateHeroUi();
-        await this.wait(200);
+        await this.bloodName(statusName('drained'));
         break;
       case 'phaseChange':
         await this.phaseBanner(ev.ev);

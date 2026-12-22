@@ -11,7 +11,7 @@ import { fullRect } from './viewport';
 import { FS, H, W, button, panel, rarityChip, txt } from './widgets';
 
 /** shop — лавка, bag — сумка на прогулке (продажа по цене лавки), battle — бой (продажи нет). */
-export type ItemMode = 'shop' | 'bag' | 'battle';
+export type ItemMode = 'shop' | 'bag' | 'battle' | 'look';
 
 const canSell = (m: ItemMode): boolean => m === 'shop' || m === 'bag';
 
@@ -125,6 +125,7 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
     opts.onSell?.();
   });
   if (!canSell(opts.mode) || !opts.onSell) sell.setEnabled(false);
+  if (opts.mode === 'look') sell.setVisible(false);
   const move = button(scene, cx + 39, by, 108, 28, STR.itemMove, () => {
     close();
     opts.onMove?.();

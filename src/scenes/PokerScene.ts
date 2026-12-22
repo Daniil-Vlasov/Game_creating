@@ -141,9 +141,9 @@ export class PokerScene extends Phaser.Scene {
     this.potIcon = this.add.container(0, 238, [
       this.add.image(-8, 3, 'icon-chipBlue').setScale(2), this.add.image(8, 3, 'icon-chipGreen').setScale(2), this.add.image(0, -4, 'icon-chip').setScale(2),
     ]).setDepth(10).setVisible(false);
-    this.potText = label(W / 2, 238, '#ffd860', [0.5, 0]).setLineSpacing(4);
-    // низ строки фиксирован (y 274): лишние строки («… встаёт из-за стола») растут вверх, а не на карты героя
-    this.status = label(W / 2, 267, '#ffe8a0', [0.5, 1]);
+    this.potText = label(W / 2, 235, '#ffd860', [0.5, 0]).setLineSpacing(4);
+    // низ строки фиксирован (y 271): лишние строки («… встаёт из-за стола») растут вверх, а не на карты героя
+    this.status = label(W / 2, 271, '#ffe8a0', [0.5, 1]);
     this.add.existing(pin(this, button(this, 576, 300, 112, 26, P.combos, () => openPokerHelpOverlay(this)).setDepth(20), 'right', 64));
 
     this.skip = fullRect(this, 0, 0.001).setDepth(30).setInteractive().setVisible(false);
@@ -290,6 +290,9 @@ export class PokerScene extends Phaser.Scene {
 
   private panelText(lines: string[]): void {
     this.layer?.destroy();
+    this.status.setText('');
+    this.potText.setText('');
+    this.potIcon.setVisible(false);
     const layer = this.add.container(0, 0).setDepth(15);
     const text = lines.filter(Boolean).join('\n');
     const t = txt(this, W / 2, 250, text, FS.body, uiPalette(game.darkness).text).setWordWrapWidth(400).setLineSpacing(6);
@@ -548,6 +551,7 @@ export class PokerScene extends Phaser.Scene {
   private showPots(h: HandState): void {
     if (h.pots.length <= 1) return;
     const lines = h.pots.map((pt, k) => pt.refund ? fmt(P.refund, { n: pt.amount }) : k === 0 ? fmt(P.pot, { n: pt.amount }) : fmt(P.sidePot, { k, n: pt.amount }));
+    this.status.setText('');
     this.potText.setText(lines.join('\n'));
     this.potIcon.setX(W / 2 - this.potText.width / 2 - 22);
   }
@@ -575,6 +579,8 @@ export class PokerScene extends Phaser.Scene {
       if (ev.amount % ev.winners.length) line += `\n${fmt(P.oddChip, { name: names[0] })}`;
     } else if (h.showdown) line = fmt(P.winsHand, { name: names[0], n: ev.amount, h: handName(best7([...h.players[ev.winners[0]].hole, ...h.board])) });
     else line = fmt(P.wins, { name: names[0], n: ev.amount });
+    this.potText.setText(''); // банк роздан: строка победителя стоит на его месте одна
+    this.potIcon.setVisible(false);
     this.status.setText(line);
     const heroWon = ev.winners.includes(0);
     if (ev.refund) Sound.chips();

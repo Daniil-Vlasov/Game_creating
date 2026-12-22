@@ -8,6 +8,7 @@ import { noteSeen } from '../core/save';
 import type { ElementId, PackCard, PackOffer, Phase, Rarity } from '../core/types';
 import { SparkFx } from './sparkFx';
 import { addRarityGlow, playPackOpen } from '../visual/packFx';
+import { openLook } from './deckOverlay';
 import { recipeOf } from './reactionsOverlay';
 import { cardView, decorateCard, spellView } from './views';
 import { FS, H, W, button, floatText, panel, rarityChip, txt } from './widgets';
@@ -123,13 +124,22 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     }
     close();
   }).setVisible(false);
-  root.add([takeBtn, skipBtn]);
+  // глаз: заглянуть в свои руны и артефакты, не закрывая пак
+  const eye = scene.add.container(W / 2 - 46, 338, [
+    scene.add.rectangle(0, 0, 40, 30, 0x0a0610, 0.55).setStrokeStyle(1, 0xe8d8b0, 0.7),
+    scene.add.image(0, 0, 'icon-eye').setScale(2.5),
+  ]).setAlpha(0.65).setVisible(false);
+  const eyeZone = tapZone(scene, W / 2 - 46, 338, 46, 34, () => { Sound.click(); openLook(scene); });
+  eyeZone.setVisible(false);
+  root.add([takeBtn, skipBtn, eye, eyeZone]);
 
   const zones: Phaser.GameObjects.Zone[] = [];
   /** Прокачка мастерства из пака: карты уходят, над окном разворачивается свиток (как у костра), касание — ×3. */
   const playScroll = (c: Extract<PackCard, { kind: 'mastery' }>) => {
     takeBtn.setVisible(false);
     skipBtn.setVisible(false);
+    eye.setVisible(false);
+    eyeZone.destroy();
     zones.forEach((z) => z.destroy());
     cards.forEach((k) => { k.face.setVisible(false); k.glow.setVisible(false); k.back.setVisible(false); });
     hint.setText(STR.tapToSpeedUp);
@@ -172,14 +182,12 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     hint.setText(fmt(E.packPick, { m: offer.pack.pick, n }));
     takeBtn.setVisible(true);
     skipBtn.setVisible(true);
+    eye.setVisible(true);
+    eyeZone.setVisible(true);
     cards.forEach((k, i) => {
       const z = tapZone(scene, k.x, cy, cw, ch, () => {
         selected = i;
         frames.forEach((f, j) => f.setStrokeStyle(j === i ? 3 : 2, j === i ? 0xffd860 : cards[j].rc).setFillStyle(j === i ? shade(ui.panel, -0.12) : ui.panel, 1));
-        // коротко — на карте, точные цифры — у выбранной
-        cards.forEach((o, j) => {
-          if (o.c.kind === 'spell') (o.face.getByName('desc') as Phaser.GameObjects.Text).setText(j === i ? o.c.spell.full : o.c.spell.desc);
-        });
         takeBtn.setEnabled(true);
         Sound.click();
       });
@@ -262,7 +270,7 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
       rarityChip(scene, x, top + 12, s.rarity),
       spellView(scene, x, top + 62, s).setScale(2),
       txt(scene, x, top + 115, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
-      txt(scene, x, top + 129, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap).setName('desc'),
+      txt(scene, x, top + 129, s.full, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
     );
   } else if (c.kind === 'mastery') {
     out.push(...masteryCard(scene, c, x, cy, cw));

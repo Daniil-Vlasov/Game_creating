@@ -88,6 +88,7 @@ export function openGlossary(scene: Phaser.Scene): void {
     });
   };
 
+  const stText = (s: { id: string; desc: string }): string => (G.statusText as Record<string, string>)[s.id] ?? s.desc;
   const statuses = (_p: number, add: Add): void => {
     const row = (x: number, y: number, icon: string, name: string, desc: string): number => {
       add(scene.add.image(x + 9, y + 14, `icon-${STATUS_ICON[icon] ?? icon}`).setScale(1.5));
@@ -95,21 +96,26 @@ export function openGlossary(scene: Phaser.Scene): void {
       return Math.max(y + 26, para(add, x + 26, y1, desc, INK.dim, PAGE.w - 26)) + 6;
     };
     let y = pageHead(scene, add, PAGE.lx, PAGE.y, G.debuffs);
-    for (const s of STATUSES.filter((x) => x.on === 'enemy')) y = row(PAGE.lx, y, s.icon, s.name, s.desc);
+    for (const s of STATUSES.filter((x) => x.on === 'enemy')) y = row(PAGE.lx, y, s.icon, s.name, stText(s));
     y = pageHead(scene, add, PAGE.rx, PAGE.y, G.buffs);
-    for (const s of STATUSES.filter((x) => x.on === 'hero')) y = row(PAGE.rx, y, s.icon, s.name, s.desc);
+    for (const s of STATUSES.filter((x) => x.on === 'hero')) y = row(PAGE.rx, y, s.icon, s.name, stText(s));
   };
 
   const traits = (_p: number, add: Add): void => {
     let y = pageHead(scene, add, PAGE.lx, PAGE.y, G.traits);
     for (const t of TRAITS) { y = para(add, PAGE.lx, y, t.name, INK.red); y = para(add, PAGE.lx, y, t.desc, INK.main) + 8; }
-    // намерения: значок над врагом и что он значит
-    y = pageHead(scene, add, PAGE.rx, PAGE.y, G.intents) + 4;
+  };
+
+  /** Намерения: значок над врагом и что он сделает, по пять на лист. */
+  const intents = (_p: number, add: Add): void => {
+    const top = pageHead(scene, add, PAGE.lx, PAGE.y, G.intents);
+    let y = top;
     Object.entries(STR.intents).forEach(([id, it], i) => {
-      const x = PAGE.rx + (i % 2) * (PAGE.w / 2), yy = y + Math.floor(i / 2) * 34;
-      if (!scene.textures.exists(`icon-intent-${id}`)) return;
-      add(scene.add.image(x + 10, yy + 8, `icon-intent-${id}`).setScale(2));
-      add(txt(scene, x + 26, yy + 8, it.name, FS.body, INK.main, [0, 0.5]).setWordWrapWidth(PAGE.w / 2 - 28).setAlign('left'));
+      if (i === 5) y = top;
+      const x = i < 5 ? PAGE.lx : PAGE.rx;
+      if (scene.textures.exists(`icon-intent-${id}`)) add(scene.add.image(x + 11, y + 15, `icon-intent-${id}`).setScale(2));
+      const y1 = para(add, x + 30, y, it.name, INK.red, PAGE.w - 30);
+      y = para(add, x + 30, y1, (G.intentText as Record<string, string>)[id] ?? '', INK.main, PAGE.w - 30) + 6;
     });
   };
 
@@ -146,7 +152,7 @@ export function openGlossary(scene: Phaser.Scene): void {
   openSpread(scene, G.title, [
     { label: G.tabs.rules, pages: () => 2, render: (p, add) => (p === 0 ? rules(p, add) : lantern(p, add)) },
     { label: G.tabs.reactions, pages: () => 1, render: reactions },
-    { label: G.tabs.statuses, pages: () => 2, render: (p, add) => (p === 0 ? statuses(p, add) : traits(p, add)) },
+    { label: G.tabs.statuses, pages: () => 3, render: (p, add) => [statuses, intents, traits][p](p, add) },
     { label: G.tabs.artifacts, pages: () => Math.ceil(ARTS.length / PER), render: artifacts },
   ]);
 }

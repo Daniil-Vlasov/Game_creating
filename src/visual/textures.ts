@@ -111,6 +111,8 @@ const ICONS: Record<string, { rows: string[]; colors: Record<string, string> }> 
   bag: { rows: ['..aaaaa..', '.a.....a.', 'aaaaaaaaa', 'abccccbba', 'abbbdbbba', 'aaaadaaaa', 'abbbbbbba', 'abbbbbbca', '.aaaaaaa.'], colors: { a: '#3a2210', b: '#a86a34', c: '#d89a58', d: '#f0c040' } },
   // «Моя колода» на прогулке (v0.10.1): стопка рун — верхняя с огоньком, край второй виден справа снизу
   deck: { rows: ['aaaaaa...', 'abbbba...', 'abcbbaaa.', 'abccbada.', 'abcdbada.', 'abccbada.', 'abbbbada.', 'aaaaaada.', '..aaaaaa.'], colors: { a: '#c8cce0', b: '#3a3040', c: '#f08030', d: '#7a80a0' } },
+  // реакции рун: четыре стихии вокруг искры
+  reactions: { rows: ['...fff...', '..fffff..', '...fff...', 'ww..s..aa', 'www.s.aaa', 'ww..s..aa', '...eee...', '..eeeee..', '...eee...'], colors: { f: '#f07a30', w: '#4a9ae0', a: '#d8e4f0', e: '#8ab04a', s: '#ffe070' } },
   // фонарь возрождения (v0.10.4): горит и тлеет
   lantern: { rows: ['...aaa...', '..a...a..', '..aaaaa..', '.abbbbba.', '.abcdcba.', '.abdddba.', '.abcdcba.', '.aaaaaaa.', '..aaaaa..'], colors: { a: '#c9962a', b: '#f08a28', c: '#ffd860', d: '#fffbe0' } },
   'lantern-off': { rows: ['...aaa...', '..a...a..', '..aaaaa..', '.abbbbba.', '.abbbbba.', '.abbbbba.', '.abbcbba.', '.aaaaaaa.', '..aaaaa..'], colors: { a: '#7a6a50', b: '#2a2230', c: '#c84a20' } },

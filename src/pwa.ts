@@ -153,7 +153,7 @@ function installScreenDiagnostics(): void {
       box.textContent = [
         `окно ${window.innerWidth}×${window.innerHeight} css, DPR ${window.devicePixelRatio}`,
         `экран ${screen.width}×${screen.height} css (физ. ${Math.round(screen.width * devicePixelRatio)}×${Math.round(screen.height * devicePixelRatio)})`,
-        `visualViewport ${vv ? `${Math.round(vv.width)}×${Math.round(vv.height)} +${Math.round(vv.offsetTop)}` : '—'}`,
+        `visualViewport ${vv ? `${Math.round(vv.width)}×${Math.round(vv.height)} +${Math.round(vv.offsetTop)}` : '-'}`,
         `режим ${mode}, fullscreen API ${isFullscreen() ? 'да' : 'нет'}`,
         `safe-area T${cs.paddingTop} R${cs.paddingRight} B${cs.paddingBottom} L${cs.paddingLeft}`,
       ].join('\n');

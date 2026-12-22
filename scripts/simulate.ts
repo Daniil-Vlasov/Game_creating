@@ -1107,7 +1107,7 @@ if (opt.brief === 'true') {
 } else {
   const lines: string[] = [];
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { version: string };
-  lines.push(`# Отчёт по балансу — «Тропа Рун» v${pkg.version}`, '');
+  lines.push(`# Отчёт по балансу — «Оставь фонарь» v${pkg.version}`, '');
   lines.push(`Дата: ${new Date().toISOString().slice(0, 10)} · забегов на политику: ${RUNS} · сид: ${SEED} · aggr: ${AGGR}${sets.length ? ` · подмены: \`${sets.join(' ')}\`` : ''}${BANNED.length ? ` · без заклинаний: ${BANNED.join(', ')}` : ''} · время: ${elapsed} с`, '');
   lines.push('Сгенерировано `npm run sim -- --runs ' + RUNS + ' --policy ' + policyArg + ' --seed ' + SEED + ' --report docs/balance-report.md`. Логика — `src/core/*`, данные — `src/data/*` (без Phaser).', '');
   lines.push('## 1. Сводка', '', ...SUMMARY_HEAD, ...results.map(summaryRow), '');

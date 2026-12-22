@@ -11,16 +11,14 @@ import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
-import { fullRect, pinCorner, screenCenterX } from '../ui/viewport';
+import { openReactionsOverlay } from '../ui/reactionsOverlay';
+import { fullRect, pinCorner } from '../ui/viewport';
 import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { openDeck } from '../ui/deckOverlay';
 import { FS, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
 
-/**
- * Сколько мира после развилки до выбранной точки (≈ 2 с ходьбы). Путь сегмента:
- * старт x=60 → развилка (segmentLength − 70) → точка (+AFTER_FORK) = segmentLength − 130 + AFTER_FORK ≈ 700 px ≈ 7 с.
- */
-const AFTER_FORK = 200;
+/** Мир справа от места: герой дошёл — место стоит посередине экрана. */
+const AFTER_PLACE = 260;
 const HERO_SPEED = 0.1; // px/мс
 /** Растворение прежнего места при входе в новое (мс). */
 const PLACE_FADE = { delay: 350, duration: 1400 };
@@ -34,23 +32,26 @@ const FORK_CARD_H = 132;
  */
 const BAG_DX = 48;
 const DECK_DX = 77;
-/** Касание выше этой линии (верхняя полоса) не двигает героя. */
-const BAR_BOTTOM = 26;
+const REACT_DX = 106;
+/** Окна верхней полосы: ниже самой полосы (900). */
+const OVERLAY_DEPTH = 800;
 
 type PoiKind = keyof typeof ROUTE_CFG.poi;
 
 /**
- * Прогулка по тропе с параллаксом. Удержание пальца в правой половине экрана — идти вперёд,
- * в левой — назад. Если впереди развилка — в конце сегмента выбор из 2–3 точек (касанием),
- * затем короткий отрезок к выбранной точке.
+ * Прогулка по тропе с параллаксом (владелец, плейтест v0.10, п. 14): место видно сразу, касание — герой идёт
+ * к нему, второе касание — вход. У развилки второе касание открывает карточки; выбор карточки сразу загружает место.
  */
 export class WalkScene extends Phaser.Scene {
   private hero!: Phaser.GameObjects.Image;
   private layers!: ReturnType<typeof backdrop>;
   private shade!: Phaser.GameObjects.Rectangle;
   private poiX = 0;
+  private walking = false;
+  private fork = false;
+  private mark!: Phaser.GameObjects.Container;
+  private hint!: Phaser.GameObjects.Text;
   private stopX = 0;
-  private forkX = -1;
   private walkTime = 0;
   private arrived = false;
   private forkOpen = false;
@@ -79,6 +80,7 @@ export class WalkScene extends Phaser.Scene {
     this.battlePreload = null;
     this.overlay = null;
     this.walkTime = 0;
+    this.walking = false;
     saveRun('Walk');
     this.cameras.main.fadeIn(300);
     this.dStart = game.darknessAt(game.node - 1);
@@ -95,12 +97,10 @@ export class WalkScene extends Phaser.Scene {
 
     const fork = game.needsChoice;
     if (!fork && game.choice < 0) game.choose(game.options[0]);
-    const len = ROUTE_CFG.segmentLength;
-    this.forkX = fork ? len - 70 : -1;
-    // без развилки путь той же длины (≈ 7 с), просто без остановки на выбор
-    this.poiX = len - 70 + AFTER_FORK;
-    this.stopX = fork ? this.forkX : this.poiX;
-    const worldW = this.poiX + 70;
+    this.fork = fork;
+    this.poiX = ROUTE_CFG.segmentLength;
+    this.stopX = this.poiX - 62;
+    const worldW = this.poiX + AFTER_PLACE;
 
     const groundY = 300;
     this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: this.place });
@@ -120,8 +120,9 @@ export class WalkScene extends Phaser.Scene {
 
     if (fork) {
       // Указатель развилки на обочине
-      const sign = this.add.image(this.forkX + 44, 352, 'poi-sign').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.tEnd));
+      const sign = this.add.image(this.poiX, 352, 'poi-sign').setOrigin(0.5, 1).setScale(3).setTint(ambientTint(this.tEnd));
       txt(this, sign.x, 352 - sign.displayHeight - 12, STR.forkTitle, FS.body, '#fff4d0').setStroke('#000000', 2);
+      this.placeZone(sign.displayHeight);
     } else this.buildPoi(game.current);
 
     this.lantern = lanternGlow(this, 60, 330, 1.6, 0.35 + this.dStart * 0.4);
@@ -133,8 +134,7 @@ export class WalkScene extends Phaser.Scene {
     const depth = fmt(STR.routeDepth, { n: game.node + 1, t: game.routeLength });
     const refreshBar = topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
     this.barButtons(refreshBar);
-    const hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
-    this.tweens.add({ targets: hint, alpha: 0, delay: 3500, duration: 800 });
+    this.hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
     if (newPlace) {
       // Подпись нового места
       const cap = txt(this, W / 2, 96, ROUTE_PLACES.names[this.place] ?? '', FS.title, '#fff4d0').setStroke('#000000', 3).setScrollFactor(0).setAlpha(0);
@@ -171,18 +171,37 @@ export class WalkScene extends Phaser.Scene {
     this.tweens.add({ targets: poiGlow, alpha: 0.3, scale: 2.7, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const name = node.type === 'event' ? ROUTE_CFG.poi.event.name : this.nodeName(node);
     txt(this, this.poiX, 352 - poiImg.displayHeight - 12, name, FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.placeZone(poiImg.displayHeight);
+  }
+
+  /** Касание места: сначала герой идёт к нему, потом — вход. Стрелка над местом зовёт коснуться. */
+  private placeZone(h: number): void {
+    const y = 352 - h - 34;
+    this.mark = this.add.container(this.poiX, y, [this.add.triangle(0, 0, 0, 0, 16, 0, 8, 10, 0xffd860).setStrokeStyle(2, 0x1a0c10)]);
+    this.tweens.add({ targets: this.mark, y: y + 6, duration: 480, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const z = this.add.zone(this.poiX, 352 - (h + 40) / 2 + 10, 150, h + 80).setInteractive({ useHandCursor: true });
+    let down = false;
+    z.on('pointerdown', () => { down = true; });
+    z.on('pointerout', () => { down = false; });
+    z.on('pointerup', () => {
+      if (!down) return;
+      down = false;
+      if (this.arrived || this.forkOpen || this.overlay?.open || dialogOpen()) return;
+      if (this.hero.x < this.stopX - 1) {
+        if (this.walking) return;
+        this.walking = true;
+        this.mark.setVisible(false);
+        this.hint.setVisible(false);
+        Sound.click();
+      } else if (this.fork) this.openFork();
+      else { Sound.click(); this.arrive(); }
+    });
   }
 
   update(_t: number, dt: number): void {
     if (this.arrived) return;
-    const p = this.input.activePointer;
-    let dir = 0;
-    if (p.isDown && !dialogOpen() && !this.forkOpen && !this.overlay?.open && this.cameras.main.getWorldPoint(p.x, p.y).y > BAR_BOTTOM) {
-      dir = p.x > screenCenterX() ? 1 : -1;
-    }
-    if (dir !== 0) {
-      this.hero.x = Phaser.Math.Clamp(this.hero.x + dir * HERO_SPEED * dt, 30, this.stopX);
-      this.hero.setFlipX(dir < 0);
+    if (this.walking) {
+      this.hero.x = Math.min(this.hero.x + HERO_SPEED * dt, this.stopX);
       this.walkTime += dt;
       const frame = Math.floor(this.walkTime / 160) % 2;
       if (this.hero.texture.key !== `hero-${frame}`) {
@@ -199,13 +218,14 @@ export class WalkScene extends Phaser.Scene {
     this.layers.update(this.cameras.main.scrollX, this.time.now);
     this.oldLayers?.update(this.cameras.main.scrollX, this.time.now);
     this.lantern.setPosition(this.hero.x + (this.hero.flipX ? -14 : 14), this.hero.y - 16);
-    const frac = this.hero.x / this.poiX;
+    const frac = this.hero.x / this.stopX;
     this.progressFill.width = Math.max(1, 298 * frac);
     this.shade.fillAlpha = Math.max(0, (this.dEnd - this.dStart) * 0.5 * frac);
 
-    if (this.hero.x >= this.stopX - 1) {
-      if (this.stopX === this.forkX && !this.forkOpen) this.openFork();
-      else if (this.stopX === this.poiX) this.arrive();
+    if (this.walking && this.hero.x >= this.stopX - 1) {
+      this.walking = false;
+      this.mark.setVisible(true);
+      this.hint.setText(STR.walkAgain).setVisible(true);
     }
   }
 
@@ -242,9 +262,14 @@ export class WalkScene extends Phaser.Scene {
     };
     const bag = make(BAG_DX, 'icon-bag', () => openBag(this, { onGold: refreshBar }));
     const deck = make(DECK_DX, 'icon-deck', () => openDeck(this));
+    const react = make(REACT_DX, 'icon-reactions', () => {
+      let open = true;
+      const layer = openReactionsOverlay(this, () => { open = false; }, OVERLAY_DEPTH);
+      return { close: () => { open = false; layer.destroy(); }, get open() { return open; } };
+    });
     // прямоугольник для углового отступа — до правого края значка звука (W − 5): сдвиг тот же, что у звука
     pinCorner(this, bag.icon, 'right', BAG_DX, 'top', null, { l: -9, r: BAG_DX - 5, t: -9, b: 9 }, 'x',
-      [{ obj: bag.hit, dx: BAG_DX }, { obj: deck.icon, dx: DECK_DX }, { obj: deck.hit, dx: DECK_DX }]);
+      [{ obj: bag.hit, dx: BAG_DX }, { obj: deck.icon, dx: DECK_DX }, { obj: deck.hit, dx: DECK_DX }, { obj: react.icon, dx: REACT_DX }, { obj: react.hit, dx: REACT_DX }]);
   }
 
   /** Прокрутка камеры за героем (как прежний startFollow: lerp 0.15, смещение 80, границы мира, целые px). */
@@ -258,6 +283,7 @@ export class WalkScene extends Phaser.Scene {
   /** Развилка: 2–3 таблички следующих точек, выбор касанием (pointerdown → pointerup на той же). */
   private openFork(): void {
     this.forkOpen = true;
+    Sound.click();
     this.hero.setTexture('hero-0').setFlipX(false);
     this.hero.y = 352;
     const opts = game.options;
@@ -311,9 +337,7 @@ export class WalkScene extends Phaser.Scene {
     game.choose(idx);
     touchRun();
     layer.destroy();
-    this.buildPoi(game.current);
-    this.stopX = this.poiX;
-    this.forkOpen = false; // дальше — короткий отрезок пути к выбранной точке
+    this.arrive(); // выбор сделан — место загружается сразу
   }
 
   private arrive(): void {

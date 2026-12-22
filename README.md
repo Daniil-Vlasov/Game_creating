@@ -1,4 +1,4 @@
-# Тропа Рун
+# Оставь фонарь
 
 ## ▶ [ИГРАТЬ — daniil-vlasov.github.io/Game_creating](https://daniil-vlasov.github.io/Game_creating/)
 

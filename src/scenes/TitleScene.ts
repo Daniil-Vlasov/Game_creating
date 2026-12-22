@@ -42,8 +42,7 @@ export class TitleScene extends Phaser.Scene {
     const D = this.camp.top;
     const title = txt(this, 0, 46, STR.title, FS.huge, '#ffe9b8').setStroke('#1a0c10', 5).setDepth(D);
     const sub = txt(this, 0, 76, STR.subtitle, FS.body, '#d8c8e0').setStroke('#0c0818', 3).setDepth(D);
-    pin(this, title, 'left', COL_X);
-    pin(this, sub, 'left', COL_X);
+    for (const t of [title, sub]) pin(this, t.setOrigin(0, 0.5), 'left', COL_X - BTN_W / 2); // по левому краю кнопок: имя шире колонки
     this.menu = this.add.container(0, 0).setDepth(D);
     pin(this, this.menu, 'left', COL_X);
     this.renderMenu();
@@ -74,9 +73,11 @@ export class TitleScene extends Phaser.Scene {
     // Звуки ночи: браузер пускает звук только после первого касания
     const wake = (): void => this.wake();
     this.input.on('pointerup', wake);
-    if (Sound.ready) this.wake();
+    this.wake(); // приложение с главного экрана браузер пускает со звуком сразу; на сайте звук начнется с первым касанием
+    this.input.on('pointerdown', wake);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.input.off('pointerup', wake);
+      this.input.off('pointerdown', wake);
       Sound.forestStop();
       Sound.campfireStop();
       off();

@@ -6,6 +6,7 @@ import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { ElementId, Phase, ReactionDef } from '../core/types';
 import { uiPalette } from '../visual/palette';
+import { fixToScreen } from './itemWindow';
 import { fullRect } from './viewport';
 import { FS, H, W, button, panel, txt } from './widgets';
 
@@ -76,10 +77,10 @@ function modalPanel(scene: Phaser.Scene, x: number, y: number, w: number, h: num
  * Справочник реакций: по 4 на странице (значок и имя → рецепт → что делает в Атаке и в Защите одной строкой);
  * кнопки «Назад / Закрыть / Далее» (цели ≥ 24 px), закрытие и касанием вне окна.
  */
-export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void): Phaser.GameObjects.Container {
+export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void, depth = 300): Phaser.GameObjects.Container {
   const ui = uiPalette(game.darkness);
   const ink = PHASE_INK[ui.style === 'light' ? 'light' : 'dark'];
-  const layer = scene.add.container(0, 0).setDepth(300);
+  const layer = scene.add.container(0, 0).setDepth(depth);
   let closed = false;
   const closeAll = () => {
     if (closed) return;
@@ -129,6 +130,7 @@ export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void):
   const close = button(scene, W / 2, 366, 132, 28, STR.v2.reactionsClose, closeAll);
   layer.add([prev, next, close]);
   render();
+  fixToScreen(layer); // прогулка: камера прокручена
   layer.setAlpha(0);
   scene.tweens.add({ targets: layer, alpha: 1, duration: 140 });
   return layer;
