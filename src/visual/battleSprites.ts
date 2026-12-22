@@ -30,15 +30,16 @@ export function rimRight(r: Raster, y0: number, y1: number, warm: number, k: num
 
 // ------------------------------------------------------------------ герой со спины
 
-/** Герой со спины: капюшон, наплечная пелерина, плащ, красный шарф, фонарь в правой руке. 36×46 (+обводка). */
-export function heroBack(): SpriteArt {
+/** lit = false — фонарь пуст: тёмное стекло, красный уголёк, тёплого отсвета на плаще нет.
+ * Герой со спины: капюшон, наплечная пелерина, плащ, красный шарф, фонарь в правой руке. 36×46 (+обводка). */
+export function heroBack(lit = true): SpriteArt {
   const r = new Raster(36, 46);
   // плащ и пелерина — бирюзовые, блики холодные (иначе тёплый свет «сереет» ткань)
   const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a);
   const mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
   const scarf = P(0xb83a3a);
   const leather = P(0x6a4426);
-  const glass = [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] as const;
+  const glass = lit ? [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] as const : [0xc84a20, 0x2a2230, 0x3a2c38, 0x4a3440] as const;
 
   // плащ (низ скрыт краем стола)
   r.poly([[6, 15], [26, 15], [28, 28], [31, 45], [1, 45], [4, 28]], cloak, { round: 0.95 });
@@ -97,12 +98,15 @@ export function heroBack(): SpriteArt {
     }
   }
   r.set(lx + 2, ly + 6, glass[0]);
+  if (!lit) r.set(lx + 2, ly + 5, 0x7a2a1c);
   r.rect(lx, ly + 7, 5, 1, GOLD[2]); r.set(lx, ly + 7, GOLD[3]);
   r.rect(lx + 1, ly + 8, 3, 1, GOLD[0]);
   // тёплый отсвет фонаря на правом боку плаща и капюшона
-  rimRight(r, 4, 13, 0xffb050, 0.35, 12);
-  rimRight(r, 16, 40, 0xffb050, 0.5, 14);
-  return { key: 'hero-back', raster: r.outlined() };
+  if (lit) {
+    rimRight(r, 4, 13, 0xffb050, 0.35, 12);
+    rimRight(r, 16, 40, 0xffb050, 0.5, 14);
+  }
+  return { key: lit ? 'hero-back' : 'hero-back-off', raster: r.outlined() };
 }
 
 // ------------------------------------------------------------------ враги в анфас
@@ -346,7 +350,7 @@ function lich(): Raster {
 
 const ENEMIES: Record<string, () => Raster> = { slime, goblin, wolf, wraith, lich };
 
-/** Все спрайты боя: hero-back и enemy-* (в анфас). */
+/** Все спрайты боя: hero-back, hero-back-off (фонарь пуст) и enemy-* (в анфас). */
 export function battleSprites(): SpriteArt[] {
-  return [heroBack(), ...Object.entries(ENEMIES).map(([id, fn]) => ({ key: `enemy-${id}`, raster: fn().outlined() }))];
+  return [heroBack(), heroBack(false), ...Object.entries(ENEMIES).map(([id, fn]) => ({ key: `enemy-${id}`, raster: fn().outlined() }))];
 }

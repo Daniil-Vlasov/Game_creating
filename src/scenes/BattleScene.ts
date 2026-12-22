@@ -275,7 +275,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyAura = this.add.image(ENEMY_X, ENEMY_Y - 48, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(e.boss ? 0xb040ff : 0xff5050).setScale(2.8).setAlpha(0.16 + d * 0.3);
     this.tweens.add({ targets: this.enemyAura, alpha: this.enemyAura.alpha * 0.6, duration: 1200, yoyo: true, repeat: -1 });
     this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(ENEMY_SCALE).setTint(ambientTint(pd * 0.6));
-    this.hero = this.add.image(HERO_X, HERO_Y, 'hero-back').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(pd * 0.85));
+    this.hero = this.add.image(HERO_X, HERO_Y, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(pd * 0.85));
     this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 1.5, 0.45 + d * 0.4);
     // виньетка неба — по краям видимой области (на телефоне шире 640), низ — у края стола
     const vig = addVignette(this, pd, 5);

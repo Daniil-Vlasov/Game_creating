@@ -52,9 +52,15 @@ export function playRescue(scene: Phaser.Scene, x: number, y: number, boss: bool
   };
   Sound.lanternRescue();
   scene.tweens.add({ targets: dark, fillAlpha: 0.86, duration: 500 });
-  scene.tweens.add({ targets: core, scale: 16, duration: 900, ease: 'Cubic.easeIn' });
-  scene.tweens.add({ targets: wash, fillAlpha: 0.85, duration: 260, delay: 640, yoyo: true, hold: 60 });
-  scene.tweens.add({ targets: core, alpha: 0.35, scale: 9, duration: 900, delay: 960 });
+  // свет растёт из фонаря кольцами мелкого пикселя, искры тянутся вверх — и всё гаснет в тёплой темноте
+  scene.tweens.add({ targets: core, scale: 5, duration: 700, ease: 'Cubic.easeIn' });
+  scene.tweens.add({ targets: wash, fillAlpha: 0.85, duration: 260, delay: 560, yoyo: true, hold: 60 });
+  scene.tweens.add({ targets: core, alpha: 0.6, scale: 2.6, duration: 700, delay: 880 });
+  for (let i = 0; i < 46; i++) {
+    const a = Math.random() * Math.PI * 2, d = 20 + Math.random() * 70;
+    const p = scene.add.image(x + Math.cos(a) * d * 0.4, y + Math.sin(a) * d * 0.3, 'px').setTint(i % 3 ? 0xffc860 : 0xfff2c0).setDepth(D + 2).setAlpha(0);
+    scene.tweens.add({ targets: p, alpha: { from: 1, to: 0 }, x: p.x + Math.cos(a) * d, y: p.y - 60 - Math.random() * 200, duration: 1400 + Math.random() * 1600, delay: 500 + Math.random() * 1500, ease: 'Sine.easeOut' });
+  }
   scene.tweens.add({ targets: say, alpha: 1, duration: 500, delay: 1100, onComplete: () => dark.once('pointerup', finish) });
   scene.time.delayedCall(4600, finish);
 }

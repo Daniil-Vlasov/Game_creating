@@ -72,7 +72,7 @@ export interface SpreadTab { label: string; pages: () => number; render: (page: 
 export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[], onClose?: () => void): void {
   const layer = scene.add.container(0, 0).setDepth(920);
   const close = (): void => { layer.destroy(); onClose?.(); };
-  layer.add(fullRect(scene, 0x05030a, 0.72).setInteractive());
+  layer.add(fullRect(scene, 0x05030a, 0.84).setInteractive());
   layer.add(scene.add.image(W / 2, SPREAD.top + SPREAD.h / 2, paperTexture(scene, SPREAD.w, SPREAD.h)).setScale(2).setInteractive());
   layer.add(txt(scene, W / 2, 12, title, FS.title, '#ffe9b8').setStroke('#1a0c10', 3));
   let tab = 0, page = 0;
@@ -101,8 +101,8 @@ export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[]
     marks.forEach((m, i) => { m.bg.setFillStyle(i === tab ? 0xf3e4bf : 0xa87a44); m.l.setColor(i === tab ? INK.red : '#2a1608'); });
     const n = tabs[tab].pages();
     page = Phaser.Math.Clamp(page, 0, n - 1);
-    prev.setVisible(n > 1).setEnabled(page > 0);
-    next.setVisible(n > 1).setEnabled(page < n - 1);
+    prev.setVisible(page > 0);
+    next.setVisible(page < n - 1);
     num.setText(n > 1 ? fmt(STR.diary.page, { n: page + 1, m: n }) : '');
     tabs[tab].render(page, (o) => { body.add(o); return o; }, render);
   }

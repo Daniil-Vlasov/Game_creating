@@ -1,5 +1,5 @@
 /* v0.10.4: главный экран у костра, глоссарий, дневник, итоги, фонарь, сохранения. Только касания.
- * NODE_PATH=$(npm root -g) node scripts/playtest/v0104.cjs --only=915x412|1280x800 [--dpr=1] [--part=all|menu|save|win]
+ * NODE_PATH=$(npm root -g) node scripts/playtest/v0104.cjs --only=915x412|1280x800 [--dpr=1] [--part=all|menu|save|win|event]
  * Кадры — docs/playtest/v0.10.4/raw/. */
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -95,7 +95,7 @@ const ok = (c, what) => { if (!c) { fails.push(what); console.log(`FAIL ${what}`
     bad = await outside(); ok(!bad.length, `итоги: ${bad.join(' | ') || 'чисто'}`);
   }
 
-  if (part !== 'menu') {
+  if (part !== 'menu' && part !== 'event') {
     if (part === 'win') await load();
     // забег: бой, закрыли игру посреди боя → «Продолжить» → тот же ход
     const battle = async (node) => {
@@ -156,6 +156,30 @@ const ok = (c, what) => { if (!c) { fails.push(what); console.log(`FAIL ${what}`
     await load(); await press('Новый забег'); await shot('18-novyi-zabeg-vopros'); await press('Начать новый'); await scene('Walk');
     ok(await page.evaluate(() => window.__run.node === 0 && window.__save.profile.runHistory[0].end === 'quit'), 'новый забег начат, старый записан');
     }
+  }
+  if (part === 'all' || part === 'event') {
+    // событие: до выбора — то же событие; после исхода и из-за покерного стола — дальше по тропе, золото с фишками
+    if (part === 'event') await load();
+    const enter = async (node) => {
+      await page.evaluate(async (node) => {
+        const data = await import('/src/core/data.ts'); const r = window.__run; r.reset();
+        const n = data.ROUTE_LAYERS.findIndex((l) => l.some((x) => x.id === node)); r.qaStartAt(n); r.gold = 40; r.choose(data.ROUTE_LAYERS[n].findIndex((x) => x.id === node));
+        for (const s of window.__game.scene.getScenes(true)) s.scene.stop(); window.__game.scene.start('Encounter');
+      }, node);
+      await scene('Encounter'); await sleep(1500);
+    };
+    const now = () => page.evaluate(() => [window.__run.node, window.__run.gold, window.__run.current.id]);
+    await enter('tavern'); const a = await now(); await load(); await press('Продолжить'); await scene('Encounter'); await sleep(1200);
+    ok(JSON.stringify(await now()) === JSON.stringify(a), 'событие до выбора — то же'); await shot('19-sobytie');
+    await press('Подсесть к игрокам'); await scene('Poker'); await sleep(1500); await page.evaluate(() => window.__game.scene.getScene('Poker').sit()); await sleep(2500); await shot('20-poker');
+    await load(); await press('Продолжить'); await scene('Walk'); await sleep(900); const c = await now();
+    ok(c[0] === a[0] + 1 && c[1] > 0 && c[1] <= a[1], `из-за стола — дальше по тропе, золото ${a[1]}→${c[1]}`);
+    await enter('tavern'); await page.evaluate(() => { window.__run.hp = 50; });
+    const labels = await page.evaluate(async () => (await import('/src/core/data.ts')).eventById('tavern').options.map((o) => o.label));
+    await press(labels[0]); await sleep(1500); const e = await page.evaluate(() => [window.__run.gold, window.__run.hp]);
+    await load(); await press('Продолжить'); await scene('Walk'); await sleep(900);
+    const f = await page.evaluate(() => [window.__run.gold, window.__run.hp]);
+    ok(JSON.stringify(e) === JSON.stringify(f) && (await now())[0] === a[0] + 1, `«${labels[0]}»: исход сохранён (золото и HP ${f}), тропа дальше`);
   }
   console.log(fails.length ? `ОШИБОК ${fails.length}` : 'чисто');
   await browser.close();

@@ -20,6 +20,7 @@
  *   --joker-power N      каждый джокер с начала забега, N забегов на общих сидах: победы и пройденные бои (--part 0..3 — четверть списка)
  *   --build-power N     каждая сборка: её джокеры (3 случайных) с начала забега, N забегов (--part 0..3)
  *   --big true          крупные Атаки: доля HP врага за удар, множители и из чего сложился каждый (с --brief)
+ *   --lantern true      Фонарь возрождения: заряд копится через забеги подряд, как у игрока (сид общий, порядок важен)
  *   --brief             короткий вывод (одна строка на политику)
  */
 import cardsJson from '../src/data/cards.json';
@@ -39,7 +40,7 @@ import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { optionExpectations, rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
-import { REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
+import { PROGRESS, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
 import { openPackCards } from '../src/core/economy';
 import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
@@ -66,6 +67,8 @@ const RUNS = Number(opt.runs ?? 2000);
 const SEED = Number(opt.seed ?? 1);
 const AGGR = Number(opt.aggr ?? 0.35);
 const FAVOR = opt.favor ?? '';
+/** --lantern: заряд между забегами одной политики. */
+const LAMP = { on: opt.lantern === 'true', points: 0, charged: false, used: 0, wins: 0 };
 /** Мягкое предпочтение реакций (--build-power): игрок со сборкой тянется к «своим» реакциям, но не любой ценой. */
 let LEAN: string[] = [];
 const BUILD_LEAN: Record<string, string[]> = { pyre: ['magma'], fog: ['steam'], storm: ['storm'], bulwark: ['sandwall'], spring: ['spring'], gold: ['pure'] };
@@ -727,6 +730,7 @@ function runOnce(p: Policy, S: Stats): void {
   let repeated = false;
   let deathAt: string | null = null;
   let hadElem = false;
+  let saved = false;
   const noteSpells = () => st.spells.forEach((s) => { everSpells.add(s.id); if ((s as SpellDef & { element?: string }).element) hadElem = true; });
 
   for (let layer = 0; layer < st.routeLength; layer++) {
@@ -756,10 +760,21 @@ function runOnce(p: Policy, S: Stats): void {
       const spellsNow = st.spells.map((s) => s.id);
       const out = battle(st, p, S);
       S.battles.push({ enemy: def.id, layer, turns: out.turns, heroDmg: out.heroDmg, won: out.won, hpBefore, spells: spellsNow.length, maxHit: out.maxHit, oneShotKill: out.won && out.turns === 1 });
+      if (!out.won && LAMP.charged) {
+        LAMP.charged = false; LAMP.used++; saved = true;
+        const last = st.isLastNode;
+        st.rescue(); // тропа идёт дальше, у Лича — бой заново
+        if (last) layer--;
+        continue;
+      }
       if (!out.won) { deathAt = `${layer}:${def.id}`; S.battleDeaths++; break; }
       if (def.boss) {
         S.lichWins++;
         spellsNow.forEach((id) => { S.spellAtLich.get(id)!.wins++; });
+      }
+      if (LAMP.on && !LAMP.charged) {
+        LAMP.points += def.boss ? PROGRESS.lantern.boss : PROGRESS.lantern.mob;
+        if (LAMP.points >= PROGRESS.lantern.need) { LAMP.points = 0; LAMP.charged = true; }
       }
       const b = out.b;
       const vr = st.applyVictory({
@@ -796,6 +811,7 @@ function runOnce(p: Policy, S: Stats): void {
 
   S.runs++;
   const won = deathAt === null;
+  if (won && saved) LAMP.wins++;
   if (won) { S.wins++; S.winFights.push(fights); S.winPacks.push(spellPacks(S) - packs0); } else inc(S.deathLayer, deathAt!);
   S.fightsPerRun.push(fights);
   if (hadElem) { S.elemRuns++; if (won) S.elemWins++; }
@@ -1077,6 +1093,7 @@ if (opt.brief === 'true') {
     console.log(`${''.padEnd(14)} ${baseLine(S)}`);
     console.log(`${''.padEnd(14)} потеря HP за бой: ${['slime', 'goblin', 'wolf', 'wraith', 'lich'].map((id) => `${id} ${f1(mean(S.battles.filter((b) => b.enemy === id && b.won).map((b) => b.heroDmg)))}`).join(' · ')}`);
   }
+  if (LAMP.on) console.log(`Фонарь: спасений ${LAMP.used}, из них забег потом выигран ${LAMP.wins}`);
   if (opt.big) {
     const q = (a: number[], x: number) => a.sort((m, n) => m - n)[Math.min(a.length - 1, Math.floor(a.length * x))] ?? 0;
     for (const id of ['slime', 'goblin', 'wolf', 'wraith', 'lich']) {
