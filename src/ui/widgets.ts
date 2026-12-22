@@ -231,7 +231,7 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
   // Звук: иконка-нота в квадрате ≥ 24px (тач)
   // scrollFactor 0 и у самой зоны: проверка касания берёт scrollFactor объекта, а не контейнера —
   // на прогулке с прокрученной камерой зона «уезжала» от значка (наблюдение C-1b)
-  const muteHit = scene.add.rectangle(W - 14, 12, 26, 24, 0x000000, 0.001).setScrollFactor(0);
+  const muteHit = scene.add.rectangle(W - 14, 12, 44, 34, 0x000000, 0.001).setScrollFactor(0);
   const mute = scene.add.image(W - 14, 12, 'icon-note').setScale(2).setAlpha(Sound.muted ? 0.35 : 1);
   pinCorner(scene, mute, 'right', 14, 'top', null, half(mute), 'x', [{ obj: muteHit, dx: 14 }]);
   muteHit.setInteractive({ useHandCursor: true }).on('pointerup', () => {

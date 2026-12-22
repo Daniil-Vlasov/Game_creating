@@ -743,7 +743,7 @@ function runOnce(p: Policy, S: Stats): void {
     } else {
       if (p.campfire(st) === 'rest') st.heal(Math.round((st.maxHp * ROUTE_CFG.campfire.healPercent) / 100));
       else {
-        const ar = attackRunes(st);
+        const ar = attackRunes(st).filter((x) => !st.atPowerCap(x));
         const c = ar.length ? ar.reduce((a, b) => (b.power < a.power ? b : a)) : st.deck[0];
         st.temperCard(c.uid, ROUTE_CFG.campfire.upgradeAmount);
       }

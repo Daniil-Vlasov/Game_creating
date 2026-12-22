@@ -97,6 +97,10 @@ const ICONS: Record<string, { rows: string[]; colors: Record<string, string> }> 
   drop: { rows: ['....a....', '...aba...', '...aba...', '..abbba..', '.abbbbba.', '.abcbbba.', '.abccbba.', '..abbba..', '...aaa...'], colors: { a: '#1a3a7a', b: '#3a7ad0', c: '#c0e0ff' } },
   spark: { rows: ['....a....', '....a....', '..a.b.a..', '...bbb...', 'aabbcbbaa', '...bbb...', '..a.b.a..', '....a....', '....a....'], colors: { a: '#ffd040', b: '#ffe880', c: '#ffffff' } },
   coin: { rows: ['..aaaaa..', '.abbbbba.', 'abbcccbba', 'abbcbbbba', 'abbcccbba', 'abbbbcbba', 'abbcccbba', '.abbbbba.', '..aaaaa..'], colors: { a: '#8a6a1a', b: '#e0b030', c: '#fff0a0' } },
+  // фишки покера (v0.9.2): красный/синий/зелёный край с белыми засечками — не путаются с золотой монетой кошелька
+  chip: { rows: ['..aaaaa..', '.abwwwba.', 'abbbbbbba', 'awbcccbwa', 'awbcbcbwa', 'awbcccbwa', 'abbbbbbba', '.abwwwba.', '..aaaaa..'], colors: { a: '#2a0a10', b: '#c8323e', w: '#fbf4e0', c: '#f0dcb0' } },
+  chipBlue: { rows: ['..aaaaa..', '.abwwwba.', 'abbbbbbba', 'awbcccbwa', 'awbcbcbwa', 'awbcccbwa', 'abbbbbbba', '.abwwwba.', '..aaaaa..'], colors: { a: '#0a1430', b: '#3a6ac8', w: '#fbf4e0', c: '#f0dcb0' } },
+  chipGreen: { rows: ['..aaaaa..', '.abwwwba.', 'abbbbbbba', 'awbcccbwa', 'awbcbcbwa', 'awbcccbwa', 'abbbbbbba', '.abwwwba.', '..aaaaa..'], colors: { a: '#0a2412', b: '#3a9a50', w: '#fbf4e0', c: '#f0dcb0' } },
   note: { rows: ['....aaaaa', '....a...a', '....a...a', '....a...a', '....a...a', '.aaaa.aaa', 'aaaaaaaaa', '.aa..aaa.', '.........'], colors: { a: '#e8d8b0' } },
   moon: { rows: ['...aaa...', '..aab....', '.aab.....', '.aab.....', '.aab.....', '.aab.....', '..aab..c.', '...aaa...', '.........'], colors: { a: '#e8e0b0', b: '#b8b090', c: '#ffffff' } },
   eye: { rows: ['.........', '..aaaaa..', '.a.....a.', 'a..bbb..a', 'a..bcb..a', 'a..bbb..a', '.a.....a.', '..aaaaa..', '.........'], colors: { a: '#e8d8b0', b: '#4a9ad0', c: '#000000' } },

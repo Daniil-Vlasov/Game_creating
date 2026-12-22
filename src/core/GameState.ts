@@ -276,10 +276,23 @@ export class GameState {
     if (c) c.power = Math.max(1, Math.min(RULES.maxRunePower, c.power + amount));
   }
 
-  /** Закалка у костра: +Сила (как upgradeCard) и +1 уровень закалки руны (живёт в колоде весь забег). Возвращает новый уровень. */
+  /** Руна на пределе Силы: усиливать её нельзя — улучшение сгорело бы впустую (v0.9.2). */
+  atPowerCap(c: Card): boolean {
+    return c.power >= RULES.maxRunePower;
+  }
+
+  /** Есть ли в колоде хоть одна руна ниже предела Силы (иначе закалка недоступна). */
+  get canTemper(): boolean {
+    return this.deck.some((c) => !this.atPowerCap(c));
+  }
+
+  /**
+   * Закалка у костра: +Сила (как upgradeCard) и +1 уровень закалки руны (живёт в колоде весь забег). Возвращает новый уровень;
+   * 0 — руны нет или она на пределе Силы: ничего не меняется, попытка не тратится.
+   */
   temperCard(uid: number, amount: number): number {
     const c = this.deck.find((x) => x.uid === uid);
-    if (!c) return 0;
+    if (!c || this.atPowerCap(c)) return 0;
     this.upgradeCard(uid, amount);
     c.tempered = (c.tempered ?? 0) + 1;
     return c.tempered;
@@ -306,9 +319,16 @@ export class GameState {
       log.push(`${d > 0 ? '+' : ''}${d} золота`);
     }
     if (o.upgradeRandom) {
-      const c = this.deck[Math.floor(rnd() * this.deck.length)];
-      this.upgradeCard(c.uid, o.upgradeRandom);
-      log.push(o.upgradeRandom > 0 ? fmt(STR.runeTempered, { p: c.power }) : fmt(STR.minigames.dice.runeWeakened, { p: c.power }));
+      // усиление — только руне ниже предела; если все на пределе — золото вместо Силы (исход не сгорает)
+      const pool = o.upgradeRandom > 0 ? this.deck.filter((x) => !this.atPowerCap(x)) : this.deck;
+      const c = pool[Math.floor(rnd() * pool.length)];
+      if (c) {
+        this.upgradeCard(c.uid, o.upgradeRandom);
+        log.push(o.upgradeRandom > 0 ? fmt(STR.runeTempered, { p: c.power }) : fmt(STR.minigames.dice.runeWeakened, { p: c.power }));
+      } else {
+        this.gold += o.upgradeRandom;
+        log.push(fmt(STR.runesCappedGold, { v: o.upgradeRandom }));
+      }
     }
     for (let i = 0; i < (o.mastery ?? 0); i++) {
       const t = randomMasteryTrack(this, rnd);

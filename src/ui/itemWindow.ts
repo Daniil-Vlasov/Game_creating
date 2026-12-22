@@ -75,81 +75,87 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
   const cx = W / 2;
   const cy = H / 2 - 6;
   const left = cx - WIN_W / 2 + 16;
-  const top = cy - WIN_H / 2;
-  const win = panel(scene, cx, cy, WIN_W, WIN_H).setInteractive(); // касание по окну не закрывает его
-  layer.add(win);
   if (!spell) {
+    layer.add(panel(scene, cx, cy, WIN_W, 80).setInteractive());
     layer.add(button(scene, cx, cy, 120, 28, STR.itemClose, close));
     fixToScreen(layer);
     return layer;
   }
+  // содержимое раскладывается от верха 0; высота окна — по содержимому (без пустого поля над кнопками), окно по центру
+  const top = 0;
+  const box = scene.add.container(0, 0);
   const curseInk = light ? '#7a1020' : RARITIES.cursed.ink;
 
   // Шапка: слот с иконкой → имя (16 px) → плашка редкости → номер слота
-  layer.add(spellView(scene, left + SLOT / 2, top + 16 + SLOT / 2, spell, index));
+  box.add(spellView(scene, left + SLOT / 2, top + 16 + SLOT / 2, spell, index));
   const tx = left + SLOT + 12;
-  layer.add(txt(scene, tx, top + 22, spell.name, FS.title, ui.text, [0, 0.5]));
+  box.add(txt(scene, tx, top + 22, spell.name, FS.title, ui.text, [0, 0.5]));
   const chip = rarityChip(scene, 0, top + 42, spell.rarity);
   chip.x = tx + chip.width / 2;
-  layer.add(chip);
-  layer.add(txt(scene, tx, top + 60, fmt(STR.itemSlot, { n: index + 1, t: RULES.maxSpellSlots }), FS.body, ui.textDim, [0, 0.5]));
+  box.add(chip);
+  box.add(txt(scene, tx, top + 60, fmt(STR.itemSlot, { n: index + 1, t: RULES.maxSpellSlots }), FS.body, ui.textDim, [0, 0.5]));
 
   // Описание: эффект, затем проклятие
-  layer.add(scene.add.rectangle(cx, top + 76, WIN_W - 28, 1, light ? 0x8a5a2b : 0x7a4a9a, 0.6));
+  box.add(scene.add.rectangle(cx, top + 76, WIN_W - 28, 1, light ? 0x8a5a2b : 0x7a4a9a, 0.6));
   const { effect, curse } = splitDesc(spell.desc);
   const body = txt(scene, left, top + 86, effect, FS.body, ui.text, [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
-  layer.add(body);
+  box.add(body);
   let y = body.y + body.height + 8;
   if (curse) {
-    layer.add(scene.add.image(left + 4, y + 4, 'icon-skull'));
+    box.add(scene.add.image(left + 4, y + 4, 'icon-skull'));
     const ct = txt(scene, left + 14, y, `${STR.itemCurse} ${curse}`, FS.body, curseInk, [0, 0]).setWordWrapWidth(WIN_W - 46).setAlign('left');
-    layer.add(ct);
+    box.add(ct);
     y = ct.y + ct.height + 8;
   }
   // Архетипы (связки): цветные плашки; затем позиция в ряду и связанные заклинания владельца
   if (spell.archetypes.length > 0) {
-    layer.add(txt(scene, left, y + 5, STR.v2.itemArchetypes, FS.body, ui.textDim, [0, 0.5]));
+    box.add(txt(scene, left, y + 5, STR.v2.itemArchetypes, FS.body, ui.textDim, [0, 0.5]));
     let ax = left + STR.v2.itemArchetypes.length * 8 + 8;
     for (const id of spell.archetypes) {
       const a = archetypeById(id);
       if (!a) continue;
       const ac = Phaser.Display.Color.HexStringToColor(a.color).color;
       const cw = a.name.length * 8 + 10;
-      layer.add(scene.add.rectangle(ax, y + 5, cw + 2, 14, 0x120a0e).setOrigin(0, 0.5));
-      layer.add(scene.add.rectangle(ax + 1, y + 5, cw, 12, ac).setOrigin(0, 0.5));
-      layer.add(txt(scene, ax + 1 + cw / 2, y + 6, a.name, FS.body, '#120a0e'));
+      box.add(scene.add.rectangle(ax, y + 5, cw + 2, 14, 0x120a0e).setOrigin(0, 0.5));
+      box.add(scene.add.rectangle(ax + 1, y + 5, cw, 12, ac).setOrigin(0, 0.5));
+      box.add(txt(scene, ax + 1 + cw / 2, y + 6, a.name, FS.body, '#120a0e'));
       ax += cw + 8;
     }
     y += 20;
     const mates = game.spells.filter((o, i) => i !== index && o.archetypes.some((id) => spell.archetypes.includes(id))).map((o) => o.name);
     if (mates.length > 0) {
       const mt = txt(scene, left, y, fmt(STR.v2.itemSynergy, { list: mates.join(', ') }), FS.body, light ? '#2a6a3a' : '#8ae0a0', [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
-      layer.add(mt);
+      box.add(mt);
       y = mt.y + mt.height + 6;
     }
   }
   if (spell.slotHint) {
     const ht = txt(scene, left, y, `${STR.v2.itemSlotHint} ${spell.slotHint}`, FS.body, ui.textDim, [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
-    layer.add(ht);
+    box.add(ht);
     y = ht.y + ht.height + 6;
   }
-  layer.add(txt(scene, cx, Math.min(Math.max(y + 6, top + 140), top + WIN_H - 52), STR.itemOrder, FS.body, ui.textDim));
+  const orderY = Math.min(Math.max(y + 8, top + 110), top + WIN_H - 52);
+  box.add(txt(scene, cx, orderY, STR.itemOrder, FS.body, ui.textDim));
 
   // Кнопки
-  const by = top + WIN_H - 26;
+  const by = orderY + 28;
+  const winH = by + 26;
   const sellLabel = canSell(opts.mode) ? fmt(STR.itemSell, { g: game.sellPrice(spell) }) : STR.itemSellShopOnly;
-  const sell = button(scene, cx - 112, by, 158, 28, sellLabel, () => {
+  const sell = button(scene, cx - 101, by, 158, 28, sellLabel, () => {
     close();
     opts.onSell?.();
   });
   if (!canSell(opts.mode) || !opts.onSell) sell.setEnabled(false);
-  const move = button(scene, cx + 46, by, 108, 28, STR.itemMove, () => {
+  const move = button(scene, cx + 39, by, 108, 28, STR.itemMove, () => {
     close();
     opts.onMove?.();
   });
   if (game.spells.length < 2 || !opts.onMove) move.setEnabled(false);
-  const closeBtn = button(scene, cx + 148, by, 80, 28, STR.itemClose, close);
-  layer.add([sell, move, closeBtn]);
+  const closeBtn = button(scene, cx + 140, by, 80, 28, STR.itemClose, close);
+  box.add([sell, move, closeBtn]);
+  box.addAt(panel(scene, cx, winH / 2, WIN_W, winH).setInteractive(), 0); // касание по окну не закрывает его
+  box.setY(Math.round(cy - winH / 2));
+  layer.add(box);
   fixToScreen(layer);
 
   layer.setAlpha(0);

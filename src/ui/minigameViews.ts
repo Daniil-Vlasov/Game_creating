@@ -55,15 +55,17 @@ export function ensureMinigameTextures(scene: Phaser.Scene): void {
 }
 
 const hex6 = (c: number): string => '#' + c.toString(16).padStart(6, '0');
-const darker = (c: number): number => {
+const darker = (c: number, k = 0.62): number => {
   const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-  return (Math.round(r * 0.62) << 16) | (Math.round(g * 0.62) << 8) | Math.round(b * 0.62);
+  return (Math.round(r * k) << 16) | (Math.round(g * k) << 8) | Math.round(b * k);
 };
 
 export interface PlayingCardView extends Phaser.GameObjects.Container {
   setFace(card: HCard | null): void;
   /** Подсветка карты выигравшей комбинации (рамка + подъём). */
   setMarked(on: boolean): void;
+  /** Погашенная карта (фолд, лишняя в примере): серый картон, но номинал и масть читаются. */
+  setDim(on: boolean): void;
   baseY: number;
 }
 
@@ -76,18 +78,27 @@ export function playingCard(scene: Phaser.Scene, x: number, y: number, card: HCa
   const back = scene.add.image(0, 0, 'card-back').setDisplaySize(PCARD_W, PCARD_H);
   const mark = scene.add.rectangle(0, 0, PCARD_W + 4, PCARD_H + 4).setStrokeStyle(3, 0xffd860).setVisible(false);
   c.add([back, face, mark]);
+  let shown: HCard | null = card;
+  let dim = false;
   c.setFace = (pc: HCard | null) => {
+    shown = pc;
     face.removeAll(true);
     back.setVisible(!pc);
     if (!pc) return;
     const el = pc.suit;
-    const col = hex6(darker(ELEMENT_COLOR[el] ?? 0x3a2414));
+    const col = hex6(darker(ELEMENT_COLOR[el] ?? 0x3a2414, dim ? 0.34 : 0.62));
     face.add(scene.add.image(0, 0, 'pcard-face'));
     face.add(txt(scene, -PCARD_W / 2 + 5, -PCARD_H / 2 + 5, rankLabel(pc.rank), FS.title, col, [0, 0]));
     face.add(scene.add.image(0, 10, `icon-${ELEMENT_ICON[el]}`).setScale(2));
     face.add(scene.add.image(PCARD_W / 2 - 8, -PCARD_H / 2 + 11, `icon-${ELEMENT_ICON[el]}`));
     // нижний индекс 8 px при уменьшении (карты соперника ×0.55) превращается в нечитаемую «кашу» — только у полноразмерных
     if (scale >= 1) face.add(txt(scene, PCARD_W / 2 - 5, PCARD_H / 2 - 4, rankLabel(pc.rank), FS.body, col, [1, 1]));
+    if (dim) face.list.forEach((o) => { if (o instanceof Phaser.GameObjects.Image) o.setTint(0xaaa8a6); });
+  };
+  c.setDim = (on: boolean) => {
+    if (dim === on) return;
+    dim = on;
+    c.setFace(shown);
   };
   c.setMarked = (on: boolean) => {
     mark.setVisible(on);

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { RARITIES, STR, elementById, isAttackElement, propById, runeByRank } from '../core/data';
-import type { Card, Rarity, SpellDef } from '../core/types';
+import type { Card, ElementId, Rarity, SpellDef } from '../core/types';
 import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
@@ -13,6 +13,9 @@ import { FS, type PixText, W, txt } from './widgets';
 export interface CardView extends Phaser.GameObjects.Container {
   card: Card;
   glow: Phaser.GameObjects.Image;
+  bg: Phaser.GameObjects.Image;
+  caption: Phaser.GameObjects.Image;
+  affIcon: Phaser.GameObjects.Image;
   powerText: PixText;
   /** Строка «свойства руны» (механика v0.4) — пока пустая и скрытая. */
   propText: PixText;
@@ -35,6 +38,10 @@ const ELEMENT_INK: Record<string, string> = { fire: '#f49058', air: '#9cd8f0', e
  * была под клетку 8 px Press Start 2P, у Kurale пропорциональные глифы.
  */
 function bakedText(scene: Phaser.Scene, cx: number, y: number, s: string, size: number, color: string): Phaser.GameObjects.Image {
+  return scene.add.image(cx, y, bakedKey(scene, s, size, color)).setScale(1 / textResolution());
+}
+
+function bakedKey(scene: Phaser.Scene, s: string, size: number, color: string): string {
   const res = textResolution();
   const key = `ptxt-${size}-${color}-${res}-${s}`;
   if (!scene.textures.exists(key)) {
@@ -44,7 +51,24 @@ function bakedText(scene: Phaser.Scene, cx: number, y: number, s: string, size: 
     tex?.refresh();
     t.destroy();
   }
-  return scene.add.image(cx, y, key).setScale(1 / res);
+  return key;
+}
+
+const affKey = (el: ElementId): string => (isAttackElement(el) ? 'icon-intent-attack' : 'icon-intent-block');
+
+/**
+ * Исток в розыгрыше (v0.9.2): карта целиком принимает стихию, которой руна засчитана (оправа, знак, подпись «→ВОЗДУХ»),
+ * иначе игрок видит «ВОДА», а реакция посчитана от Воздуха. null — вернуть свою стихию.
+ */
+export function showElement(v: CardView, el: ElementId | null): void {
+  const own = v.card.element;
+  const to = el ?? own;
+  if (v.bg.texture.key === `card-${to}`) return;
+  const name = elementById(to).name.toUpperCase();
+  v.bg.setTexture(`card-${to}`);
+  v.affIcon.setTexture(affKey(to));
+  v.caption.setTexture(bakedKey(v.scene, to === own ? name : `→${name}`, FS.body, ELEMENT_INK[to] ?? '#2a1a10'));
+  v.caption.setScale(Math.min(1 / textResolution(), (CARD_W - 4) / v.caption.width));
 }
 
 /**
@@ -62,7 +86,7 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   // знак стихии нарисован в текстуре гнезда (1:1); редкость — безель гнезда с камнями (оверлей), оправа — металл стихии
   const trimKey = `card-trim-${card.rarity ?? 'common'}`;
   const trim = scene.textures.exists(trimKey) ? [scene.add.image(0, 0, trimKey)] : [];
-  const aff = scene.add.image(16, top + L.socketY - 4, isAttackElement(card.element) ? 'icon-intent-attack' : 'icon-intent-block');
+  const aff = scene.add.image(16, top + L.socketY - 4, affKey(card.element));
   // Сила прижата к x=7 от края карты (Kurale — пропорциональный, подгонка «по чернилам» под клетку 8 px больше не нужна)
   const powerText = txt(scene, -CARD_W / 2 + 7, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 2);
   const caption = bakedText(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10');
@@ -81,6 +105,9 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   c.add([glow, bg, ...trim, ...temper, aff, powerText, caption, propText, name, costGem]);
   c.card = card;
   c.glow = glow;
+  c.bg = bg;
+  c.caption = caption;
+  c.affIcon = aff;
   c.powerText = powerText;
   c.propText = propText;
   c.costGem = costGem;

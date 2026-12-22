@@ -3,15 +3,16 @@ import { Sound } from '../audio/SoundEngine';
 import { Battle, type BEvent } from '../core/battle';
 import { ELEMENT_ORDER, RARITIES, REACTIONS, REFORGE, STR, elementById, explosionFor, markByElement, statusById, traitById } from '../core/data';
 import type { EnemyEvent, PhaseEvent } from '../core/enemyAI';
-import { fmt } from '../core/format';
+import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
-import { type PhaseScore, type Track, runeCost } from '../core/scoring';
+import { type PhaseScore, type Track, reactionParts, runeCost } from '../core/scoring';
+import { type RuleRef, rulesFor } from '../core/spells';
 import { trackTitle } from '../core/economy';
 import type { Card, ElementId, EnemyActionType, GoldLine, MarksState, VictoryResult } from '../core/types';
 import { type StateRow, type StateSection, openReactionsOverlay, openStateOverlay } from '../ui/reactionsOverlay';
 import { type Plaque, ScoreRow, scoreTier } from '../ui/scoreBoard';
 import { SpellRow } from '../ui/itemWindow';
-import { BATTLE_TABLE_TOP, backdrop, cardTable, cardView, decorateCard, type CardView, type SpellView } from '../ui/views';
+import { BATTLE_TABLE_TOP, backdrop, cardTable, cardView, decorateCard, showElement, type CardView, type SpellView } from '../ui/views';
 import { SparkFx } from '../ui/sparkFx';
 import { TextPool } from '../ui/textPool';
 import { type Button, type PixText, FS, H, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
@@ -518,7 +519,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const r = en.resist;
     const resist: StateRow[] = r && !en.isDead
-      ? [{ icon: this.elIcon(r), name: elementById(r).name, desc: `${fmt(STR.marks.resistNext, { n: en.resistLeft })} ${STR.marks.resist}` }]
+      ? [{ icon: this.elIcon(r), name: elementById(r).name, desc: `${fmt(STR.marks.resistNext, { n: en.resistLeft, w: pluralRu(en.resistLeft, STR.marks.turnForms) })} ${STR.marks.resist}` }]
       : [];
     const sections: StateSection[] = [
       { title: STR.v2.stateIntent, rows: intent },
@@ -715,6 +716,9 @@ export class BattleScene extends Phaser.Scene {
     this.hintText.setText('');
     this.warnText.setText('');
     this.outcomeLine.setText('');
+    const p = this.mode !== 'reforge' && cards.length > 0 ? b.preview(cards.map((c) => c.uid)) : null;
+    // Исток показывает стихию, которой засчитан; снятые с выбора и вернувшиеся руны — свою
+    for (const v of this.hand) showElement(v, p?.score.sourceChoice[v.card.uid] ?? null);
     if (this.mode === 'reforge') {
       this.setRowsVisible(false);
       this.setReaction(STR.v2.reforge);
@@ -724,7 +728,6 @@ export class BattleScene extends Phaser.Scene {
       this.updateEnergy();
       return;
     }
-    const p = cards.length > 0 ? b.preview(cards.map((c) => c.uid)) : null;
     if (!p) {
       this.setRowsVisible(false);
       this.setReaction(b.hand.length > 0 ? STR.v2.selectHintV2 : STR.v2.noRunesLeft);
@@ -751,9 +754,26 @@ export class BattleScene extends Phaser.Scene {
     if (p.hpLoss > 0) bad.push(fmt(STR.v2.hpLoss, { v: p.hpLoss }));
     if (sc.silenced) bad.push(STR.v2.silencedNote);
     if (p.selfLethal) bad.push(fmt(STR.v2.selfLethal, { v: p.hpLoss }));
-    this.hintText.setText([sc.desc, good.join(' · ')].filter(Boolean).join('\n'));
+    const why = this.reactionWhy(sc);
+    // с объяснением состава эффект и пометки — одной строкой: блок остаётся в две строки над столом
+    this.hintText.setText(why ? [why, [sc.desc, ...good].join(' · ')].join('\n') : [sc.desc, good.join(' · ')].filter(Boolean).join('\n'));
     this.warnText.setText(bad.join(' · '));
     this.confirmBtn.setEnabled(p.affordable);
+  }
+
+  /** Откуда взялась реакция, если по картам это не очевидно (Исток сменил стихию, Призма): «Вода + Огонь + Исток→Воздух». */
+  private reactionWhy(sc: PhaseScore): string {
+    if (sc.silenced) return '';
+    const r = reactionParts(sc);
+    if (r.turned.length === 0 && r.step <= 0) return '';
+    const list = [...r.elements.map((el) => elementById(el).name), ...r.turned.map((t) => fmt(STR.v2.sourceTurn, { el: elementById(t.to).name }))].join(' + ');
+    if (r.step <= 0) return list;
+    return `${list} · ${fmt(STR.v2.reactionStep, { name: this.stepSpells().map((x) => x.spell.name).join(', '), n: r.step })}`;
+  }
+
+  /** Заклинания, поднимающие ступень реакции. */
+  private stepSpells(): RuleRef[] {
+    return rulesFor(game.spells, 'passive').filter((ref) => ref.rule.do.some((a) => a.type === 'reactionStep'));
   }
 
   // ---------------- кнопки ----------------
@@ -914,6 +934,7 @@ export class BattleScene extends Phaser.Scene {
         this.tweens.add({ targets: this.reactionText, scale: fit, duration: 200, ease: 'Back.easeOut' });
         this.reactionFx(this.reactionRank(step.reaction.id, s.phase) + step.level - 1, rowColor);
         if (step.echo) this.texts.float(W / 2, 100, STR.v2.echoDouble, '#ffe070', FS.body);
+        if (s.stepBonus > 0) this.stepPopups(this.stepSpells().map((x) => ({ slot: x.slot, text: x.spell.popup ?? x.spell.name })), dt);
         changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.6));
       } else if (step.kind === 'card') {
         const v = views.find((x) => x.card === step.card);

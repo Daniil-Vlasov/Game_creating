@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { EVENT_UI, ROUTE_CFG, STR, eventById } from '../core/data';
+import { EVENT_UI, ROUTE_CFG, RULES, STR, eventById } from '../core/data';
 import { fillOutcome, rollOption, type OptionRoll } from '../core/dice';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
@@ -19,6 +19,7 @@ import { placeDarkness } from '../visual/places';
 import { CAMP_SCALE, PAPER_H, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { lerpColor } from '../visual/palette';
 import { cardView, spellView } from '../ui/views';
+import { masteryStrip } from '../ui/packOverlay';
 import { MASTERY, RARITIES } from '../core/data';
 import { masteryLevel, trackTitle } from '../core/economy';
 
@@ -320,7 +321,7 @@ export class EncounterScene extends Phaser.Scene {
     const actual: EventOutcome = { ...res };
     if ((res.hp ?? 0) < 0) actual.hp = game.hp - before.hp;
     if ((res.gold ?? 0) < 0) actual.gold = game.gold - before.gold;
-    if ((res.upgradeRandom ?? 0) < 0) actual.upgradeRandom = rune ? rune.power - (before.power.get(rune.uid) ?? rune.power) : 0;
+    if (res.upgradeRandom) actual.upgradeRandom = rune ? rune.power - (before.power.get(rune.uid) ?? rune.power) : 0;
     const text = fillOutcome(r.template, actual);
     const g: Gains = {
       rune: rune ? { card: rune, before: before.power.get(rune.uid) ?? rune.power } : undefined,
@@ -339,7 +340,7 @@ export class EncounterScene extends Phaser.Scene {
     let i = 0;
     if (res.hp && i < log.length) k[i++] = 'hp';
     if (res.gold && i < log.length) k[i++] = 'gold';
-    if (res.upgradeRandom && i < log.length) k[i++] = 'rune';
+    if (res.upgradeRandom && i < log.length) k[i++] = res.upgradeRandom > 0 && !g.rune ? 'gold' : 'rune';
     let end = log.length;
     if (res.spell && end > i && (g.spell || g.spellGold)) k[--end] = g.spell ? 'spell' : 'gold';
     for (; i < end; i++) k[i] = 'mastery';
@@ -428,9 +429,14 @@ export class EncounterScene extends Phaser.Scene {
     const amt = ROUTE_CFG.campfire.upgradeAmount;
     this.layer.add(txt(this, W / 2, 40, STR.campfireText, FS.body, '#f4dcb0').setWordWrapWidth(520).setStroke('#120a08', 2));
     this.layer.add(button(this, W / 2 - 128, CAMP_BTN_Y, 236, 30, `${STR.rest} (+${heal} HP)`, () => this.campRest(heal)));
-    this.layer.add(button(this, W / 2 + 128, CAMP_BTN_Y, 236, 30, `${STR.temper} (+${amt})`, () => {
-      openDeckPicker(this, `${STR.temper}: +${amt} ${STR.power}`, (c) => this.campTemper(c.uid));
-    }));
+    const temper = button(this, W / 2 + 128, CAMP_BTN_Y, 236, 30, `${STR.temper} (+${amt})`, () => {
+      openDeckPicker(this, `${STR.temper}: +${amt} ${STR.power}`, (c) => this.campTemper(c.uid), { skipCapped: true });
+    });
+    this.layer.add(temper);
+    if (!game.canTemper) {
+      temper.setEnabled(false);
+      this.layer.add(txt(this, W / 2, 56, fmt(STR.runesAllCapped, { max: RULES.maxRunePower }), FS.body, '#e8c8a0').setWordWrapWidth(520).setStroke('#120a08', 2));
+    }
   }
 
   private campRest(heal: number): void {
@@ -449,7 +455,7 @@ export class EncounterScene extends Phaser.Scene {
   /** Закалка: настоящая карта руны опускается в огонь, раскаляется, выходит с насечкой и новой Силой. */
   private campTemper(uid: number): void {
     const card = game.deck.find((c) => c.uid === uid);
-    if (!card || !this.fire) return;
+    if (!card || !this.fire || game.atPowerCap(card)) return;
     this.layer.removeAll(true);
     const amt = ROUTE_CFG.campfire.upgradeAmount;
     const before = card.power;
@@ -567,7 +573,11 @@ export class EncounterScene extends Phaser.Scene {
           this.layer.add(sc);
         },
       });
-      y = cy + PAPER_H / 2 + 4;
+      // К1: что именно выросло — рецепт значками и «было → стало»
+      const strip = masteryStrip(this, m.track, m.from, m.to, W / 2, even(cy + PAPER_H / 2 + 14));
+      this.layer.add(strip);
+      steps.push({ objs: [strip], gap: 200 });
+      y = strip.y + 10;
     } else if (!dead && (g?.rune || g?.spell)) {
       const both = !!(g.rune && g.spell);
       const cy = even(y + 8 + 42);

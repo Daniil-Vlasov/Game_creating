@@ -81,6 +81,8 @@ export interface PhaseScore {
   broken: number;
   /** Застывший щит от Камня (Страж) в Защите. */
   stoneFrozen: number;
+  /** Сколько ступеней реакции добавили заклинания (Призма) — фактически, с учётом максимума. */
+  stepBonus: number;
   /** Выбор стихии Истоков: uid → стихия. */
   sourceChoice: Record<number, ElementId>;
   /** id заклинаний, чей запас (storePower) израсходован. */
@@ -191,6 +193,26 @@ export function detectReaction(runes: { element: ElementId; twin: boolean }[], s
   return REACTIONS.find((r) => r.requirement.type === 'distinct' && r.requirement.count === k) ?? lone;
 }
 
+/** Из чего сложилась реакция — для подписи в бою (v0.9.2). */
+export interface ReactionParts {
+  /** Стихии обычных рун и Истоков, засчитанных своей стихией (слева направо, без повторов). */
+  elements: ElementId[];
+  /** Истоки, засчитанные НЕ той стихией, что написана на карте. */
+  turned: { uid: number; from: ElementId; to: ElementId }[];
+  /** Ступени от заклинаний (Призма). */
+  step: number;
+}
+
+export function reactionParts(s: PhaseScore): ReactionParts {
+  const elements: ElementId[] = [];
+  const turned: ReactionParts['turned'] = [];
+  for (const r of s.runes) {
+    if (r.element !== r.card.element) turned.push({ uid: r.card.uid, from: r.card.element, to: r.element });
+    else if (!elements.includes(r.element)) elements.push(r.element);
+  }
+  return { elements, turned, step: s.stepBonus };
+}
+
 /** Эффекты фазы: база реакции + печати открытых уровней, затем удвоение Эхом. */
 export function phaseEffects(r: ReactionDef, phase: Phase, level: number, echo: boolean, silenced: boolean): { effects: ReactionEffect[]; seals: MasterySeal[] } {
   if (silenced) return { effects: [], seals: [] };
@@ -263,6 +285,8 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   const elOf = (c: Card): ElementId => choice[c.uid] ?? c.element;
   const elRunes = played.map((c, i) => ({ element: elOf(c), twin: !st[i].cursed && has(c, 'twin') }));
   const reaction = detectReaction(elRunes, ctx.silenced, ctx.rules);
+  const plain = ctx.rules.reactionStep !== 0 ? detectReaction(elRunes, ctx.silenced, { ...ctx.rules, reactionStep: 0 }) : reaction;
+  const stepBonus = (reaction.requirement.count ?? 0) - (plain.requirement.count ?? 0);
   const elem = elemCtx(elRunes, ctx.rules);
   const physical = played.length;
   const echo = played.some((c, i) => !st[i].cursed && has(c, 'echo'));
@@ -548,7 +572,7 @@ function scoreWith(played: Card[], ctx: ScoreCtx, choice: Record<number, Element
   return {
     phase, reaction, name: reaction[phase].name, desc: reaction[phase].desc, level, levelBonus, echo, silenced: ctx.silenced,
     base: [base[0], base[1]], steps, track: { ...track }, raw, total, effects, seals, sums, counts, runes,
-    pierce: effects.some((e) => e.type === 'pierce'), broken, stoneFrozen, sourceChoice: choice, clearStored, physical, echoPlay, bloodLoss, elem,
+    pierce: effects.some((e) => e.type === 'pierce'), broken, stoneFrozen, stepBonus, sourceChoice: choice, clearStored, physical, echoPlay, bloodLoss, elem,
     marksBefore, marksAfter: { ...marks }, booms, keepUsed, enemyAfter, boomPower,
   };
 }

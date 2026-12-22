@@ -254,8 +254,8 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
     out.push(
       rarityChip(scene, x, top + 12, s.rarity),
       spellView(scene, x, top + 62, s).setScale(2),
-      txt(scene, x, top + 112, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
-      txt(scene, x, top + 126, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
+      txt(scene, x, top + 115, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
+      txt(scene, x, top + 129, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
     );
   } else if (c.kind === 'mastery') {
     out.push(...masteryCard(scene, c, x, cy, cw));
@@ -383,6 +383,36 @@ function masteryCard(scene: Phaser.Scene, c: Extract<PackCard, { kind: 'mastery'
   out.push(nameT);
   if (info.seal) out.push(txt(scene, x, top + 216, fmt(E.masterySeal, { name: info.seal }), FS.body, light ? '#2a6a1a' : '#9ae07a').setWordWrapWidth(cw - 10));
   return out;
+}
+
+/**
+ * К1 одной строкой — для события, где мастерство растёт сразу (v0.9.2): «Атака [рецепт] 15×2 → 20×3».
+ * Числа — из masteryCardInfo, как на карточке пака. Центр строки — (x, y).
+ */
+export function masteryStrip(scene: Phaser.Scene, track: string, a: number, b: number, x: number, y: number): Phaser.GameObjects.Container {
+  const ui = uiPalette(game.darkness);
+  const info = masteryCardInfo(track, a, b);
+  const root = scene.add.container(x, y);
+  const ph: Phase = info.affinity && info.element ? foreignPhase(info.element) : info.phase ?? 'atk';
+  const icons = info.affinity && info.element ? [elIcon(info.element)] : (RECIPE_ELS[info.reactionId ?? ''] ?? []).map(elIcon);
+  const pct = (v: number) => `${Math.round(v * 100)} %`;
+  const [from, to] = info.affinity
+    ? [pct(info.ratioFrom), pct(info.ratioTo)]
+    : [(info.was ?? [0, 0]).join('×'), (info.stat ?? [0, 0]).join('×')];
+  const parts: { o: Phaser.GameObjects.Image | Phaser.GameObjects.Text; gap: number }[] = [
+    { o: scene.add.image(0, 0, ph === 'atk' ? 'icon-intent-attack' : 'icon-intent-block').setScale(2), gap: 10 },
+    ...icons.map((k, i) => ({ o: scene.add.image(0, 0, k).setScale(2), gap: i === icons.length - 1 ? 12 : 3 })),
+    { o: txt(scene, 0, 0, from, FS.title, ui.textDim), gap: 6 },
+    { o: txt(scene, 0, 0, '→', FS.title, ui.textDim), gap: 6 },
+    { o: txt(scene, 0, 0, to, FS.title, ui.style === 'light' ? '#1f6a1a' : '#9ae07a'), gap: 0 },
+  ];
+  let cx = -parts.reduce((w, p) => w + p.o.displayWidth + p.gap, 0) / 2;
+  for (const p of parts) {
+    p.o.setX(Math.round(cx + p.o.displayWidth / 2));
+    cx += p.o.displayWidth + p.gap;
+    root.add(p.o);
+  }
+  return root;
 }
 
 function announce(scene: Phaser.Scene, c: PackCard, quiet = false): void {

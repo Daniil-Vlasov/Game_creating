@@ -26,6 +26,8 @@ interface PokerData {
 }
 
 const P = STR.minigames.poker;
+/** Свеча на дальнем краю стола: между верхним и правым соперником, не вплотную к их фишкам. */
+const CANDLE_X = 400;
 const T = HOLDEM.timing;
 const ms = (k: string): number => (T[k] ?? 0.4) * 1000;
 
@@ -49,6 +51,7 @@ interface SeatView {
   portrait?: Portrait;
   name: Phaser.GameObjects.Text;
   stack: Phaser.GameObjects.Text;
+  stackIcon: Phaser.GameObjects.Image;
   bubble: Phaser.GameObjects.Text;
   hand: Phaser.GameObjects.Text;
   betIcon: Phaser.GameObjects.Image;
@@ -77,7 +80,7 @@ export class PokerScene extends Phaser.Scene {
   private board: PlayingCardView[] = [];
   private info!: Phaser.GameObjects.Text;
   private potText!: Phaser.GameObjects.Text;
-  private potIcon!: Phaser.GameObjects.Image;
+  private potIcon!: Phaser.GameObjects.Container;
   private status!: Phaser.GameObjects.Text;
   private skip!: Phaser.GameObjects.Rectangle;
   private row: Phaser.GameObjects.GameObject[] = [];
@@ -131,8 +134,12 @@ export class PokerScene extends Phaser.Scene {
     this.refreshBar = topBar(this, table.title);
     const label = (x: number, y: number, color = '#f0e4cc', o: [number, number] = [0.5, 0.5]) =>
       txt(this, x, y, '', FS.body, color, o).setStroke('#000000', 2).setDepth(10);
-    this.info = label(8, 30, '#f0e4cc', [0, 0]).setAlign('left');
-    this.potIcon = this.add.image(0, 238, 'icon-coin').setScale(2).setDepth(10).setVisible(false);
+    // две короткие строки: на планшете не ложатся на голову левого соперника, на телефоне — у левого края экрана
+    this.info = pin(this, label(8, 30, '#f0e4cc', [0, 0]).setAlign('left'), 'left', 8);
+    // банк — горка из трёх фишек
+    this.potIcon = this.add.container(0, 238, [
+      this.add.image(-8, 3, 'icon-chipBlue').setScale(2), this.add.image(8, 3, 'icon-chipGreen').setScale(2), this.add.image(0, -4, 'icon-chip').setScale(2),
+    ]).setDepth(10).setVisible(false);
     this.potText = label(W / 2, 238, '#ffd860', [0.5, 0]).setLineSpacing(4);
     // низ строки фиксирован (y 274): лишние строки («… встаёт из-за стола») растут вверх, а не на карты героя
     this.status = label(W / 2, 274, '#ffe8a0', [0.5, 1]);
@@ -169,8 +176,8 @@ export class PokerScene extends Phaser.Scene {
     g.fillStyle(wood, 1).fillPoints([{ x: 114, y: 144 }, { x: 526, y: 144 }, { x: 696, y: 400 }, { x: -56, y: 400 }], true);
     g.fillStyle(felt, 1).fillPoints([{ x: 128, y: 152 }, { x: 512, y: 152 }, { x: 664, y: 400 }, { x: -24, y: 400 }], true);
     g.fillStyle(0x000000, 0.18).fillPoints([{ x: 128, y: 152 }, { x: 512, y: 152 }, { x: 520, y: 164 }, { x: 120, y: 164 }], true);
-    const candle = this.add.image(500, 146, 'icon-flame').setDepth(4);
-    const cg = this.add.image(500, 146, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.1).setAlpha(0.5).setDepth(4);
+    const candle = this.add.image(CANDLE_X, 146, 'icon-flame').setDepth(4);
+    const cg = this.add.image(CANDLE_X, 146, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.1).setAlpha(0.5).setDepth(4);
     this.tweens.add({ targets: [candle, cg], scaleY: '*=1.08', duration: 260, yoyo: true, repeat: -1 });
   }
 
@@ -196,9 +203,10 @@ export class PokerScene extends Phaser.Scene {
     const t = (yy: number, color: string, xx = x) => txt(this, xx, yy, '', FS.body, color).setStroke('#000000', 2).setDepth(10);
     const cards = [0, 1].map((k) => playingCard(this, x + dir * (54 + 34 * k), y, null, OPP_CARD).setDepth(4).setVisible(false));
     const nameT = t(y + 41, '#f0e4cc').setText(name);
+    const chip = () => this.add.image(0, 0, 'icon-chip').setDepth(10).setVisible(false);
     return {
-      portrait, name: nameT, stack: t(y + 57, '#ffd860'), bubble: t(y + 71, '#ffe8a0'), hand: t(y + 30, '#ffffff', x + dir * 71),
-      betIcon: this.add.image(betX - 10, betY, 'icon-coin').setScale(2).setDepth(9).setVisible(false),
+      portrait, name: nameT, stack: t(y + 57, '#ffd860'), stackIcon: chip(), bubble: t(y + 71, '#ffe8a0'), hand: t(y + 30, '#ffffff', x + dir * 71),
+      betIcon: this.add.image(betX - 10, betY, 'icon-chip').setScale(2).setDepth(9).setVisible(false),
       bet: t(betY, '#ffd860', betX + 2).setOrigin(0, 0.5), cards, x, y,
     };
   }
@@ -207,9 +215,9 @@ export class PokerScene extends Phaser.Scene {
     const r = (yy: number, color: string) => txt(this, HERO.infoX, yy, '', FS.body, color, [1, 0.5]).setStroke('#000000', 2).setDepth(10);
     const cards = HERO.cardX.map((x) => playingCard(this, x, HERO.cardY, null).setDepth(7).setVisible(false));
     return {
-      name: r(HERO.nameY, '#f0e4cc').setText(P.you), stack: r(HERO.stackY, '#ffd860'), bubble: r(HERO.bubbleY, '#ffe8a0'),
+      name: r(HERO.nameY, '#f0e4cc').setText(P.you), stack: r(HERO.stackY, '#ffd860'), stackIcon: this.add.image(0, 0, 'icon-chip').setDepth(10).setVisible(false), bubble: r(HERO.bubbleY, '#ffe8a0'),
       hand: txt(this, W / 2, HERO.handY, '', FS.body, '#ffffff').setStroke('#000000', 2).setDepth(10),
-      betIcon: this.add.image(HERO.betX - 10, HERO.betY, 'icon-coin').setScale(2).setDepth(9).setVisible(false),
+      betIcon: this.add.image(HERO.betX - 10, HERO.betY, 'icon-chip').setScale(2).setDepth(9).setVisible(false),
       bet: txt(this, HERO.betX + 2, HERO.betY, '', FS.body, '#ffd860', [0, 0.5]).setStroke('#000000', 2).setDepth(10),
       cards, x: W / 2, y: HERO.cardY,
     };
@@ -298,8 +306,8 @@ export class PokerScene extends Phaser.Scene {
     if (!v) { this.info.setText(''); return; }
     const n = v.handsPlayed + (this.h && this.h.street !== 'done' ? 1 : 0);
     const street = this.h ? (P.streets as Record<string, string>)[this.h.street] ?? '' : '';
-    const last = this.h && this.h.street !== 'done' && n === v.table.maxHands ? `\n${P.lastHand}` : '';
-    this.info.setText(n > 0 ? `${fmt(P.handNo, { n, m: v.table.maxHands })}${street ? ` · ${street}` : ''}${last}` : '');
+    const last = this.h && this.h.street !== 'done' && n === v.table.maxHands ? P.lastHand : '';
+    this.info.setText(n > 0 ? [fmt(P.handNo, { n, m: v.table.maxHands }), street, last].filter(Boolean).join('\n') : '');
   }
 
   private posLabel(seat: number): string {
@@ -314,6 +322,13 @@ export class PokerScene extends Phaser.Scene {
     const pos = this.posLabel(seat);
     const out = this.v ? this.v.stacks[seat] <= 0 && (!this.h || !this.h.players[seat].inHand) : false;
     s.stack.setText(out ? '' : fmt(P.stack, { n: this.dStack[seat] ?? 0 }) + (pos ? ` · ${pos}` : ''));
+    // значок фишки слева от числа: у соперников пара «значок + число» по центру портрета, у героя прижата вправо
+    s.stackIcon.setVisible(s.stack.text !== '').setY(s.stack.y);
+    if (seat === 0) s.stackIcon.setX(Math.round(s.stack.x - s.stack.width - 8));
+    else {
+      s.stack.setX(s.x + 6);
+      s.stackIcon.setX(Math.round(s.stack.x - s.stack.width / 2 - 7));
+    }
     const b = this.dBet[seat] ?? 0;
     s.bet.setText(b > 0 ? String(b) : '');
     s.betIcon.setVisible(b > 0);
@@ -323,7 +338,7 @@ export class PokerScene extends Phaser.Scene {
     for (let i = 0; i < this.seats.length; i++) this.drawSeat(i);
     const show = this.dPot > 0;
     this.potText.setText(show ? fmt(P.pot, { n: this.dPot }) : '');
-    this.potIcon.setVisible(show).setX(W / 2 - this.potText.width / 2 - 12).setY(242);
+    this.potIcon.setVisible(show).setX(W / 2 - this.potText.width / 2 - 22).setY(242);
     this.updateInfo();
     this.refreshBar();
   }
@@ -338,6 +353,7 @@ export class PokerScene extends Phaser.Scene {
     this.dPot = 0;
     this.drawAll();
     this.seats[0].stack.setText('');
+    this.seats[0].stackIcon.setVisible(false);
     this.panelText(ci.canSit
       ? [this.voice(1, 'greet'), fmt(P.buyIn, { g: ci.buyInGold, c: ci.chips })]
       : [this.voice(1, 'greet'), fmt(P.notEnoughGold, { v: table.minBuyIn })]);
@@ -374,13 +390,13 @@ export class PokerScene extends Phaser.Scene {
     this.dStack = v.stacks.slice();
     this.dBet = v.stacks.map(() => 0);
     this.dPot = 0;
-    for (const c of this.board) { c.setFace(null); c.setMarked(false); c.setAlpha(1); c.setVisible(false); }
+    for (const c of this.board) { c.setFace(null); c.setMarked(false); c.setDim(false); c.setAlpha(1); c.setVisible(false); }
     this.seats.forEach((s, seat) => {
       s.bubble.setText('');
       s.hand.setText('');
       s.portrait?.setAlpha(h.players[seat].inHand ? 1 : 0.35);
       s.name.setAlpha(h.players[seat].inHand ? 1 : 0.5);
-      s.cards.forEach((c) => { c.setFace(null); c.setMarked(false); c.setAlpha(1); c.setVisible(false); });
+      s.cards.forEach((c) => { c.setFace(null); c.setMarked(false); c.setDim(false); c.setAlpha(1); c.setVisible(false); });
     });
     this.drawAll();
     // сдача по одной карте, начиная с малого блайнда (§4)
@@ -450,7 +466,8 @@ export class PokerScene extends Phaser.Scene {
         s.bubble.setText(this.actionText(ev, prev));
         s.portrait?.tell(false);
         if (ev.kind === 'fold') {
-          s.cards.forEach((c) => c.setAlpha(0.3));
+          // карты героя лежат лицом — гасим без прозрачности, чтобы номинал и масть читались
+          s.cards.forEach((c) => (ev.seat === 0 ? c.setDim(true) : c.setAlpha(0.3)));
           s.portrait?.setAlpha(0.6);
           if (ev.seat === 0) { this.fast = true; this.setSpeed(3); }
           Sound.holdemFold();
@@ -521,7 +538,7 @@ export class PokerScene extends Phaser.Scene {
     if (h.pots.length <= 1) return;
     const lines = h.pots.map((pt, k) => pt.refund ? fmt(P.refund, { n: pt.amount }) : k === 0 ? fmt(P.pot, { n: pt.amount }) : fmt(P.sidePot, { k, n: pt.amount }));
     this.potText.setText(lines.join('\n'));
-    this.potIcon.setX(W / 2 - this.potText.width / 2 - 12);
+    this.potIcon.setX(W / 2 - this.potText.width / 2 - 22);
   }
 
   private award(ev: Extract<HEvent, { t: 'award' }>, h: HandState): void {
@@ -553,9 +570,9 @@ export class PokerScene extends Phaser.Scene {
     else if (heroWon) Sound.pokerWin();
     else if (!h.players[0].folded && h.players[0].inHand) Sound.pokerLose();
     else Sound.chips();
-    // монета банка летит к победителю
+    // фишка банка летит к победителю
     const w0 = this.seats[ev.winners[0]];
-    const coin = this.add.image(W / 2, 242, 'icon-coin').setScale(3).setDepth(12);
+    const coin = this.add.image(W / 2, 242, 'icon-chip').setScale(3).setDepth(12);
     this.tweens.add({ targets: coin, x: w0.x, y: w0.y, alpha: 0, duration: 450, ease: 'Quad.easeIn', onComplete: () => coin.destroy() });
     this.drawAll();
     if (h.pots.length > 1) this.showPots(h);

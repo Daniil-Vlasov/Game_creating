@@ -124,7 +124,7 @@ function buildCombos(scene: Phaser.Scene, c: Phaser.GameObjects.Container, ui: R
       c.add(v);
       // карта комбинации — в зелёной рамке, лишняя — притушена (смысл дублируется не только цветом)
       if (used) c.add(scene.add.rectangle(x, cy, cw + 3, ch + 3).setStrokeStyle(2, ui.good));
-      else v.setAlpha(0.4);
+      else v.setDim(true);
     });
     // строка «что это» справа от карт, с переносом
     const lx = x0 + cardsW + 7;
@@ -152,8 +152,8 @@ function buildRules(scene: Phaser.Scene, c: Phaser.GameObjects.Container, ui: Re
   rows.forEach((r, i) => {
     const y = startY + i * step + step / 2;
     if (r.head) {
-      const t = txt(scene, x0 - 12, y, r.text, FS.body, ui.textDim, [0, 0.5]);
-      const ul = scene.add.rectangle(x0 - 12, y + t.height / 2 + 1, t.width, 1, Phaser.Display.Color.HexStringToColor(ui.textDim).color).setOrigin(0, 0.5);
+      const t = txt(scene, x0 - 12, y, r.text, FS.body, ui.text, [0, 0.5]);
+      const ul = scene.add.rectangle(x0 - 12, y + t.height / 2 + 1, t.width, 1, Phaser.Display.Color.HexStringToColor(ui.text).color).setOrigin(0, 0.5);
       c.add([t, ul]);
     } else {
       c.add(scene.add.rectangle(x0 - 4, y, 4, 4, ui.panelBorder));

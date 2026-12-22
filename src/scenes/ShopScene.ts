@@ -130,7 +130,7 @@ export class ShopScene extends Phaser.Scene {
       game.upgradeCard(c.uid, SHOP.upgradeAmount);
       Sound.cast(2);
       this.renderAll();
-    });
+    }, { skipCapped: true });
   }
 
   private remove(): void {

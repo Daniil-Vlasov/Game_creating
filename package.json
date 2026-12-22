@@ -1,13 +1,14 @@
 {
   "name": "fantasy-card-trail",
   "private": true,
-  "version": "0.9.1",
+  "version": "0.9.2",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
+    "core-test": "esbuild scripts/core-test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.sim/core-test.mjs && node .sim/core-test.mjs",
     "holdem-test": "esbuild scripts/holdem-test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.sim/holdem-test.mjs && node .sim/holdem-test.mjs",
     "sim": "esbuild scripts/simulate.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.sim/simulate.mjs && node .sim/simulate.mjs"
   },
