@@ -56,7 +56,7 @@ export type BEvent =
   | { k: 'miss' }
   | { k: 'double'; total: number }
   | { k: 'nextAtk'; value: number }
-  | { k: 'steal'; gold: number }
+  | { k: 'steal'; gold: number; by?: string }
   | { k: 'stealFailed' }
   | { k: 'silence' }
   | { k: 'drain'; energy: number }
@@ -914,7 +914,7 @@ export class Battle {
       }
       if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
       const pick = takenTotal > 0 ? Math.min(Math.max(0, this.hero.gold), en.rules.pickpocket?.v ?? 0) : 0;
-      if (pick > 0) { this.hero.gold -= pick; ev.push({ k: 'steal', gold: pick }); }
+      if (pick > 0) { this.hero.gold -= pick; ev.push({ k: 'steal', gold: pick, by: en.rules.pickpocket?.name }); }
       if (a.type === 'steal') {
         if (takenTotal > 0) {
           const g = Math.min(Math.max(0, this.hero.gold), a.gold ?? 0);
@@ -934,7 +934,7 @@ export class Battle {
       en.endAct(false);
     }
     const dues = Math.min(this.hero.gold, en.rules.tribute?.v.gold ?? 0);
-    if (dues > 0 && en.rules.tribute && this.hero.gold >= en.rules.tribute.v.gold) { this.hero.gold -= dues; ev.push({ k: 'steal', gold: dues }); }
+    if (dues > 0 && en.rules.tribute && this.hero.gold >= en.rules.tribute.v.gold) { this.hero.gold -= dues; ev.push({ k: 'steal', gold: dues, by: en.rules.tribute.name }); }
     this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status }, heroShieldLeft: this.heroShield });
   }
 

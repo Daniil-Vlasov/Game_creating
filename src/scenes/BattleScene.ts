@@ -1498,7 +1498,8 @@ export class BattleScene extends Phaser.Scene {
           Sound.stealGold();
           this.heroFloat(fmt(STR.goldStolen, { g: ev.gold }), '#ffd860', 8);
           this.refreshBar();
-          await this.wait(300);
+          if (ev.by) await this.bloodName(ev.by);
+          else await this.wait(300);
         }
         break;
       case 'stealFailed':
@@ -1507,7 +1508,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'mute':
         this.updateMute();
-        if (ev.slot >= 0) { Sound.curseRune(); await this.wait(260); }
+        if (ev.slot >= 0) { Sound.curseRune(); await (b.turn > 1 && b.enemy.rules.mute ? this.bloodName(b.enemy.rules.mute.name) : this.wait(260)); }
         break;
       case 'silence':
         await this.bloodName(statusName('silence'));
