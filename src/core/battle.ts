@@ -139,8 +139,6 @@ export class Battle {
   attacks = 0;
   /** Вылечено HP за бой. */
   healed = 0;
-  /** Ход, в котором Последний вздох спас героя (0 — ещё не спасал). */
-  savedTurn = 0;
   /** Кто из джокеров создал то, чем пользуются другие (Горение, Яд, рана, проклятие…): что → id. */
   private readonly made = new Map<string, Set<string>>();
   /** Шипы, которые держатся до конца боя (Терновая изгородь). */
@@ -397,7 +395,7 @@ export class Battle {
     const heal = Math.min(sum('heal', 'leech'), this.hero.maxHp - this.hero.hp);
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
-      lethal, willTake, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp && !this.canStand, notes,
+      lethal, willTake, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes,
     };
   }
 
@@ -686,24 +684,7 @@ export class Battle {
     }
   }
 
-  /** Последний вздох ещё может спасти. */
-  private get canStand(): boolean {
-    return !!this.rules.lastStand && this.savedTurn === 0;
-  }
-
-  /** Сколько HP герой потеряет на самом деле: Последний вздох оставляет 1 HP и бережёт до конца хода. */
-  private hurtBy(n: number, ev: BEvent[]): number {
-    if (this.savedTurn === this.turn) return 0;
-    if (n < this.hero.hp || !this.canStand) return n;
-    const { value, src } = this.rules.lastStand!;
-    this.savedTurn = this.turn;
-    ev.push({ k: 'spell', slot: src.slot, text: STR.v2.fxLastStand, popup: spellPopup(src.spell) });
-    this.chargeAttack(value, ev);
-    return this.hero.hp - 1;
-  }
-
   private loseHp(n: number, ev: BEvent[]): void {
-    n = this.hurtBy(n, ev);
     if (n <= 0) return;
     const d = this.hero.heal(-n);
     this.damageTaken += -d;
@@ -769,7 +750,7 @@ export class Battle {
         const d = en.strikeDamage(a);
         const blocked = Math.min(this.heroShield, d);
         this.heroShield -= blocked;
-        const taken = this.hurtBy(d - blocked, ev);
+        const taken = d - blocked;
         takenTotal += taken;
         if (taken > 0) { this.hero.heal(-taken); this.damageTaken += taken; this.hurt = true; }
         ev.push({ k: 'hit', index: i, hits, damage: d, blocked, taken, shieldLeft: this.heroShield });

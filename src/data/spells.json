@@ -1556,23 +1556,27 @@
     {
       "id": "lastBreath",
       "name": "Последний вздох",
-      "rarity": "epic",
-      "price": 10,
+      "rarity": "rare",
+      "price": 8,
       "icon": "breath",
-      "desc": "Раз в бой переживёшь смертельный удар",
+      "desc": "На краю гибели бьёшь вдвое сильнее",
       "effect": [
         {
-          "trigger": "passive",
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "heroHpBelow": 0.25
+          },
           "do": [
             {
-              "type": "lastStand",
-              "value": 100
+              "type": "mulMult",
+              "value": 2
             }
           ]
         }
       ],
-      "popup": "Устоял",
-      "full": "Смертельный удар оставляет 1 HP, до конца хода урона нет, следующая Атака ×2. Раз в бой"
+      "popup": "×2",
+      "full": "HP меньше четверти: Множ. Атаки ×2"
     },
     {
       "id": "livingWater",

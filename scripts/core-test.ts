@@ -355,7 +355,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   { const h = runes('ew'); const b = battle('def', h, { spells: ['fullCup'] }); b.hero.hp = b.hero.maxHp - 8; const r = b.commit(h.map((c) => c.uid)); J('fullCup', b.heroShield === r.score!.total + (val('spring', 'def') - 8) * 40); }
   J('bloodSnow', dMult('atk', 'ff', 'bloodSnow', (b) => { b.hero.hp = b.hero.maxHp - 35; }) === 3 && dMult('def', 'ff', 'bloodSnow', (b) => { b.hero.hp = b.hero.maxHp; }) === 0);
   { const b = battle('atk', [], { spells: ['bloodPact', 'bloodSnow'] }); play(b, 'ff'); b.phase = 'atk'; b.energy = 99; const ev = play(b, 'ff').events; J('bloodSnow', ev.some((e) => e.k === 'chain' && e.slots.join() === '0,1'), 'пакт ранит — снег растёт: отклик'); }
-  { const b = battle('atk', [], { spells: ['lastBreath'], hp: 5 }); b.skip(); b.skip(); b.finishTurn(); J('lastBreath', b.hero.hp === 1 && !b.lost && b.nextAtk === 100, 'устоял'); b.skip(); b.skip(); b.finishTurn(); J('lastBreath', b.lost, 'раз в бой'); }
+  J('lastBreath', kMult('atk', 'ff', 'lastBreath', (b) => { b.hero.hp = 24; }) === 2 && kMult('atk', 'ff', 'lastBreath', (b) => { b.hero.hp = 25; }) === 1 && kMult('def', 'ff', 'lastBreath', (b) => { b.hero.hp = 24; }) === 1); { const b = battle('atk', [], { spells: ['lastBreath'], hp: 5 }); b.skip(); b.skip(); b.finishTurn(); J('lastBreath', b.lost, 'от смерти не спасает'); }
   { const b = battle('def', [], { spells: ['livingWater'], hp: 20 }); play(b, 'ew'); b.phase = 'atk'; b.energy = 99; const s1 = play(b, 'ff').score!; J('livingWater', s1.track.mult - s1.base[1] === Math.floor(val('spring', 'def') / num('livingWater', 'div'))); }
   // 10. Золотая тропа
   J('pilgrimPurse', battleEndGold(SPELLS.filter((s) => s.id === 'pilgrimPurse'), true, 4) === 10);

@@ -43,8 +43,6 @@ export interface BattleRules {
   healStrike: { ratio: number; src: ModSrc } | null;
   /** healBonus: прибавка к каждому лечению (Роса на листе). */
   healBonus: { value: number; src: ModSrc } | null;
-  /** lastStand: смертельный удар оставляет 1 HP, раз в бой; value — заряд следующей Атаки, % (Последний вздох). */
-  lastStand: { value: number; src: ModSrc } | null;
   /** echoReaction: эффект реакции прошлой фазы — ещё раз, вместе с новой (Око бури). */
   echo: ModSrc | null;
   /** Усиления эффектов реакций, слева направо. Шанс Тумана (dodge) они не меняют — решение владельца. */
@@ -54,7 +52,7 @@ export interface BattleRules {
 export function buildRules(spells: readonly SpellDef[]): BattleRules {
   const r: BattleRules = {
     statusBonus: {}, burnTurns: 0, burnForever: false, thornsBurn: false, cursedPowerRatio: 0, handSizeDelta: 0,
-    thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, burnGrow: 1, overheal: null, healStrike: null, healBonus: null, lastStand: null, echo: null, pairMods: [],
+    thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, burnGrow: 1, overheal: null, healStrike: null, healBonus: null, echo: null, pairMods: [],
   };
   for (const ref of rulesFor(spells, 'passive')) {
     const src: ModSrc = { slot: ref.slot, spell: ref.spell };
@@ -87,9 +85,6 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
           break;
         case 'healBonus':
           r.healBonus = { value: a.value ?? 0, src };
-          break;
-        case 'lastStand':
-          r.lastStand = { value: a.value ?? 0, src };
           break;
         case 'echoReaction':
           r.echo = src;
