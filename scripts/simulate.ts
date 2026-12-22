@@ -17,6 +17,7 @@
  *   --favor id         smart всегда берёт реакцию id, если она собирается (сравнение пар: доля побед при ставке на одну пару)
  *   --aggr C            вес Атаки в оценке розыгрыша (по умолчанию 0.35 HP героя за 1 урон)
  *   --report FILE       записать markdown-отчёт
+ *   --big true          крупные Атаки: доля HP врага за удар, множители и из чего сложился каждый (с --brief)
  *   --brief             короткий вывод (одна строка на политику)
  */
 import cardsJson from '../src/data/cards.json';
@@ -151,6 +152,9 @@ const rint = (n: number) => Math.floor(rng() * n);
 
 interface BattleRec { enemy: string; layer: number; turns: number; heroDmg: number; won: boolean; hpBefore: number; spells: number; maxHit: number; oneShotKill: boolean }
 /** Статистика реакции: сколько раз сыграна в Атаке/Защите и средний итог фазы. */
+/** Крупные Атаки (--big): удар, доля полного HP врага, Множ. базы и итоговый, состав. */
+interface BigHit { enemy: string; total: number; share: number; base: number; mult: number; pct: number; what: string }
+const BIG: BigHit[] = [];
 interface ComboStat { nAtk: number; nDef: number; atk: number; def: number }
 interface Stats {
   name: string;
@@ -642,6 +646,11 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
           S.plays++;
           const key = score.reaction.id;
           const cs = S.combos.get(key) ?? { nAtk: 0, nDef: 0, atk: 0, def: 0 };
+          if (phase === 'atk' && opt.big) {
+            const muls = score.steps.flatMap((x) => (x.kind === 'spell' && x.track.mult > x.before.mult ? [`${x.spell.name} ${x.text}`] : x.kind === 'mult' ? [x.text] : []));
+            BIG.push({ enemy: b.enemy.def.id, total: score.total, share: score.total / b.enemy.maxHp, base: score.base[1], mult: score.track.mult, pct: score.total / Math.max(1, score.raw),
+              what: `${score.reaction.name} ур.${score.level} ${score.track.power}×${score.track.mult}: ${muls.join(', ')}` });
+          }
           if (phase === 'atk') { cs.nAtk++; cs.atk += score.total; } else { cs.nDef++; cs.def += score.total; }
           S.combos.set(key, cs);
         } else src(b.skip()); // страховка: недопустимый ход не должен зациклить бой
@@ -979,6 +988,15 @@ if (opt.brief === 'true') {
     console.log(`${S.name.padEnd(14)} win ${pct(S.wins, S.runs).padStart(6)} | turns sl ${t('slime')} gob ${t('goblin')} wolf ${t('wolf')} wr ${t('wraith')} lich ${t('lich')} | death% sl ${d('slime')} gob ${d('goblin')} wolf ${d('wolf')} wr ${d('wraith')} lich ${d('lich')} | reachLich ${pct(S.lichFights, S.runs)} fights ${f1(mean(S.fightsPerRun))} spells@wolf ${f1(mean(S.battles.filter((b) => b.enemy === 'wolf').map((b) => b.spells)))} @lich ${f1(mean(S.battles.filter((b) => b.enemy === 'lich').map((b) => b.spells)))} dmg@lich ${f1(mean(S.battles.filter((b) => b.enemy === 'lich').map((b) => b.heroDmg)))}`);
     console.log(`${''.padEnd(14)} ${econLine(S)}`);
     console.log(`${''.padEnd(14)} ${baseLine(S)}`);
+    console.log(`${''.padEnd(14)} потеря HP за бой: ${['slime', 'goblin', 'wolf', 'wraith', 'lich'].map((id) => `${id} ${f1(mean(S.battles.filter((b) => b.enemy === id && b.won).map((b) => b.heroDmg)))}`).join(' · ')}`);
+  }
+  if (opt.big) {
+    const q = (a: number[], x: number) => a.sort((m, n) => m - n)[Math.min(a.length - 1, Math.floor(a.length * x))] ?? 0;
+    for (const id of ['slime', 'goblin', 'wolf', 'wraith', 'lich']) {
+      const h = BIG.filter((x) => x.enemy === id);
+      if (h.length) console.log(`${id}: ударов ${h.length} · доля HP за удар p50 ${pct(q(h.map((x) => x.share), 0.5), 1)} p90 ${pct(q(h.map((x) => x.share), 0.9), 1)} p99 ${pct(q(h.map((x) => x.share), 0.99), 1)} · Множ. p50 ${q(h.map((x) => x.mult), 0.5)} p90 ${q(h.map((x) => x.mult), 0.9)} max ${q(h.map((x) => x.mult), 1)} · с одного удара ${pct(h.filter((x) => x.share >= 1).length, h.length)}`);
+    }
+    for (const x of BIG.sort((a, b) => b.total - a.total).slice(0, 12)) console.log(`  ${x.enemy} ${x.total} (${pct(x.share, 1)}) ${x.what}`);
   }
   if (sets.length || BANNED.length) console.log(`  --set ${sets.join(' ')} ${BANNED.length ? '--ban ' + BANNED.join(',') : ''}`);
 } else {
