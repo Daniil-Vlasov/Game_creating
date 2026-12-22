@@ -21,7 +21,7 @@ import { shadowTexture } from '../visual/battleScenery';
 import { placeDarkness } from '../visual/places';
 import { addVignette, ambientTint, type Scenery } from '../visual/scenery';
 import { CARD_H, CARD_W, SLOT } from '../visual/textures';
-import { type BoomId, playExplosion } from '../visual/markArt';
+import { type BoomId, playCaption, playExplosion } from '../visual/markArt';
 import { frameTexture } from '../visual/textures';
 
 const TABLE_TOP = BATTLE_TABLE_TOP;
@@ -339,7 +339,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyShieldText = txt(this, ENEMY_X, 0, '', FS.body, '#d8ecff').setStroke('#000000', 2);
     this.phaseText = txt(this, COL_X, 0, '', FS.body, CURSE_COLOR, [0.5, 0]).setStroke('#000000', 2);
     this.enemyStatusText = txt(this, COL_X, 0, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2)
-      .setWordWrapWidth(COL_W).setLineSpacing(-2).setAlign('center');
+      .setLineSpacing(-2).setAlign('center');
     this.enemyStatusZone = this.addTapZone(COL_X, 130, COL_W, 40, () => this.openEnemyState());
     // намерение (иконка + число + подсказка): левее зоны резиста (ENEMY_X+65…+91), не перекрывает её
     this.intentZone = this.addTapZone(ENEMY_X - 16, 50, 140, 30, () => this.openEnemyState());
@@ -504,12 +504,13 @@ export class BattleScene extends Phaser.Scene {
   /** «35 %» у намерения: шанс, что враг промахнётся в Тумане (0 — убрать). */
   private updateFog(chance: number): void {
     this.fogBox.setVisible(chance > 0);
+    this.fogText.setText(`${chance}\u00a0%`);
+    this.placeIntent();
     if (chance <= 0) return;
-    this.fogText.setText(`${chance} %`);
     const icon = this.fogBox.list[0] as Phaser.GameObjects.Image;
     icon.x = -this.fogText.width - 3;
     // правым краем — к значку намерения
-    this.fogBox.x = Math.round(this.intentBox.x + this.intentIcon.x - this.intentIcon.displayWidth) - 8;
+    this.fogBox.x = Math.round(this.intentBox.x + this.intentIcon.x - this.intentIcon.displayWidth) - 7;
   }
 
   private updateResist(): void {
@@ -1004,7 +1005,10 @@ export class BattleScene extends Phaser.Scene {
         this.tweens.add({ targets: this.reactionText, scale: fit, duration: 200, ease: 'Back.easeOut' });
         this.reactionFx(REACTION_RANK[step.reaction.kind] + step.level - 1, rowColor);
         // у пары попапы заклинаний — на её шаге; у Чистой и Бури — сразу
-        if (step.reaction.kind !== 'pair') for (const f of s.fx) this.stepPopups(f.popups, dt);
+        if (step.reaction.kind !== 'pair') for (const f of s.fx) {
+          this.stepPopups(f.popups, dt);
+          playCaption(this, this.captionOpts(f, s.phase), '#e8d8ff');
+        }
         changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.6));
       } else if (step.kind === 'card') {
         const v = views.find((x) => x.card === step.card);
@@ -1034,12 +1038,12 @@ export class BattleScene extends Phaser.Scene {
         this.time.delayedCall(travel, () => changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5, rc)));
       } else if (step.kind === 'pair') {
         for (const v of views) if (step.fx.uids.includes(v.card.uid)) this.tweens.add({ targets: v, y: v.y - 14, duration: 110, yoyo: true });
-        this.pairFx(step.fx, s.phase, views, travel);
+        this.pairFx(step.fx, s.phase, views, travel, s.fx.indexOf(step.fx));
         this.stepPopups(step.fx.popups, dt);
         this.time.delayedCall(travel, () => changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5)));
       } else {
         // множитель фазы (Чистая, Буря, Уязвимость, заряд, двойной удар): итог пересчитан
-        this.texts.float(row.total.x, row.total.y - 16, step.text, '#ffe070', FS.body);
+        this.texts.float(W / 2, row.total.y + 26, step.text, '#ffe070', FS.body); // под рядом чисел, внутри панели
         row.total.setText(String(step.total));
         row.power.bump(rowColor, false);
       }
@@ -1057,7 +1061,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Сработала пара: две руны посылают искры в точку реакции, там — её мотив и плашка «имя + эффект». */
-  private pairFx(f: PhaseFx, phase: 'atk' | 'def', views: CardView[], travel: number): void {
+  private pairFx(f: PhaseFx, phase: 'atk' | 'def', views: CardView[], travel: number, row = 0): void {
     const enemy = { x: this.enemy.x, y: this.enemy.y - 54 };
     const hero = { x: HERO_X + 16, y: 176 };
     // Вспышка и Магма в Защите заряжают героя, а не бьют врага
@@ -1072,16 +1076,23 @@ export class BattleScene extends Phaser.Scene {
       // подпись — на столе под сыгранными рунами: не перекрывает панель подсчёта и «+Сила» над рунами
       playExplosion(this, {
         id: f.reaction.id as BoomId, marks: n, enemy: at, hero, ground: TABLE_TOP,
-        title: f.reaction.name, effect: fxText(f, phase, this.b.rules.burnTurns),
-        caption: { x: W / 2, y: 324 },
-        makeText: (x, y, t, size, color) => txt(this, x, y, t, size, color).setStroke('#120a0e', size >= 16 ? 4 : 2),
-        plateKey: (w, h) => frameTexture(this, w, h, 'dark'),
+        ...this.captionOpts(f, phase, row),
       });
       if (phase === 'atk') {
         this.figureFlash('enemy', ELEMENT_FLASH[f.reaction.pair?.[0] ?? 'fire'] ?? 0xffe070, 1.2);
         this.enemyRecoil(FIG.boomRecoil);
       }
     });
+  }
+
+  /** Плашка реакции; row 1 — вторая пара (Призма), под первой. */
+  private captionOpts(f: PhaseFx, phase: 'atk' | 'def', row = 0) {
+    return {
+      title: f.reaction.name, effect: fxText(f, phase, this.b.rules.burnTurns),
+      caption: { x: W / 2, y: 326 + row * 40 },
+      makeText: (x: number, y: number, t: string, size: number, color: string) => txt(this, x, y, t, size, color).setStroke('#120a0e', size >= 16 ? 4 : 2),
+      plateKey: (w: number, h: number) => frameTexture(this, w, h, 'dark'),
+    };
   }
 
   /** Попапы заклинаний, усиливших реакцию: подпись над иконкой и под слотом. */
@@ -1620,13 +1631,7 @@ export class BattleScene extends Phaser.Scene {
     this.intentIcon.setTexture(`icon-intent-${it.type}`);
     this.intentText.setText(it.label).setColor(INTENT_COLOR[it.type]);
     this.intentHint.setText(it.hint);
-    // центрируем пару «иконка + число»
-    this.intentIcon.x = -4;
-    this.intentText.x = -2;
-    // пара «иконка + число» по центру колонки, но правым краем не ближе 4 px к рамке резиста
-    const iw = this.intentIcon.displayWidth + 2 + this.intentText.width;
-    const left = Phaser.Math.Clamp(Math.round(ENEMY_X - iw / 2), COL_LEFT, INTENT_RIGHT - iw);
-    this.intentBox.x = left + this.intentIcon.displayWidth + 4;
+    this.updateFog(this.fogBox.visible ? this.fogChance() : 0);
     this.intentBox.setScale(1);
     if (announce) this.tweens.add({ targets: this.intentBox, scale: 1.25, duration: 120, yoyo: true });
     if (it.type === 'heavy') {
@@ -1639,6 +1644,15 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     this.updateRage();
+  }
+
+  /** Пара «иконка + число» по центру колонки, правым краем не ближе 4 px к резисту; с Туманом — правее, чтобы «30 %» не лез под слоты. */
+  private placeIntent(): void {
+    this.intentIcon.x = -4;
+    this.intentText.x = -2;
+    const iw = this.intentIcon.displayWidth + 2 + this.intentText.width;
+    const min = this.fogBox.visible ? COL_LEFT + this.fogText.width + 24 : COL_LEFT;
+    this.intentBox.x = Math.min(Math.max(Math.round(ENEMY_X - iw / 2), min), INTENT_RIGHT - iw) + this.intentIcon.displayWidth + 4;
   }
 
   private updateRage(): void {
@@ -1666,7 +1680,14 @@ export class BattleScene extends Phaser.Scene {
       if (n <= 0) continue;
       parts.push(this.enemyStatusLabel(id));
     }
-    this.enemyStatusText.setText(parts.join(' · '));
+    // строки собираем сами: разделитель «·» не остаётся висеть в конце строки
+    const lines: string[] = [];
+    for (const p of parts) {
+      const joined = lines.length ? `${lines[lines.length - 1]} · ${p}` : p;
+      if (lines.length && this.enemyStatusText.setText(joined).width >= COL_W - 4) lines.push(p);
+      else lines[Math.max(0, lines.length - 1)] = joined;
+    }
+    this.enemyStatusText.setText(lines.join('\n'));
     this.layoutEnemyColumn();
   }
 

@@ -106,8 +106,8 @@ export function setPairBadge(v: CardView, r: ReactionDef | null): void {
   v.pairBadge?.destroy();
   v.pairBadge = undefined;
   if (!r) return;
-  const b = v.scene.add.container(0, -CARD_H / 2 - 7).setName(r.id);
-  b.add([v.scene.add.circle(0, 0, 11, 0x1a1014).setStrokeStyle(2, 0xffe070), v.scene.add.image(0, 0, `icon-${r.icon}`).setScale(1.5)]);
+  const b = v.scene.add.container(0, -CARD_H / 2 - 1).setName(r.id);
+  b.add([v.scene.add.circle(0, 0, 10, 0x1a1014).setStrokeStyle(2, 0xffe070), v.scene.add.image(0, 0, `icon-${r.icon}`).setScale(1.5)]);
   v.add(b);
   v.pairBadge = b;
 }

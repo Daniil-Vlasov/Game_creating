@@ -574,7 +574,7 @@ export class EncounterScene extends Phaser.Scene {
         },
       });
       // К1: что именно выросло — рецепт значками и «было → стало»
-      const strip = masteryStrip(this, m.track, m.from, m.to, W / 2, even(cy + PAPER_H / 2 + 18));
+      const strip = masteryStrip(this, m.track, m.from, m.to, W / 2, even(cy + PAPER_H / 2 + 24));
       this.layer.add(strip);
       steps.push({ objs: [strip], gap: 200 });
       y = strip.y + 18;

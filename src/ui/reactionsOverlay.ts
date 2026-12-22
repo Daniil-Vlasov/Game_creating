@@ -186,7 +186,7 @@ export function openStateOverlay(scene: Phaser.Scene, title: string, sections: S
   if (shown.length === 0) shown.push({ title: STR.v2.statusesTitle, rows: [{ name: STR.v2.noStatuses }] });
   const body = scene.add.container(0, 0);
   const TOP = 46; // под заголовком окна
-  const MAX_BODY = H - 12 - TOP - 52; // место между заголовком и кнопкой «Закрыть»
+  const MAX_BODY = H - 36 - TOP - 52; // место между заголовком и кнопкой «Закрыть»
 
   /** Раздел в колонку шириной w от (x, y); возвращает высоту. */
   const drawSection = (sec: StateSection, x: number, y: number, w: number, compact: boolean): number => {
@@ -249,8 +249,8 @@ export function openStateOverlay(scene: Phaser.Scene, title: string, sections: S
   let bodyH = layout(false);
   if (bodyH > MAX_BODY) bodyH = layout(true);
 
-  const h = Math.min(H - 12, TOP + bodyH + 52);
-  const top = Math.max(6, Math.round((H - h) / 2));
+  const h = Math.min(H - 36, TOP + bodyH + 52);
+  const top = Math.max(28, Math.round((H - h) / 2)); // ниже верхней полосы
   body.y = top; // разделы разложены от верха окна
   layer.add(modalPanel(scene, W / 2, top + h / 2, STATE_W, h));
   layer.add(txt(scene, W / 2, top + 24, title, FS.title, ui.text));

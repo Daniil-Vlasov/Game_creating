@@ -158,13 +158,17 @@ export function playExplosion(scene: Phaser.Scene, o: BoomOpts): void {
       break;
     }
   }
-  // подпись: плашка с названием (16 px) и эффектом (8 px)
-  const t1 = o.makeText(0, -8, o.title, 16, CAPTION_INK[o.id]);
+  playCaption(scene, o, CAPTION_INK[o.id], depth + 5);
+  void objs;
+}
+
+/** Плашка реакции: название (16 px) и эффект одной строкой; гаснет через ~1,5 с. */
+export function playCaption(scene: Phaser.Scene, o: Pick<BoomOpts, 'title' | 'effect' | 'caption' | 'makeText' | 'plateKey'>, ink: string, depth = 55): void {
+  const t1 = o.makeText(0, -8, o.title, 16, ink);
   const t2 = o.makeText(0, 8, o.effect, 8, '#fff4d0');
   const w = even(Math.max(t1.width, t2.width) + 24), h = 38;
-  const cap = scene.add.container(even(o.caption.x), even(o.caption.y)).setDepth(depth + 5).setAlpha(0);
+  const cap = scene.add.container(even(o.caption.x), even(o.caption.y)).setDepth(depth).setAlpha(0);
   cap.add([scene.add.image(0, 0, o.plateKey(w, h)), t1, t2]);
   scene.time.delayedCall(90, () => cap.active && cap.setAlpha(1));
   scene.tweens.add({ targets: cap, alpha: 0, delay: 1300, duration: 240, ease: 'Stepped', easeParams: [3], onComplete: () => cap.destroy() });
-  void objs;
 }

@@ -6,6 +6,9 @@ type Glyph = { rows: string[]; colors: Record<string, number> };
 
 /** Знаки 9×9 (+ контур sel-out → 11×11). */
 const ICONS9: Record<string, Glyph> = {
+  // Чистая стихия — гранёный кристалл; Буря стихий — вихрь четырёх цветов вокруг ядра
+  boomPure: { rows: ['....w....', '...wlm...', '..wllmd..', '.wlllmmd.', 'wllllmmmd', '.dmmmddd.', '..dmmdd..', '...dmd...', '....d....'], colors: { w: 0xffffff, l: 0xd8c8ff, m: 0xa88ae0, d: 0x5a4490 } },
+  boomAll: { rows: ['..rrr..aa', '.rrrrr.aa', 'rrr..aaaa', 'rr..w.aaa', 'g..www..a', 'ggg.w..bb', 'gggg..bbb', 'gg.bbbbb.', 'gg..bbb..'], colors: { r: 0xe8602a, a: 0xa8dcf4, g: 0xc8a060, b: 0x3a7ad0, w: 0xffffff } },
   boomSteam: { rows: ['..w...w..', '.w...w...', '..w...w..', '...w...w.', '..ww.ww..', '.wllwllw.', 'wlllllllw', '.ddddddd.', '..bbbbb..'], colors: { w: 0xf0f6fa, l: 0xb8c8d8, d: 0x7890a8, b: 0x2a5aa8 } },
   boomMagma: { rows: ['...y.....', '..yOy.y..', '...O..O..', '..kOOOk..', '.kkOyOkk.', 'kkOyyyOkk', 'kOOyyOOOk', 'kkkOOOkkk', '.kkkkkkk.'], colors: { y: 0xffd060, O: 0xe8602a, k: 0x3a2018 } },
   boomFlare: { rows: ['....y....', '.y..y..y.', '..yOOOy..', '..OwwwO..', 'yyOwwwOyy', '..OwwwO..', '..yOOOy..', '.y..y..y.', '....y....'], colors: { y: 0xe0603a, O: 0xffb040, w: 0xfff4c0 } },

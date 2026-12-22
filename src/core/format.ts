@@ -1,6 +1,6 @@
-/** Подстановка {v} {n} {g} {t} … в строку из strings.json. Неизвестные плейсхолдеры остаются как есть. */
+/** Подстановка {v} {n} {g} {t} … в строку из strings.json. Неизвестные плейсхолдеры остаются как есть; «%» не отрывается от числа. */
 export function fmt(s: string, vars: Record<string, string | number>): string {
-  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)).replace(/ %/g, '\u00a0%');
 }
 
 /** Русское склонение по числу: forms = [1, 2–4, 5+], например ["руну", "руны", "рун"]. */
