@@ -41,6 +41,12 @@ export interface BattleRules {
   overheal: { ratio: number; src: ModSrc } | null;
   /** healStrike: урона врагу за каждый вылеченный HP (Живая вода). */
   healStrike: { ratio: number; src: ModSrc } | null;
+  /** healBonus: прибавка к каждому лечению (Роса на листе). */
+  healBonus: { value: number; src: ModSrc } | null;
+  /** lastStand: смертельный удар оставляет 1 HP, раз в бой; value — заряд следующей Атаки, % (Последний вздох). */
+  lastStand: { value: number; src: ModSrc } | null;
+  /** echoReaction: эффект реакции прошлой фазы — ещё раз, вместе с новой (Око бури). */
+  echo: ModSrc | null;
   /** Усиления эффектов реакций, слева направо. Шанс Тумана (dodge) они не меняют — решение владельца. */
   pairMods: PairMod[];
 }
@@ -48,7 +54,7 @@ export interface BattleRules {
 export function buildRules(spells: readonly SpellDef[]): BattleRules {
   const r: BattleRules = {
     statusBonus: {}, burnTurns: 0, burnForever: false, thornsBurn: false, cursedPowerRatio: 0, handSizeDelta: 0,
-    thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, burnGrow: 1, overheal: null, healStrike: null, pairMods: [],
+    thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, burnGrow: 1, overheal: null, healStrike: null, healBonus: null, lastStand: null, echo: null, pairMods: [],
   };
   for (const ref of rulesFor(spells, 'passive')) {
     const src: ModSrc = { slot: ref.slot, spell: ref.spell };
@@ -78,6 +84,15 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
           break;
         case 'healStrike':
           r.healStrike = { ratio: a.ratio ?? 0, src };
+          break;
+        case 'healBonus':
+          r.healBonus = { value: a.value ?? 0, src };
+          break;
+        case 'lastStand':
+          r.lastStand = { value: a.value ?? 0, src };
+          break;
+        case 'echoReaction':
+          r.echo = src;
           break;
         case 'thornsBurn':
           r.thornsBurn = true;
@@ -170,6 +185,10 @@ export interface CondCtx {
   hurt?: boolean;
   gold?: number;
   enemyHpRatio?: number;
+  /** Номер Атаки боя, считая эту. */
+  attackNo?: number;
+  /** Атака сильнее прошлой. */
+  stronger?: boolean;
   action?: string;
   /** Сколько раз каждая реакция сыграна за бой, включая эту фазу. */
   plays?: ReadonlyMap<string, number>;
@@ -217,6 +236,9 @@ export function condOk(c: SpellCond | undefined, ctx: CondCtx): boolean {
   if (c.cursedHand !== undefined && (ctx.cursedHand ?? 0) < c.cursedHand) return false;
   if (c.hurt !== undefined && !!ctx.hurt !== c.hurt) return false;
   if (c.goldMin !== undefined && (ctx.gold ?? 0) < c.goldMin) return false;
+  if (c.goldBelow !== undefined && (ctx.gold ?? 0) >= c.goldBelow) return false;
+  if (c.everyAttack !== undefined && !(ctx.attackNo && ctx.attackNo % c.everyAttack === 0)) return false;
+  if (c.stronger !== undefined && !!ctx.stronger !== c.stronger) return false;
   if (c.enemyHpBelow !== undefined && (ctx.enemyHpRatio ?? 1) >= c.enemyHpBelow) return false;
   if (c.action !== undefined && ctx.action !== c.action) return false;
   if (c.status !== undefined && ctx.status !== c.status) return false;
@@ -248,6 +270,12 @@ export interface PerCtx {
   seen?: number;
   /** Ход боя (с 1). */
   turn?: number;
+  /** Сколько HP не хватает до полного. */
+  missingHp?: number;
+  /** Вылечено HP за бой. */
+  healed?: number;
+  /** Атак за бой (для «каждой n-й»). */
+  attacks?: number;
   /** Копится весь забег (addMemory). */
   memory?: number;
   /** Пар стихий, сработавших в фазе. */
@@ -270,6 +298,8 @@ export function perCount(per: string, ctx: PerCtx): number {
   if (per === 'handLeft') return ctx.handLeft ?? 0;
   if (per === 'turn') return ctx.turn ?? 0;
   if (per === 'seen') return ctx.seen ?? 0;
+  if (per === 'missingHp') return ctx.missingHp ?? 0;
+  if (per === 'healed') return ctx.healed ?? 0;
   if (per === 'memory') return ctx.memory ?? 0;
   if (per.startsWith('plays.')) return ctx.plays?.get(per.slice(6)) ?? 0;
   if (per === 'pairs') return ctx.pairs ?? 0;
@@ -303,10 +333,13 @@ export function perValue(a: SpellAction, ctx: PerCtx): number {
 }
 
 /** Счётчики, которые копятся: их показываем числом на иконке. */
-const GROWING = ['stacks', 'battlePairs', 'seen', 'memory', 'stored', 'turn'];
+const GROWING = ['stacks', 'battlePairs', 'seen', 'memory', 'stored', 'turn', 'missingHp', 'healed'];
 
 /** Накопленное джокером для подписи на иконке: «+6», «×1.6»; пусто — копить нечего или ещё ничего нет. */
 export function counterText(spell: SpellDef, ctx: PerCtx): string {
+  // «каждая третья Атака»: сколько уже набралось
+  const every = spell.effect.find((r) => r.if?.everyAttack)?.if?.everyAttack;
+  if (every) return `${(ctx.attacks ?? 0) % every}/${every}`;
   for (const rule of spell.effect) for (const a of rule.do) {
     if (rule.trigger !== 'onScore' || !a.per || !(GROWING.includes(a.per) || a.per.startsWith('plays.'))) continue;
     if (a.type === 'mulMult') {

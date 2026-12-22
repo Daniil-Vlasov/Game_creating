@@ -97,7 +97,7 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
 
   // Описание: эффект, затем проклятие
   box.add(scene.add.rectangle(cx, top + 76, WIN_W - 28, 1, light ? 0x8a5a2b : 0x7a4a9a, 0.6));
-  const { effect, curse } = splitDesc(spell.desc);
+  const { effect, curse } = splitDesc(spell.full);
   const body = txt(scene, left, top + 86, effect, FS.body, ui.text, [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
   box.add(body);
   let y = body.y + body.height + 8;

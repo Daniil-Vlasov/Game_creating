@@ -812,6 +812,15 @@ class SoundEngineImpl {
     }
   }
 
+  /** Джокеры усилили друг друга: k-й в цепочке, каждый следующий выше. */
+  jokerChain(k: number): void {
+    if (!this.ctx) return;
+    const semis = [0, 4, 7, 12, 16];
+    const f = NOTE(72 + semis[Math.min(k, semis.length - 1)]);
+    this.voice(f, 0.32, 'triangle', 0.09, { attack: 0.003 });
+    this.voice(f * 2, 0.4, 'sine', 0.04, { when: 0.01, attack: 0.004 });
+  }
+
   /** Стихийная пассивка (артефакт сработал от стихии): короткий окрашенный акцент. */
   elementPassive(el: 'fire' | 'water' | 'earth' | 'air'): void {
     if (!this.ctx || !this.gate(`passive-${el}`, 0.08)) return;

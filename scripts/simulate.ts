@@ -558,10 +558,9 @@ function jokerValue(b: Battle, st: GameState, p: NonNullable<ReturnType<Battle['
   let v = 0;
   const hit = Math.max(1, b.projectIncoming(0));
   const has = (id: string) => b.spells.some((s) => s.id === id);
-  const fire = cards.some((c) => c.element === 'fire');
-  if (has('ashUrn') && fire) v += AGGR * b.enemy.st('burn');
-  if (has('pyreCrown') && p.score.phase === 'atk') v += AGGR * 3 * b.enemy.st('burn');
-  if (has('livingWater')) v += AGGR * 60 * p.heal;
+  if (has('livingWater')) v += AGGR * 6 * p.heal;
+  if (has('thunderclap') && p.score.phase === 'atk' && b.lastAttack > 0 && p.score.total > b.lastAttack) v += 0.5 * hit;
+  if (has('rainBarrel') && cards.some((c) => c.element === 'water')) v += AGGR * 150;
   if (p.score.phase === 'atk') return v;
   if (has('thornHedge') && cards.some((c) => c.element === 'earth')) v += AGGR * 3 * 0.15 * p.score.total;
   if (p.score.reaction.id === 'steam') {

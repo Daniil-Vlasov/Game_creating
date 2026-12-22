@@ -174,6 +174,10 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
       const z = tapZone(scene, k.x, cy, cw, ch, () => {
         selected = i;
         frames.forEach((f, j) => f.setStrokeStyle(j === i ? 3 : 2, j === i ? 0xffd860 : cards[j].rc).setFillStyle(j === i ? shade(ui.panel, -0.12) : ui.panel, 1));
+        // коротко — на карте, точные цифры — у выбранной
+        cards.forEach((o, j) => {
+          if (o.c.kind === 'spell') (o.face.getByName('desc') as Phaser.GameObjects.Text).setText(j === i ? o.c.spell.full : o.c.spell.desc);
+        });
         takeBtn.setEnabled(true);
         Sound.click();
       });
@@ -256,7 +260,7 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
       rarityChip(scene, x, top + 12, s.rarity),
       spellView(scene, x, top + 62, s).setScale(2),
       txt(scene, x, top + 115, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
-      txt(scene, x, top + 129, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
+      txt(scene, x, top + 129, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap).setName('desc'),
     );
   } else if (c.kind === 'mastery') {
     out.push(...masteryCard(scene, c, x, cy, cw));

@@ -115,6 +115,12 @@ export interface ScoreCtx {
   plays: ReadonlyMap<string, number>;
   /** Герой терял HP после прошлой Атаки. */
   hurt: boolean;
+  /** Стихии рун прошлой фазы. */
+  prevElems: readonly string[];
+  /** Не хватает HP до полного. */
+  missingHp: number;
+  /** Вылечено HP за бой. */
+  healed: number;
   gold: number;
   turn: number;
   enemyHpRatio: number;
@@ -176,12 +182,13 @@ function phaseFx(r: ReactionDef, phase: Phase, level: number, uids: number[], ru
       value = next;
     }
   }
+  if ((def.type === 'heal' || def.type === 'leech') && rules.healBonus) popups.push({ slot: rules.healBonus.src.slot, text: spellPopup(rules.healBonus.src.spell) });
   value = Math.min(FX_CAP[def.type] ?? Infinity, value);
   return { reaction: r, type: def.type, level, value, n: value, uids, popups };
 }
 
 /** Итог эффекта от удара/Щита фазы. */
-function fxAmount(fx: PhaseFx, phase: Phase, total: number): number {
+function fxAmount(fx: PhaseFx, phase: Phase, total: number, healBonus = 0): number {
   const part = (pct: number) => Math.floor((total * pct) / 100);
   switch (fx.type) {
     case 'burn':
@@ -191,7 +198,12 @@ function fxAmount(fx: PhaseFx, phase: Phase, total: number): number {
     case 'carry':
       return part(fx.value);
     case 'leech':
-      return Math.min(fx.value, part(fx.reaction[phase].ratio ?? 10));
+    {
+      const n = Math.min(fx.value, part(fx.reaction[phase].ratio ?? 10));
+      return n > 0 ? n + healBonus : 0;
+    }
+    case 'heal':
+      return fx.value + healBonus;
     default:
       return fx.value;
   }
@@ -215,7 +227,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   const cond: CondCtx = {
     reactions: hit.second ? [reaction.id, hit.second.reaction.id] : [reaction.id],
     runes: physical, enemy: ctx.enemy, sameReaction, heroHpRatio: ctx.heroHpRatio, ...elem,
-    prevReaction: ctx.lastReaction, hurt: ctx.hurt, gold: ctx.gold, enemyHpRatio: ctx.enemyHpRatio,
+    prevReaction: ctx.lastReaction, prevElems: ctx.prevElems, hurt: ctx.hurt, gold: ctx.gold, enemyHpRatio: ctx.enemyHpRatio,
   };
 
   // Уровень: мастерство + заклинания onReaction (без реакции — 1)
@@ -243,6 +255,9 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     fx.push(second);
   }
   const pairFx = fx.filter((f) => f.reaction.kind === 'pair');
+  // Око бури: реакция прошлой фазы даёт свой эффект этой фазы ещё раз
+  const echoed = rules.echo && reaction.kind !== 'none' && ctx.lastReaction ? phaseFx(reactionById(ctx.lastReaction), phase, levelOf(ctx.lastReaction), [], rules) : null;
+  if (echoed) fx.push(echoed);
 
   const track: Track = { power: base[0], mult: base[1] };
   const steps: ScoreStep[] = [];
@@ -274,6 +289,11 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     }
   }
 
+  if (echoed && rules.echo) {
+    if (echoed.type === 'power') track.power += echoed.value;
+    push({ kind: 'spell', slot: rules.echo.slot, spell: rules.echo.spell, text: echoed.reaction.name, popup: spellPopup(rules.echo.spell), repeat: false });
+  }
+
   // Заклинания onScore слева направо (repeatLeft повторяет левее)
   const clearStored: string[] = [];
   const refs = rulesFor(ctx.spells, 'onScore', phase);
@@ -285,7 +305,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
       runesPlayed: physical, energyLeft: ctx.energyLeft, spellsRight: Math.max(0, ctx.spells.length - 1 - ref.slot),
       enemy: ctx.enemy, cursedInHand: ctx.cursedInHand, stored: ctx.stored[ref.spell.id] ?? 0,
       elems: elem.elems, spellCount: ctx.spells.length, stacks: ctx.stacks[ref.spell.id] ?? 0,
-      handLeft: ctx.handLeft, plays: ctx.plays, seen, turn: ctx.turn, memory: ctx.memory[ref.spell.id] ?? 0,
+      handLeft: ctx.handLeft, plays: ctx.plays, seen, turn: ctx.turn, missingHp: ctx.missingHp, healed: ctx.healed, memory: ctx.memory[ref.spell.id] ?? 0,
     };
     for (const a of ref.rule.do) {
       let text = '';
@@ -344,7 +364,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     }
     if (ctx.nextAtk > 0) mult(ctx.nextAtk, fmt(STR.v2.multNext, { v: ctx.nextAtk }));
   }
-  for (const f of fx) f.n = fxAmount(f, phase, total);
+  for (const f of fx) f.n = fxAmount(f, phase, total, rules.healBonus?.value ?? 0);
 
   return {
     phase, reaction, name: reaction.name, level, levelBonus, silenced: ctx.silenced,

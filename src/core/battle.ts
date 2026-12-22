@@ -3,8 +3,8 @@ import { BattleDeck } from './deck';
 import { EnemyState, hitsOf, isDamaging, pickCurseTargets, type EnemyEvent, type PhaseEvent } from './enemyAI';
 import { fmt } from './format';
 import { type PhaseFx, type PhaseScore, type ScoreCtx, fxText, runeCost, scorePhase } from './scoring';
-import { type BattleRules, type CondCtx, type PerCtx, type RuleRef, buildRules, condOk, counterText, maxRunesOf, perValue, rulesFor, spellPopup } from './spells';
-import type { Card, ElementId, EnemyAction, EnemyActionType, EnemyDef, Phase, SpellAction, SpellDef, SpellHook } from './types';
+import { type BattleRules, type CondCtx, type PerCtx, type RuleRef, buildRules, condOk, counterText, maxRunesOf, perCount, perValue, rulesFor, spellPopup } from './spells';
+import type { Card, ElementId, EnemyAction, EnemyActionType, EnemyDef, Phase, SpellAction, SpellDef, SpellHook, SpellRule } from './types';
 
 /**
  * Бой v2 (docs/design/cards-v2-spec.md, раздел 2; docs/systems/spells-v2.md): энергия, две фазы хода,
@@ -44,6 +44,8 @@ export type BEvent =
   | { k: 'frozen'; amount: number; total: number }
   | { k: 'draw'; count: number }
   | { k: 'spell'; slot: number; text: string; popup: string }
+  /** Джокеры, усилившие друг друга в этой фазе (слоты слева направо). */
+  | { k: 'chain'; slots: number[] }
   | { k: 'rune'; uid: number; text: string }
   | { k: 'curse'; uids: number[] }
   | { k: 'enemy'; ev: EnemyEvent }
@@ -85,6 +87,19 @@ export interface Preview {
   notes: PreviewNote[];
 }
 
+/** Доля итога фазы, с которой взаимное усиление двух джокеров заметно. */
+const CHAIN_SHARE = 0.08;
+
+/** Что правило создаёт для других джокеров. */
+const madeBy = (rule: SpellRule): string[] => rule.do.flatMap((a) =>
+  a.type === 'applyStatus' && a.status ? [a.status] : a.type === 'loseHp' ? ['wound'] : a.type === 'curseHand' ? ['curse'] : a.type === 'heal' ? ['heal'] : a.type === 'nextAtk' ? ['charge'] : []);
+
+/** Чем правило пользуется. */
+const usedBy = (rule: SpellRule): string[] => [
+  ...(rule.if?.enemyAny ?? []), ...(rule.if?.hurt ? ['wound'] : []), ...(rule.if?.cursedMin || rule.if?.cursedHand ? ['curse'] : []),
+  ...rule.do.flatMap((a) => (a.type === 'burnTick' ? ['burn'] : a.per === 'missingHp' ? ['wound'] : a.per === 'cursedInHand' ? ['curse'] : a.per === 'healed' ? ['heal'] : [])),
+];
+
 const statusName = (id: string) => statusById(id)?.name ?? id;
 
 export class Battle {
@@ -118,8 +133,16 @@ export class Battle {
   lastElems: ElementId[] = [];
   /** Одинаковых реакций подряд, включая последнюю. */
   streak = 0;
-  /** Герой терял HP после прошлой Атаки (Кровь на снегу). */
+  /** Герой терял HP после прошлой Атаки. */
   hurt = false;
+  /** Сыграно Атак за бой. */
+  attacks = 0;
+  /** Вылечено HP за бой. */
+  healed = 0;
+  /** Ход, в котором Последний вздох спас героя (0 — ещё не спасал). */
+  savedTurn = 0;
+  /** Кто из джокеров создал то, чем пользуются другие (Горение, Яд, рана, проклятие…): что → id. */
+  private readonly made = new Map<string, Set<string>>();
   /** Шипы, которые держатся до конца боя (Терновая изгородь). */
   thornsBase = 0;
   /** Горение в этот ход не слабеет (Урна с пеплом). */
@@ -298,6 +321,9 @@ export class Battle {
       handLeft: this.hand.length - played.length,
       plays: this.trackPlays,
       hurt: this.hurt,
+      prevElems: this.lastElems,
+      missingHp: Math.max(0, this.hero.maxHp - this.hero.hp),
+      healed: this.healed,
       gold: this.hero.gold,
       memory: this.hero.memory ?? {},
       turn: this.turn,
@@ -315,14 +341,16 @@ export class Battle {
   /** Что накопил джокер — подпись на его иконке. */
   counter(spell: SpellDef): string {
     return counterText(spell, { stacks: this.stacks[spell.id] ?? 0, stored: this.stored[spell.id] ?? 0, battlePairs: this.battlePairs,
-      plays: this.trackPlays, seen: this.reactionsPlayed.size, turn: this.turn, memory: this.hero.memory?.[spell.id] ?? 0 });
+      plays: this.trackPlays, seen: this.reactionsPlayed.size, turn: this.turn, memory: this.hero.memory?.[spell.id] ?? 0,
+      missingHp: Math.max(0, this.hero.maxHp - this.hero.hp), healed: this.healed, attacks: this.attacks });
   }
 
   /** Условия конца фазы — одни и те же у розыгрыша и превью. */
-  private endCond(score: PhaseScore, streak: number, plays: ReadonlyMap<string, number>): CondCtx {
+  private endCond(score: PhaseScore, streak: number, plays: ReadonlyMap<string, number>, prevAttack = 0): CondCtx {
     return { reactions: score.fx.length ? score.fx.map((f) => f.reaction.id) : [score.reaction.id], runes: score.physical, enemy: this.enemy.snapshot(),
       sameReaction: score.sameReaction, plays, heroHpRatio: this.hpRatio, ...score.elem, prevReaction: this.lastReaction, prevElems: this.lastElems,
-      streak, cursedPlayed: score.runes.filter((r) => r.cursed).length, gold: this.hero.gold };
+      streak, cursedPlayed: score.runes.filter((r) => r.cursed).length, gold: this.hero.gold,
+      attackNo: score.phase === 'atk' ? this.attacks : 0, stronger: score.phase === 'atk' && prevAttack > 0 && score.total > prevAttack };
   }
 
   /** Живое превью фазы для выбранных рун (ничего не меняет). */
@@ -358,25 +386,26 @@ export class Battle {
         if (ref.rule.if?.streak || !condOk(ref.rule.if, cond)) continue;
         for (const a of ref.rule.do) {
           if (a.type === 'applyStatus' && !a.from && (a.status === 'weak' || a.status === 'poison')) put(a.status, a.amount ?? 0);
-          if (a.type === 'heal') extra += a.value ?? 0;
+          if (a.type === 'applyStatus' && a.status === 'burn' && a.from === 'result') put('burn', this.fromAmount(a, score.total, score.elem.elems));
+          if (a.type === 'heal') { const h = perValue(a, { elems: score.elem.elems }); if (h > 0) extra += h + (this.rules.healBonus?.value ?? 0); }
         }
       }
       const over = Math.max(0, sum('heal') + extra - (this.hero.maxHp - this.hero.hp));
       const cup = Math.floor(over * (this.rules.overheal?.ratio ?? 0));
-      willTake = this.projectIncoming(this.heroShield + score.total + cup, snap.weak ?? 0, snap.poison ?? 0);
+      willTake = this.projectIncoming(this.heroShield + score.total + cup, snap.weak ?? 0, snap.poison ?? 0, snap);
     }
     const heal = Math.min(sum('heal', 'leech'), this.hero.maxHp - this.hero.hp);
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
-      lethal, willTake, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes,
+      lethal, willTake, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp && !this.canStand, notes,
     };
   }
 
   /** Сколько HP заберёт текущее намерение врага при заданной обороне (без промаха и без смерти врага от Шипов). */
-  projectIncoming(shield = this.heroShield, weak = this.enemy.st('weak'), poison = this.enemy.st('poison')): number {
+  projectIncoming(shield = this.heroShield, weak = this.enemy.st('weak'), poison = this.enemy.st('poison'), status = this.enemy.status): number {
     const a = this.enemy.intent;
     if (!isDamaging(a)) return 0;
-    const d = this.enemy.perHit(a, this.enemy.projectedRage, weak, poison, this.strikeCut(a));
+    const d = this.enemy.perHit(a, this.enemy.projectedRage, weak, poison, this.strikeCut(a, status));
     let taken = 0;
     for (let i = 0; i < hitsOf(a); i++) {
       const b = Math.min(shield, d);
@@ -387,10 +416,10 @@ export class Battle {
   }
 
   /** На сколько % ослабят этот удар правила onEnemyAct (Откупная монета), если хватит золота. */
-  private strikeCut(a: EnemyAction): number {
+  private strikeCut(a: EnemyAction, status: Record<string, number>): number {
     let cut = 0;
     for (const ref of rulesFor(this.spells, 'onEnemyAct')) {
-      if (!condOk(ref.rule.if, { action: a.type, gold: this.hero.gold, enemy: this.enemy.status })) continue;
+      if (!condOk(ref.rule.if, { action: a.type, gold: this.hero.gold, enemy: status })) continue;
       for (const x of ref.rule.do) if (x.type === 'cutStrike') cut = Math.max(cut, x.value ?? 0);
     }
     return cut;
@@ -433,7 +462,10 @@ export class Battle {
     this.energy -= cost;
     ev.push({ k: 'energySpent', amount: cost, left: this.energy });
     const vuln = this.enemy.st('vuln');
-    const score = scorePhase(played, this.scoreCtx(phase, played, this.energy));
+    const ctx = this.scoreCtx(phase, played, this.energy);
+    const score = scorePhase(played, ctx);
+    const prevAttack = this.lastAttack;
+    if (phase === 'atk') this.attacks++;
     if (phase === 'atk') this.hurt = false;
     this.fire('onEnergySpent', ev, { phase, cond: { enemy: this.enemy.status, gold: this.hero.gold } });
     if (this.checkEnd(ev)) return { score, events: ev };
@@ -464,10 +496,12 @@ export class Battle {
     this.fire('onPhaseEnd', ev, {
       phase, result: score.total, played, returnUids, contrib: new Map(score.runes.map((r) => [r.card.uid, r.contrib])),
       reaction: score.reaction.id,
-      cond: this.endCond(score, this.streak, this.trackPlays),
+      cond: this.endCond(score, this.streak, this.trackPlays, prevAttack),
       per: { runesPlayed: score.physical, energyLeft: this.energy, enemy: this.enemy.snapshot(), elems: score.elem.elems,
         pairs: score.pairs, battlePairs: this.battlePairs },
     });
+    const slots = this.chainOf(played, ctx, score, ev);
+    if (slots.length > 1) ev.push({ k: 'chain', slots });
     this.lastReaction = score.reaction.kind === 'none' ? null : score.reaction.id;
     this.lastElems = played.map((c) => c.element);
     this.leaveHand(played, returnUids, ev);
@@ -521,7 +555,7 @@ export class Battle {
         break;
       case 'leech':
       case 'heal':
-        this.healHero(f.n, ev);
+        this.healHero(f.n, ev, 0);
         break;
       // total, power, double — уже в итоге фазы
     }
@@ -626,9 +660,17 @@ export class Battle {
     return amount;
   }
 
-  private healHero(n: number, ev: BEvent[]): void {
+  /** Итог действия «доля от итога фазы» (Кремень: доля за каждую руну Огня). */
+  private fromAmount(a: SpellAction, base: number, elems?: Record<string, number>): number {
+    return Math.floor(base * (a.ratio ?? 0) * (a.per ? perCount(a.per, { elems }) : 1) + 1e-6);
+  }
+
+  /** Лечение; bonus — прибавка Росы (у реакций она уже в числе эффекта). */
+  private healHero(n: number, ev: BEvent[], bonus = this.rules.healBonus?.value ?? 0): void {
     if (n <= 0) return;
+    n += bonus;
     const d = this.hero.heal(n);
+    this.healed += Math.max(0, d);
     if (d !== 0) ev.push({ k: 'heroHp', delta: d });
     const { healStrike, overheal } = this.rules;
     if (healStrike && d > 0 && !this.enemy.isDead) {
@@ -644,7 +686,24 @@ export class Battle {
     }
   }
 
+  /** Последний вздох ещё может спасти. */
+  private get canStand(): boolean {
+    return !!this.rules.lastStand && this.savedTurn === 0;
+  }
+
+  /** Сколько HP герой потеряет на самом деле: Последний вздох оставляет 1 HP и бережёт до конца хода. */
+  private hurtBy(n: number, ev: BEvent[]): number {
+    if (this.savedTurn === this.turn) return 0;
+    if (n < this.hero.hp || !this.canStand) return n;
+    const { value, src } = this.rules.lastStand!;
+    this.savedTurn = this.turn;
+    ev.push({ k: 'spell', slot: src.slot, text: STR.v2.fxLastStand, popup: spellPopup(src.spell) });
+    this.chargeAttack(value, ev);
+    return this.hero.hp - 1;
+  }
+
   private loseHp(n: number, ev: BEvent[]): void {
+    n = this.hurtBy(n, ev);
     if (n <= 0) return;
     const d = this.hero.heal(-n);
     this.damageTaken += -d;
@@ -710,7 +769,7 @@ export class Battle {
         const d = en.strikeDamage(a);
         const blocked = Math.min(this.heroShield, d);
         this.heroShield -= blocked;
-        const taken = d - blocked;
+        const taken = this.hurtBy(d - blocked, ev);
         takenTotal += taken;
         if (taken > 0) { this.hero.heal(-taken); this.damageTaken += taken; this.hurt = true; }
         ev.push({ k: 'hit', index: i, hits, damage: d, blocked, taken, shieldLeft: this.heroShield });
@@ -799,7 +858,7 @@ export class Battle {
     if (this.over) return true;
     if (this.enemy.isDead) {
       this.won = true;
-      this.fire('onVictory', ev, { cond: { cursedHand: this.hand.filter((c) => this.isCursed(c.uid)).length } });
+      this.fire('onVictory', ev, { cond: { gold: this.hero.gold, cursedHand: this.hand.filter((c) => this.isCursed(c.uid)).length } });
       this.phase = 'over';
       ev.push({ k: 'victory' });
       return true;
@@ -828,12 +887,43 @@ export class Battle {
       this.turnCount.set(ref.key, (this.turnCount.get(ref.key) ?? 0) + 1);
       this.battleCount.set(ref.key, (this.battleCount.get(ref.key) ?? 0) + 1);
       this.firing.add(ref.key);
+      for (const id of madeBy(ref.rule)) { if (!this.made.has(id)) this.made.set(id, new Set()); this.made.get(id)!.add(ref.spell.id); }
       try {
         for (const a of ref.rule.do) this.exec(ref, a, ev, o);
       } finally {
         this.firing.delete(ref.key);
       }
     }
+  }
+
+  /**
+   * Какие джокеры усилили друг друга в этой фазе. Подсчёт: вдвоём дают заметно больше, чем порознь (проба без каждого).
+   * Между фазами: один создал то, чем пользуется другой (поджёг — и бьёт по горящему).
+   */
+  private chainOf(played: Card[], ctx: ScoreCtx, score: PhaseScore, ev: BEvent[]): number[] {
+    const inScore = new Set(score.steps.flatMap((s) => (s.kind === 'spell' ? [s.slot] : [])));
+    const fired = new Set([...inScore, ...ev.flatMap((e) => (e.k === 'spell' ? [e.slot] : []))]);
+    if (fired.size < 1 || this.spells.length < 2) return [];
+    const out = new Set<number>();
+    const total = (skip: number[]): number => {
+      const spells = this.spells.filter((_, i) => !skip.includes(i));
+      return scorePhase(played, { ...ctx, spells, rules: buildRules(spells) }).total;
+    };
+    const list = [...inScore];
+    if (list.length > 1) {
+      const all = total([]);
+      const solo = new Map(list.map((i) => [i, total([i])]));
+      list.forEach((i, k) => list.slice(k + 1).forEach((j) => {
+        if (all - solo.get(i)! - solo.get(j)! + total([i, j]) >= all * CHAIN_SHARE) { out.add(i); out.add(j); }
+      }));
+    }
+    for (const slot of fired) for (const rule of this.spells[slot]?.effect ?? []) for (const id of usedBy(rule)) {
+      for (const by of this.made.get(id) ?? []) {
+        const from = this.spells.findIndex((s) => s.id === by);
+        if (from >= 0 && from !== slot) { out.add(from); out.add(slot); }
+      }
+    }
+    return [...out].sort((a, b) => a - b);
   }
 
   private exec(ref: RuleRef, a: SpellAction, ev: BEvent[], o: {
@@ -847,7 +937,7 @@ export class Battle {
     switch (a.type) {
       case 'applyStatus': {
         if (!a.status) break;
-        const v = a.from ? Math.floor(src(a.from) * (a.ratio ?? 0)) : perValue({ ...a, value: a.amount ?? a.value }, per);
+        const v = a.from ? this.fromAmount(a, src(a.from), o.per?.elems) : perValue({ ...a, value: a.amount ?? a.value }, per);
         if (v <= 0) break;
         say(fmt(STR.v2.fxStatus, { name: statusName(a.status), v }));
         this.applyStatus(a.status, v, ev);
@@ -947,10 +1037,14 @@ export class Battle {
         say(fmt(STR.v2.fxEnergyNext, { v }));
         break;
       }
-      case 'loseHp':
-        say(fmt(STR.v2.hpLoss, { v: a.value ?? 0 }));
-        this.loseHp(a.value ?? 0, ev);
+      case 'loseHp': {
+        const v = perValue(a, per);
+        if (v <= 0) break;
+        say(fmt(STR.v2.hpLoss, { v }));
+        // после победы штраф не убивает
+        this.loseHp(this.won ? Math.min(v, this.hero.hp - 1) : v, ev);
         break;
+      }
       case 'gold': {
         const g = a.value ?? 0;
         this.hero.gold = Math.max(0, this.hero.gold + g);
@@ -958,10 +1052,13 @@ export class Battle {
         ev.push({ k: 'gold', amount: g });
         break;
       }
-      case 'heal':
-        if ((a.value ?? 0) > 0) say(fmt(STR.v2.fxHeal, { v: a.value ?? 0 }));
-        this.healHero(a.value ?? 0, ev);
+      case 'heal': {
+        const v = perValue(a, per);
+        if (v <= 0) break;
+        say(fmt(STR.v2.fxHeal, { v: v + (this.rules.healBonus?.value ?? 0) }));
+        this.healHero(v, ev);
         break;
+      }
       case 'curseHand':
         say(STR.v2.fxCurse);
         this.curseRunes(a.count ?? 1, this.turn, ev);

@@ -112,6 +112,12 @@ export interface SpellCond {
   hurt?: boolean;
   /** Золота не меньше. */
   goldMin?: number;
+  /** Золота меньше. */
+  goldBelow?: number;
+  /** Каждая n-я Атака боя. */
+  everyAttack?: number;
+  /** Атака сильнее прошлой Атаки этого боя. */
+  stronger?: boolean;
   /** HP врага ниже этой доли. */
   enemyHpBelow?: number;
   /** Действие врага. */
@@ -172,7 +178,10 @@ export interface SpellDef {
   rarity: Rarity;
   price: number;
   icon: string;
+  /** Коротко — на карте. */
   desc: string;
+  /** Точно, с цифрами — по касанию. */
+  full: string;
   slotHint?: string;
   effect: SpellRule[];
   penalty?: SpellRule[];

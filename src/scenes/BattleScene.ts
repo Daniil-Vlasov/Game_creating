@@ -1337,6 +1337,20 @@ export class BattleScene extends Phaser.Scene {
         this.texts.float(W / 2, HAND_Y - 70, fmt(STR.v2.fxDraw, { v: ev.count }), '#fff4d0', 8);
         await this.wait(160);
         break;
+      case 'chain': {
+        // Отклик: джокеры, усилившие друг друга, вспыхивают слева направо, каждый следующий звучит выше
+        ev.slots.forEach((i, k) => this.time.delayedCall(k * 110, () => {
+          const slot = this.slots[i];
+          const next = this.slots[ev.slots[k + 1]];
+          if (!slot) return;
+          this.slotFlash(slot, 0xffe070);
+          this.burst(slot.x, slot.y, 0xffe070, 10);
+          if (next) this.sparks({ x: slot.x, y: slot.y }, { x: next.x, y: next.y }, 0xffe070, 8, 110);
+          Sound.jokerChain(k);
+        }));
+        await this.wait(ev.slots.length * 110 + 120);
+        break;
+      }
       case 'spell': {
         const slot = this.slots[ev.slot];
         if (slot) {
