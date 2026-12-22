@@ -4,6 +4,7 @@ import { MASTERY, RARITIES, STR, elementById, nativePhase, packById } from '../c
 import { masteryCardInfo, trackTitle, type MasteryCardInfo } from '../core/economy';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { noteSeen } from '../core/save';
 import type { ElementId, PackCard, PackOffer, Phase, Rarity } from '../core/types';
 import { SparkFx } from './sparkFx';
 import { addRarityGlow, playPackOpen } from '../visual/packFx';
@@ -53,6 +54,7 @@ function tapZone(scene: Phaser.Scene, x: number, y: number, w: number, h: number
  */
 export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: () => void): Phaser.GameObjects.Container {
   const ui = uiPalette(game.darkness);
+  noteSeen(offer.cards.flatMap((c) => (c.kind === 'spell' ? [c.spell.id] : [])));
   const root = scene.add.container(0, 0).setDepth(DEPTH);
   // затемнение до краёв экрана (Р-9): касание за краем 640 не доходит до кнопок сцены под окном
   const blocker = fullRect(scene, 0x000000, 0.7).setInteractive();

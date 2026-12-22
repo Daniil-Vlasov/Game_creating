@@ -1,86 +1,177 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
+import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { endRun, leaveRun, loadRun, resetProgress, savedNode, settings } from '../core/save';
 import { canPromptInstall, isIOS, isStandalone, needsHomeScreenHint, onInstallStateChange, promptInstall } from '../pwa';
-import { backdrop } from '../ui/views';
-import { FS, H, W, button, fadeTo, panel, pinBuildLabel, txt } from '../ui/widgets';
-import { fullRect } from '../ui/viewport';
+import { openDialog } from '../ui/dialog';
+import { openDiary } from '../ui/diary';
+import { openGlossary } from '../ui/glossary';
+import { openLantern } from '../ui/lantern';
+import { menuButton } from '../ui/menuButton';
+import { nightCamp, type NightCamp } from '../ui/nightCamp';
+import { pin, vp } from '../ui/viewport';
+import { FS, W, fadeTo, pinBuildLabel, setMusicOn, setSoundOn, txt } from '../ui/widgets';
+import { MENU } from '../visual/menuArt';
 
+const M = STR.menu;
+/** Колонка меню: центр от левого края экрана и ширина дощечек. */
+const COL_X = 122;
+const BTN_W = 188;
+
+/** Главный экран (v0.10.4): слева — меню, справа — герой у костра под звёздами. */
 export class TitleScene extends Phaser.Scene {
-  private overlay: Phaser.GameObjects.Container | null = null;
+  private camp!: NightCamp;
+  private menu!: Phaser.GameObjects.Container;
+  private toast?: Phaser.GameObjects.Text;
+  private leaving = false;
 
   constructor() {
     super('Title');
   }
 
   create(): void {
-    this.overlay = null;
-    this.cameras.main.fadeIn(300);
-    const sc = backdrop(this, 0, 300, { foreground: true });
-    let sx = 0;
-    const scroll = (t: number, dt: number) => {
-      sx += dt * 0.02;
-      sc.update(sx, t);
-    };
-    this.events.on('update', scroll);
-    this.add.image(W / 2 - 120, 352, 'hero-0').setOrigin(0.5, 1).setScale(2);
-    txt(this, W / 2, 110, STR.title, FS.huge, '#fff4d0').setStroke('#3a2414', 4);
-    txt(this, W / 2, 148, STR.subtitle, FS.body, '#3a2414');
-    // UI-3: на небе подпись читается всегда — обводка плотнее, мерцание не ниже 0.7 (раньше гасла до 0.3 и «бледнела»)
-    const tap = txt(this, W / 2, 200, STR.tapToStart, FS.title, '#fff4d0').setStroke('#2a1608', 4);
-    this.tweens.add({ targets: tap, alpha: 0.7, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    pinBuildLabel(this);
+    this.leaving = false;
+    this.toast = undefined;
+    leaveRun();
+    game.reset();
+    this.cameras.main.fadeIn(600);
+    Sound.stopMusic();
+    this.camp = nightCamp(this);
+    const D = this.camp.top;
+    const title = txt(this, 0, 46, STR.title, FS.huge, '#ffe9b8').setStroke('#1a0c10', 5).setDepth(D);
+    const sub = txt(this, 0, 76, STR.subtitle, FS.body, '#d8c8e0').setStroke('#0c0818', 3).setDepth(D);
+    pin(this, title, 'left', COL_X);
+    pin(this, sub, 'left', COL_X);
+    this.menu = this.add.container(0, 0).setDepth(D);
+    pin(this, this.menu, 'left', COL_X);
+    this.renderMenu();
+
+    // фонарь у ног героя: касание — правило и счёт
+    const lampHit = this.add.rectangle(MENU.lampX, MENU.lampY - 20, 44, 52, 0x000000, 0.001).setDepth(D).setInteractive({ useHandCursor: true });
+    lampHit.on('pointerup', () => { this.wake(); Sound.click(); openLantern(this); });
+    pinBuildLabel(this).setDepth(D);
 
     // Кнопка установки: системное окно Chrome, либо подсказка для других браузеров
-    let installBtn: ReturnType<typeof button> | null = null;
-    const refreshInstall = () => {
-      installBtn?.destroy();
-      installBtn = null;
+    let install: Phaser.GameObjects.Container | null = null;
+    const refreshInstall = (): void => {
+      install?.destroy();
+      install = null;
       if (isStandalone()) return;
       const native = canPromptInstall();
-      installBtn = button(this, W / 2, 244, 220, 28, native ? `⬇ ${STR.install}` : STR.installHow, () => {
+      install = menuButton(this, 0, 378, BTN_W, 26, native ? STR.install : STR.installHow, () => {
         if (canPromptInstall()) void promptInstall();
-        else this.showInstallHelp();
-      });
+        else openDialog(this, { title: STR.installTitle, lines: [isIOS() ? STR.screen.iosInstallText : STR.installText], buttons: [{ label: STR.close }] });
+      }).setDepth(D);
+      pin(this, install, 'left', COL_X);
     };
     refreshInstall();
     // iPhone (и iPad без Fullscreen API): странице нельзя на весь экран — только «На экран Домой»
-    if (needsHomeScreenHint()) txt(this, W / 2, 274, STR.screen.iosHint, FS.body, '#fff4d0').setStroke('#3a2414', 2);
+    if (needsHomeScreenHint()) txt(this, W / 2 + 90, 386, STR.screen.iosHint, FS.body, '#f0dcb4').setStroke('#0c0818', 3).setDepth(D);
     const off = onInstallStateChange(refreshInstall);
 
-    const start = (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (over.length > 0 || this.overlay) return; // нажали кнопку или открыта подсказка
-      this.input.off('pointerup', start);
-      Sound.unlock();
-      Sound.click();
-      // Полный экран и альбомную ориентацию включает это же касание (pwa.ts → installAutoFullscreen)
-      game.reset();
-      // QA: ?node=N — начать забег с N-й точки маршрута (проверка тёмных этапов на планшете)
-      const n = Number(new URLSearchParams(location.search).get('node'));
-      if (Number.isInteger(n) && n > 0) game.qaStartAt(n);
-      Sound.startMusic(game.darkness);
-      fadeTo(this, 'Walk');
-    };
-    this.input.on('pointerup', start);
-    this.events.once('shutdown', () => {
-      this.events.off('update', scroll);
-      this.input.off('pointerup', start);
+    // Звуки ночи: браузер пускает звук только после первого касания
+    const wake = (): void => this.wake();
+    this.input.on('pointerup', wake);
+    if (Sound.ready) this.wake();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.input.off('pointerup', wake);
+      Sound.forestStop();
+      Sound.campfireStop();
       off();
     });
   }
 
-  private showInstallHelp(): void {
-    const c = this.add.container(0, 0).setDepth(950);
-    this.overlay = c;
-    c.add(fullRect(this, 0x000000, 0.6).setInteractive());
-    c.add(panel(this, W / 2, H / 2, 480, 220));
-    c.add(txt(this, W / 2, H / 2 - 72, STR.installTitle, FS.title, '#3a2414').setWordWrapWidth(440));
-    c.add(txt(this, W / 2, H / 2 - 8, isIOS() ? STR.screen.iosInstallText : STR.installText, FS.body, '#5a3a20').setLineSpacing(6).setWordWrapWidth(440));
-    c.add(button(this, W / 2, H / 2 + 70, 150, 28, STR.close, () => {
-      c.destroy();
-      // даём отпустить палец, чтобы это касание не стартовало игру
-      this.time.delayedCall(50, () => (this.overlay = null));
-    }));
+  private wake(): void {
+    if (this.leaving) return;
+    Sound.unlock();
+    Sound.forestStart();
+    Sound.campfireStart();
+  }
+
+  private renderMenu(): void {
+    this.menu.removeAll(true);
+    const node = savedNode();
+    let y = 112;
+    const add = (label: string, fn: () => void, o: { hot?: boolean; locked?: boolean; h?: number } = {}): void => {
+      const h = o.h ?? 32;
+      this.menu.add(menuButton(this, 0, y + (h - 32) / 2, BTN_W, h, label, fn, o));
+      y += h + 6;
+    };
+    if (node !== null) add(M.continue, () => this.resume(), { hot: true, h: 36 });
+    add(STR.newRun, () => this.askNew(node), { hot: node === null, h: node === null ? 36 : 32 });
+    add(M.glossary, () => openGlossary(this));
+    add(M.stats, () => openDiary(this));
+    add(M.settings, () => this.openSettings());
+    const half = (BTN_W - 6) / 2;
+    this.menu.add(menuButton(this, -(half + 6) / 2, y, half, 32, M.abyss, () => this.say(M.abyssLocked), { locked: true }));
+    this.menu.add(menuButton(this, (half + 6) / 2, y, half, 32, M.dlc, () => this.say(M.dlcLocked), { locked: true }));
+  }
+
+  /** Одна фраза о закрытом пункте — над поляной, гаснет сама. */
+  private say(text: string): void {
+    this.toast?.destroy();
+    const t = txt(this, (vp().right + W / 2) / 2 - 20, 156, text, FS.title, '#d8ccf0').setStroke('#0a0616', 4).setWordWrapWidth(300).setDepth(this.camp.top).setAlpha(0);
+    t.x = Math.min(t.x, 470);
+    this.toast = t;
+    this.tweens.add({ targets: t, alpha: 1, y: 150, duration: 300, hold: 2600, yoyo: true, onComplete: () => t.destroy() });
+  }
+
+  private resume(): void {
+    if (this.leaving) return;
+    const scene = loadRun();
+    if (!scene) return this.renderMenu();
+    this.go(scene);
+  }
+
+  private askNew(node: number | null): void {
+    if (node === null) return this.startNew();
+    openDialog(this, {
+      title: M.newTitle, lines: [fmt(M.newText, { where: fmt(M.where, { n: node + 1, t: game.routeLength }) })],
+      buttons: [{ label: M.newNo }, { label: M.newYes, good: true, fn: () => { if (loadRun()) endRun('quit'); this.startNew(); } }],
+    });
+  }
+
+  private startNew(): void {
+    if (this.leaving) return;
+    game.reset();
+    // QA: ?node=N — начать забег с N-й точки маршрута (проверка тёмных этапов на планшете)
+    const n = Number(new URLSearchParams(location.search).get('node'));
+    if (Number.isInteger(n) && n > 0) game.qaStartAt(n);
+    this.go('Walk');
+  }
+
+  private go(scene: string): void {
+    this.leaving = true;
+    Sound.forestStop();
+    Sound.campfireStop();
+    fadeTo(this, scene);
+  }
+
+  private openSettings(): void {
+    const on = (v: boolean): string => (v ? M.on : M.off);
+    openDialog(this, {
+      title: M.settings, lines: [], column: true,
+      buttons: [
+        { label: `${M.sound}: ${on(settings.sound)}`, stay: () => { setSoundOn(!settings.sound); return `${M.sound}: ${on(settings.sound)}`; } },
+        { label: `${M.music}: ${on(settings.music)}`, stay: () => { setMusicOn(!settings.music); return `${M.music}: ${on(settings.music)}`; } },
+        { label: M.reset, danger: true, fn: () => this.askReset() },
+        { label: STR.itemClose },
+      ],
+    });
+  }
+
+  private askReset(): void {
+    openDialog(this, {
+      title: M.resetTitle, lines: [M.resetText],
+      buttons: [{ label: STR.cancel }, { label: M.resetYes, danger: true, fn: () => {
+        resetProgress();
+        this.camp.refreshLantern();
+        this.renderMenu();
+        this.say(M.resetDone);
+      } }],
+    });
   }
 }
+

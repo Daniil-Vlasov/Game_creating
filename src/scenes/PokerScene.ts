@@ -3,6 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { saveRun } from '../core/save';
 import {
   HOLDEM, act, aiDecide, bestFive, best7, buyIn, cashOut, createVisit, endHand, handName, legal, positionName, potTotal,
   opponentPool, startHand, type HAction, type HEvent, type HandState, type Visit,
@@ -371,7 +372,14 @@ export class PokerScene extends Phaser.Scene {
     game.gold -= ci.buyInGold;
     Sound.chips();
     this.v = createVisit(this.tableId, ci.chips, Math.random, this.opps);
+    game.tally.poker.visits++;
+    this.keep();
     this.nextHand();
+  }
+
+  /** Сохранение посреди визита: если игру закроют, герой встал из-за стола с тем, что перед ним лежит. */
+  private keep(): void {
+    saveRun('Encounter', undefined, { gold: game.gold + cashOut(this.tableId, this.v!.stacks[0], this.buyInGold).gold, eventDone: true });
   }
 
   // ---------------------------------------------------------------- раздача
@@ -671,6 +679,9 @@ export class PokerScene extends Phaser.Scene {
     const v = this.v!;
     const before = v.stacks.slice();
     const ended = endHand(v);
+    game.tally.poker.hands++;
+    if (v.stacks[0] > before[0]) game.tally.poker.won++;
+    this.keep();
     this.dStack = v.stacks.slice();
     this.drawAll();
     const gone = before.map((s, i) => (i > 0 && s > 0 && v.stacks[i] === 0 ? i : -1)).filter((i) => i > 0);
@@ -715,6 +726,12 @@ export class PokerScene extends Phaser.Scene {
     this.status.setText('');
     this.panelText([why, ex, sum, tr, quip]);
     game.gold += this.payout;
+    const T = game.tally.poker;
+    T.net += net;
+    T.best = Math.max(T.best, net);
+    T.trophies += v.trophies.length;
+    game.eventDone = true;
+    saveRun('Encounter');
     this.refreshBar();
     this.setRow([{ label: STR.ok, on: () => this.runTrophies(trophies), w: 120 }]);
   }

@@ -3,6 +3,8 @@ import { Sound } from '../audio/SoundEngine';
 import { RULES, SHOP, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { saveRun, touchRun } from '../core/save';
+import type { PackOffer } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { SpellRow } from '../ui/itemWindow';
 import { openPackOverlay, packIconKey, packKindOf } from '../ui/packOverlay';
@@ -30,6 +32,7 @@ export class ShopScene extends Phaser.Scene {
     cardTable(this, game.darkness, 22, H);
     this.refreshBar = topBar(this, STR.shopTitle);
     game.enterShop();
+    saveRun('Shop');
     this.offerLayer = this.add.container(0, 0);
     this.ownedLayer = this.add.container(0, 0);
     this.ownedLayer.add(panel(this, W / 2, 304, 320, 82));
@@ -46,6 +49,7 @@ export class ShopScene extends Phaser.Scene {
       fadeTo(this, 'Walk');
     }, uiPalette(game.darkness).good);
     this.renderAll();
+    if (game.offer) this.openOffer(game.offer); // игру закрыли при открытом паке
   }
 
   private renderAll(): void {
@@ -53,6 +57,7 @@ export class ShopScene extends Phaser.Scene {
     this.renderOwned();
     this.rerollBtn.setLabel(fmt(STR.economy.packRerollV2, { c: game.rerollCost })).setEnabled(game.packs.some((p) => p));
     this.refreshBar();
+    touchRun();
   }
 
   private renderOffers(): void {
@@ -113,7 +118,14 @@ export class ShopScene extends Phaser.Scene {
     if (!offer) return;
     Sound.coin();
     this.renderAll();
-    openPackOverlay(this, offer, () => this.renderAll());
+    this.openOffer(offer);
+  }
+
+  private openOffer(offer: PackOffer): void {
+    openPackOverlay(this, offer, () => {
+      game.offer = null;
+      this.renderAll();
+    });
   }
 
   private reroll(): void {

@@ -4,6 +4,7 @@ import { EVENT_UI, ROUTE_CFG, RULES, STR, eventById } from '../core/data';
 import { fillOutcome, rollOption, type OptionRoll } from '../core/dice';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { endRun, noteRoll, noteSeen, saveRun } from '../core/save';
 import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { ensureMinigameTextures } from '../ui/minigameViews';
@@ -84,6 +85,7 @@ export class EncounterScene extends Phaser.Scene {
     const d = game.darkness;
     this.scenery = backdrop(this, d, 300, { seed: 3 + game.node * 5, place: game.place });
     const node = game.current;
+    if (!poker) saveRun('Encounter');
     if (isTavern(node)) Sound.playTheme('tavern', d);
     else Sound.startMusic(d);
     if (node.type === 'campfire') {
@@ -112,6 +114,12 @@ export class EncounterScene extends Phaser.Scene {
 
   update(time: number): void {
     this.scenery.update(0, time);
+  }
+
+  /** Исход получен: в сохранении событие уже пройдено. */
+  private settled(): void {
+    game.eventDone = true;
+    saveRun('Encounter');
   }
 
   // ------------------------------------------------------------------ окно события (анимации v0.8)
@@ -200,6 +208,7 @@ export class EncounterScene extends Phaser.Scene {
       this.refreshBar();
     }
     const r = rollOption(opt, Math.random);
+    if (r.roll !== undefined) noteRoll(r.roll);
     if (opt.dice && r.roll !== undefined) this.showRoll(opt, r);
     else this.applyAndShow(r);
   }
@@ -311,12 +320,15 @@ export class EncounterScene extends Phaser.Scene {
       mastery: { ...game.mastery },
     };
     const log = game.applyOutcome(res);
+    game.tally.events++;
+    this.settled();
     if (game.hp <= 0) { /* звук поражения — в done() */ }
     else if (res.spell || res.mastery) Sound.cast(3);
     else if ((res.gold ?? 0) > 0) Sound.coin();
     else if ((res.hp ?? 0) < 0 || (res.upgradeRandom ?? 0) < 0) Sound.hurt();
     const rune = game.deck.find((c) => before.power.has(c.uid) && before.power.get(c.uid) !== c.power);
     const spell = game.spells.length > before.spells ? game.spells[game.spells.length - 1] : undefined;
+    if (spell) noteSeen([spell.id]);
     const track = Object.keys(game.mastery).find((t) => masteryLevel(game.mastery, t) > masteryLevel(before.mastery, t));
     const actual: EventOutcome = { ...res };
     if ((res.hp ?? 0) < 0) actual.hp = game.hp - before.hp;
@@ -401,6 +413,8 @@ export class EncounterScene extends Phaser.Scene {
   private pokerDone(eventId: string, p: PokerReturn): void {
     const P = STR.minigames.poker;
     const opt = eventById(eventId).options[p.optionIndex];
+    game.tally.events++;
+    this.settled();
     const sum = p.total > 0 ? fmt(P.summaryWin, { v: p.total }) : p.total < 0 ? fmt(P.summaryLose, { v: -p.total }) : P.summaryEven;
     this.done(P.title, opt?.outcome ?? '', [sum]);
   }
@@ -442,6 +456,8 @@ export class EncounterScene extends Phaser.Scene {
   private campRest(heal: number): void {
     this.layer.removeAll(true);
     const d = game.heal(heal);
+    game.tally.camp.rest++;
+    this.settled();
     Sound.campfireUpgrade();
     this.fire?.flare(1);
     this.refreshBar();
@@ -460,6 +476,8 @@ export class EncounterScene extends Phaser.Scene {
     const amt = ROUTE_CFG.campfire.upgradeAmount;
     const before = card.power;
     const level = game.temperCard(uid, amt);
+    game.tally.camp.temper++;
+    this.settled();
     const v = cardView(this, W / 2, 440, { ...card, power: before, tempered: level - 1 });
     v.setDepth(30);
     this.campCard = v;
@@ -605,7 +623,7 @@ export class EncounterScene extends Phaser.Scene {
     }
     const by = y + 26;
     const b = dead
-      ? button(this, W / 2, by, 200, 30, STR.newRun, () => { game.reset(); fadeTo(this, 'Title'); })
+      ? button(this, W / 2, by, 200, 30, STR.ok, () => fadeTo(this, 'Result', { record: endRun('lose') }))
       : button(this, W / 2, by, 200, 30, STR.ok, () => { game.advance(); fadeTo(this, 'Walk'); });
     this.layer.add(b);
     steps.push({ objs: [b], gap: 0 });

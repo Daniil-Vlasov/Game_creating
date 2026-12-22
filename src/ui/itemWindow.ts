@@ -3,6 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { RARITIES, RULES, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { touchRun } from '../core/save';
 import { uiPalette } from '../visual/palette';
 import { SLOT } from '../visual/textures';
 import { spellView, type SpellView } from './views';
@@ -225,8 +226,13 @@ export class SpellRow {
     game.gold += game.sellPrice(s);
     game.spells.splice(i, 1);
     Sound.coin();
+    this.changed();
+  }
+
+  private changed(): void {
     this.render();
     this.opts.onChanged?.();
+    touchRun();
   }
 
   /** Режим перестановки: ряд поднимается над затемнением, другие слоты пульсируют рамкой. */
@@ -269,8 +275,7 @@ export class SpellRow {
         stop();
         if (game.moveSpell(from, i)) {
           Sound.cast(Math.min(i, from));
-          this.render();
-          this.opts.onChanged?.();
+          this.changed();
         }
       });
       marks.add([frame, hit]);

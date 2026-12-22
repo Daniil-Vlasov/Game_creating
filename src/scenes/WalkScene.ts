@@ -3,6 +3,9 @@ import { Sound } from '../audio/SoundEngine';
 import { ROUTE_CFG, ROUTE_PLACES, STR, eventById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { lanternGlow } from '../ui/lantern';
+import { saveRun, touchRun } from '../core/save';
+import { dialogOpen } from '../ui/dialog';
 import type { RouteNode } from '../core/types';
 import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { placeDarkness } from '../visual/places';
@@ -76,6 +79,7 @@ export class WalkScene extends Phaser.Scene {
     this.battlePreload = null;
     this.overlay = null;
     this.walkTime = 0;
+    saveRun('Walk');
     this.cameras.main.fadeIn(300);
     this.dStart = game.darknessAt(game.node - 1);
     this.dEnd = game.darkness;
@@ -120,8 +124,7 @@ export class WalkScene extends Phaser.Scene {
       txt(this, sign.x, 352 - sign.displayHeight - 12, STR.forkTitle, FS.body, '#fff4d0').setStroke('#000000', 2);
     } else this.buildPoi(game.current);
 
-    this.lantern = this.add.image(60, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc060).setScale(1.6).setAlpha(0.35 + this.dStart * 0.4);
-    this.tweens.add({ targets: this.lantern, scale: 1.75, duration: 160, yoyo: true, repeat: -1, repeatDelay: 90 });
+    this.lantern = lanternGlow(this, 60, 330, 1.6, 0.35 + this.dStart * 0.4);
     this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.tStart));
     // Камера за героем — вручную (follow/setBounds Phaser не совместимы с зумом viewport.ts): герой на x≈240 зоны
     this.camMaxX = worldW - W;
@@ -174,7 +177,7 @@ export class WalkScene extends Phaser.Scene {
     if (this.arrived) return;
     const p = this.input.activePointer;
     let dir = 0;
-    if (p.isDown && !this.forkOpen && !this.overlay?.open && this.cameras.main.getWorldPoint(p.x, p.y).y > BAR_BOTTOM) {
+    if (p.isDown && !dialogOpen() && !this.forkOpen && !this.overlay?.open && this.cameras.main.getWorldPoint(p.x, p.y).y > BAR_BOTTOM) {
       dir = p.x > screenCenterX() ? 1 : -1;
     }
     if (dir !== 0) {
@@ -306,6 +309,7 @@ export class WalkScene extends Phaser.Scene {
   private pickFork(idx: number, layer: Phaser.GameObjects.Container): void {
     Sound.click();
     game.choose(idx);
+    touchRun();
     layer.destroy();
     this.buildPoi(game.current);
     this.stopX = this.poiX;

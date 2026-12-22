@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { Battle, type BEvent } from '../core/battle';
-import { RARITIES, REFORGE, STR, elementById, statusById, traitById } from '../core/data';
+import { Battle, BattleRng, type BEvent } from '../core/battle';
+import { PROGRESS, RARITIES, REFORGE, STR, elementById, statusById, traitById } from '../core/data';
 import type { EnemyEvent, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
+import { loseBattle, notePlay, profile, saveRun, winBattle, type RunRecord, type WonBattle } from '../core/save';
+import { lanternGlow, lanternIcon, playRescue } from '../ui/lantern';
 import { isDamaging } from '../core/enemyAI';
 import { type PhaseFx, type PhaseScore, type Track, fxText, runeCost } from '../core/scoring';
 import { trackTitle } from '../core/economy';
-import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef, VictoryResult } from '../core/types';
+import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef } from '../core/types';
 import { type StateRow, type StateSection, openReactionsOverlay, openStateOverlay } from '../ui/reactionsOverlay';
 import { type Plaque, ScoreRow, scoreTier } from '../ui/scoreBoard';
 import { SpellRow } from '../ui/itemWindow';
@@ -127,6 +129,10 @@ export class BattleScene extends Phaser.Scene {
   /** Второе касание «Ударить» при смертельной потере HP от Крови. */
   private armedSelf = false;
   private outcome: 'win' | 'lose' | null = null;
+  /** Бой продолжен со снимка: раздачи и вступления нет. */
+  private resumed = false;
+  /** Итог проигранного боя: запись забега или null — героя унёс фонарь (undefined — бой идёт). */
+  private record: RunRecord | null | undefined;
   private curseMarks = new Map<CardView, Phaser.GameObjects.GameObject[]>();
   private busy = false;
   /** Открыто окно состояния (врага/героя): зоны значков не реагируют. */
@@ -242,7 +248,18 @@ export class BattleScene extends Phaser.Scene {
     this.speed = 1;
     this.tweens.timeScale = 1;
     this.time.timeScale = 1;
-    this.b = new Battle(game, e);
+    // «Продолжить» посреди боя: тот же ход со снимка
+    const snap = game.resume;
+    game.resume = null;
+    this.resumed = false;
+    this.record = undefined;
+    this.b = new Battle(game, e, new BattleRng());
+    if (snap) {
+      try {
+        this.b = Battle.restore(game, e, snap);
+        this.resumed = true;
+      } catch { /* снимок не читается — бой с начала */ }
+    }
 
     // v0.8: фон боя — текущее место прогулки (тот же кэш текстур, что и при предзагрузке в WalkScene)
     this.scenery = backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
@@ -259,8 +276,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.enemyAura, alpha: this.enemyAura.alpha * 0.6, duration: 1200, yoyo: true, repeat: -1 });
     this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(ENEMY_SCALE).setTint(ambientTint(pd * 0.6));
     this.hero = this.add.image(HERO_X, HERO_Y, 'hero-back').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(pd * 0.85));
-    this.lantern = this.add.image(HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc060).setScale(1.5).setAlpha(0.45 + d * 0.4);
-    this.tweens.add({ targets: this.lantern, scale: 1.65, duration: 160, yoyo: true, repeat: -1, repeatDelay: 90 });
+    this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 1.5, 0.45 + d * 0.4);
     // виньетка неба — по краям видимой области (на телефоне шире 640), низ — у края стола
     const vig = addVignette(this, pd, 5);
     const fitVig = () => { const v = vp(); vig.setPosition(v.left, v.top).setDisplaySize(v.width, TABLE_TOP + 6 - v.top); };
@@ -306,6 +322,7 @@ export class BattleScene extends Phaser.Scene {
         this.slots = this.spellRow.slots;
         this.b.refreshRules();
         this.updatePreview();
+        this.settle();
       },
     });
     this.slots = this.spellRow.slots;
@@ -451,13 +468,15 @@ export class BattleScene extends Phaser.Scene {
 
   /** Кадр 3 сборки: раздача руки; кадр 4 — числа на панелях и начало боя (вступительные события). */
   private begin(): void {
-    const start = this.b.start();
+    const start = this.resumed ? [] : this.b.start();
+    this.settle();
     this.shownShield = this.b.heroShield;
     this.syncHand();
     this.nextFrame(() => {
       this.refreshUi();
       this.updatePreview();
-      void this.runEvents(start).then(() => this.afterEvents());
+      // снимок сделан после Защиты — остаётся ход врага
+      void this.runEvents(start).then(() => (this.resumed ? this.afterPhase() : this.afterEvents()));
     });
   }
 
@@ -684,6 +703,7 @@ export class BattleScene extends Phaser.Scene {
     if (!d?.drag || !d.view.active) return;
     d.view.setScale(1);
     if (this.hand.includes(d.view)) this.layoutHand();
+    if (!this.busy) this.settle();
   }
 
   private dropViews(views: CardView[]): void {
@@ -891,7 +911,9 @@ export class BattleScene extends Phaser.Scene {
     this.hand.forEach((v) => v.glow.setVisible(false));
     this.startPlay();
     this.updatePreview();
-    await this.runEvents(this.b.skip());
+    const ev = this.b.skip();
+    this.settle();
+    await this.runEvents(ev);
     await this.afterPhase();
   }
 
@@ -904,6 +926,7 @@ export class BattleScene extends Phaser.Scene {
       this.mode = 'play';
       this.updatePreview();
       const ev = this.b.reforge(uids);
+      this.settle();
       await this.runEvents(ev);
       this.afterEvents();
       return;
@@ -934,6 +957,8 @@ export class BattleScene extends Phaser.Scene {
       this.updatePreview();
       return;
     }
+    notePlay(views.map((v) => v.card), score, events);
+    this.settle();
     this.selected.clear();
     this.updatePreview();
     // Сыгранные руны выезжают в центр стола
@@ -961,11 +986,22 @@ export class BattleScene extends Phaser.Scene {
     this.dropViews(gone);
   }
 
+  /**
+   * Ход посчитан — сразу на устройство, до анимации: закрытая игра продолжится с этого же места.
+   * Поражение тоже решается здесь (фонарь или конец забега), победа — в victory().
+   */
+  private settle(): void {
+    if (!this.b.over) saveRun('Battle', this.b);
+    else if (this.b.lost && this.record === undefined) this.record = loseBattle(this.b);
+  }
+
   /** Итог фазы: победа/поражение, ход врага, начало следующего хода или переход к Защите. */
   private async afterPhase(): Promise<void> {
     if (!this.outcome && this.b.phase === 'enemy') {
       await this.wait(200);
-      await this.runEvents(this.b.finishTurn());
+      const ev = this.b.finishTurn();
+      this.settle();
+      await this.runEvents(ev);
     }
     this.afterEvents();
   }
@@ -1799,25 +1835,18 @@ export class BattleScene extends Phaser.Scene {
     this.posesLocked = true;
     this.tweens.add({ targets: this.enemy, alpha: 0, scaleY: 0.1, duration: 500 });
     this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 500 });
-    const final = game.isLastNode;
-    const b = this.b;
-    const reward = game.applyVictory({
-      turns: b.turn, damageTaken: b.damageTaken, rageStacks: b.enemy.rageStacks, overkill: b.overkill, enemyMaxHp: b.enemy.maxHp,
-      distinctReactions: b.reactionsPlayed.size, trackPlays: b.trackPlays, trackLast: b.trackLast,
-    });
+    const reward = winBattle(this.b);
     this.refreshBar();
-    if (final) {
-      this.resultPanel(STR.runWon, fmt(STR.economy.goldTotal, { g: reward.gold }), STR.newRun, () => {
-        game.reset();
-        fadeTo(this, 'Title');
-      });
+    if (reward.record) {
+      this.resultPanel(STR.runWon, fmt(STR.economy.goldTotal, { g: reward.gold }), STR.ok, () => fadeTo(this, 'Result', { record: reward.record }));
       return;
     }
+    saveRun('Shop');
     void this.goldPanel(reward);
   }
 
   /** Окно победы с раскладкой золота (economy-v0.6.md, 2.3): строки по одной, касание — ×3, звон на каждой. */
-  private async goldPanel(r: VictoryResult): Promise<void> {
+  private async goldPanel(r: WonBattle): Promise<void> {
     this.busy = true;
     const ui = uiPalette(game.darkness);
     const E = STR.economy;
@@ -1845,7 +1874,7 @@ export class BattleScene extends Phaser.Scene {
     const cGood = light ? '#2a6a1a' : '#9ae07a';
     this.startPlay();
     // подсказка — чернилами окна внутри рамки (на пергаменте светлый текст не читается), под кнопкой «В лавку»
-    this.speedHint.setPosition(W / 2, 312).setDepth(D + 2).setColor(ui.textDim).setStroke('#000000', 0);
+    this.speedHint.setPosition(W / 2, 314).setDepth(D + 2).setColor(ui.textDim).setStroke('#000000', 0);
     let y = 132;
     for (const l of r.lines) {
       await this.wait(260);
@@ -1865,8 +1894,13 @@ export class BattleScene extends Phaser.Scene {
       txt(this, W / 2, 244, fmt(E.practiceUp, { name, n: r.practice.level }), FS.body, cGood).setDepth(D + 1);
       Sound.cast(2);
     }
+    // фонарь: сколько накоплено после этой победы
+    const lampText = r.lit ? STR.lantern.gainLit : profile.lantern.charged ? STR.lantern.shortLit : fmt(STR.lantern.gain, { n: profile.lantern.points, m: PROGRESS.lantern.need });
+    const lamp = txt(this, W / 2 + 8, 260, lampText, FS.body, r.lit ? cGood : ui.textDim).setDepth(D + 1);
+    this.add.image(Math.round(lamp.x - lamp.width / 2 - 12), 260, lanternIcon()).setScale(1.5).setDepth(D + 1);
+    if (r.lit) Sound.lanternLit();
     this.endPlay();
-    button(this, W / 2, 284, 160, 30, STR.toShop, () => fadeTo(this, 'Shop')).setDepth(D + 1);
+    button(this, W / 2, 288, 160, 30, STR.toShop, () => fadeTo(this, 'Shop')).setDepth(D + 1);
   }
 
   private defeat(): void {
@@ -1877,9 +1911,10 @@ export class BattleScene extends Phaser.Scene {
     this.posesLocked = true;
     this.tweens.add({ targets: this.hero, y: this.hero.y + 40, angle: -6, alpha: 0.6, duration: 700, ease: 'Cubic.easeIn' });
     this.tweens.add({ targets: this.lantern, y: this.lantern.y + 40, alpha: 0.15, duration: 700, ease: 'Cubic.easeIn' });
-    this.resultPanel(STR.defeat, fmt(STR.nodesPassed, { n: game.node }), STR.newRun, () => {
-      game.reset();
-      fadeTo(this, 'Title');
+    this.busy = true;
+    this.time.delayedCall(900, () => {
+      if (this.record) fadeTo(this, 'Result', { record: this.record });
+      else playRescue(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY + 40, game.isLastNode, () => fadeTo(this, game.isLastNode ? 'Battle' : 'Walk'));
     });
   }
 

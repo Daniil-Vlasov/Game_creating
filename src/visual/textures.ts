@@ -111,6 +111,12 @@ const ICONS: Record<string, { rows: string[]; colors: Record<string, string> }> 
   bag: { rows: ['..aaaaa..', '.a.....a.', 'aaaaaaaaa', 'abccccbba', 'abbbdbbba', 'aaaadaaaa', 'abbbbbbba', 'abbbbbbca', '.aaaaaaa.'], colors: { a: '#3a2210', b: '#a86a34', c: '#d89a58', d: '#f0c040' } },
   // «Моя колода» на прогулке (v0.10.1): стопка рун — верхняя с огоньком, край второй виден справа снизу
   deck: { rows: ['aaaaaa...', 'abbbba...', 'abcbbaaa.', 'abccbada.', 'abcdbada.', 'abccbada.', 'abbbbada.', 'aaaaaada.', '..aaaaaa.'], colors: { a: '#c8cce0', b: '#3a3040', c: '#f08030', d: '#7a80a0' } },
+  // фонарь возрождения (v0.10.4): горит и тлеет
+  lantern: { rows: ['...aaa...', '..a...a..', '..aaaaa..', '.abbbbba.', '.abcdcba.', '.abdddba.', '.abcdcba.', '.aaaaaaa.', '..aaaaa..'], colors: { a: '#c9962a', b: '#f08a28', c: '#ffd860', d: '#fffbe0' } },
+  'lantern-off': { rows: ['...aaa...', '..a...a..', '..aaaaa..', '.abbbbba.', '.abbbbba.', '.abbbbba.', '.abbcbba.', '.aaaaaaa.', '..aaaaa..'], colors: { a: '#7a6a50', b: '#2a2230', c: '#c84a20' } },
+  // «Уязвимость»: треснувшая броня
+  crack: { rows: ['aaaaaaaaa', 'abbbcbbba', 'abbcbbbba', 'abbbcbbba', 'abbbbcbba', '.abbcbba.', '.abbbcba.', '..abcba..', '...aaa...'], colors: { a: '#4a2028', b: '#b0606a', c: '#1a0a10' } },
+  lock: { rows: ['.........', '...aaa...', '..a...a..', '..a...a..', '.bbbbbbb.', '.bbbcbbb.', '.bbbcbbb.', '.bbbbbbb.', '.........'], colors: { a: '#a8a0b8', b: '#6a6078', c: '#1a1420' } },
   crown: { rows: ['.........', 'a...a...a', 'aa.aaa.aa', 'abaaaaaba', 'aaaaaaaaa', 'acacacaca', 'aaaaaaaaa', '.........', '.........'], colors: { a: '#e0b030', b: '#8a1a2a', c: '#8a6010' } },
 };
 

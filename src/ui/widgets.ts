@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { RARITIES } from '../core/data';
+import { saveSettings, settings } from '../core/save';
+import { lanternIcon, openLantern } from './lantern';
 import { game } from '../core/GameState';
 import type { Rarity } from '../core/types';
 import { uiPalette } from '../visual/palette';
@@ -208,6 +210,19 @@ export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: n
   return scene.add.image(x, y, frameTexture(scene, Math.round(w), Math.round(h), ui.style)).setAlpha(alpha);
 }
 
+/** Настройки звука: применить и запомнить на устройстве. */
+export function setSoundOn(on: boolean): void {
+  settings.sound = on;
+  Sound.setMuted(!on);
+  saveSettings();
+}
+
+export function setMusicOn(on: boolean): void {
+  settings.music = on;
+  Sound.setMusicOff(!on);
+  saveSettings();
+}
+
 /**
  * Верхняя полоса: HP, золото, этап, версия билда, звук. Возвращает функцию обновления.
  * v0.9: полоса — на всю ширину экрана; HP/золото прижаты к левому краю видимой области, звук — к правому
@@ -224,8 +239,15 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
   const hp = txt(scene, 26, 12, '', FS.body, '#ff9a9a', [0, 0.5]);
   const coin = scene.add.image(122, 12, 'icon-coin').setScale(2);
   const gold = txt(scene, 135, 12, '', FS.body, '#ffd860', [0, 0.5]);
+  // фонарь возрождения: горит или тлеет; касание — правило и счёт
+  const lamp = scene.add.image(192, 12, lanternIcon()).setScale(2);
+  const lampHit = scene.add.rectangle(192, 12, 40, 34, 0x000000, 0.001).setScrollFactor(0).setInteractive({ useHandCursor: true });
+  let lampDown = false;
+  lampHit.on('pointerdown', () => { lampDown = true; });
+  lampHit.on('pointerout', () => { lampDown = false; });
+  lampHit.on('pointerup', () => { if (lampDown) { Sound.click(); openLantern(scene, true); } lampDown = false; });
   const half = (o: Phaser.GameObjects.Image) => ({ l: -o.displayWidth / 2, r: o.displayWidth / 2, t: -o.displayHeight / 2, b: o.displayHeight / 2 });
-  pinCorner(scene, heart, 'left', 13, 'top', null, half(heart), 'x', [{ obj: hp, dx: 26 }, { obj: coin, dx: 122 }, { obj: gold, dx: 135 }]);
+  pinCorner(scene, heart, 'left', 13, 'top', null, half(heart), 'x', [{ obj: hp, dx: 26 }, { obj: coin, dx: 122 }, { obj: gold, dx: 135 }, { obj: lamp, dx: 192 }, { obj: lampHit, dx: 192 }]);
   bar.add([heart, coin]);
   const label = txt(scene, W / 2, 12, title, FS.body, '#f0e4cc');
   // Звук: иконка-нота в квадрате ≥ 24px (тач)
@@ -235,14 +257,15 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
   const mute = scene.add.image(W - 14, 12, 'icon-note').setScale(2).setAlpha(Sound.muted ? 0.35 : 1);
   pinCorner(scene, mute, 'right', 14, 'top', null, half(mute), 'x', [{ obj: muteHit, dx: 14 }]);
   muteHit.setInteractive({ useHandCursor: true }).on('pointerup', () => {
-    Sound.setMuted(!Sound.muted);
+    setSoundOn(Sound.muted);
     mute.setAlpha(Sound.muted ? 0.35 : 1);
   });
-  bar.add([hp, gold, label, muteHit, mute]);
+  bar.add([hp, gold, label, lampHit, lamp, muteHit, mute]);
   pinBuildLabel(scene);
   const refresh = () => {
     hp.setText(`${game.hp}/${game.maxHp}`);
     gold.setText(`${game.gold}`);
+    lamp.setTexture(lanternIcon());
   };
   refresh();
   return refresh;

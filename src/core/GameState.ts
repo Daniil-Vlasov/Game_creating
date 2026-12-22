@@ -379,7 +379,7 @@ export class GameState {
     }
     if (o.spell) {
       const s = this.randomSpell(o.spell, rnd);
-      if (s && this.spells.length < RULES.maxSpellSlots) { this.spells.push(s); log.push(`Заклинание: ${s.name}`); }
+      if (s && this.spells.length < RULES.maxSpellSlots) { this.spells.push(s); log.push(fmt(STR.economy.packSpellGot, { name: s.name })); }
       else if (s) { this.gold += s.price; log.push(`Слоты полны — получено ${s.price} золота`); }
     }
     return log;

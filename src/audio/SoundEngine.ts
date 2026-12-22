@@ -184,8 +184,14 @@ class SoundEngineImpl {
   };
 
   muted = false;
+  musicOff = false;
 
   // ---------------- инициализация ----------------
+
+  /** Звук уже разбужен касанием. */
+  get ready(): boolean {
+    return this.ctx !== null;
+  }
 
   /** Вызывать из обработчика жеста пользователя (требование автоплея браузеров). */
   unlock(): void {
@@ -235,7 +241,7 @@ class SoundEngineImpl {
 
     // Музыка: шина → duck → мастер (приглушение не трогает уровень музыки)
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = MUSIC_LEVEL;
+    this.musicBus.gain.value = this.musicOff ? 0 : MUSIC_LEVEL;
     this.duckGain = ctx.createGain();
     this.musicBus.connect(this.duckGain).connect(this.master);
     const mlp = ctx.createBiquadFilter();
@@ -294,6 +300,12 @@ class SoundEngineImpl {
   setMuted(m: boolean): void {
     this.muted = m;
     if (this.ctx) this.glide(this.master.gain, m ? 0 : MASTER_LEVEL, 0.05);
+  }
+
+  /** Настройка «Музыка»: шина музыки замолкает, звуки остаются. */
+  setMusicOff(off: boolean): void {
+    this.musicOff = off;
+    if (this.ctx) this.glide(this.musicBus.gain, off ? 0 : MUSIC_LEVEL, 0.1);
   }
 
   /** Отладка: счётчики голосов/узлов/шагов (для QA и тестов на утечки). */
@@ -1131,6 +1143,66 @@ class SoundEngineImpl {
     bed.src.onended = () => { bed.src.disconnect(); bed.f.disconnect(); bed.g.disconnect(); };
   }
 
+  private forestBed: { src: AudioBufferSourceNode; g: GainNode; f: BiquadFilterNode; lfo: OscillatorNode; lg: GainNode } | null = null;
+  private forestTimer: number | null = null;
+
+  /** Ночной лес главного экрана: ветер в кронах, сверчки, изредка сова и далёкий вой. Поверх — campfireStart(). */
+  forestStart(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.forestBed) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 420;
+    f.Q.value = 0.5;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    // ветер дышит: медленная волна частоты
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.07;
+    const lg = ctx.createGain();
+    lg.gain.value = 170;
+    lfo.connect(lg).connect(f.frequency);
+    src.connect(f).connect(g).connect(this.sfxBus);
+    src.start();
+    lfo.start();
+    g.gain.setTargetAtTime(0.05, ctx.currentTime, 1.5);
+    this.forestBed = { src, g, f, lfo, lg };
+    let tick = 0, owl = 24, howl = 90;
+    this.forestTimer = window.setInterval(() => {
+      if (!this.ctx || this.paused) return;
+      tick++;
+      // два сверчка: короткие трели на разной высоте, вразнобой, с паузами
+      if (tick % 5 === 0 && tick % 60 < 42) for (let i = 0; i < 3; i++) this.voice(4300, 0.03, 'sine', 0.012, { when: i * 0.055, attack: 0.006 });
+      if (tick % 7 === 3 && (tick + 25) % 80 < 50) for (let i = 0; i < 4; i++) this.voice(3750, 0.026, 'sine', 0.008, { when: i * 0.048, attack: 0.006 });
+      if (--owl <= 0) {
+        owl = 70 + Math.floor(rnd() * 90);
+        [[0, 0.16], [0.42, 0.12], [0.62, 0.42]].forEach(([w, d]) => this.voice(392, d + 0.12, 'sine', 0.05, { when: w, slideTo: 360, attack: 0.04 }));
+      }
+      if (--howl <= 0) {
+        howl = 220 + Math.floor(rnd() * 200);
+        this.voice(300, 1.5, 'sine', 0.022, { slideTo: 470, attack: 0.5 });
+        this.voice(470, 1.8, 'sine', 0.02, { when: 1.3, slideTo: 330, attack: 0.1 });
+      }
+    }, 200);
+  }
+
+  forestStop(): void {
+    if (this.forestTimer !== null) { clearInterval(this.forestTimer); this.forestTimer = null; }
+    const b = this.forestBed;
+    this.forestBed = null;
+    const ctx = this.ctx;
+    if (!b || !ctx) return;
+    const t = ctx.currentTime;
+    b.g.gain.cancelScheduledValues(t);
+    b.g.gain.setTargetAtTime(0.0001, t, 0.25);
+    b.src.stop(t + 1.2);
+    b.lfo.stop(t + 1.2);
+    b.src.onended = () => { [b.src, b.f, b.g, b.lfo, b.lg].forEach((n) => n.disconnect()); };
+  }
+
   /** Каменный стук таблички руны (взял/положил). */
   campfireStoneTap(): void {
     if (!this.ctx || !this.gate('stoneTap', 0.05)) return;
@@ -1164,6 +1236,31 @@ class SoundEngineImpl {
     this.noise(0.05, 0.05, 900, 0, 'bandpass', undefined, 0.002, 1.2);            // снят шнурок
     this.noise(0.45, 0.06, 700, 0.06, 'bandpass', 2600, 0.04, 1.4);              // разворот
     for (let i = 0; i < 4; i++) this.noise(0.03, 0.03, 1800 + i * 300, 0.1 + i * 0.09, 'bandpass', undefined, 0.003, 1.5);
+  }
+
+  /** Перелистнули страницу дневника. */
+  pageTurn(): void {
+    if (!this.ctx || !this.gate('page', 0.12)) return;
+    this.noise(0.16, 0.05, 1200, 0, 'bandpass', 3000, 0.05, 1.1);
+    this.noise(0.05, 0.04, 2600, 0.14, 'bandpass', 1400, 0.004, 1.4);
+  }
+
+  /** Фонарь уносит героя: глухой вдох, раскрытие света и далёкий колокол. */
+  lanternRescue(): void {
+    if (!this.ctx || !this.gate('rescue', 1)) return;
+    this.noise(1.0, 0.09, 250, 0, 'bandpass', 2600, 0.7, 0.8);
+    this.voice(NOTE(38), 1.2, 'sine', 0.16, { slideTo: NOTE(50), attack: 0.3 });
+    [62, 66, 69, 74, 78].forEach((m, i) => this.voice(NOTE(m), 2.2, 'triangle', 0.045, { when: 0.75 + i * 0.06, attack: 0.02 }));
+    this.voice(NOTE(50), 2.4, 'sine', 0.1, { when: 0.75, attack: 0.02 });
+    [86, 81].forEach((m, i) => this.voice(NOTE(m), 1.8, 'sine', 0.03, { when: 1.5 + i * 0.5, attack: 0.004 }));
+    this.duck(0.1, 2.2);
+  }
+
+  /** Фонарь накопил заряд: огонёк занялся. */
+  lanternLit(): void {
+    if (!this.ctx || !this.gate('lanternLit', 0.6)) return;
+    this.noise(0.35, 0.05, 700, 0, 'bandpass', 2400, 0.05, 1);
+    [69, 74, 78, 81].forEach((m, i) => this.voice(NOTE(m), 1.1, 'triangle', 0.045, { when: 0.08 + i * 0.09, attack: 0.01 }));
   }
 
   /** +1 уровень мастерства: тёплый мажорный аккорд; level поднимает тонику. */

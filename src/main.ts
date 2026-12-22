@@ -6,6 +6,8 @@ import { BattleScene } from './scenes/BattleScene';
 import { ShopScene } from './scenes/ShopScene';
 import { EncounterScene } from './scenes/EncounterScene';
 import { PokerScene } from './scenes/PokerScene';
+import { ResultScene } from './scenes/ResultScene';
+import * as save from './core/save';
 import { game as runState } from './core/GameState';
 import { FONT_FAMILY, SYMBOL_FAMILY } from './ui/widgets';
 import { initialBufferSize, installViewport, vp } from './ui/viewport';
@@ -34,6 +36,7 @@ function setupRotateHint(): void {
   if (el) el.querySelector('p')!.textContent = STR.screen.rotate;
 }
 
+save.setAppVersion(__APP_VERSION__);
 setupRotateHint();
 installAutoFullscreen();
 
@@ -50,11 +53,11 @@ void loadFonts().then(() => {
     roundPixels: true,
     scale: { mode: Phaser.Scale.NONE },
     input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
-    scene: [BootScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene, PokerScene],
+    scene: [BootScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene],
   });
   g.events.once(Phaser.Core.Events.READY, () => installViewport(g));
   // QA (только dev-сервер): window.__game / window.__run для плейтеста
-  if (import.meta.env.DEV) Object.assign(window, { __game: g, __run: runState, __vp: vp });
+  if (import.meta.env.DEV) Object.assign(window, { __game: g, __run: runState, __save: save, __vp: vp });
 });
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

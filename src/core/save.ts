@@ -38,6 +38,12 @@ function read<T extends { v: number }>(k: string): T | null {
   } catch { return null; }
 }
 
+// ---------------------------------------------------------------- настройки (сброс прогресса их не трогает)
+
+const SETTINGS_KEY = 'rune-trail.settings';
+export const settings = { v: FORMAT, sound: true, music: true, ...read<{ v: number; sound: boolean; music: boolean }>(SETTINGS_KEY) };
+export const saveSettings = (): void => storage.set(SETTINGS_KEY, JSON.stringify(settings));
+
 // ---------------------------------------------------------------- статистика
 
 export interface Stats extends Tally {
@@ -183,6 +189,15 @@ export function notePlay(cards: readonly Card[], score: PhaseScore, events: read
   }
 }
 
+/** Бросок кости события. */
+export function noteRoll(n: number, st: GameState = game): void {
+  const d = st.tally.dice;
+  d.rolls++;
+  d.sum += n;
+  if (n === 6) d.six++;
+  if (n === 1) d.one++;
+}
+
 export interface WonBattle extends VictoryResult { lit: boolean; record?: RunRecord }
 
 /** Победа: золото и Практика, очки фонаря; на последней точке забег закончен. */
@@ -246,6 +261,15 @@ export function clearRun(): void {
   screen = null;
   storage.del(RUN_KEY);
 }
+
+/** Ушли на главный экран: забег лежит в сохранении, текущее состояние больше не пишется. */
+export const leaveRun = (): void => { screen = null; };
+
+/** Где остановился незаконченный забег (для кнопки «Продолжить»). */
+export const savedNode = (): number | null => {
+  const d = read<RunSave>(RUN_KEY);
+  return d ? Number(d.state.node) : null;
+};
 
 export const hasRun = (): boolean => read<RunSave>(RUN_KEY) !== null;
 
