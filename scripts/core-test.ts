@@ -7,6 +7,7 @@
 import { Battle, type BEvent, type HeroLike } from '../src/core/battle';
 import { ENEMIES, REACTIONS, RULES, SPELLS, reactionById } from '../src/core/data';
 import { masteryCardInfo } from '../src/core/economy';
+import { deckRows } from '../src/core/deck';
 import { GameState } from '../src/core/GameState';
 import { detectReaction } from '../src/core/scoring';
 import type { Card, ElementId, EnemyDef, Phase, SpellDef } from '../src/core/types';
@@ -113,6 +114,17 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
     eq(p.dodge > 0, els === 'fw' && type === 'attack', `${els} против ${type}: шанс промаха`);
     eq(!!t.commit(hand.map((c) => c.uid)).score!.fx[0].idle, expected, `${els} против ${type}: плашка`);
   }
+  // Буря и Чистая: процент не растёт от мастерства (утверждено владельцем), растёт только основа
+  for (const [id, pctFix] of [['pure', 25], ['circle', 50]] as const) for (const ph of ['atk', 'def'] as Phase[]) for (let l = 1; l <= 5; l++) eq(val(id, ph, l), pctFix, `${id}.${ph} ур.${l}`);
+  // Моя колода: ряды по стихиям, по Силе; одинаковые — стопкой; колода не меняется
+  {
+    const deck = [...runes('fwf', 5), ...runes('f', 3), { ...rune('fire', 5), rarity: 'rare' as const }];
+    const before = deck.map((c) => c.uid).join();
+    const rows = deckRows(deck, ['fire', 'air', 'earth', 'water']);
+    eq(rows.map((r) => r.count).join(), '4,0,0,1', 'колода: счёт по стихиям');
+    eq(rows[0].stacks.map((s) => `${s.card.power}x${s.n}`).join(), '3x1,5x2,5x1', 'колода: стопки огня');
+    eq(deck.map((c) => c.uid).join(), before, 'колода: порядок не тронут');
+  }
   // Шанс Тумана: 30 → 40 %, никакое заклинание не поднимает
   for (const lvl of [1, 2, 3, 4, 5]) for (const s of SPELLS) {
     b = battle('def', [], { spells: [s.id], mastery: { steam: lvl } });
@@ -217,11 +229,11 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
 for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   for (const ph of ['atk', 'def'] as Phase[]) {
     eq(r[ph].value.length, 5, `${r.id}.${ph}: 5 уровней`);
-    ok(r[ph].value.every((v, i, a) => i === 0 || v > a[i - 1]), `${r.id}.${ph}: эффект растёт`);
+    if (r.kind === 'pair') ok(r[ph].value.every((v, i, a) => i === 0 || v > a[i - 1]), `${r.id}.${ph}: эффект растёт`);
   }
   ok(r.levels.length === 5 && r.levels.every((l, i, a) => i === 0 || (l[0] > a[i - 1][0] && l[1] > a[i - 1][1])), `${r.id}: база растёт`);
   const info = masteryCardInfo(r.id, 1, 2);
-  ok(!!info.atk?.includes(' → ') && !!info.def?.includes(' → '), `${r.id}: карточка мастерства`);
+  if (r.kind === 'pair') ok(!!info.atk?.includes(' → ') && !!info.def?.includes(' → '), `${r.id}: карточка мастерства`);
 }
 
 // ---------- 3) порядок руки

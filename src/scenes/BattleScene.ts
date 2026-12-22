@@ -171,6 +171,9 @@ export class BattleScene extends Phaser.Scene {
   private resistBox!: Phaser.GameObjects.Container;
   private resistIcon!: Phaser.GameObjects.Image;
   private heroStatusText!: Phaser.GameObjects.Text;
+  /** Тёмные подложки под строками статусов: строки ложатся на фигуры героя и врага, без подложки их не прочесть. */
+  private heroPlate!: Phaser.GameObjects.Rectangle;
+  private enemyPlate!: Phaser.GameObjects.Rectangle;
   private turnText!: Phaser.GameObjects.Text;
   private enemyShieldBg!: Phaser.GameObjects.Rectangle;
   private enemyHpBg!: Phaser.GameObjects.Rectangle;
@@ -314,6 +317,7 @@ export class BattleScene extends Phaser.Scene {
 
     // Герой: Щит над капюшоном, под ним — статусы (Шипы, Застывший щит…)
     this.shieldText = txt(this, HERO_X, 104, '', FS.body, DEF_COLOR).setStroke('#000000', 2);
+    this.heroPlate = this.statusPlate();
     this.heroStatusText = txt(this, HERO_X, 118, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(150);
     // зона героя: Щит (y≈104) и статусы под ним
     this.addTapZone(HERO_X, 124, 150, 60, () => this.openHeroState());
@@ -338,6 +342,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyShieldBg = this.add.rectangle(ENEMY_X, 0, BAR_W + 4, SH_H + 4, 0x0a0e1a, 0.85).setStrokeStyle(1, 0x2a4a7a);
     this.enemyShieldBar = this.add.rectangle(ENEMY_X - BAR_W / 2, 0, BAR_W, SH_H, 0x5a9ae0).setOrigin(0, 0.5);
     this.enemyShieldText = txt(this, ENEMY_X, 0, '', FS.body, '#d8ecff').setStroke('#000000', 2);
+    this.enemyPlate = this.statusPlate();
     this.phaseText = txt(this, COL_X, 0, '', FS.body, CURSE_COLOR, [0.5, 0]).setStroke('#000000', 2);
     this.enemyStatusText = txt(this, COL_X, 0, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2)
       .setLineSpacing(-2).setAlign('center');
@@ -386,6 +391,9 @@ export class BattleScene extends Phaser.Scene {
     const top = hpC - (HP_H + 4) / 2;
     const bottom = this.enemyStatusText.text ? y + this.enemyStatusText.height : y;
     this.enemyColBottom = bottom;
+    const figureTop = ENEMY_Y - this.enemy.height * ENEMY_SCALE;
+    const over = [this.phaseText, this.enemyStatusText].filter((t) => t.text && t.y + t.height > figureTop + 4);
+    this.fitPlate(this.enemyPlate, over);
     this.enemyStatusZone.setPosition(COL_X, Math.round((top + bottom) / 2)).setSize(COL_W, Math.max(28, bottom - top));
     this.enemyStatusZone.input?.hitArea.setSize(this.enemyStatusZone.width, this.enemyStatusZone.height);
   }
@@ -1719,10 +1727,26 @@ export class BattleScene extends Phaser.Scene {
     return out;
   }
 
+  private statusPlate(): Phaser.GameObjects.Rectangle {
+    return this.add.rectangle(0, 0, 10, 10, 0x0a0610, 0.6).setOrigin(0.5, 0).setVisible(false);
+  }
+
+  /** Подложка точно под строками (все по центру одной колонки). */
+  private fitPlate(plate: Phaser.GameObjects.Rectangle, texts: Phaser.GameObjects.Text[]): void {
+    plate.setVisible(texts.length > 0);
+    if (!texts.length) return;
+    const top = Math.min(...texts.map((t) => t.y));
+    const bottom = Math.max(...texts.map((t) => t.y + t.height));
+    plate.setPosition(texts[0].x, top - 1).setSize(Math.ceil(Math.max(...texts.map((t) => t.width))) + 10, Math.ceil(bottom - top) + 2);
+  }
+
   private updateHeroUi(): void {
     this.shieldText.setText(this.shownShield > 0 ? `${STR.shield} ${this.shownShield}` : '');
     const lines = this.heroStatuses().map((r) => r.name);
+    // больше трёх строк закрыли бы героя целиком: остальное — «ещё N», полный список по касанию
+    if (lines.length > 3) lines.splice(2, lines.length, fmt(STR.v2.moreStatuses, { n: lines.length - 2 }));
     this.heroStatusText.setText(lines.join('\n'));
+    this.fitPlate(this.heroPlate, lines.length ? [this.heroStatusText] : []);
   }
 
   private async phaseBanner(ev: PhaseEvent): Promise<void> {

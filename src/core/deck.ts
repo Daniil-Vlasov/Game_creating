@@ -1,5 +1,5 @@
 import { ELEMENTS, RUNES } from './data';
-import type { Card } from './types';
+import type { Card, ElementId } from './types';
 
 let uidCounter = 1;
 
@@ -21,6 +21,24 @@ export function shuffle<T>(arr: T[], rnd: () => number = Math.random): T[] {
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
+}
+
+/** Одинаковые руны колоды (стихия, Сила, цена, редкость, закалка) — одной стопкой. */
+export interface DeckStack { card: Card; n: number }
+
+/** Колода для просмотра: ряд на стихию (в порядке order), внутри — по возрастанию Силы. Саму колоду не трогает. */
+export function deckRows(deck: readonly Card[], order: readonly ElementId[]): { element: ElementId; count: number; stacks: DeckStack[] }[] {
+  return order.map((element) => {
+    const cards = deck.filter((c) => c.element === element).sort((a, b) => a.power - b.power || a.rank - b.rank || (a.tempered ?? 0) - (b.tempered ?? 0));
+    const stacks = new Map<string, DeckStack>();
+    for (const card of cards) {
+      const key = [card.power, card.rank, card.rarity ?? 'common', card.tempered ?? 0].join();
+      const s = stacks.get(key);
+      if (s) s.n++;
+      else stacks.set(key, { card, n: 1 });
+    }
+    return { element, count: cards.length, stacks: [...stacks.values()] };
+  });
 }
 
 /** Колода боя: стопка добора + отбой; при пустой стопке отбой перемешивается. */

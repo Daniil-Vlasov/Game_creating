@@ -109,6 +109,8 @@ const ICONS: Record<string, { rows: string[]; colors: Record<string, string> }> 
   skull: { rows: ['..aaaaa..', '.aaaaaaa.', 'aaaaaaaaa', 'ab..a..ba', 'aa..a..aa', '.aaa.aaa.', '..aaaaa..', '..a.a.a..', '.........'], colors: { a: '#e8e0d0', b: '#8a1a2a' } },
   // «Сумка» на прогулке (Р-5, UI-3): кожаная сумка с ручкой, клапаном и латунной пряжкой
   bag: { rows: ['..aaaaa..', '.a.....a.', 'aaaaaaaaa', 'abccccbba', 'abbbdbbba', 'aaaadaaaa', 'abbbbbbba', 'abbbbbbca', '.aaaaaaa.'], colors: { a: '#3a2210', b: '#a86a34', c: '#d89a58', d: '#f0c040' } },
+  // «Моя колода» на прогулке (v0.10.1): стопка рун — верхняя с огоньком, край второй виден справа снизу
+  deck: { rows: ['aaaaaa...', 'abbbba...', 'abcbbaaa.', 'abccbada.', 'abcdbada.', 'abccbada.', 'abbbbada.', 'aaaaaada.', '..aaaaaa.'], colors: { a: '#c8cce0', b: '#3a3040', c: '#f08030', d: '#7a80a0' } },
   crown: { rows: ['.........', 'a...a...a', 'aa.aaa.aa', 'abaaaaaba', 'aaaaaaaaa', 'acacacaca', 'aaaaaaaaa', '.........', '.........'], colors: { a: '#e0b030', b: '#8a1a2a', c: '#8a6010' } },
 };
 

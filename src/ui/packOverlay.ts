@@ -344,7 +344,7 @@ function masteryCard(scene: Phaser.Scene, c: Extract<PackCard, { kind: 'mastery'
     }
     const [wp, wm] = info.was ?? [0, 0];
     const [sp, sm] = info.stat ?? [0, 0];
-    out.push(txt(scene, x, top + 205, fmt(E.masteryBase, { a: `${wp}×${wm}`, b: `${sp}×${sm}` }), FS.body, good));
+    out.push(txt(scene, x, top + 205, fmt(E.masteryBase, { a: wp * wm, b: sp * sm }), FS.body, good));
     out.push(txt(scene, x, top + 219, levels, FS.body, ui.textDim));
     return out;
   }
@@ -391,11 +391,13 @@ export function masteryStrip(scene: Phaser.Scene, track: string, a: number, b: n
   const info = masteryCardInfo(track, a, b);
   const root = scene.add.container(x, y);
   if (info.reaction) {
-    // реакция: рецепт слева, справа две строки «было → стало» словами
+    // реакция: рецепт слева, справа две строки «было → стало» словами; у Чистой и Бури процент не растёт — строка основы
+    const fixed = info.reaction.atk.value[a - 1] === info.reaction.atk.value[b - 1];
+    const base = fmt(E.masteryBase, { a: (info.was ?? [0, 0]).reduce((x, y) => x * y), b: (info.stat ?? [0, 0]).reduce((x, y) => x * y) });
     const icons = recipeOf(info.reaction).map((k) => scene.add.image(0, 0, elIcon(k)).setScale(2));
     const lines = (['atk', 'def'] as Phase[]).map((ph, i) => [
       scene.add.image(0, i * 18 - 9, ph === 'atk' ? 'icon-intent-attack' : 'icon-intent-block').setScale(1.5),
-      txt(scene, 0, i * 18 - 9, info[ph] ?? '', FS.body, ui.text, [0, 0.5]),
+      txt(scene, 0, i * 18 - 9, fixed ? base : info[ph] ?? '', FS.body, ui.text, [0, 0.5]),
     ] as const);
     const iw = icons.length * 25 + 8;
     let ix = -(iw + 20 + Math.max(...lines.map(([, t]) => t.width))) / 2;

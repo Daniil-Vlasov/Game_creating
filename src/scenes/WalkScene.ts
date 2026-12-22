@@ -10,6 +10,7 @@ import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
 import { fullRect, pinCorner, screenCenterX } from '../ui/viewport';
 import { openBag, type BagHandle } from '../ui/bagOverlay';
+import { openDeck } from '../ui/deckOverlay';
 import { FS, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
 
 /**
@@ -29,7 +30,7 @@ const FORK_CARD_H = 132;
  * На телефоне сдвигается вместе со звуком (тот же угловой отступ RE-2, `pinCorner`) — не наезжает на ноту на 800×360.
  */
 const BAG_DX = 48;
-const BAG_ICON = 'icon-bag';
+const DECK_DX = 77;
 /** Касание выше этой линии (верхняя полоса) не двигает героя. */
 const BAR_BOTTOM = 26;
 
@@ -61,7 +62,9 @@ export class WalkScene extends Phaser.Scene {
   /** Предзагрузка фона боя по кадрам (null — точка не бой или ещё не выбрана): finish() догенерирует остаток. */
   private battlePreload: (() => void) | null = null;
   private camMaxX = 0;
-  private bag: BagHandle | null = null;
+  /** Открытое окно верхней полосы (сумка или колода) и значок, который его открыл. */
+  private overlay: BagHandle | null = null;
+  private overlayKey = '';
 
   constructor() {
     super('Walk');
@@ -71,7 +74,7 @@ export class WalkScene extends Phaser.Scene {
     this.arrived = false;
     this.forkOpen = false;
     this.battlePreload = null;
-    this.bag = null;
+    this.overlay = null;
     this.walkTime = 0;
     this.cameras.main.fadeIn(300);
     this.dStart = game.darknessAt(game.node - 1);
@@ -126,7 +129,7 @@ export class WalkScene extends Phaser.Scene {
 
     const depth = fmt(STR.routeDepth, { n: game.node + 1, t: game.routeLength });
     const refreshBar = topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
-    this.bagButton(refreshBar);
+    this.barButtons(refreshBar);
     const hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
     this.tweens.add({ targets: hint, alpha: 0, delay: 3500, duration: 800 });
     if (newPlace) {
@@ -171,7 +174,7 @@ export class WalkScene extends Phaser.Scene {
     if (this.arrived) return;
     const p = this.input.activePointer;
     let dir = 0;
-    if (p.isDown && !this.forkOpen && !this.bag?.open && this.cameras.main.getWorldPoint(p.x, p.y).y > BAR_BOTTOM) {
+    if (p.isDown && !this.forkOpen && !this.overlay?.open && this.cameras.main.getWorldPoint(p.x, p.y).y > BAR_BOTTOM) {
       dir = p.x > screenCenterX() ? 1 : -1;
     }
     if (dir !== 0) {
@@ -203,30 +206,42 @@ export class WalkScene extends Phaser.Scene {
     }
   }
 
-  /** Кнопка «Сумка» (Р-5): на прогулке и развилке; касание открывает/закрывает окно сумки. Цель 28×24 px. */
-  private bagButton(refreshBar: () => void): void {
-    const hit = this.add.rectangle(W - BAG_DX, 12, 28, 24, 0x000000, 0.001).setScrollFactor(0).setDepth(901);
-    const icon = this.add.image(W - BAG_DX, 12, BAG_ICON).setScale(2).setScrollFactor(0).setDepth(902);
+  /**
+   * Кнопки «Сумка» (Р-5) и «Моя колода» (v0.10.1) в верхней полосе: на прогулке и развилке; касание открывает окно,
+   * повторное — закрывает, чужое окно закрывается само. Цели 28×24 px встык.
+   */
+  private barButtons(refreshBar: () => void): void {
+    const make = (dx: number, key: string, open: () => BagHandle) => {
+      const hit = this.add.rectangle(W - dx, 12, 28, 24, 0x000000, 0.001).setScrollFactor(0).setDepth(901);
+      const icon = this.add.image(W - dx, 12, key).setScale(2).setScrollFactor(0).setDepth(902);
+      hit.setInteractive({ useHandCursor: true });
+      let armed = false;
+      hit.on('pointerdown', () => {
+        armed = true;
+        icon.setScale(1.8);
+      });
+      hit.on('pointerout', () => {
+        armed = false;
+        icon.setScale(2);
+      });
+      hit.on('pointerup', () => {
+        icon.setScale(2);
+        if (!armed || this.arrived) return;
+        armed = false;
+        Sound.click();
+        const was = this.overlay?.open ? this.overlayKey : '';
+        this.overlay?.close();
+        if (was === key) return;
+        this.overlay = open();
+        this.overlayKey = key;
+      });
+      return { hit, icon };
+    };
+    const bag = make(BAG_DX, 'icon-bag', () => openBag(this, { onGold: refreshBar }));
+    const deck = make(DECK_DX, 'icon-deck', () => openDeck(this));
     // прямоугольник для углового отступа — до правого края значка звука (W − 5): сдвиг тот же, что у звука
-    pinCorner(this, icon, 'right', BAG_DX, 'top', null, { l: -9, r: BAG_DX - 5, t: -9, b: 9 }, 'x', [{ obj: hit, dx: BAG_DX }]);
-    hit.setInteractive({ useHandCursor: true });
-    let armed = false;
-    hit.on('pointerdown', () => {
-      armed = true;
-      icon.setScale(1.8);
-    });
-    hit.on('pointerout', () => {
-      armed = false;
-      icon.setScale(2);
-    });
-    hit.on('pointerup', () => {
-      icon.setScale(2);
-      if (!armed || this.arrived) return;
-      armed = false;
-      Sound.click();
-      if (this.bag?.open) { this.bag.close(); return; }
-      this.bag = openBag(this, { onGold: refreshBar });
-    });
+    pinCorner(this, bag.icon, 'right', BAG_DX, 'top', null, { l: -9, r: BAG_DX - 5, t: -9, b: 9 }, 'x',
+      [{ obj: bag.hit, dx: BAG_DX }, { obj: deck.icon, dx: DECK_DX }, { obj: deck.hit, dx: DECK_DX }]);
   }
 
   /** Прокрутка камеры за героем (как прежний startFollow: lerp 0.15, смещение 80, границы мира, целые px). */
@@ -299,7 +314,7 @@ export class WalkScene extends Phaser.Scene {
 
   private arrive(): void {
     this.arrived = true;
-    this.bag?.close();
+    this.overlay?.close();
     Sound.startMusic(this.dEnd);
     const node = game.current;
     // Остаток предзагрузки фона боя (если герой дошёл раньше, чем она закончилась по кадрам)
