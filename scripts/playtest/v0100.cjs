@@ -34,6 +34,8 @@ async function run(browser, dev) {
   const shot = (n) => page.screenshot({ path: path.join(OUT, `${dev.id}-${n}.png`) });
   const B = (fn, a) => page.evaluate(([f, a]) => (0, eval)(`(${f})`)(window.__game.scene.getScene('Battle'), a), [fn.toString(), a]);
   const idle = () => page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); if (s.playing && s.speed === 1) s.onTapSpeedUp(); return s.hand && s.hand.length && !s.busy; }, null, { timeout: 90000 });
+  /** Рука встала на места: при медленном рендере руны летят из колоды дольше фиксированной паузы. */
+  const settled = () => page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return s.hand.length && s.hand.every((v, i) => Math.abs(v.x - s.handX(i)) < 1 && Math.abs(v.y - s.handY(v)) < 1); }, null, { timeout: 60000 });
   const state = () => B((s) => ({ phase: s.b.phase, hand: s.hand.map((v) => ({ uid: v.card.uid, el: v.card.element, x: v.x, y: v.y, sel: s.selected.has(v.card.uid), badge: v.pairBadge ? v.pairBadge.name : '' })),
     core: s.b.hand.map((c) => c.uid), reaction: s.reactionText.text, hint: s.hintText.text, fog: s.fogBox.visible ? s.fogText.text : '', out: s.outcomeLine.text }));
   const hold = async (from, toX, shotName) => {
@@ -62,7 +64,7 @@ async function run(browser, dev) {
     s.b.hand.forEach((c, i) => { c.element = order[i % 4]; c.rank = 2; c.power = 4 + i; });
     s.hand.forEach((v) => v.destroy()); s.hand = []; s.selected.clear(); s.syncHand(); s.updatePreview();
   });
-  await deal(); await sleep(500);
+  await deal(); await sleep(100); await settled();
   await shot('01-hand');
   for (const phase of ['atk', 'def']) {
     let st = await state();
@@ -77,7 +79,7 @@ async function run(browser, dev) {
     const s2 = await state();
     ok(dev.id, s2.core.indexOf(w.uid) === 1 && s2.hand.map((h) => h.uid).join() === s2.core.join(), `${phase}: порядок руки ядра изменился`);
     ok(dev.id, s2.reaction.startsWith('Туман') && s2.hand[1].sel, `${phase}: реакция стала ${s2.reaction} «${s2.hint}» туман «${s2.fog}» исход «${s2.out}»`);
-    if (phase === 'def') ok(dev.id, /\d+ %/.test(s2.fog), 'def: шанс у намерения');
+    if (phase === 'def') ok(dev.id, /\d+\s%/.test(s2.fog), 'def: шанс у намерения');
     const ys = new Set(s2.hand.filter((h) => !h.sel).map((h) => Math.round(h.y)));
     ok(dev.id, ys.size === 1, `${phase}: невыбранные руны на одной высоте`);
     await shot(`04-${phase}-fog`);
@@ -88,7 +90,7 @@ async function run(browser, dev) {
       await page.waitForFunction(() => window.__game.scene.getScene('Battle').children.list.some((o) => o.type === 'Text' && o.visible && o.text === 'Промах!'), null, { timeout: 60000 }).then(() => ok(dev.id, true, '«Промах!» показан'), () => ok(dev.id, false, '«Промах!» показан'));
       await sleep(120); await shot('06-miss');
     }
-    await idle(); await deal(); await sleep(400);
+    await idle(); await deal(); await sleep(100); await settled();
   }
   // остальные реакции — кадры эффекта в Атаке и Защите
   const recipes = { magma: ['fire', 'earth'], storm: ['air', 'water'], sandwall: ['air', 'earth'], spring: ['earth', 'water'], pure: ['fire', 'fire'], circle: ['fire', 'air', 'earth', 'water'] };
@@ -96,7 +98,7 @@ async function run(browser, dev) {
     await B((s) => { s.b.enemy.hp = s.b.enemy.maxHp; s.b.hero.hp = 60; });
     for (const ph of ['atk', 'def']) {
       await B((s, els) => { s.b.hand.forEach((c, i) => { c.element = els[i % els.length]; c.rank = 2; c.power = 6; }); s.hand.forEach((v) => v.destroy()); s.hand = []; s.selected.clear(); s.syncHand(); s.updatePreview(); }, els);
-      await sleep(350);
+      await sleep(100); await settled();
       const st = await state();
       for (let i = 0; i < els.length; i++) await tap(st.hand[i].x, st.hand[i].y);
       const s2 = await state();
