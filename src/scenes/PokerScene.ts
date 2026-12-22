@@ -3,7 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { saveRun } from '../core/save';
+import { profile, saveRun } from '../core/save';
 import {
   HOLDEM, act, aiDecide, bestFive, best7, buyIn, cashOut, createVisit, endHand, handName, legal, positionName, potTotal,
   opponentPool, startHand, type HAction, type HEvent, type HandState, type Visit,
@@ -184,14 +184,15 @@ export class PokerScene extends Phaser.Scene {
 
   /** Рука героя с фонарём (вид от первого лица) в левом нижнем углу, над рядом кнопок; ореол на сукне. */
   private drawHeroHand(d: number): void {
-    const x = 0, bottom = ROW_Y - ROW_H / 2 - 2, s = 3;
+    const x = 0, bottom = ROW_Y - ROW_H / 2 - 2, s = 3, lit = profile.lantern.charged;
     const lx = x + 30 * s, ly = bottom - (44 - 29) * s; // центр стекла фонаря (с учётом обводки)
-    const halo = this.add.image(lx, ly + 18, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa040).setScale(2.4, 1.6).setAlpha(0.32).setDepth(5);
-    const hand = this.add.image(x, bottom, 'hero-hand-lantern').setOrigin(0, 1).setScale(s).setTint(ambientTint(d * 0.4)).setDepth(6);
+    const halo = this.add.image(lx, ly + 18, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(lit ? 0xffa040 : 0xd0481c).setScale(lit ? 2.4 : 1.2, lit ? 1.6 : 0.9).setAlpha(lit ? 0.32 : 0.2).setDepth(5);
+    const hand = this.add.image(x, bottom, lit ? 'hero-hand-lantern' : 'hero-hand-lantern-off').setOrigin(0, 1).setScale(s).setTint(ambientTint(d * 0.4)).setDepth(6);
     // Р-10: на телефоне 20:9 рукав выходит из левого края экрана (а не из края 640×400 — рука «висела в воздухе»);
     // на планшете 16:10 левый край видимой области = 0, вид как в v0.9.0
     pin(this, hand, 'left', x);
     pin(this, halo, 'left', lx);
+    if (!lit) return;
     const keys = ['hero-hand-lantern', 'hero-hand-lantern-1', 'hero-hand-lantern-2'];
     this.time.addEvent({ delay: 160, loop: true, callback: () => {
       const k = Phaser.Math.Between(0, 2);

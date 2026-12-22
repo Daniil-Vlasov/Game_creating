@@ -1437,9 +1437,9 @@ function merchant(tell: boolean): Raster {
 /**
  * Рука героя с фонарём — вид от первого лица, входит из левого нижнего угла.
  * 50×42 (+1px обводка = 52×44), в сцене ×3. Цвета рукава — из hero-back (бирюзовый плащ, пелерина-манжета).
- * Кадры hero-hand-lantern / -1 / -2 — мерцание огня.
+ * Кадры hero-hand-lantern / -1 / -2 — мерцание огня; hero-hand-lantern-off — фонарь пуст, тлеет уголёк.
  */
-function heroHand(f: number): Raster {
+function heroHand(f: number, lit = true): Raster {
   const r = new Raster(50, 42);
   const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a);
   const mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
@@ -1460,7 +1460,7 @@ function heroHand(f: number): Raster {
   r.line(26, 13, 31, 13, glove[0]);
   r.set(32, 8, glove[3]); r.set(30, 6, glove[4]);
   // тёплый отсвет фонаря на перчатке и рукаве
-  glow(r, 30, 27, 22, 0xffb050, 0.5);
+  if (lit) glow(r, 30, 27, 22, 0xffb050, 0.5);
 
   // кольцо и дужка
   r.set(29, 14, GOLD[2]); r.set(29, 15, GOLD[1]); r.set(28, 16, GOLD[1]); r.set(30, 16, GOLD[0]);
@@ -1482,6 +1482,12 @@ function heroHand(f: number): Raster {
   const fx = 29 + flick, tip = f === 1 ? 24 : f === 2 ? 26 : 25;
   for (let y = tip; y <= 30; y++) r.set(y < 28 ? fx : 29, y, glass[3]);
   r.set(28, 29, glass[3]); r.set(30, 29, glass[3]); r.set(fx, tip - 1, glass[2]);
+  if (!lit) {
+    // пусто: тёмные стёкла с холодным бликом и красный уголёк на дне
+    for (let y = 22; y <= 33; y++) for (let x = 24; x <= 34; x++) if (x !== 29 && y !== 26) r.set(x, y, (x === 25 || x === 31) && y < 30 ? 0x4a4058 : 0x241c2c);
+    for (let y = 22; y <= 33; y++) r.set(29, y, y === 26 ? iron[1] : iron[2]);
+    r.rect(27, 33, 5, 1, 0x7a2a1c); r.rect(28, 32, 3, 1, 0xc84a20); r.set(29, 32, 0xf08a40);
+  }
   // донце
   r.rect(22, 34, 15, 1, GOLD[2]); r.set(22, 34, GOLD[3]);
   r.rect(24, 35, 11, 1, GOLD[0]);
@@ -1500,6 +1506,7 @@ const REGULARS: [string, (tell: boolean) => Raster][] = [
 export function pokerSprites(): SpriteArt[] {
   return [
     { key: 'hero-hand-lantern', raster: heroHand(0).outlined() },
+    { key: 'hero-hand-lantern-off', raster: heroHand(0, false).outlined() },
     { key: 'hero-hand-lantern-1', raster: heroHand(1).outlined() },
     { key: 'hero-hand-lantern-2', raster: heroHand(2).outlined() },
     { key: 'npc-wagoner', raster: wagoner(false).outlined() },
