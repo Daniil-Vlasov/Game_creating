@@ -8,7 +8,7 @@
  *   --runs N            забегов на политику (по умолчанию 2000)
  *   --policy P[,P2]     random | greedy | smart | smart-nospell | smart-avoid | smart-fight | all (= random,greedy,smart)
  *   --seed S            базовый сид (забег i использует сид S·1e6 + i — одинаковые сиды у всех политик)
- *   --foe-hp K, --foe-hit K  масштаб HP и ударов врагов (подбор чисел).
+ *   --foe-hp K, --foe-hit K  масштаб HP и ударов врагов (подбор чисел); --foe id1,id2 — только этих.
  *   --set path=value    временная подмена числа в данных (можно несколько раз; src/data не меняется).
  *                       Путь: <файл>.<ключ|id|индекс>...; элементы массивов можно адресовать по id.
  *                       Примеры: enemies.lich.hp=3000  enemies.wolf.rage.step=12  route.campfire.healPercent=35
@@ -131,7 +131,8 @@ sets.forEach(applySet);
       Object.values(o).forEach(scale);
     }
   };
-  for (const e of enemiesJson.enemies as { hp: number }[]) { e.hp = Math.round(e.hp * kHp); scale(e); }
+  const only = opt.foe && opt.foe !== 'true' ? opt.foe.split(',') : null;
+  for (const e of (enemiesJson.enemies as { id: string; hp: number }[]).filter((x) => !only || only.includes(x.id))) { e.hp = Math.round(e.hp * kHp); scale(e); }
 }
 // --ban id1,id2 — убрать заклинания из пула (абляция «насколько забег держится на этом заклинании»).
 const BANNED = (opt.ban && opt.ban !== 'true' ? opt.ban : '').split(',').filter(Boolean);
