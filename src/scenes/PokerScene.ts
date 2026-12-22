@@ -304,6 +304,13 @@ export class PokerScene extends Phaser.Scene {
     this.layer = layer;
   }
 
+  /** Под окном посреди стола подпись и фишки героя торчали бы из-под края. */
+  private hideHeroStack(): void {
+    this.seats[0].name.setText('');
+    this.seats[0].stack.setText('');
+    this.seats[0].stackIcon.setVisible(false);
+  }
+
   private closePanel(): void {
     this.layer?.destroy();
     this.layer = undefined;
@@ -360,9 +367,7 @@ export class PokerScene extends Phaser.Scene {
     this.dBet = [];
     this.dPot = 0;
     this.drawAll();
-    this.seats[0].name.setText(''); // до «Сесть» подпись висела бы одна под окном
-    this.seats[0].stack.setText('');
-    this.seats[0].stackIcon.setVisible(false);
+    this.hideHeroStack();
     this.panelText(ci.canSit
       ? [this.voice(1, 'greet'), fmt(P.buyIn, { g: ci.buyInGold, c: ci.chips })]
       : [this.voice(1, 'greet'), fmt(P.notEnoughGold, { v: table.minBuyIn })]);
@@ -767,7 +772,8 @@ export class PokerScene extends Phaser.Scene {
     pt?.setAlpha(1).tell(true);
     if (pt) this.tweens.add({ targets: pt, x: pt.x + 4, duration: 50, yoyo: true, repeat: 7 });
     const loss = brawlResult(1, 0, 0, game.hp, game.maxHp).hp;
-    this.panelText([fmt(P.brawlStart, { name: this.nameOf(seat) }), fmt(P.brawlRule, { w: B.win, hp: loss })]);
+    this.hideHeroStack();
+    this.panelText([fmt(P.brawlStart, { name: this.nameOf(seat) }), fmt(P.brawlRule, { w: B.win, l: B.win - 1, hp: loss })]);
     this.setRow([{ label: P.brawlRoll, on: () => this.throwDie(), w: 180 }]);
   }
 
@@ -836,6 +842,7 @@ export class PokerScene extends Phaser.Scene {
     this.keep();
     return () => {
       this.status.setText('');
+      this.hideHeroStack();
       this.panelText([why, ex, sum, tr, quip]);
       this.refreshBar();
       this.setRow([{ label: STR.ok, on: () => this.runTrophies(), w: 120 }]);

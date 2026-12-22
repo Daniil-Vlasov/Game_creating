@@ -12,7 +12,7 @@ let bad = 0;
 const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${what}`); };
 (async () => {
   const browser = await chromium.launch();
-  const page = await (await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: Number(opt('dpr', 2)), hasTouch: true, isMobile: true })).newPage();
   page.on('pageerror', (e) => ok(false, `pageerror: ${e.stack}`));
   page.on('console', (m) => { if (m.type() === 'error') ok(false, `console: ${m.text()}`); });
   const wait = (f, a) => page.waitForFunction(f, a, { timeout: 40000 });
@@ -46,11 +46,10 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     // подстановка: герой выбил второго, у первого осталось 30 фишек, драка сейчас
     await page.evaluate((die) => { const s = window.__game.scene.getScene('Poker'), g = window.__run, v = s.v; v.stacks = [190, 30, 0]; v.trophies = [v.opps[1]]; v.hand = null; s.h = null; v.rage = 2; s.tweens.killAll(); s.time.removeAllEvents(); g.poker.brawl = 1; s.keep(); }, die);
     await load(); await press('Продолжить'); await scene('Poker'); await sleep(1400); await shot('74-draka');
-    const hp = await P('g.hp'); await page.evaluate((die) => { const M = Math.random; Math.random = () => (die - 0.5) / 6; setTimeout(() => { Math.random = M; }, 60); window.__m = M; }, die);
-    await page.evaluate((die) => { const s = window.__game.scene.getScene('Poker'); const B = window.Phaser?.Math; s.__die = die; }, die);
-    await press('Бросить кубик', 500); await shot('75-draka-kubik'); await sleep(2200); await shot(`76-draka-itog-${die}`);
+    const hp = await P('g.hp'); await page.evaluate((die) => { window.__m = Math.random; Math.random = () => (die - 0.5) / 6; }, die);
+    await press('Бросить кубик', 500); await page.evaluate(() => { Math.random = window.__m; }); await shot('75-draka-kubik'); await wait(() => { const w = (o) => (o.type === 'Text' && o.text.startsWith('Дальше')) || (o.list || []).some(w); return window.__game.scene.getScene('Poker').children.list.some(w); }).catch(() => ok(false, 'нет итога драки')); await sleep(300); await shot(`76-draka-itog-${die}`);
     console.log('   ', await P('JSON.stringify({ hp: g.hp, gold: g.gold, paid: g.poker.paid, buyIn: s.buyInGold })'), 'HP до', hp);
-    await press('Понятно', 400, 3) || await press('Дальше', 400, 3); await sleep(2500); await shot('77-draka-pak');
+    await press('Дальше', 400); await sleep(2500); await shot('77-draka-pak');
   }
   if (has('shop')) {
     await start('Shop', 'g.node=2;g.gold=60;'); await sleep(900); await page.evaluate(async () => { window.__run.packs = [null, null, null]; window.__game.scene.getScene('Shop').renderAll(); }); await sleep(300); await shot('78-lavka-skuplena');
@@ -60,7 +59,7 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     await start('Battle', 'g.node=5;g.choice=0;g.prevChoice=0;'); await wait(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy; });
     await page.evaluate(async () => { const d = await import('/src/core/data.ts'); const s = window.__game.scene.getScene('Battle'); window.__run.spells = d.SPELLS.filter((x) => ['thunderStaff', 'lightningRod', 'slowStep', 'windrose'].includes(x.id)); s.scene.restart(); }); await sleep(600); await wait(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy; });
     await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.slots.forEach((x) => x.setCounter('+12')); }); await sleep(200); await shot('80-schetchik');
-    for (const [sh, n] of [[400, 'shchit'], [0, 'bez']]) { await page.evaluate((sh) => { const s = window.__game.scene.getScene('Battle'); void (async () => { for (let i = 0; i < 2; i++) await s.playHit({ index: i, hits: 2, damage: 18, blocked: sh ? 18 : 0, taken: sh ? 0 : 18, shieldLeft: 0 }); })(); }, sh); await sleep(820); await shot(`81-dva-udara-${n}`); await sleep(1500); }
+    for (const [sh, n] of [[400, 'shchit'], [0, 'bez']]) { await page.evaluate((sh) => { const s = window.__game.scene.getScene('Battle'); s.tweens.timeScale = 0.15; void (async () => { for (let i = 0; i < 2; i++) await s.playHit({ index: i, hits: 2, damage: 18, blocked: sh ? 18 : 0, taken: sh ? 0 : 18, shieldLeft: 0 }); })(); }, sh); await wait((n) => window.__game.scene.getScene('Battle').children.list.some((o) => o.type === 'Text' && o.visible && o.text === 'Удар 2')); await sleep(200); await shot(`81-dva-udara-${n}`); await sleep(1500); }
   }
   await browser.close(); console.log(bad ? `ПРОБЛЕМ: ${bad}` : 'ЧИСТО');
 })();
