@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
+import { SplashScene } from './scenes/SplashScene';
 import { TitleScene } from './scenes/TitleScene';
 import { WalkScene } from './scenes/WalkScene';
 import { BattleScene } from './scenes/BattleScene';
@@ -53,7 +54,7 @@ void loadFonts().then(() => {
     roundPixels: true,
     scale: { mode: Phaser.Scale.NONE },
     input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
-    scene: [BootScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene],
+    scene: [BootScene, SplashScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene],
   });
   g.events.once(Phaser.Core.Events.READY, () => installViewport(g));
   // QA (только dev-сервер): window.__game / window.__run для плейтеста

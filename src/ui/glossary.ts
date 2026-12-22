@@ -3,7 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { PROGRESS, RARITIES, REACTIONS, SPELLS, STATUSES, STR, TRAITS, elementById } from '../core/data';
 import { reactionDesc } from '../core/economy';
 import { fmt } from '../core/format';
-import { profile } from '../core/save';
+import { profile, traitSeen } from '../core/save';
 import type { Phase, Rarity, ReactionDef, SpellDef } from '../core/types';
 import { registerMenuArt } from '../visual/menuArt';
 import { icon16KeyOf, icon16Raster } from '../visual/spellIcons';
@@ -18,6 +18,7 @@ const REACT = REACTIONS.filter((r) => r.kind !== 'none');
 const ORDER = Object.keys(RARITIES) as Rarity[];
 /** Артефакты по редкости: так силуэты стоят рядом с похожими. */
 const ARTS = [...SPELLS].sort((a, b) => ORDER.indexOf(a.rarity) - ORDER.indexOf(b.rarity));
+const TRAITS_PER = 8, BOSS_TIER = 4;
 const COLS = 6, ROWS = 6, CELL = 44, PER = COLS * ROWS;
 
 /** Значки состояний, у которых в наборе 9×9 своего имени нет. */
@@ -101,9 +102,19 @@ export function openGlossary(scene: Phaser.Scene): void {
     for (const s of STATUSES.filter((x) => x.on === 'hero')) y = row(PAGE.rx, y, s.icon, s.name, stText(s));
   };
 
-  const traits = (_p: number, add: Add): void => {
-    let y = pageHead(scene, add, PAGE.lx, PAGE.y, G.traits);
-    for (const t of TRAITS) { y = para(add, PAGE.lx, y, t.name, INK.red); y = para(add, PAGE.lx, y, t.desc, INK.main) + 8; }
+  /** Пассивки: восемь на разворот, по силе - те, что встречаются раньше, идут первыми. */
+  const traits = (p: number, add: Add): void => {
+    const list = [...TRAITS].sort((a, b) => a.tier - b.tier).slice(p * TRAITS_PER, (p + 1) * TRAITS_PER);
+    let y = 0;
+    list.forEach((t, i) => {
+      const right = i >= TRAITS_PER / 2, x = right ? PAGE.rx : PAGE.lx;
+      if (i === 0) y = pageHead(scene, add, PAGE.lx, PAGE.y, G.traits);
+      if (i === TRAITS_PER / 2) y = PAGE.y + 34;
+      // пассивки боссов - сюрприз: имя открывается после первой встречи
+      const known = t.tier < BOSS_TIER || profile.seen.includes(traitSeen(t.id));
+      y = para(add, x, y, known ? t.name : G.unknown, INK.red);
+      y = para(add, x, y, known ? t.desc : G.unknownTrait, known ? INK.main : INK.dim) + 12;
+    });
   };
 
   /** Намерения: значок над врагом и что он сделает, по пять на лист. */
@@ -152,7 +163,7 @@ export function openGlossary(scene: Phaser.Scene): void {
   openSpread(scene, G.title, [
     { label: G.tabs.rules, pages: () => 2, render: (p, add) => (p === 0 ? rules(p, add) : lantern(p, add)) },
     { label: G.tabs.reactions, pages: () => 1, render: reactions },
-    { label: G.tabs.statuses, pages: () => 3, render: (p, add) => [statuses, intents, traits][p](p, add) },
+    { label: G.tabs.statuses, pages: () => 2 + Math.ceil(TRAITS.length / TRAITS_PER), render: (p, add) => (p === 0 ? statuses(p, add) : p === 1 ? intents(p, add) : traits(p - 2, add)) },
     { label: G.tabs.artifacts, pages: () => Math.ceil(ARTS.length / PER), render: artifacts },
   ]);
 }

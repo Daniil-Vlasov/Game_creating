@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { REACTIONS, STR, elementById, statusById, traitById } from '../core/data';
+import { REACTIONS, STR, elementById } from '../core/data';
 import { masteryLevel, reactionDesc } from '../core/economy';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { ElementId, Phase, ReactionDef } from '../core/types';
 import { uiPalette } from '../visual/palette';
 import { fixToScreen } from './itemWindow';
+import { GLOW, bold, scorchHead, scorched } from './scorched';
+import { menuButton } from './menuButton';
 import { fullRect } from './viewport';
 import { FS, H, W, button, panel, txt } from './widgets';
 
@@ -152,19 +154,22 @@ export interface StateSection { title: string; rows: StateRow[] }
 
 const STATE_W = 604;
 const COL_GAP = 20;
-const ROW_GAP = 4;
-const SEC_GAP = 8;
-/** Текст на плашке: светлый на тёмной рамке палитры (контраст ≥ 4.5:1 в светлой и тёмной палитре). */
-const PLATE_INK = '#ffffff';
+const ROW_GAP = 5;
+const SEC_GAP = 7;
+/** Колонка портрета в окне состояния. */
+export const PORTRAIT_W = 156;
+
+export interface StatePortrait {
+  /** Рисует портрет: левый верхний угол (x, y), ширина PORTRAIT_W. */
+  draw: (add: (o: Phaser.GameObjects.GameObject) => void, x: number, y: number) => void;
+  h: number;
+}
 
 /**
- * Окно состояния (v0.9.1, П91-7): разделы «Намерение / Черта / Статусы / Резист» (или «Щит / Статусы» героя).
- * Держится, пока игрок не коснётся «Закрыть» или затемнения (новым касанием: pointerdown → pointerup на фоне).
- * Затемнение — на весь экран (fullRect, Р-9), касания мимо окна не доходят до кнопок боя. Пустые разделы не показываются.
- * Текст — тёмный текст палитры окна, без жёлтого (П91-6).
+ * Окно состояния (v0.11, правки владельца 8 и 13): темный подпаленный свиток, слева портрет с HP, справа разделы
+ * (намерение, пассивка, резист, статусы). Держится, пока игрок не коснется «Закрыть» или затемнения. Пустых разделов нет.
  */
-export function openStateOverlay(scene: Phaser.Scene, title: string, sections: StateSection[], onClose?: () => void): Phaser.GameObjects.Container {
-  const ui = uiPalette(game.darkness);
+export function openStateOverlay(scene: Phaser.Scene, title: string, sections: StateSection[], onClose?: () => void, portrait?: StatePortrait): Phaser.GameObjects.Container {
   const layer = scene.add.container(0, 0).setDepth(300);
   let closed = false;
   const close = (sound = true) => {
@@ -174,8 +179,8 @@ export function openStateOverlay(scene: Phaser.Scene, title: string, sections: S
     layer.destroy();
     onClose?.();
   };
-  // Затемнение до краёв экрана; закрывает только новое касание (не то, что открыло окно)
-  const blocker = fullRect(scene, 0x000000, 0.6).setInteractive();
+  // Затемнение до краев экрана; закрывает только новое касание (не то, что открыло окно)
+  const blocker = fullRect(scene, 0x000000, 0.66).setInteractive();
   let armed = false;
   blocker.on('pointerdown', () => (armed = true));
   blocker.on('pointerup', () => {
@@ -187,59 +192,50 @@ export function openStateOverlay(scene: Phaser.Scene, title: string, sections: S
   const shown = sections.filter((s) => s.rows.length > 0);
   if (shown.length === 0) shown.push({ title: STR.v2.statusesTitle, rows: [{ name: STR.v2.noStatuses }] });
   const body = scene.add.container(0, 0);
-  const TOP = 46; // под заголовком окна
-  const MAX_BODY = H - 36 - TOP - 52; // место между заголовком и кнопкой «Закрыть»
+  const TOP = 50; // под заголовком окна
+  const MAX_BODY = H - 36 - TOP - 50; // место между заголовком и кнопкой «Закрыть»
 
   /** Раздел в колонку шириной w от (x, y); возвращает высоту. */
   const drawSection = (sec: StateSection, x: number, y: number, w: number, compact: boolean): number => {
-    let cy = y;
-    const head = txt(scene, x, cy, sec.title, FS.body, ui.text, [0, 0]);
-    body.add(head);
-    cy += Math.ceil(head.height) + 1; // черта раздела — под строкой заголовка, не по буквам
-    body.add(scene.add.rectangle(x, cy, w, 1, 0x000000, 0.3).setOrigin(0, 0));
-    cy += 4;
+    let cy = scorchHead(scene, (o) => body.add(o), x, y, w, sec.title);
     for (const r of sec.rows) {
       let nx = x;
       if (r.icon && scene.textures.exists(r.icon)) {
-        body.add(scene.add.image(nx + 8, cy + 8, r.icon).setScale(1.5));
-        nx += 20;
+        body.add(scene.add.image(nx + 11, cy + 13, r.icon).setScale(2));
+        nx += 28;
       }
-      let name: Phaser.GameObjects.Text;
-      if (r.plate) {
-        // черта — светлое имя на плашке цвета рамки (отличие от статуса не только цветом, П91-6)
-        name = txt(scene, nx + 4, cy, r.name, FS.body, PLATE_INK, [0, 0]);
-        body.add([scene.add.rectangle(nx, cy - 2, Math.ceil(name.width) + 8, Math.ceil(name.height) + 4, ui.panelBorder).setOrigin(0, 0), name]);
-      } else {
-        name = txt(scene, nx, cy, r.name, FS.body, ui.text, [0, 0]).setWordWrapWidth(x + w - nx).setAlign('left');
-        body.add(name);
-      }
-      cy += Math.ceil(name.height) + 2;
+      const name = bold(txt(scene, nx, cy, r.name, FS.body, r.plate ? GLOW.red : GLOW.main, [0, 0]).setWordWrapWidth(x + w - nx).setAlign('left'), r.plate ? GLOW.red : GLOW.main);
+      body.add(name);
+      const rowTop = cy;
+      cy += Math.ceil(name.height);
       if (r.desc && !(compact && r.minor)) {
-        const d = txt(scene, x + 8, cy, r.desc, FS.body, ui.textDim, [0, 0]).setWordWrapWidth(w - 8).setAlign('left');
+        const d = txt(scene, nx, cy, r.desc, FS.body, r.plate ? GLOW.main : GLOW.dim, [0, 0]).setWordWrapWidth(x + w - nx).setAlign('left');
         body.add(d);
         cy += Math.ceil(d.height);
       }
-      cy += ROW_GAP;
+      cy = Math.max(cy, rowTop + (nx > x ? 26 : 0)) + ROW_GAP;
     }
     return cy - y;
   };
 
-  /** Раскладка: одна колонка, а если не влезает — две (разделы по порядку, слева до половины высоты). */
+  const left0 = (W - STATE_W) / 2 + 28;
+  const left = left0 + (portrait ? PORTRAIT_W + 22 : 0);
+  const width = STATE_W - 56 - (portrait ? PORTRAIT_W + 22 : 0);
+  /** Раскладка: одна колонка, а если не влезает - две (разделы по порядку, слева до половины высоты). */
   const layout = (compact: boolean): number => {
     body.removeAll(true);
-    const one = shown.reduce((h, s) => h + drawSection(s, 0, 0, STATE_W - 48, compact) + SEC_GAP, -SEC_GAP);
+    const one = shown.reduce((h, s) => h + drawSection(s, 0, 0, width, compact) + SEC_GAP, -SEC_GAP);
     body.removeAll(true);
-    const left = (W - STATE_W) / 2 + 24;
     if (one <= MAX_BODY || shown.length === 1) {
       let y = TOP;
-      for (const s of shown) y += drawSection(s, left, y, STATE_W - 48, compact) + SEC_GAP;
+      for (const s of shown) y += drawSection(s, left, y, width, compact) + SEC_GAP;
       return y - SEC_GAP - TOP;
     }
-    const colW = (STATE_W - 48 - COL_GAP) / 2;
+    const colW = (width - COL_GAP) / 2;
     const heights = shown.map((s) => { const h = drawSection(s, 0, 0, colW, compact); body.removeAll(true); return h; });
     const total = heights.reduce((a, b) => a + b + SEC_GAP, 0);
     let split = 1;
-    for (let acc = heights[0] + SEC_GAP; split < shown.length - 1 && acc < total / 2; split++) acc += heights[split] + SEC_GAP;
+    for (let acc = heights[0] + SEC_GAP; split < shown.length - 1 && acc + heights[split] / 2 < total / 2; split++) acc += heights[split] + SEC_GAP;
     let yl = TOP;
     let yr = TOP;
     shown.forEach((s, i) => {
@@ -250,25 +246,19 @@ export function openStateOverlay(scene: Phaser.Scene, title: string, sections: S
   };
   let bodyH = layout(false);
   if (bodyH > MAX_BODY) bodyH = layout(true);
+  if (portrait) {
+    bodyH = Math.max(bodyH, portrait.h);
+    portrait.draw((o) => body.add(o), left0, TOP);
+  }
 
-  const h = Math.min(H - 36, TOP + bodyH + 52);
-  const top = Math.max(28, Math.round((H - h) / 2)); // ниже верхней полосы
+  const h = Math.min(H - 32, TOP + bodyH + 50);
+  const top = Math.max(27, Math.round((H - h) / 2)); // ниже верхней полосы
   body.y = top; // разделы разложены от верха окна
-  layer.add(modalPanel(scene, W / 2, top + h / 2, STATE_W, h));
-  layer.add(txt(scene, W / 2, top + 24, title, FS.title, ui.text));
+  layer.add(scorched(scene, W / 2, top + h / 2, STATE_W, h).setInteractive());
+  layer.add(bold(txt(scene, W / 2, top + 29, title, FS.title, GLOW.gold), GLOW.gold).setShadow(0, 1, '#000000', 2));
   layer.add(body);
-  layer.add(button(scene, W / 2, top + h - 22, 132, 28, STR.v2.reactionsClose, () => close(false))); // щелчок звучит в button()
+  layer.add(menuButton(scene, W / 2, top + h - 31, 150, 30, STR.v2.reactionsClose, () => close(false), { hot: true })); // щелчок звучит в button()
+  layer.setAlpha(0);
+  scene.tweens.add({ targets: layer, alpha: 1, duration: 140 });
   return layer;
-}
-
-/** Окно описаний статусов и черт (обёртка над окном состояния: «Черта» — на плашке, без жёлтого). */
-export function openStatusOverlay(scene: Phaser.Scene, statusIds: string[], traitIds: string[] = [], onClose?: () => void): Phaser.GameObjects.Container {
-  const traits: StateRow[] = [];
-  for (const id of traitIds) { const t = traitById(id); if (t) traits.push({ plate: true, name: t.name, desc: t.desc }); }
-  const statuses: StateRow[] = [];
-  for (const id of statusIds) { const s = statusById(id); if (s) statuses.push({ name: s.name, desc: s.desc }); }
-  return openStateOverlay(scene, STR.v2.statusesTitle, [
-    { title: STR.v2.traitLabel, rows: traits },
-    { title: STR.v2.statusesTitle, rows: statuses },
-  ], onClose);
 }

@@ -10,22 +10,25 @@ import type { RouteNode } from '../core/types';
 import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
-import { uiPalette } from '../visual/palette';
 import { openReactionsOverlay } from '../ui/reactionsOverlay';
 import { fullRect, pinCorner } from '../ui/viewport';
 import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { openDeck } from '../ui/deckOverlay';
-import { FS, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
+import { gainRow, isElite, livePlace, placeFrame, placeId } from '../ui/placeView';
+import { GLOW, bold, scorched } from '../ui/scorched';
+import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 
+/** Крупные карточки развилки (правка владельца): ширина по числу путей, почти вся карточка - картинка места. */
+const FORK = { w2: 272, w3: 201, h: 310, y: 233, pic: 212, gap: 8 } as const;
+/** Масштаб картинки места и фигуры врага на тропе. */
+const PLACE_SCALE = 2.6, ENEMY_SCALE = 2, BOSS_SCALE = 2.3;
 /** Мир справа от места: герой дошёл — место стоит посередине экрана. */
 const AFTER_PLACE = 260;
 const HERO_SPEED = 0.1; // px/мс
 /** Растворение прежнего места при входе в новое (мс). */
 const PLACE_FADE = { delay: 350, duration: 1400 };
-const FORK_CARD_W = 172;
 /** Через сколько мс после появления точки начинать предзагрузку фона боя (первые кадры сцены и так тяжёлые). */
 const BATTLE_PRELOAD_DELAY = 600;
-const FORK_CARD_H = 132;
 /**
  * Кнопка «Сумка» у правого края верхней полосы, левее значка звука (он на 14 px от края, цель 26 px; между целями 6 px).
  * На телефоне сдвигается вместе со звуком (тот же угловой отступ RE-2, `pinCorner`) — не наезжает на ноту на 800×360.
@@ -61,6 +64,7 @@ export class WalkScene extends Phaser.Scene {
   private tEnd = 0;
   private place = 0;
   private oldLayers: ReturnType<typeof backdrop> | null = null;
+  private progressBg!: Phaser.GameObjects.Rectangle;
   private progressFill!: Phaser.GameObjects.Rectangle;
   private lantern!: Phaser.GameObjects.Image;
   /** Предзагрузка фона боя по кадрам (null — точка не бой или ещё не выбрана): finish() догенерирует остаток. */
@@ -99,7 +103,7 @@ export class WalkScene extends Phaser.Scene {
     if (!fork && game.choice < 0) game.choose(game.options[0]);
     this.fork = fork;
     this.poiX = ROUTE_CFG.segmentLength;
-    this.stopX = this.poiX - 62;
+    this.stopX = this.poiX - (fork || game.current.type !== 'enemy' ? 112 : 84);
     const worldW = this.poiX + AFTER_PLACE;
 
     const groundY = 300;
@@ -120,9 +124,10 @@ export class WalkScene extends Phaser.Scene {
 
     if (fork) {
       // Указатель развилки на обочине
-      const sign = this.add.image(this.poiX, 352, 'poi-sign').setOrigin(0.5, 1).setScale(3).setTint(ambientTint(this.tEnd));
-      txt(this, sign.x, 352 - sign.displayHeight - 12, STR.forkTitle, FS.body, '#fff4d0').setStroke('#000000', 2);
-      this.placeZone(sign.displayHeight);
+      livePlace(this, this.poiX, 354, 'place-sign', { scale: PLACE_SCALE, tint: ambientTint(this.tEnd * 0.5) });
+      const h = this.textures.get('place-sign').getSourceImage().height * PLACE_SCALE;
+      txt(this, this.poiX, 352 - h - 12, STR.forkTitle, FS.title, '#fff4d0').setStroke('#000000', 3);
+      this.placeZone(h + 24);
     } else this.buildPoi(game.current);
 
     this.lantern = lanternGlow(this, 60, 330, 1.6, 0.35 + this.dStart * 0.4);
@@ -142,7 +147,7 @@ export class WalkScene extends Phaser.Scene {
     }
 
     // Прогресс-бар сегмента
-    this.add.rectangle(W / 2, 62, 300, 6, 0x000000, 0.5).setScrollFactor(0);
+    this.progressBg = this.add.rectangle(W / 2, 62, 300, 6, 0x000000, 0.5).setScrollFactor(0);
     this.progressFill = this.add.rectangle(W / 2 - 149, 62, 1, 4, 0xffd860).setOrigin(0, 0.5).setScrollFactor(0);
   }
 
@@ -156,30 +161,37 @@ export class WalkScene extends Phaser.Scene {
     return ROUTE_CFG.poi.campfire.name;
   }
 
-  private poiSprite(n: RouteNode): string {
-    return n.type === 'event' && eventById(n.id).kind === 'tavern' ? 'poi-tavern' : ROUTE_CFG.poi[this.poiKind(n)].sprite;
-  }
-
-  /** Точка интереса в конце пути. */
+  /** Точка интереса в конце пути: живая картинка места или сам враг, над ней имя и польза. */
   private buildPoi(node: RouteNode): void {
     // Текстуры фона боя и стола — по холсту за кадр, пока герой идёт (вход в бой без рывка); старт — после сборки сцены
     if (node.type === 'enemy') this.time.delayedCall(BATTLE_PRELOAD_DELAY, () => { this.battlePreload ??= preloadBattle(this, this.place, game.darkness); });
-    const sprite = this.poiSprite(node);
-    const poiImg = this.add.image(this.poiX, 352, sprite).setOrigin(0.5, 1).setScale(sprite === 'poi-tavern' ? 3 : 2);
-    poiImg.setTint(ambientTint(this.tEnd));
-    const poiGlow = this.add.image(this.poiX, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(node.type === 'enemy' ? 0xff4040 : 0xffc060).setScale(2.4).setAlpha(0.5);
-    this.tweens.add({ targets: poiGlow, alpha: 0.3, scale: 2.7, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    const name = node.type === 'event' ? ROUTE_CFG.poi.event.name : this.nodeName(node);
-    txt(this, this.poiX, 352 - poiImg.displayHeight - 12, name, FS.body, '#fff4d0').setStroke('#000000', 2);
-    this.placeZone(poiImg.displayHeight);
+    const key = placeId(node), foe = node.type === 'enemy';
+    const elite = isElite(node), boss = this.poiKind(node) === 'boss';
+    const scale = !foe ? PLACE_SCALE : boss ? BOSS_SCALE : ENEMY_SCALE;
+    const h = this.textures.get(key).getSourceImage().height * scale;
+    if (foe) {
+      const aura = this.add.image(this.poiX, 352 - h * 0.45, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(elite || boss ? 0xa040ff : 0xff4040).setScale(2.6).setAlpha(0.5);
+      this.tweens.add({ targets: aura, alpha: 0.3, scale: 2.9, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.add.ellipse(this.poiX, 352, 84, 12, 0x000000, 0.35);
+    }
+    livePlace(this, this.poiX, 354, key, { scale, tint: ambientTint(this.tEnd * 0.5) });
+    // имя и польза на темной подложке: читается на любом небе
+    const gain = gainRow(this, this.poiX, 0, node, 230);
+    const top = 352 - h - 14 - gain.h - 24;
+    const name = txt(this, this.poiX, top + 11, elite ? `${STR.foe.elite} · ${this.nodeName(node)}` : this.nodeName(node), FS.title, elite ? '#e0b0ff' : '#fff4d0').setStroke('#000000', 3);
+    gain.box.setY(top + 23);
+    const b = gain.box.getBounds();
+    const plate = this.add.rectangle(this.poiX, top - 2, Math.max(name.width, b.width) + 22, gain.h + 28, 0x120a0e, 0.72).setOrigin(0.5, 0).setStrokeStyle(1, 0x9a7430, 0.8);
+    this.children.moveBelow(plate, gain.box);
+    this.placeZone(352 - top + 6);
   }
 
   /** Касание места: сначала герой идёт к нему, потом — вход. Стрелка над местом зовёт коснуться. */
   private placeZone(h: number): void {
-    const y = 352 - h - 34;
+    const y = Math.max(74, 352 - h - 14);
     this.mark = this.add.container(this.poiX, y, [this.add.triangle(0, 0, 0, 0, 16, 0, 8, 10, 0xffd860).setStrokeStyle(2, 0x1a0c10)]);
     this.tweens.add({ targets: this.mark, y: y + 6, duration: 480, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    const z = this.add.zone(this.poiX, 352 - (h + 40) / 2 + 10, 150, h + 80).setInteractive({ useHandCursor: true });
+    const z = this.add.zone(this.poiX, 352 - (h + 40) / 2 + 10, 210, h + 80).setInteractive({ useHandCursor: true });
     let down = false;
     z.on('pointerdown', () => { down = true; });
     z.on('pointerout', () => { down = false; });
@@ -280,41 +292,40 @@ export class WalkScene extends Phaser.Scene {
     cam.scrollX = Phaser.Math.Clamp(Math.floor(sx), 0, Math.max(0, this.camMaxX));
   }
 
-  /** Развилка: 2–3 таблички следующих точек, выбор касанием (pointerdown → pointerup на той же). */
+  /** Развилка: 2–3 крупные карточки-картинки, под картинкой имя и польза; касание карточки сразу ведет туда. */
   private openFork(): void {
     this.forkOpen = true;
     Sound.click();
     this.hero.setTexture('hero-0').setFlipX(false);
     this.hero.y = 352;
+    for (const o of [this.hint, this.progressBg, this.progressFill]) o.setVisible(false);
     const opts = game.options;
     const layer = this.add.container(0, 0).setScrollFactor(0).setDepth(500);
-    layer.add(fullRect(this, 0x000000, 0.35).setInteractive());
-    layer.add(txt(this, W / 2, 84, STR.forkTitle, FS.title, '#fff4d0').setStroke('#000000', 2));
-    layer.add(txt(this, W / 2, 106, STR.forkHint, FS.body, '#e8dcc8').setStroke('#000000', 2));
-    const gap = 14;
-    const total = opts.length * FORK_CARD_W + (opts.length - 1) * gap;
+    layer.add(fullRect(this, 0x05030a, 0.62).setInteractive());
+    layer.add(bold(txt(this, W / 2, 42, STR.forkTitle, FS.title, GLOW.gold), GLOW.gold));
+    layer.add(txt(this, W / 2, 62, STR.forkHint, FS.body, GLOW.dim));
+    const cw = opts.length > 2 ? FORK.w3 : FORK.w2, total = opts.length * cw + (opts.length - 1) * FORK.gap;
     opts.forEach((idx, k) => {
       const node = game.optionNode(idx);
-      const x = W / 2 - total / 2 + FORK_CARD_W / 2 + k * (FORK_CARD_W + gap);
-      const y = 190;
+      const x = W / 2 - total / 2 + cw / 2 + k * (cw + FORK.gap), y = FORK.y;
       const card = this.add.container(x, y);
-      card.add(panel(this, 0, 0, FORK_CARD_W, FORK_CARD_H, 0.95));
-      const kind = this.poiKind(node);
-      const glowTint = node.type === 'enemy' ? 0xff4040 : node.type === 'campfire' ? 0xffb050 : 0xffe0a0;
-      card.add(this.add.image(0, -14, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(glowTint).setScale(1.4).setAlpha(0.35));
-      const sprite = node.type === 'enemy' ? `enemy-${game.enemyOf(node).sprite}` : this.poiSprite(node);
-      const img = this.add.image(0, 8, sprite).setOrigin(0.5, 1);
-      img.setScale(Math.min(2.5, 54 / img.width, 50 / img.height));
-      card.add(img);
-      const light = uiPalette(game.darkness).style === 'light';
-      const kindInk = node.type === 'enemy' ? (light ? '#a0281a' : '#ff9a8a') : light ? '#7a4a10' : '#ffe0a0';
-      card.add(txt(this, 0, -FORK_CARD_H / 2 + 14, ROUTE_CFG.poi[kind].name, FS.body, kindInk));
-      card.add(txt(this, 0, 36, this.nodeName(node), FS.body, uiPalette(game.darkness).text).setWordWrapWidth(FORK_CARD_W - 14));
-      card.setSize(FORK_CARD_W, FORK_CARD_H).setInteractive({ useHandCursor: true });
+      const elite = isElite(node), foe = node.type === 'enemy';
+      card.add(scorched(this, 0, 0, cw, FORK.h));
+      const picY = -FORK.h / 2 + 18 + FORK.pic / 2;
+      card.add(placeFrame(this, 0, picY, cw - 34, FORK.pic - 6, placeId(node), { seed: idx + game.node * 3, elite }));
+      if (elite) card.add(bold(txt(this, 0, picY - FORK.pic / 2 + 16, STR.foe.elite, FS.title, '#e8b8ff'), '#e8b8ff').setShadow(0, 1, '#1a0828', 4));
+      let ty = picY + FORK.pic / 2 + 11;
+      const ink = foe ? GLOW.red : GLOW.gold;
+      const name = bold(txt(this, 0, ty, this.nodeName(node), FS.title, ink), ink);
+      for (let px = 17; px >= 13 && name.width > cw - 38; px--) name.setFontSize(px);
+      if (name.width > cw - 34) { name.setWordWrapWidth(cw - 34); ty += 7; name.setY(ty); }
+      card.add(name);
+      card.add(gainRow(this, 0, ty + name.height / 2 + 1, node, cw - 36).box);
+      card.setSize(cw, FORK.h).setInteractive({ useHandCursor: true });
       let armed = false;
       card.on('pointerdown', () => {
         armed = true;
-        card.setScale(0.96);
+        card.setScale(0.97);
       });
       card.on('pointerout', () => {
         armed = false;
@@ -327,7 +338,7 @@ export class WalkScene extends Phaser.Scene {
       });
       layer.add(card);
       card.setAlpha(0);
-      this.tweens.add({ targets: card, alpha: 1, y: { from: y + 12, to: y }, duration: 220, delay: k * 80 });
+      this.tweens.add({ targets: card, alpha: 1, y: { from: y + 14, to: y }, duration: 240, delay: k * 90, ease: 'Cubic.easeOut' });
     });
     layer.setScrollFactor(0, 0, true); // и детям — чтобы касания попадали при прокрученной камере
   }

@@ -114,6 +114,9 @@ export function resetProgress(): void {
   profile = newProfile();
 }
 
+/** Метка встреченной пассивки врага в profile.seen (артефакты лежат там под своими id). */
+export const traitSeen = (id: string): string => `trait:${id}`;
+
 /** Артефакты встретились игроку (карта пака, награда события) — в глоссарии они больше не силуэты. */
 export function noteSeen(ids: readonly string[]): void {
   const fresh = ids.filter((id) => !profile.seen.includes(id));

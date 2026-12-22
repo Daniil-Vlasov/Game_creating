@@ -9,8 +9,9 @@ import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../co
 import { openDeckPicker } from '../ui/deckPicker';
 import { ensureMinigameTextures } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
+import { livePlace, placeId } from '../ui/placeView';
 import { FS, W, button, fadeTo, topBar, txt, type PixText } from '../ui/widgets';
-import { VIEW_MAX, fullRect } from '../ui/viewport';
+import { VIEW_MAX, fullRect, vp } from '../ui/viewport';
 import { EventPanel, flyIcon, lineHeight, popIn, screenFlash, tintFlash, wrapLines } from '../ui/eventFx';
 import { SparkFx } from '../ui/sparkFx';
 import type { CardView } from '../ui/views';
@@ -95,11 +96,7 @@ export class EncounterScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { Sound.campfireStop(); this.fire?.destroy(); this.fire = undefined; });
       return;
     }
-    const sprite = isTavern(node) ? 'poi-tavern' : 'poi-sign';
-    const scale = sprite === 'poi-tavern' ? 4 : 3;
-    const glow = this.add.image(W / 2 + 205, 320, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(3.2).setAlpha(0.45);
-    this.tweens.add({ targets: glow, scale: 3.5, alpha: 0.35, duration: 180, yoyo: true, repeat: -1, repeatDelay: 80 });
-    this.add.image(W / 2 + 205, 352, sprite).setOrigin(0.5, 1).setScale(scale).setTint(ambientTint(placeDarkness(game.place, d) * 0.5));
+    livePlace(this, vp().right - 112, 356, placeId(node), { scale: 2.9, tint: ambientTint(placeDarkness(game.place, d) * 0.4) });
     this.add.image(W / 2 - 230, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(placeDarkness(game.place, d)));
     this.refreshBar = topBar(this, eventById((node as { id: string }).id).title);
     this.layer = this.add.container(0, 0).setDepth(21);
