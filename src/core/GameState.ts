@@ -21,6 +21,10 @@ export class GameState {
   spells: SpellDef[] = [];
   /** Мастерство: «реакция.фаза» и «affinity.стихия» → уровень (нет ключа — 1). Сбрасывается вместе с забегом. */
   mastery: Record<string, number> = {};
+  /** Накопления джокеров за забег (Голодная тень). */
+  memory: Record<string, number> = {};
+  /** Куплен ли пак в этой лавке (Тёплый очаг). */
+  packBought = false;
   /** Обновлений витрины в текущей лавке. */
   rerolls = 0;
   /** Витрина паков текущей лавки (null — продано); живёт до advance(). */
@@ -173,6 +177,7 @@ export class GameState {
   enterShop(rnd: () => number = Math.random): void {
     if (this.packsNode === this.node && this.packs.length > 0) return;
     this.rerolls = 0;
+    this.packBought = false;
     this.rollPacks(rnd);
   }
 
@@ -197,6 +202,12 @@ export class GameState {
     return true;
   }
 
+  /** Цена пака с учётом джокеров: Тёплый очаг — первый купленный в лавке вдвое дешевле. */
+  packPrice(p: PackDef): number {
+    const half = !this.packBought && this.spells.some((s) => s.effect.some((r) => r.trigger === 'passive' && r.do.some((a) => a.type === 'halfPack')));
+    return half ? Math.ceil(p.price / 2) : p.price;
+  }
+
   /** Пак в слоте i можно купить (не продан и пул не пуст). */
   packOnSale(i: number): boolean {
     const p = this.packs[i];
@@ -206,10 +217,11 @@ export class GameState {
   /** Купить пак: списать цену, сгенерировать карты, слот → «Продано». null — нельзя (нет денег / пустой пул). */
   buyPack(i: number, rnd: () => number = Math.random): PackOffer | null {
     const pack = this.packs[i];
-    if (!pack || this.gold < pack.price || !packAvailable(this, pack)) return null;
+    if (!pack || this.gold < this.packPrice(pack) || !packAvailable(this, pack)) return null;
     const cards = openPackCards(this, pack, rnd);
     if (cards.length === 0) return null;
-    this.gold -= pack.price;
+    this.gold -= this.packPrice(pack);
+    this.packBought = true;
     this.packs[i] = null;
     return { pack, cards };
   }

@@ -103,9 +103,9 @@ const INTENT_SOUND: Record<EnemyActionType, 'attack' | 'heavy' | 'block' | 'curs
 };
 const STATUS_COLOR: Record<string, string> = {
   burn: '#ff9a4a', weak: '#a8d0ff', vuln: '#ff7a7a',
-  thorns: '#a0e090', frozenShield: '#b0c0d8', silence: CURSE_COLOR, drained: ENERGY_COLOR,
+  thorns: '#a0e090', poison: '#b0d870', frozenShield: '#b0c0d8', silence: CURSE_COLOR, drained: ENERGY_COLOR,
 };
-const ENEMY_STATUS_ORDER = ['burn', 'weak', 'vuln'];
+const ENEMY_STATUS_ORDER = ['burn', 'weak', 'vuln', 'poison'];
 const FOG_COLOR = '#e4eef4';
 const statusName = (id: string): string => statusById(id)?.name ?? id;
 
@@ -1711,7 +1711,7 @@ export class BattleScene extends Phaser.Scene {
       const t = en.burnLeft;
       return fmt(STR.v2.burnLeft, { name: statusName(id), n, t, w: pluralRu(t, STR.v2.turnForms) });
     }
-    return `${statusName(id)} ${n}${id === 'weak' ? ' %' : ''}`;
+    return `${statusName(id)} ${n}${id === 'weak' || id === 'poison' ? ' %' : ''}`;
   }
 
   /** Заряды и статусы героя: строка под Щитом и описание для окна состояния. */

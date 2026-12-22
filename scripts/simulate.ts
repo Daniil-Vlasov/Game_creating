@@ -249,7 +249,7 @@ const naiveRun = {
     // Паки слева направо, пока хватает денег; берёт первую карту (заклинание при полных слотах — не берёт).
     for (let i = 0; i < st.packs.length; i++) {
       const pk = st.packs[i];
-      if (!pk || st.gold < pk.price) continue;
+      if (!pk || st.gold < st.packPrice(pk)) continue;
       const o = st.buyPack(i);
       if (!o) continue;
       inc(S.buys, pk.id);
@@ -325,7 +325,7 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
   for (let guard = 0; guard < 12; guard++) {
     let bi = -1;
     st.packs.forEach((pk, i) => {
-      if (!pk || st.gold < pk.price || !st.packOnSale(i) || value(pk.id) <= 0) return;
+      if (!pk || st.gold < st.packPrice(pk) || !st.packOnSale(i) || value(pk.id) <= 0) return;
       if (bi < 0 || value(pk.id) > value(st.packs[bi]!.id)) bi = i;
     });
     if (bi >= 0) {

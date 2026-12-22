@@ -75,6 +75,8 @@ export class EnemyState {
   turn = 0;
   /** Индекс активной фазы (только у боссов с phases). */
   phase = 0;
+  /** На сколько % слабее текущее действие (Откупная монета). */
+  cut = 0;
   /** Статусы на враге: burn (сумма слоёв burns), weak (%), vuln. */
   status: Record<string, number> = {};
   /** v0.8: номер хода для цикла резиста (растёт только в endTurn). */
@@ -160,6 +162,17 @@ export class EnemyState {
     this.status.burn = this.burns.reduce((s, b) => s + b.dmg, 0);
   }
 
+  /** Горение разгорается: каждый слой ×k, сумма не выше max. */
+  growBurn(k: number, max: number): void {
+    let room = Math.max(0, max - this.st('burn'));
+    for (const b of this.burns) {
+      const add = Math.min(room, Math.floor(b.dmg * (k - 1)));
+      b.dmg += add;
+      room -= add;
+    }
+    this.setSt('burn', this.burns.reduce((s, b) => s + b.dmg, 0));
+  }
+
   /** Конец хода: у каждого слоя Горения −1 ход, догоревшие снимаются. Возвращает остаток Горения. */
   fadeBurn(): number {
     for (const b of this.burns) b.left--;
@@ -213,8 +226,8 @@ export class EnemyState {
   }
 
   /** Урон одного удара со Слабостью (до Щита героя). weak — подменить Слабость (превью). */
-  perHit(a: EnemyAction = this.intent, rage = this.projectedRage, weak = this.st('weak')): number {
-    return Math.floor(this.rawPerHit(a, rage) * EnemyState.weakMult(weak));
+  perHit(a: EnemyAction = this.intent, rage = this.projectedRage, weak = this.st('weak'), poison = this.st('poison'), cut = this.cut): number {
+    return Math.floor(this.rawPerHit(a, rage) * EnemyState.weakMult(weak) * EnemyState.weakMult(poison) * EnemyState.weakMult(cut) + 1e-6);
   }
 
   /** Величина block/buff/heal. */
@@ -296,6 +309,7 @@ export class EnemyState {
   /** Шаг 4.5: ударивший враг стряхивает Слабость (промах и Щит/лечение её не тратят). */
   endAct(struck: boolean): void {
     if (struck) this.setSt('weak', 0);
+    this.cut = 0;
   }
 
   /** Мгновенные действия без урона: block / buff / heal (также onEnter фазы). */

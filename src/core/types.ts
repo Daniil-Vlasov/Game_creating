@@ -82,7 +82,8 @@ export interface MasteryTrack { id: string }
 
 // ---------------------------------------------------------------- заклинания v2 (spells-v2.md)
 
-export type ArchetypeId = 'burn' | 'storm' | 'bulwark' | 'echo' | 'thrift' | 'hex' | 'boom';
+/** Сборки джокеров (docs/design/jokers-v0.10.3.md). */
+export type ArchetypeId = 'pyre' | 'fog' | 'storm' | 'bulwark' | 'light' | 'echo' | 'wheel' | 'hex' | 'spring' | 'gold' | 'free';
 
 export interface ArchetypeDef {
   id: ArchetypeId;
@@ -95,7 +96,7 @@ export interface ArchetypeDef {
 export type SpellHook =
   | 'passive' | 'onBattleStart' | 'onTurnStart' | 'onReforge' | 'onEnergySpent' | 'onReaction' | 'onRunePlayed'
   | 'onScore' | 'onStatusApplied' | 'onEnemyHit' | 'onEnemyMiss' | 'onThorns' | 'onBurnTick' | 'onEnemyTurnEnd'
-  | 'onPhaseEnd' | 'onTurnEnd' | 'onBattleEnd';
+  | 'onEnemyAct' | 'onPhaseEnd' | 'onTurnEnd' | 'onVictory' | 'onBattleEnd';
 
 export interface SpellCond {
   reaction?: string[];
@@ -106,6 +107,26 @@ export interface SpellCond {
   sameReaction?: boolean;
   /** Каждый n-й розыгрыш реакции id за бой. */
   everyPlay?: { id: string; n: number };
+  /** Реакция есть и не та, что в прошлой фазе. */
+  otherReaction?: boolean;
+  /** Реакция прошлой фазы — одна из этих. */
+  prev?: string[];
+  /** Стихия была среди рун прошлой фазы. */
+  prevElem?: string;
+  /** Каждая n-я одинаковая реакция подряд. */
+  streak?: number;
+  /** Сыграно проклятых рун не меньше. */
+  cursedMin?: number;
+  /** Проклятых рун в руке не меньше. */
+  cursedHand?: number;
+  /** Герой терял HP после прошлой Атаки. */
+  hurt?: boolean;
+  /** Золота не меньше. */
+  goldMin?: number;
+  /** HP врага ниже этой доли. */
+  enemyHpBelow?: number;
+  /** Действие врага. */
+  action?: string;
   status?: string;
   blocked?: { min: number };
   win?: boolean;

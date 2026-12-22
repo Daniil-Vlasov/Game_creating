@@ -35,6 +35,12 @@ export interface BattleRules {
   affinityAll: boolean;
   /** energyCarry atk → def: остаток энергии Атаки уходит в Защиту (Мельничный жёрнов). */
   energyCarry: boolean;
+  /** burnGrow: Горение каждый ход ×N (Факел безумца). */
+  burnGrow: number;
+  /** overheal: Щита за каждый HP лечения сверх полного (Полная чаша). */
+  overheal: { ratio: number; src: ModSrc } | null;
+  /** healStrike: урона врагу за каждый вылеченный HP (Живая вода). */
+  healStrike: { ratio: number; src: ModSrc } | null;
   /** Усиления эффектов реакций, слева направо. Шанс Тумана (dodge) они не меняют — решение владельца. */
   pairMods: PairMod[];
 }
@@ -42,7 +48,7 @@ export interface BattleRules {
 export function buildRules(spells: readonly SpellDef[]): BattleRules {
   const r: BattleRules = {
     statusBonus: {}, burnTurns: 0, burnForever: false, thornsBurn: false, cursedPowerRatio: 0, handSizeDelta: 0,
-    thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, pairMods: [],
+    thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, burnGrow: 1, overheal: null, healStrike: null, pairMods: [],
   };
   for (const ref of rulesFor(spells, 'passive')) {
     const src: ModSrc = { slot: ref.slot, spell: ref.spell };
@@ -63,6 +69,15 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
           break;
         case 'burnForever':
           r.burnForever = true;
+          break;
+        case 'burnGrow':
+          r.burnGrow = Math.max(r.burnGrow, a.value ?? 1);
+          break;
+        case 'overheal':
+          r.overheal = { ratio: a.ratio ?? 0, src };
+          break;
+        case 'healStrike':
+          r.healStrike = { ratio: a.ratio ?? 0, src };
           break;
         case 'thornsBurn':
           r.thornsBurn = true;
@@ -146,6 +161,16 @@ export interface CondCtx {
   runes?: number;
   enemy?: Record<string, number>;
   sameReaction?: boolean;
+  /** Главная реакция прошлой фазы (null — не было). */
+  prevReaction?: string | null;
+  prevElems?: readonly string[];
+  streak?: number;
+  cursedPlayed?: number;
+  cursedHand?: number;
+  hurt?: boolean;
+  gold?: number;
+  enemyHpRatio?: number;
+  action?: string;
   /** Сколько раз каждая реакция сыграна за бой, включая эту фазу. */
   plays?: ReadonlyMap<string, number>;
   status?: string;
@@ -181,6 +206,19 @@ export function condOk(c: SpellCond | undefined, ctx: CondCtx): boolean {
   if (c.enemyAny && !c.enemyAny.some((s) => (en[s] ?? 0) > 0)) return false;
   if (c.enemyLacks && c.enemyLacks.some((s) => (en[s] ?? 0) > 0)) return false;
   if (c.sameReaction !== undefined && !!ctx.sameReaction !== c.sameReaction) return false;
+  if (c.otherReaction) {
+    const id = ctx.reactions?.[0];
+    if (!id || id === 'lone' || id === ctx.prevReaction) return false;
+  }
+  if (c.prev && !(ctx.prevReaction && c.prev.includes(ctx.prevReaction))) return false;
+  if (c.prevElem !== undefined && !ctx.prevElems?.includes(c.prevElem)) return false;
+  if (c.streak !== undefined && !(ctx.streak && ctx.streak % c.streak === 0)) return false;
+  if (c.cursedMin !== undefined && (ctx.cursedPlayed ?? 0) < c.cursedMin) return false;
+  if (c.cursedHand !== undefined && (ctx.cursedHand ?? 0) < c.cursedHand) return false;
+  if (c.hurt !== undefined && !!ctx.hurt !== c.hurt) return false;
+  if (c.goldMin !== undefined && (ctx.gold ?? 0) < c.goldMin) return false;
+  if (c.enemyHpBelow !== undefined && (ctx.enemyHpRatio ?? 1) >= c.enemyHpBelow) return false;
+  if (c.action !== undefined && ctx.action !== c.action) return false;
   if (c.status !== undefined && ctx.status !== c.status) return false;
   if (c.blocked && (ctx.blocked ?? 0) < c.blocked.min) return false;
   if (c.win !== undefined && ctx.win !== c.win) return false;
@@ -202,6 +240,16 @@ export interface PerCtx {
   spellCount?: number;
   /** Стек этого заклинания за бой (per: "stacks"). */
   stacks?: number;
+  /** Рун осталось в руке после фазы. */
+  handLeft?: number;
+  /** Сколько раз реакция сыграна за бой до этой фазы (per: "plays.<id>"). */
+  plays?: ReadonlyMap<string, number>;
+  /** Разных реакций за бой, включая эту фазу. */
+  seen?: number;
+  /** Ход боя (с 1). */
+  turn?: number;
+  /** Копится весь забег (addMemory). */
+  memory?: number;
   /** Пар стихий, сработавших в фазе. */
   pairs?: number;
   /** Пар стихий за бой, включая эту фазу. */
@@ -219,6 +267,11 @@ export function perCount(per: string, ctx: PerCtx): number {
   if (per === 'emptySlots') return Math.max(0, RULES.maxSpellSlots - (ctx.spellCount ?? 0));
   if (per.startsWith('enemy.')) return ctx.enemy?.[per.slice(6)] ?? 0;
   if (per.startsWith('elem.')) return ctx.elems?.[per.slice(5)] ?? 0;
+  if (per === 'handLeft') return ctx.handLeft ?? 0;
+  if (per === 'turn') return ctx.turn ?? 0;
+  if (per === 'seen') return ctx.seen ?? 0;
+  if (per === 'memory') return ctx.memory ?? 0;
+  if (per.startsWith('plays.')) return ctx.plays?.get(per.slice(6)) ?? 0;
   if (per === 'pairs') return ctx.pairs ?? 0;
   if (per === 'battlePairs') return ctx.battlePairs ?? 0;
   return 0;
@@ -247,6 +300,23 @@ export function perValue(a: SpellAction, ctx: PerCtx): number {
   let v = Math.floor(count / (a.div ?? 1)) * base;
   if (a.max !== undefined) v = Math.min(a.max, v);
   return v;
+}
+
+/** Счётчики, которые копятся: их показываем числом на иконке. */
+const GROWING = ['stacks', 'battlePairs', 'seen', 'memory', 'stored', 'turn'];
+
+/** Накопленное джокером для подписи на иконке: «+6», «×1.6»; пусто — копить нечего или ещё ничего нет. */
+export function counterText(spell: SpellDef, ctx: PerCtx): string {
+  for (const rule of spell.effect) for (const a of rule.do) {
+    if (rule.trigger !== 'onScore' || !a.per || !(GROWING.includes(a.per) || a.per.startsWith('plays.'))) continue;
+    if (a.type === 'mulMult') {
+      const k = Math.round(mulFactor(a, ctx) * 100) / 100;
+      return k !== 1 ? `×${k}` : '';
+    }
+    const v = perValue(a, ctx);
+    return v > 0 ? `+${v}` : '';
+  }
+  return '';
 }
 
 /** Золото за бой от правил onBattleEnd (Кошель пилигрима, Долговая расписка). */

@@ -67,7 +67,7 @@ export class ShopScene extends Phaser.Scene {
           this.packIcon(x, y - 58, p.icon),
           txt(this, x, y - 14, p.name, FS.body, ui.text).setWordWrapWidth(180),
           txt(this, x, y + 6, p.desc, FS.body, ui.textDim, [0.5, 0]).setWordWrapWidth(176),
-          button(this, x, y + 76, 168, 28, fmt(STR.economy.packBuy, { p: p.price }), () => this.buyPack(i)).setEnabled(game.gold >= p.price),
+          button(this, x, y + 76, 168, 28, fmt(STR.economy.packBuy, { p: game.packPrice(p) }), () => this.buyPack(i)).setEnabled(game.gold >= game.packPrice(p)),
         );
       } else {
         items.push(txt(this, x, y, STR.economy.packSoldOut, FS.title, ui.textDim));
@@ -108,7 +108,7 @@ export class ShopScene extends Phaser.Scene {
   private buyPack(i: number): void {
     const p = game.packs[i];
     if (!p) return;
-    if (game.gold < p.price) return void this.pay(p.price);
+    if (game.gold < game.packPrice(p)) return void this.pay(game.packPrice(p));
     const offer = game.buyPack(i);
     if (!offer) return;
     Sound.coin();

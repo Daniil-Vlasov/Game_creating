@@ -1,6 +1,6 @@
 {
-  "_doc": "Заклинания v0.10.0 (джокеры). Поля: element — стихийная пассивка (значок стихии на иконке); kind — mult (×Множ.) | rule (ломка правил); popup — подпись срабатывания ≤ 6 симв.; iconNew — ключ иконки.",
-  "_effect": "effect и penalty — массивы правил { trigger, phase?, if?, do[], limit? }: trigger — крючок core (types.ts → SpellHook), phase — atk | def | both, if — все условия должны выполниться (reaction — id реакций; sameReaction — та же, что в прошлой фазе; everyPlay — каждый n-й розыгрыш реакции за бой; elem / elemMin / first / last — руны фазы), do — действия по порядку, limit — раз за ход / бой. pairMult / pairMin — умножить / поднять число эффекта реакции id; шанс Тумана они не меняют никогда.",
+  "_doc": "Джокеры v0.10.3 (docs/design/jokers-v0.10.3.md): 70 штук: 10 сборок и Вольные. archetypes — сборки: первая главная, остальные — с чем стыкуется. Поля: element — значок стихии на иконке; popup — подпись срабатывания ≤ 6 симв.; iconNew — ключ иконки.",
+  "_effect": "effect и penalty — массивы правил { trigger, phase?, if?, do[], limit? }: trigger — крючок core (types.ts → SpellHook), phase — atk | def | both, if — все условия должны выполниться (reaction — id реакций; sameReaction — та же, что в прошлой фазе; everyPlay — каждый n-й розыгрыш реакции за бой; elem / elemMin / first / last — руны фазы), do — действия по порядку, limit — раз за ход / бой. pairMult / pairMin — умножить / поднять число эффекта реакции id; шанс Тумана они не меняют никогда. v0.10.3, условия: otherReaction — реакция не та, что в прошлой фазе; prev — реакция прошлой фазы; prevElem — стихия была в прошлой фазе; streak — каждая n-я одинаковая реакция подряд; cursedMin — сыграно проклятых рун; cursedHand — проклятая в руке; hurt — терял HP после прошлой Атаки; goldMin; action — действие врага. Счётчики per: handLeft, plays.<реакция>, seen (разных реакций за бой), memory (копится весь забег).",
   "rarities": {
     "common": {
       "name": "Обычное",
@@ -55,256 +55,84 @@
   },
   "archetypes": [
     {
-      "id": "burn",
+      "id": "pyre",
       "name": "Пожарище",
       "color": "#e0603a",
       "icon": "flame",
-      "desc": "Копи Горение и заставляй его жечь чаще"
+      "desc": "Почти не бьёшь сам: враг сгорает"
+    },
+    {
+      "id": "fog",
+      "name": "Туман",
+      "color": "#9ab8c8",
+      "icon": "steam",
+      "desc": "Каждый промах врага работает на тебя"
     },
     {
       "id": "storm",
       "name": "Гроза",
       "color": "#5a9ae0",
       "icon": "bolt",
-      "desc": "Гроза, Слабость и Уязвимость: бей по беззащитному"
+      "desc": "Терпишь удары, копишь заряд, разряжаешь"
     },
     {
       "id": "bulwark",
       "name": "Твердыня",
       "color": "#a07a3a",
       "icon": "rock",
-      "desc": "Щит и Шипы, которые сами бьют врага"
+      "desc": "Щит становится оружием"
+    },
+    {
+      "id": "light",
+      "name": "Налегке",
+      "color": "#d8c890",
+      "icon": "feather",
+      "desc": "Мало рун, точный удар"
     },
     {
       "id": "echo",
       "name": "Отзвук",
       "color": "#c8a0f0",
       "icon": "star",
-      "desc": "Повторы реакций и порядок рун и заклинаний"
+      "desc": "Одна реакция снова и снова"
     },
     {
-      "id": "thrift",
-      "name": "Запасливость",
-      "color": "#e0b030",
-      "icon": "coin",
-      "desc": "Энергия, добор и золото"
+      "id": "wheel",
+      "name": "Круговорот",
+      "color": "#6ac0a0",
+      "icon": "moon",
+      "desc": "Ни одна реакция не повторяется"
     },
     {
       "id": "hex",
       "name": "Порча",
-      "color": "#a8243a",
+      "color": "#d0485a",
       "icon": "skull",
-      "desc": "Проклятия и HP в обмен на силу"
+      "desc": "Сила в обмен на проклятия"
     },
     {
-      "id": "boom",
-      "name": "Раскаты",
-      "color": "#e08a3a",
-      "icon": "steam",
-      "desc": "Пары стихий: чем чаще сходятся, тем сильнее удар"
+      "id": "spring",
+      "name": "Живая вода",
+      "color": "#5ab0e8",
+      "icon": "drop",
+      "desc": "Лечение бьёт врага"
+    },
+    {
+      "id": "gold",
+      "name": "Золотая тропа",
+      "color": "#e0b030",
+      "icon": "coin",
+      "desc": "Деньги решают бой"
+    },
+    {
+      "id": "free",
+      "name": "Вольный",
+      "color": "#b8b0a8",
+      "icon": "star",
+      "desc": "Хорош сам по себе, подходит к любой сборке"
     }
   ],
   "spells": [
-    {
-      "id": "rainBarrel",
-      "name": "Дождевая бочка",
-      "rarity": "common",
-      "price": 4,
-      "icon": "drop",
-      "archetypes": [
-        "storm",
-        "boom"
-      ],
-      "desc": "Защита с 2+ рунами Воды: Уязвимость +1",
-      "effect": [
-        {
-          "trigger": "onPhaseEnd",
-          "phase": "def",
-          "if": {
-            "elem": "water",
-            "elemMin": 2
-          },
-          "do": [
-            {
-              "type": "applyStatus",
-              "status": "vuln",
-              "amount": 1
-            }
-          ],
-          "limit": {
-            "perTurn": 1
-          }
-        }
-      ],
-      "element": "water",
-      "popup": "Уязв."
-    },
-    {
-      "id": "thornHedge",
-      "name": "Терновая изгородь",
-      "rarity": "common",
-      "price": 4,
-      "icon": "thorns",
-      "archetypes": [
-        "bulwark"
-      ],
-      "desc": "Защита: Шипы +6 за каждую сыгранную руну",
-      "effect": [
-        {
-          "trigger": "onPhaseEnd",
-          "phase": "def",
-          "do": [
-            {
-              "type": "applyStatus",
-              "status": "thorns",
-              "amount": 6,
-              "per": "runesPlayed"
-            }
-          ]
-        }
-      ],
-      "popup": "Шипы"
-    },
-    {
-      "id": "nightLantern",
-      "name": "Ночной фонарь",
-      "rarity": "common",
-      "price": 4,
-      "icon": "lantern",
-      "archetypes": [
-        "thrift"
-      ],
-      "desc": "+2 Множ. за каждую неистраченную энергию (до +6)",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
-          "do": [
-            {
-              "type": "addMult",
-              "value": 2,
-              "per": "energyLeft",
-              "max": 6
-            }
-          ]
-        }
-      ],
-      "popup": "+Множ"
-    },
-    {
-      "id": "pilgrimPurse",
-      "name": "Кошель пилигрима",
-      "rarity": "common",
-      "price": 4,
-      "icon": "coin",
-      "archetypes": [
-        "thrift"
-      ],
-      "desc": "Победа за N ходов: +(14 − N) золота, минимум 3",
-      "effect": [
-        {
-          "trigger": "onBattleEnd",
-          "if": {
-            "win": true
-          },
-          "do": [
-            {
-              "type": "gold",
-              "value": 14,
-              "minusPer": "turns",
-              "min": 3
-            }
-          ]
-        }
-      ],
-      "popup": "+зол."
-    },
-    {
-      "id": "fuse",
-      "name": "Запальный фитиль",
-      "rarity": "common",
-      "icon": "candle",
-      "iconNew": "fuse",
-      "archetypes": [
-        "boom"
-      ],
-      "desc": "Сработала пара стихий: +3 Множ.",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
-          "do": [
-            {
-              "type": "addMult",
-              "value": 3,
-              "per": "pairs"
-            }
-          ]
-        }
-      ],
-      "popup": "+Множ",
-      "price": 4
-    },
-    {
-      "id": "chimeBell",
-      "name": "Колокольчик",
-      "rarity": "common",
-      "price": 4,
-      "icon": "bell",
-      "archetypes": [
-        "echo"
-      ],
-      "desc": "Та же реакция, что в прошлой фазе: +3 Множ.",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
-          "if": {
-            "sameReaction": true
-          },
-          "do": [
-            {
-              "type": "addMult",
-              "value": 3
-            }
-          ]
-        }
-      ],
-      "popup": "+3"
-    },
-    {
-      "id": "featherCharm",
-      "name": "Перо ворона",
-      "rarity": "common",
-      "price": 4,
-      "icon": "feather",
-      "archetypes": [
-        "thrift",
-        "boom"
-      ],
-      "desc": "Атака с 2+ рунами Воздуха: добери 2 руны",
-      "effect": [
-        {
-          "trigger": "onPhaseEnd",
-          "phase": "atk",
-          "if": {
-            "elem": "air",
-            "elemMin": 2
-          },
-          "do": [
-            {
-              "type": "draw",
-              "count": 2
-            }
-          ],
-          "limit": {
-            "perTurn": 1
-          }
-        }
-      ],
-      "element": "air",
-      "popup": "+руны"
-    },
     {
       "id": "flintSpark",
       "name": "Кремень",
@@ -312,25 +140,22 @@
       "price": 4,
       "icon": "flint",
       "archetypes": [
-        "burn",
-        "boom"
+        "pyre"
       ],
-      "desc": "Атака одной руной Огня: Горение +40",
+      "desc": "Атака начинается с Огня: враг горит на 8 % от удара",
       "effect": [
         {
           "trigger": "onPhaseEnd",
           "phase": "atk",
           "if": {
-            "reaction": [
-              "lone"
-            ],
-            "elem": "fire"
+            "first": "fire"
           },
           "do": [
             {
               "type": "applyStatus",
               "status": "burn",
-              "amount": 40
+              "from": "result",
+              "ratio": 0.08
             }
           ]
         }
@@ -339,349 +164,60 @@
       "popup": "Огонь!"
     },
     {
-      "id": "dewLeaf",
-      "name": "Роса на листе",
-      "rarity": "common",
-      "price": 4,
-      "icon": "leaf",
-      "archetypes": [
-        "bulwark",
-        "boom"
-      ],
-      "desc": "Родник лечит вдвое больше",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "pairMult",
-              "value": 2,
-              "id": "spring"
-            }
-          ]
-        }
-      ],
-      "element": "water",
-      "popup": "Родник"
-    },
-    {
-      "id": "stoneSkin",
-      "name": "Каменная кожа",
-      "rarity": "common",
-      "price": 4,
-      "icon": "skin",
-      "archetypes": [
-        "bulwark",
-        "boom"
-      ],
-      "desc": "Защита Чистой Землёй: Множ. ×1.5",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "def",
-          "if": {
-            "reaction": [
-              "pure"
-            ],
-            "elem": "earth"
-          },
-          "do": [
-            {
-              "type": "mulMult",
-              "value": 1.5
-            }
-          ]
-        }
-      ],
-      "element": "earth",
-      "popup": "×1.5",
-      "kind": "mult"
-    },
-    {
-      "id": "lightningRod",
-      "name": "Громоотвод",
-      "rarity": "common",
-      "price": 4,
-      "icon": "rod",
-      "archetypes": [
-        "storm",
-        "boom"
-      ],
-      "desc": "Гроза в Атаке: +4 Множ.",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "atk",
-          "if": {
-            "reaction": [
-              "storm"
-            ]
-          },
-          "do": [
-            {
-              "type": "addMult",
-              "value": 4
-            }
-          ]
-        }
-      ],
-      "element": "air",
-      "popup": "+4"
-    },
-    {
-      "id": "galeHorn",
-      "name": "Ветряной рог",
-      "rarity": "common",
-      "price": 4,
-      "icon": "feather",
-      "archetypes": [
-        "storm",
-        "boom"
-      ],
-      "desc": "Гроза: +2 Множ. за каждую руну Воздуха",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
-          "if": {
-            "reaction": [
-              "storm"
-            ]
-          },
-          "do": [
-            {
-              "type": "addMult",
-              "value": 2,
-              "per": "elem.air"
-            }
-          ]
-        }
-      ],
-      "element": "air",
-      "popup": "+Множ",
-      "iconNew": "horn"
-    },
-    {
-      "id": "bellows",
-      "name": "Кузнечные мехи",
-      "rarity": "uncommon",
-      "price": 6,
-      "icon": "bellows",
-      "archetypes": [
-        "burn",
-        "boom"
-      ],
-      "desc": "Атака: +4 Силы за каждую руну Огня",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "atk",
-          "do": [
-            {
-              "type": "addPower",
-              "value": 4,
-              "per": "elem.fire"
-            }
-          ]
-        }
-      ],
-      "element": "fire",
-      "popup": "+Сила"
-    },
-    {
-      "id": "tideBell",
-      "name": "Приливный колокол",
-      "rarity": "uncommon",
-      "price": 6,
-      "icon": "moon",
-      "archetypes": [
-        "storm",
-        "boom"
-      ],
-      "desc": "Туман в Атаке: пар вдвое сильнее",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "pairMult",
-              "value": 2,
-              "id": "steam",
-              "phase": "atk"
-            }
-          ]
-        }
-      ],
-      "element": "water",
-      "popup": "Туман!"
-    },
-    {
-      "id": "mossyStone",
-      "name": "Мшистый валун",
-      "rarity": "uncommon",
-      "price": 6,
-      "icon": "rock",
-      "archetypes": [
-        "bulwark",
-        "boom"
-      ],
-      "desc": "Пыль даёт в 1,5 раза больше Щита",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "pairMult",
-              "value": 1.5,
-              "id": "sandwall"
-            }
-          ]
-        }
-      ],
-      "element": "earth",
-      "popup": "Пыль!"
-    },
-    {
-      "id": "blightEater",
-      "name": "Пожиратель порчи",
-      "rarity": "uncommon",
-      "price": 6,
-      "icon": "maw",
-      "archetypes": [
-        "hex"
-      ],
-      "desc": "Проклятые руны дают полную Силу, а не 0",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "cursedPowerRatio",
-              "value": 1
-            }
-          ]
-        }
-      ],
-      "kind": "rule",
-      "popup": "Порча!"
-    },
-    {
-      "id": "oakShield",
-      "name": "Дубовый щит",
-      "rarity": "uncommon",
-      "price": 6,
-      "icon": "oak",
-      "archetypes": [
-        "bulwark",
-        "boom"
-      ],
-      "desc": "Защита: +3 Силы за каждую руну Земли",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "def",
-          "do": [
-            {
-              "type": "addPower",
-              "value": 3,
-              "per": "elem.earth"
-            }
-          ]
-        }
-      ],
-      "element": "earth",
-      "popup": "+Сила"
-    },
-    {
       "id": "ashUrn",
       "name": "Урна с пеплом",
       "rarity": "uncommon",
       "price": 6,
       "icon": "urn",
       "archetypes": [
-        "burn"
+        "pyre"
       ],
-      "desc": "Горение сильнее на 5 и держится на ход дольше",
+      "desc": "Играл Огонь в этот ход: Горение не гаснет",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "both",
+          "if": {
+            "elem": "fire"
+          },
+          "do": [
+            {
+              "type": "holdBurn"
+            }
+          ],
+          "limit": {
+            "perTurn": 1
+          }
+        }
+      ],
+      "popup": "Тлеет",
+      "element": "fire"
+    },
+    {
+      "id": "lastEmber",
+      "name": "Последний уголь",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "candle",
+      "archetypes": [
+        "pyre"
+      ],
+      "desc": "Магма жжёт вдвое сильнее",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "statusBonus",
-              "status": "burn",
-              "amount": 5
-            },
-            {
-              "type": "burnTurns",
-              "value": 1
+              "type": "pairMult",
+              "value": 2,
+              "id": "magma"
             }
           ]
         }
       ],
-      "popup": "+5"
-    },
-    {
-      "id": "twinDaggers",
-      "name": "Парные кинжалы",
-      "rarity": "uncommon",
-      "price": 6,
-      "icon": "daggers",
-      "archetypes": [
-        "echo"
-      ],
-      "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
-      "desc": "Атака ровно 2 рунами: Множ. ×2",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "atk",
-          "if": {
-            "runes": {
-              "min": 2,
-              "max": 2
-            }
-          },
-          "do": [
-            {
-              "type": "mulMult",
-              "value": 2
-            }
-          ]
-        }
-      ],
-      "kind": "mult",
-      "popup": "×2"
-    },
-    {
-      "id": "deepBell",
-      "name": "Глубинный колокол",
-      "rarity": "uncommon",
-      "price": 6,
-      "icon": "bell",
-      "archetypes": [
-        "echo",
-        "boom"
-      ],
-      "desc": "Буря стихий: Множ. ×1.5",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
-          "if": {
-            "reaction": [
-              "circle"
-            ]
-          },
-          "do": [
-            {
-              "type": "mulMult",
-              "value": 1.5
-            }
-          ]
-        }
-      ],
-      "element": "water",
-      "popup": "×1.5",
+      "element": "fire",
+      "popup": "Магма!",
+      "iconNew": "ember",
       "kind": "mult"
     },
     {
@@ -691,9 +227,8 @@
       "price": 6,
       "icon": "sprout",
       "archetypes": [
-        "storm",
-        "bulwark",
-        "boom"
+        "pyre",
+        "fog"
       ],
       "desc": "Магма: следующий удар врага слабее на 25 %",
       "effect": [
@@ -728,526 +263,29 @@
       "price": 8,
       "icon": "mail",
       "archetypes": [
-        "bulwark",
-        "burn"
-      ],
-      "desc": "Шипы поджигают: каждый удар врага — Горение += Шипы",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "thornsBurn"
-            }
-          ]
-        }
-      ],
-      "popup": "Поджог"
-    },
-    {
-      "id": "boilerValve",
-      "name": "Клапан котла",
-      "rarity": "rare",
-      "price": 8,
-      "icon": "steam",
-      "archetypes": [
-        "burn",
-        "boom"
-      ],
-      "desc": "Туман в Атаке: Множ. ×2",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "atk",
-          "if": {
-            "reaction": [
-              "steam"
-            ]
-          },
-          "do": [
-            {
-              "type": "mulMult",
-              "value": 2
-            }
-          ]
-        }
-      ],
-      "element": "fire",
-      "popup": "×2",
-      "kind": "mult"
-    },
-    {
-      "id": "thunderclap",
-      "name": "Раскат грома",
-      "rarity": "rare",
-      "price": 8,
-      "icon": "bolt",
-      "archetypes": [
-        "storm"
-      ],
-      "desc": "Гроза в Защите ослабляет удар врага вдвое",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "pairMin",
-              "value": 50,
-              "id": "storm",
-              "phase": "def"
-            }
-          ]
-        }
-      ],
-      "kind": "rule",
-      "popup": "Гром!"
-    },
-    {
-      "id": "shieldToBlade",
-      "name": "Щит в клинок",
-      "rarity": "rare",
-      "price": 8,
-      "icon": "sword",
-      "archetypes": [
+        "pyre",
         "bulwark"
       ],
-      "slotHint": "Левее множителей: это Сила, а не Множ.",
-      "desc": "½ уцелевшего Щита — в Силу Атаки след. хода",
+      "desc": "Враг ударил по Щиту: горит на 15 % от принятого Щитом",
       "effect": [
         {
-          "trigger": "onEnemyTurnEnd",
-          "do": [
-            {
-              "type": "storePower",
-              "from": "heroShieldLeft",
-              "ratio": 0.5,
-              "max": 60
-            }
-          ]
-        },
-        {
-          "trigger": "onScore",
-          "phase": "atk",
-          "do": [
-            {
-              "type": "addPower",
-              "per": "stored",
-              "value": 1
-            },
-            {
-              "type": "clearStored"
-            }
-          ]
-        }
-      ],
-      "popup": "+Сила"
-    },
-    {
-      "id": "mountainEcho",
-      "name": "Горное эхо",
-      "rarity": "rare",
-      "price": 9,
-      "icon": "mountain",
-      "archetypes": [
-        "echo"
-      ],
-      "slotHint": "Сильнее справа: повторяет всё, что левее",
-      "desc": "Реакция как в прошлой фазе: заклинания левее — ещё раз",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
+          "trigger": "onEnemyHit",
           "if": {
-            "sameReaction": true
-          },
-          "do": [
-            {
-              "type": "repeatLeft"
-            }
-          ]
-        }
-      ],
-      "kind": "rule",
-      "popup": "Ещё!"
-    },
-    {
-      "id": "lightningJar",
-      "name": "Банка с молнией",
-      "rarity": "rare",
-      "price": 8,
-      "icon": "jar",
-      "archetypes": [
-        "storm",
-        "boom"
-      ],
-      "desc": "Вспышка: Множ. ×2",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
-          "if": {
-            "reaction": [
-              "flare"
-            ]
-          },
-          "do": [
-            {
-              "type": "mulMult",
-              "value": 2
-            }
-          ]
-        }
-      ],
-      "element": "air",
-      "popup": "×2",
-      "kind": "mult"
-    },
-    {
-      "id": "thunderStaff",
-      "name": "Громовой посох",
-      "rarity": "rare",
-      "price": 8,
-      "icon": "staff",
-      "archetypes": [
-        "storm",
-        "boom"
-      ],
-      "desc": "Гроза и в прошлой фазе, и сейчас: Множ. ×2",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
-          "if": {
-            "reaction": [
-              "storm"
-            ],
-            "sameReaction": true
-          },
-          "do": [
-            {
-              "type": "mulMult",
-              "value": 2
-            }
-          ]
-        }
-      ],
-      "element": "air",
-      "popup": "×2",
-      "kind": "mult"
-    },
-    {
-      "id": "lastEmber",
-      "name": "Последний уголь",
-      "rarity": "rare",
-      "price": 8,
-      "icon": "candle",
-      "archetypes": [
-        "burn",
-        "boom"
-      ],
-      "desc": "Магма жжёт вдвое сильнее",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "pairMult",
-              "value": 2,
-              "id": "magma"
-            }
-          ]
-        }
-      ],
-      "element": "fire",
-      "popup": "Магма!",
-      "iconNew": "ember",
-      "kind": "mult"
-    },
-    {
-      "id": "thunderDrum",
-      "name": "Грозовой барабан",
-      "rarity": "rare",
-      "icon": "bolt",
-      "iconNew": "drum",
-      "archetypes": [
-        "boom",
-        "storm"
-      ],
-      "desc": "Атака: Множ. +×0.15 за каждую пару в бою (до ×2.5)",
-      "kind": "mult",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "atk",
-          "do": [
-            {
-              "type": "mulMult",
-              "value": 1,
-              "step": 0.15,
-              "per": "battlePairs",
-              "max": 2.5
-            }
-          ]
-        }
-      ],
-      "popup": "×N",
-      "price": 8
-    },
-    {
-      "id": "wanderCloak",
-      "name": "Плащ странника",
-      "rarity": "rare",
-      "price": 8,
-      "icon": "glove",
-      "archetypes": [
-        "echo",
-        "bulwark"
-      ],
-      "desc": "Все руны дают полную Силу в обеих фазах",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "affinityAll"
-            }
-          ]
-        }
-      ],
-      "kind": "rule",
-      "popup": "Сила!",
-      "iconNew": "cloak"
-    },
-    {
-      "id": "emptyCrown",
-      "name": "Пустой венец",
-      "rarity": "rare",
-      "price": 8,
-      "icon": "crown",
-      "archetypes": [
-        "thrift"
-      ],
-      "desc": "Множ. ×1, +×0.5 за каждый пустой слот заклинаний",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
-          "do": [
-            {
-              "type": "mulMult",
-              "value": 1,
-              "step": 0.5,
-              "per": "emptySlots",
-              "max": 3
-            }
-          ]
-        }
-      ],
-      "kind": "mult",
-      "popup": "×N",
-      "iconNew": "void-crown"
-    },
-    {
-      "id": "glassPrism",
-      "name": "Хрустальная призма",
-      "rarity": "epic",
-      "price": 10,
-      "icon": "prism",
-      "archetypes": [
-        "echo"
-      ],
-      "slotHint": "Левее множителей «×»",
-      "desc": "Третья стихия тоже даёт реакцию — со второй",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "thirdPair"
-            }
-          ]
-        }
-      ],
-      "kind": "rule",
-      "popup": "+1 пара"
-    },
-    {
-      "id": "sixFinger",
-      "name": "Шестипалая перчатка",
-      "rarity": "epic",
-      "price": 10,
-      "icon": "glove",
-      "archetypes": [
-        "thrift",
-        "echo"
-      ],
-      "desc": "В каждую фазу можно положить 5 рун",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "maxRunes",
-              "delta": 1
-            }
-          ]
-        }
-      ],
-      "kind": "rule",
-      "popup": "5 рун",
-      "iconNew": "glove6"
-    },
-    {
-      "id": "tidalMirror",
-      "name": "Приливное зеркало",
-      "rarity": "epic",
-      "price": 10,
-      "icon": "mirror",
-      "archetypes": [
-        "bulwark",
-        "boom"
-      ],
-      "desc": "Враг промахнулся — твоя следующая Атака +50 %",
-      "effect": [
-        {
-          "trigger": "onEnemyMiss",
-          "do": [
-            {
-              "type": "nextAtk",
-              "value": 50
-            }
-          ]
-        }
-      ],
-      "element": "water",
-      "popup": "Мимо!",
-      "iconNew": "tide",
-      "kind": "rule"
-    },
-    {
-      "id": "forgeHeart",
-      "name": "Сердце горна",
-      "rarity": "epic",
-      "price": 10,
-      "icon": "heart",
-      "archetypes": [
-        "burn",
-        "boom"
-      ],
-      "desc": "Каждая третья Магма за бой бьёт ещё раз на весь итог",
-      "effect": [
-        {
-          "trigger": "onPhaseEnd",
-          "phase": "both",
-          "if": {
-            "reaction": [
-              "magma"
-            ],
-            "everyPlay": {
-              "id": "magma",
-              "n": 3
-            }
-          },
-          "do": [
-            {
-              "type": "damageEnemy",
-              "from": "result",
-              "ratio": 1
-            }
-          ]
-        }
-      ],
-      "element": "fire",
-      "popup": "Горн!",
-      "iconNew": "forge",
-      "kind": "rule"
-    },
-    {
-      "id": "runeTwin",
-      "name": "Двуликий камень",
-      "rarity": "epic",
-      "price": 10,
-      "icon": "rock",
-      "archetypes": [
-        "bulwark",
-        "boom"
-      ],
-      "desc": "Пыль в Защите: на следующий ход остаётся весь Щит",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "pairMin",
-              "value": 100,
-              "id": "sandwall",
-              "phase": "def"
-            }
-          ]
-        }
-      ],
-      "element": "earth",
-      "popup": "Держит",
-      "iconNew": "twinstone",
-      "kind": "rule"
-    },
-    {
-      "id": "echoChamber",
-      "name": "Гулкий свод",
-      "rarity": "epic",
-      "price": 10,
-      "icon": "star",
-      "archetypes": [
-        "echo"
-      ],
-      "desc": "Первая руна фазы засчитывается дважды",
-      "effect": [
-        {
-          "trigger": "onScore",
-          "phase": "both",
-          "if": {
-            "runes": {
+            "blocked": {
               "min": 1
             }
           },
           "do": [
             {
-              "type": "repeatSlot",
-              "slot": 0,
-              "count": 1
+              "type": "applyStatus",
+              "status": "burn",
+              "from": "blocked",
+              "ratio": 0.15
             }
           ]
         }
       ],
-      "kind": "rule",
-      "popup": "Эхо",
-      "iconNew": "vault"
-    },
-    {
-      "id": "millstone",
-      "name": "Мельничный жёрнов",
-      "rarity": "epic",
-      "price": 10,
-      "icon": "dice",
-      "archetypes": [
-        "thrift"
-      ],
-      "desc": "Неистраченная энергия Атаки переходит в Защиту",
-      "effect": [
-        {
-          "trigger": "passive",
-          "do": [
-            {
-              "type": "energyCarry",
-              "from": "atk",
-              "to": "def"
-            }
-          ]
-        }
-      ],
-      "kind": "rule",
-      "popup": "+Энерг",
-      "iconNew": "millstone"
+      "popup": "Поджог"
     },
     {
       "id": "pyreCrown",
@@ -1256,7 +294,7 @@
       "price": 12,
       "icon": "pyre",
       "archetypes": [
-        "burn"
+        "pyre"
       ],
       "slotHint": "Правее Растопки: сначала Горение, потом жар",
       "desc": "Атака по горящему: Горение сразу жжёт дважды",
@@ -1290,6 +328,390 @@
       "popup": "×2 жар"
     },
     {
+      "id": "madTorch",
+      "name": "Факел безумца",
+      "rarity": "cursed",
+      "price": 7,
+      "icon": "torch",
+      "archetypes": [
+        "pyre",
+        "hex"
+      ],
+      "desc": "Горение каждый ход растёт в 1,5 раза. Проклятие: пока горит, −3 HP в ход",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "burnGrow",
+              "value": 1.5
+            }
+          ]
+        }
+      ],
+      "penalty": [
+        {
+          "trigger": "onTurnStart",
+          "if": {
+            "enemyAny": [
+              "burn"
+            ]
+          },
+          "do": [
+            {
+              "type": "loseHp",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "popup": "Жарче"
+    },
+    {
+      "id": "bogLight",
+      "name": "Болотный огонёк",
+      "rarity": "common",
+      "price": 4,
+      "icon": "wisp",
+      "archetypes": [
+        "fog",
+        "light"
+      ],
+      "desc": "Враг промахнулся: +3 энергии на следующий ход",
+      "effect": [
+        {
+          "trigger": "onEnemyMiss",
+          "do": [
+            {
+              "type": "energyNext",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "popup": "+эн."
+    },
+    {
+      "id": "tideBell",
+      "name": "Приливный колокол",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "moon",
+      "archetypes": [
+        "fog",
+        "echo"
+      ],
+      "desc": "Каждый Туман за бой: +2 Множ. следующим Туманам",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "if": {
+            "reaction": [
+              "steam"
+            ]
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 2,
+              "per": "plays.steam",
+              "max": 16
+            }
+          ]
+        }
+      ],
+      "element": "water",
+      "popup": "+Множ"
+    },
+    {
+      "id": "poisonFog",
+      "name": "Ядовитый туман",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "poison",
+      "archetypes": [
+        "fog"
+      ],
+      "desc": "Туман в Защите: удары врага до конца боя слабее на 5 % (до 40 %)",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "def",
+          "if": {
+            "reaction": [
+              "steam"
+            ]
+          },
+          "do": [
+            {
+              "type": "applyStatus",
+              "status": "poison",
+              "amount": 5
+            }
+          ]
+        }
+      ],
+      "popup": "Яд",
+      "element": "water"
+    },
+    {
+      "id": "boilerValve",
+      "name": "Клапан котла",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "steam",
+      "archetypes": [
+        "fog"
+      ],
+      "desc": "Туман в Защите, затем Туман в Атаке: Множ. ×2",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "reaction": [
+              "steam"
+            ],
+            "prev": [
+              "steam"
+            ]
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "element": "fire",
+      "popup": "×2",
+      "kind": "mult"
+    },
+    {
+      "id": "lostWay",
+      "name": "Заблудился",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "waystone",
+      "archetypes": [
+        "fog",
+        "bulwark"
+      ],
+      "desc": "Враг промахнулся: удар попадает по нему самому",
+      "effect": [
+        {
+          "trigger": "onEnemyMiss",
+          "do": [
+            {
+              "type": "damageEnemy",
+              "from": "strike",
+              "ratio": 1
+            }
+          ]
+        }
+      ],
+      "popup": "Мимо!"
+    },
+    {
+      "id": "tidalMirror",
+      "name": "Приливное зеркало",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "mirror",
+      "archetypes": [
+        "fog",
+        "light"
+      ],
+      "desc": "Враг промахнулся — твоя следующая Атака +50 %",
+      "effect": [
+        {
+          "trigger": "onEnemyMiss",
+          "do": [
+            {
+              "type": "nextAtk",
+              "value": 50
+            }
+          ]
+        }
+      ],
+      "element": "water",
+      "popup": "Мимо!",
+      "iconNew": "tide",
+      "kind": "rule"
+    },
+    {
+      "id": "rainBarrel",
+      "name": "Дождевая бочка",
+      "rarity": "common",
+      "price": 4,
+      "icon": "drop",
+      "archetypes": [
+        "storm",
+        "spring"
+      ],
+      "desc": "Защита с 2+ рунами Воды: Уязвимость +1",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "def",
+          "if": {
+            "elem": "water",
+            "elemMin": 2
+          },
+          "do": [
+            {
+              "type": "applyStatus",
+              "status": "vuln",
+              "amount": 1
+            }
+          ],
+          "limit": {
+            "perTurn": 1
+          }
+        }
+      ],
+      "element": "water",
+      "popup": "Уязв."
+    },
+    {
+      "id": "galeHorn",
+      "name": "Ветряной рог",
+      "rarity": "common",
+      "price": 4,
+      "icon": "feather",
+      "archetypes": [
+        "storm"
+      ],
+      "desc": "Гроза: +2 Множ. за каждую руну Воздуха",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "if": {
+            "reaction": [
+              "storm"
+            ]
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 2,
+              "per": "elem.air"
+            }
+          ]
+        }
+      ],
+      "element": "air",
+      "popup": "+Множ",
+      "iconNew": "horn"
+    },
+    {
+      "id": "lightningRod",
+      "name": "Громоотвод",
+      "rarity": "common",
+      "price": 4,
+      "icon": "rod",
+      "archetypes": [
+        "storm",
+        "bulwark"
+      ],
+      "desc": "Каждый удар врага: +3 Множ. следующей Грозе (до +12)",
+      "effect": [
+        {
+          "trigger": "onEnemyHit",
+          "do": [
+            {
+              "type": "addStack"
+            }
+          ]
+        },
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "if": {
+            "reaction": [
+              "storm"
+            ]
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 3,
+              "per": "stacks",
+              "max": 12
+            },
+            {
+              "type": "clearStored"
+            }
+          ]
+        }
+      ],
+      "element": "air",
+      "popup": "+Множ"
+    },
+    {
+      "id": "thunderStaff",
+      "name": "Громовой посох",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "staff",
+      "archetypes": [
+        "storm",
+        "echo"
+      ],
+      "desc": "Гроза две фазы подряд: молния бьёт ещё раз, на весь итог фазы",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "both",
+          "if": {
+            "reaction": [
+              "storm"
+            ],
+            "sameReaction": true
+          },
+          "do": [
+            {
+              "type": "damageEnemy",
+              "from": "result",
+              "ratio": 1
+            }
+          ]
+        }
+      ],
+      "element": "air",
+      "popup": "Удар!",
+      "kind": "mult"
+    },
+    {
+      "id": "thunderclap",
+      "name": "Раскат грома",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "bolt",
+      "archetypes": [
+        "storm"
+      ],
+      "desc": "Гроза в Защите ослабляет удар врага вдвое",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "pairMin",
+              "value": 50,
+              "id": "storm",
+              "phase": "def"
+            }
+          ]
+        }
+      ],
+      "kind": "rule",
+      "popup": "Гром!"
+    },
+    {
       "id": "eyeOfStorm",
       "name": "Око бури",
       "rarity": "legendary",
@@ -1297,7 +719,7 @@
       "icon": "eye",
       "archetypes": [
         "storm",
-        "thrift"
+        "light"
       ],
       "desc": "Гроза: добери 2 руны, +3 энергии след. хода",
       "effect": [
@@ -1325,6 +747,154 @@
         }
       ],
       "popup": "+руны"
+    },
+    {
+      "id": "thornHedge",
+      "name": "Терновая изгородь",
+      "rarity": "common",
+      "price": 4,
+      "icon": "thorns",
+      "archetypes": [
+        "bulwark"
+      ],
+      "desc": "Защита с Землёй: Шипы +8 % от Щита, до конца боя",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "def",
+          "if": {
+            "elem": "earth"
+          },
+          "do": [
+            {
+              "type": "growThorns",
+              "ratio": 0.08
+            }
+          ]
+        }
+      ],
+      "popup": "Шипы",
+      "element": "earth"
+    },
+    {
+      "id": "oakShield",
+      "name": "Дубовый щит",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "oak",
+      "archetypes": [
+        "bulwark"
+      ],
+      "desc": "Защита: +3 Силы за каждую руну Земли",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "def",
+          "do": [
+            {
+              "type": "addPower",
+              "value": 3,
+              "per": "elem.earth"
+            }
+          ]
+        }
+      ],
+      "element": "earth",
+      "popup": "+Сила"
+    },
+    {
+      "id": "mossyStone",
+      "name": "Мшистый валун",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "rock",
+      "archetypes": [
+        "bulwark"
+      ],
+      "desc": "Пыль даёт в 1,5 раза больше Щита",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "pairMult",
+              "value": 1.5,
+              "id": "sandwall"
+            }
+          ]
+        }
+      ],
+      "element": "earth",
+      "popup": "Пыль!"
+    },
+    {
+      "id": "shieldToBlade",
+      "name": "Щит в клинок",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "sword",
+      "archetypes": [
+        "bulwark",
+        "light"
+      ],
+      "slotHint": "Левее множителей: это Сила, а не Множ.",
+      "desc": "½ уцелевшего Щита — в Силу Атаки след. хода",
+      "effect": [
+        {
+          "trigger": "onEnemyTurnEnd",
+          "do": [
+            {
+              "type": "storePower",
+              "from": "heroShieldLeft",
+              "ratio": 0.5,
+              "max": 60
+            }
+          ]
+        },
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "do": [
+            {
+              "type": "addPower",
+              "per": "stored",
+              "value": 1
+            },
+            {
+              "type": "clearStored"
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
+    },
+    {
+      "id": "runeTwin",
+      "name": "Двуликий камень",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "rock",
+      "archetypes": [
+        "bulwark"
+      ],
+      "desc": "Пыль в Защите: на следующий ход остаётся весь Щит",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "pairMin",
+              "value": 100,
+              "id": "sandwall",
+              "phase": "def"
+            }
+          ]
+        }
+      ],
+      "element": "earth",
+      "popup": "Держит",
+      "iconNew": "twinstone",
+      "kind": "rule"
     },
     {
       "id": "mirrorAegis",
@@ -1357,13 +927,339 @@
       "popup": "Отраж."
     },
     {
+      "id": "nightLantern",
+      "name": "Ночной фонарь",
+      "rarity": "common",
+      "price": 4,
+      "icon": "lantern",
+      "archetypes": [
+        "light"
+      ],
+      "desc": "+2 Множ. за каждую неистраченную энергию (до +6)",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "do": [
+            {
+              "type": "addMult",
+              "value": 2,
+              "per": "energyLeft",
+              "max": 6
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "featherCharm",
+      "name": "Перо ворона",
+      "rarity": "common",
+      "price": 4,
+      "icon": "feather",
+      "archetypes": [
+        "light"
+      ],
+      "desc": "Атака 1–2 рунами: добери 2 руны",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "atk",
+          "if": {
+            "runes": {
+              "min": 1,
+              "max": 2
+            }
+          },
+          "do": [
+            {
+              "type": "draw",
+              "count": 2
+            }
+          ],
+          "limit": {
+            "perTurn": 1
+          }
+        }
+      ],
+      "popup": "+руны"
+    },
+    {
+      "id": "twinDaggers",
+      "name": "Парные кинжалы",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "daggers",
+      "archetypes": [
+        "light"
+      ],
+      "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
+      "desc": "Атака ровно 2 рунами: Множ. ×1,5",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "runes": {
+              "min": 2,
+              "max": 2
+            }
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.5
+            }
+          ]
+        }
+      ],
+      "kind": "mult",
+      "popup": "×1.5"
+    },
+    {
+      "id": "travelBag",
+      "name": "Дорожная сумка",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "bag",
+      "archetypes": [
+        "light",
+        "bulwark"
+      ],
+      "desc": "Защита: +10 % Множ. за каждую руну, что осталась в руке",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "def",
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1,
+              "step": 0.1,
+              "per": "handLeft",
+              "max": 1.8
+            }
+          ]
+        }
+      ],
+      "popup": "×N"
+    },
+    {
+      "id": "ambush",
+      "name": "Затаённый удар",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "ambush",
+      "archetypes": [
+        "light",
+        "bulwark"
+      ],
+      "desc": "Пропустил Атаку: следующая Атака +150 %",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "atk",
+          "if": {
+            "runes": {
+              "max": 0
+            }
+          },
+          "do": [
+            {
+              "type": "nextAtk",
+              "value": 150
+            }
+          ]
+        }
+      ],
+      "popup": "Ждёт…"
+    },
+    {
+      "id": "millstone",
+      "name": "Мельничный жёрнов",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "dice",
+      "archetypes": [
+        "light",
+        "bulwark"
+      ],
+      "desc": "Неистраченная энергия Атаки переходит в Защиту",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "energyCarry",
+              "from": "atk",
+              "to": "def"
+            }
+          ]
+        }
+      ],
+      "kind": "rule",
+      "popup": "+Энерг",
+      "iconNew": "millstone"
+    },
+    {
+      "id": "chimeBell",
+      "name": "Колокольчик",
+      "rarity": "common",
+      "price": 4,
+      "icon": "bell",
+      "archetypes": [
+        "echo"
+      ],
+      "desc": "Та же реакция, что в прошлой фазе: +3 Множ.",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "if": {
+            "sameReaction": true
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "popup": "+3"
+    },
+    {
+      "id": "mentor",
+      "name": "Наставник",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "book",
+      "archetypes": [
+        "echo"
+      ],
+      "desc": "Реакция дважды подряд: до конца боя она на уровень выше, раз в ход",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "both",
+          "if": {
+            "sameReaction": true
+          },
+          "do": [
+            {
+              "type": "raiseReaction"
+            }
+          ],
+          "limit": {
+            "perTurn": 1
+          }
+        }
+      ],
+      "popup": "+ур."
+    },
+    {
+      "id": "thunderDrum",
+      "name": "Грозовой барабан",
+      "rarity": "rare",
+      "icon": "bolt",
+      "iconNew": "drum",
+      "archetypes": [
+        "echo",
+        "wheel"
+      ],
+      "desc": "Атака: Множ. +×0.15 за каждую пару в бою (до ×2.5)",
+      "kind": "mult",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1,
+              "step": 0.15,
+              "per": "battlePairs",
+              "max": 2.5
+            }
+          ]
+        }
+      ],
+      "popup": "×N",
+      "price": 8
+    },
+    {
+      "id": "mountainEcho",
+      "name": "Горное эхо",
+      "rarity": "rare",
+      "price": 9,
+      "icon": "mountain",
+      "archetypes": [
+        "echo"
+      ],
+      "slotHint": "Сильнее справа: повторяет всё, что левее",
+      "desc": "Реакция как в прошлой фазе: +2 Множ., заклинания левее — ещё раз",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "if": {
+            "sameReaction": true
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 2
+            },
+            {
+              "type": "repeatLeft"
+            }
+          ]
+        }
+      ],
+      "kind": "rule",
+      "popup": "Ещё!"
+    },
+    {
+      "id": "forgeHeart",
+      "name": "Сердце горна",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "heart",
+      "archetypes": [
+        "echo",
+        "pyre"
+      ],
+      "desc": "Каждая третья одинаковая реакция подряд бьёт ещё раз на весь итог",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "both",
+          "if": {
+            "streak": 3
+          },
+          "do": [
+            {
+              "type": "damageEnemy",
+              "from": "result",
+              "ratio": 1
+            }
+          ]
+        }
+      ],
+      "popup": "Горн!",
+      "iconNew": "forge",
+      "kind": "rule"
+    },
+    {
       "id": "timeLoop",
       "name": "Петля времени",
       "rarity": "legendary",
       "price": 12,
       "icon": "hourglass",
       "archetypes": [
-        "echo"
+        "echo",
+        "light"
       ],
       "desc": "После Атаки сильнейшая её руна вернётся в руку",
       "effect": [
@@ -1390,77 +1286,310 @@
       "popup": "Назад"
     },
     {
-      "id": "bloodPact",
-      "name": "Кровавый пакт",
-      "rarity": "cursed",
-      "price": 7,
-      "icon": "skull",
+      "id": "fuse",
+      "name": "Запальный фитиль",
+      "rarity": "common",
+      "icon": "candle",
+      "iconNew": "fuse",
       "archetypes": [
-        "hex"
+        "wheel"
       ],
-      "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
-      "desc": "Множ. Атаки ×3. Проклятие: −3 HP за каждую Атаку",
+      "desc": "Реакция не та, что в прошлой фазе: +3 Множ.",
       "effect": [
         {
           "trigger": "onScore",
-          "phase": "atk",
+          "phase": "both",
+          "if": {
+            "otherReaction": true
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ",
+      "price": 4
+    },
+    {
+      "id": "deepBell",
+      "name": "Глубинный колокол",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "bell",
+      "archetypes": [
+        "wheel"
+      ],
+      "desc": "Буря стихий: Множ. ×1.5",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "if": {
+            "reaction": [
+              "circle"
+            ]
+          },
           "do": [
             {
               "type": "mulMult",
-              "value": 3
+              "value": 1.5
             }
           ]
         }
       ],
-      "penalty": [
-        {
-          "trigger": "onEnergySpent",
-          "phase": "atk",
-          "do": [
-            {
-              "type": "loseHp",
-              "value": 3
-            }
-          ]
-        }
-      ],
-      "kind": "mult",
-      "popup": "×3"
+      "popup": "×1.5",
+      "kind": "mult"
     },
     {
-      "id": "hollowCrown",
-      "name": "Пустая корона",
-      "rarity": "cursed",
-      "price": 7,
-      "icon": "crown",
+      "id": "windrose",
+      "name": "Роза ветров",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "compass",
       "archetypes": [
-        "hex"
+        "wheel"
       ],
-      "desc": "Реакции на 2 уровня выше. Проклятие: рука −1 руна",
+      "desc": "Каждая новая для боя реакция: +2 Множ. до конца боя",
       "effect": [
         {
-          "trigger": "onReaction",
+          "trigger": "onScore",
           "phase": "both",
           "do": [
             {
-              "type": "levelBonus",
+              "type": "addMult",
+              "value": 2,
+              "per": "seen"
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "lightningJar",
+      "name": "Банка с молнией",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "jar",
+      "archetypes": [
+        "wheel",
+        "storm"
+      ],
+      "desc": "После Бури стихий следующая фаза: Множ. ×2",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "if": {
+            "prev": [
+              "circle"
+            ]
+          },
+          "do": [
+            {
+              "type": "mulMult",
               "value": 2
             }
           ]
         }
       ],
-      "penalty": [
+      "popup": "×2",
+      "kind": "mult"
+    },
+    {
+      "id": "wanderCloak",
+      "name": "Плащ странника",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "glove",
+      "archetypes": [
+        "wheel"
+      ],
+      "desc": "Все руны дают полную Силу в обеих фазах",
+      "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "handSize",
-              "delta": -1
+              "type": "affinityAll"
             }
           ]
         }
       ],
-      "popup": "+2 ур."
+      "kind": "rule",
+      "popup": "Сила!",
+      "iconNew": "cloak"
+    },
+    {
+      "id": "glassPrism",
+      "name": "Хрустальная призма",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "prism",
+      "archetypes": [
+        "wheel"
+      ],
+      "slotHint": "Левее множителей «×»",
+      "desc": "Третья стихия тоже даёт реакцию — со второй",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "thirdPair"
+            }
+          ]
+        }
+      ],
+      "kind": "rule",
+      "popup": "+1 пара"
+    },
+    {
+      "id": "sixFinger",
+      "name": "Шестипалая перчатка",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "glove",
+      "archetypes": [
+        "wheel",
+        "hex"
+      ],
+      "desc": "В каждую фазу можно положить 5 рун",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "maxRunes",
+              "delta": 1
+            }
+          ]
+        }
+      ],
+      "kind": "rule",
+      "popup": "5 рун",
+      "iconNew": "glove6"
+    },
+    {
+      "id": "blightEater",
+      "name": "Пожиратель порчи",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "maw",
+      "archetypes": [
+        "hex"
+      ],
+      "desc": "+2 Множ. Проклятые руны дают полную Силу, а не 0",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "cursedPowerRatio",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "do": [
+            {
+              "type": "addMult",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "kind": "rule",
+      "popup": "Порча!"
+    },
+    {
+      "id": "blackMark",
+      "name": "Чёрная метка",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "mark",
+      "archetypes": [
+        "hex"
+      ],
+      "desc": "Первый удар врага в бою слабее на 25 %. Сыграл проклятую руну — ещё раз",
+      "effect": [
+        {
+          "trigger": "onBattleStart",
+          "do": [
+            {
+              "type": "applyStatus",
+              "status": "weak",
+              "amount": 25
+            }
+          ]
+        },
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "both",
+          "if": {
+            "cursedMin": 1
+          },
+          "do": [
+            {
+              "type": "applyStatus",
+              "status": "weak",
+              "amount": 25
+            }
+          ]
+        }
+      ],
+      "popup": "Метка"
+    },
+    {
+      "id": "hungryShadow",
+      "name": "Голодная тень",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "shade",
+      "archetypes": [
+        "hex"
+      ],
+      "desc": "Победа: +1 Множ. до конца забега, с проклятой руной в руке +3",
+      "effect": [
+        {
+          "trigger": "onVictory",
+          "do": [
+            {
+              "type": "addMemory",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "trigger": "onVictory",
+          "if": {
+            "cursedHand": 1
+          },
+          "do": [
+            {
+              "type": "addMemory",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "do": [
+            {
+              "type": "addMult",
+              "value": 1,
+              "per": "memory"
+            }
+          ]
+        }
+      ],
+      "popup": "Сыта"
     },
     {
       "id": "witchCandle",
@@ -1499,34 +1628,33 @@
       "popup": "+Множ"
     },
     {
-      "id": "madTorch",
-      "name": "Факел безумца",
+      "id": "bloodPact",
+      "name": "Кровавый пакт",
       "rarity": "cursed",
       "price": 7,
-      "icon": "torch",
+      "icon": "skull",
       "archetypes": [
-        "burn",
-        "hex"
+        "hex",
+        "spring"
       ],
-      "desc": "Горение не гаснет. Проклятие: пока горит, −3 HP в ход",
+      "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
+      "desc": "Множ. Атаки ×3. Проклятие: −3 HP за каждую Атаку",
       "effect": [
         {
-          "trigger": "passive",
+          "trigger": "onScore",
+          "phase": "atk",
           "do": [
             {
-              "type": "burnForever"
+              "type": "mulMult",
+              "value": 3
             }
           ]
         }
       ],
       "penalty": [
         {
-          "trigger": "onTurnStart",
-          "if": {
-            "enemyAny": [
-              "burn"
-            ]
-          },
+          "trigger": "onEnergySpent",
+          "phase": "atk",
           "do": [
             {
               "type": "loseHp",
@@ -1535,7 +1663,357 @@
           ]
         }
       ],
-      "popup": "Вечно"
+      "kind": "mult",
+      "popup": "×3"
+    },
+    {
+      "id": "hollowCrown",
+      "name": "Пустая корона",
+      "rarity": "cursed",
+      "price": 7,
+      "icon": "crown",
+      "archetypes": [
+        "hex",
+        "echo"
+      ],
+      "desc": "Реакции на 2 уровня выше. Проклятие: рука −1 руна",
+      "effect": [
+        {
+          "trigger": "onReaction",
+          "phase": "both",
+          "do": [
+            {
+              "type": "levelBonus",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "penalty": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "handSize",
+              "delta": -1
+            }
+          ]
+        }
+      ],
+      "popup": "+2 ур."
+    },
+    {
+      "id": "dewLeaf",
+      "name": "Роса на листе",
+      "rarity": "common",
+      "price": 4,
+      "icon": "leaf",
+      "archetypes": [
+        "spring"
+      ],
+      "desc": "Родник лечит вдвое больше",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "pairMult",
+              "value": 2,
+              "id": "spring"
+            }
+          ]
+        }
+      ],
+      "element": "water",
+      "popup": "Родник"
+    },
+    {
+      "id": "pilgrimJug",
+      "name": "Кувшин паломника",
+      "rarity": "common",
+      "price": 4,
+      "icon": "jug",
+      "archetypes": [
+        "spring"
+      ],
+      "desc": "Вода и в Атаке, и в Защите: +8 HP",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "def",
+          "if": {
+            "elem": "water",
+            "prevElem": "water"
+          },
+          "do": [
+            {
+              "type": "heal",
+              "value": 8
+            }
+          ]
+        }
+      ],
+      "popup": "+HP",
+      "element": "water"
+    },
+    {
+      "id": "fullCup",
+      "name": "Полная чаша",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "cup",
+      "archetypes": [
+        "spring",
+        "bulwark"
+      ],
+      "desc": "Лечение сверх полного HP: +15 Щита за каждый HP",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "overheal",
+              "ratio": 15
+            }
+          ]
+        }
+      ],
+      "popup": "+Щит"
+    },
+    {
+      "id": "bloodSnow",
+      "name": "Кровь на снегу",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "snow",
+      "archetypes": [
+        "spring",
+        "hex"
+      ],
+      "desc": "Потерял HP: следующая Атака +5 Множ.",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "hurt": true
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 5
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "lastBreath",
+      "name": "Последний вздох",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "breath",
+      "archetypes": [
+        "spring",
+        "hex"
+      ],
+      "desc": "HP меньше трети: Множ. ×2",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "if": {
+            "heroHpBelow": 0.3334
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "popup": "×2"
+    },
+    {
+      "id": "livingWater",
+      "name": "Живая вода",
+      "rarity": "legendary",
+      "price": 12,
+      "icon": "wave",
+      "archetypes": [
+        "spring"
+      ],
+      "desc": "Каждый вылеченный HP ранит врага на 25",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "healStrike",
+              "ratio": 25
+            }
+          ]
+        }
+      ],
+      "popup": "Бьёт!",
+      "element": "water"
+    },
+    {
+      "id": "pilgrimPurse",
+      "name": "Кошель пилигрима",
+      "rarity": "common",
+      "price": 4,
+      "icon": "coin",
+      "archetypes": [
+        "gold",
+        "light"
+      ],
+      "desc": "Победа за N ходов: +(14 − N) золота, минимум 3",
+      "effect": [
+        {
+          "trigger": "onBattleEnd",
+          "if": {
+            "win": true
+          },
+          "do": [
+            {
+              "type": "gold",
+              "value": 14,
+              "minusPer": "turns",
+              "min": 3
+            }
+          ]
+        }
+      ],
+      "popup": "+зол."
+    },
+    {
+      "id": "goldVein",
+      "name": "Золотая жила",
+      "rarity": "common",
+      "price": 4,
+      "icon": "vein",
+      "archetypes": [
+        "gold"
+      ],
+      "desc": "Чистая стихия: +1 золото, раз в ход",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "both",
+          "if": {
+            "reaction": [
+              "pure"
+            ]
+          },
+          "do": [
+            {
+              "type": "gold",
+              "value": 1
+            }
+          ],
+          "limit": {
+            "perTurn": 1
+          }
+        }
+      ],
+      "popup": "+зол."
+    },
+    {
+      "id": "buyOff",
+      "name": "Откупная монета",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "toll",
+      "archetypes": [
+        "gold",
+        "bulwark"
+      ],
+      "desc": "Мощный удар врага: платишь 3 золота, он вдвое слабее",
+      "effect": [
+        {
+          "trigger": "onEnemyAct",
+          "if": {
+            "action": "heavy",
+            "goldMin": 3
+          },
+          "do": [
+            {
+              "type": "gold",
+              "value": -3
+            },
+            {
+              "type": "cutStrike",
+              "value": 50
+            }
+          ]
+        }
+      ],
+      "popup": "Откуп"
+    },
+    {
+      "id": "hiredBlade",
+      "name": "Наёмный клинок",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "hired",
+      "archetypes": [
+        "gold"
+      ],
+      "desc": "Атака берёт 1 золото: Множ. ×1,5",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "goldMin": 1
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.5
+            }
+          ]
+        },
+        {
+          "trigger": "onEnergySpent",
+          "phase": "atk",
+          "if": {
+            "goldMin": 1
+          },
+          "do": [
+            {
+              "type": "gold",
+              "value": -1
+            }
+          ]
+        }
+      ],
+      "popup": "×1.5"
+    },
+    {
+      "id": "warmHearth",
+      "name": "Тёплый очаг",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "hearth",
+      "archetypes": [
+        "gold"
+      ],
+      "desc": "Первый купленный пак в каждой лавке вдвое дешевле",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "halfPack"
+            }
+          ]
+        }
+      ],
+      "popup": "Скидка"
     },
     {
       "id": "debtNote",
@@ -1544,7 +2022,7 @@
       "price": 7,
       "icon": "scroll",
       "archetypes": [
-        "thrift",
+        "gold",
         "hex"
       ],
       "desc": "Рука +2 руны. Проклятие: −5 золота за победу",
@@ -1574,6 +2052,200 @@
         }
       ],
       "popup": "+рука"
+    },
+    {
+      "id": "whetstone",
+      "name": "Точильный камень",
+      "rarity": "common",
+      "price": 4,
+      "icon": "whet",
+      "archetypes": [
+        "free"
+      ],
+      "desc": "Атака: +8 Силы",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "do": [
+            {
+              "type": "addPower",
+              "value": 8
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
+    },
+    {
+      "id": "roadShield",
+      "name": "Дорожный щит",
+      "rarity": "common",
+      "price": 4,
+      "icon": "buckler",
+      "archetypes": [
+        "free"
+      ],
+      "desc": "Защита: +8 Силы",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "def",
+          "do": [
+            {
+              "type": "addPower",
+              "value": 8
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
+    },
+    {
+      "id": "warmStew",
+      "name": "Тёплая похлёбка",
+      "rarity": "common",
+      "price": 4,
+      "icon": "stew",
+      "archetypes": [
+        "free",
+        "spring"
+      ],
+      "desc": "После победы: +6 HP",
+      "effect": [
+        {
+          "trigger": "onVictory",
+          "do": [
+            {
+              "type": "heal",
+              "value": 6
+            }
+          ]
+        }
+      ],
+      "popup": "+HP"
+    },
+    {
+      "id": "oldTrail",
+      "name": "Старая тропа",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "boots",
+      "archetypes": [
+        "free"
+      ],
+      "desc": "Рука +1 руна",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "handSize",
+              "delta": 1
+            }
+          ]
+        }
+      ],
+      "popup": "+рука"
+    },
+    {
+      "id": "firstStrike",
+      "name": "Уголёк за пазухой",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "coal",
+      "archetypes": [
+        "free"
+      ],
+      "desc": "Первая Атака в бою: +80 %",
+      "effect": [
+        {
+          "trigger": "onBattleStart",
+          "do": [
+            {
+              "type": "nextAtk",
+              "value": 80
+            }
+          ]
+        }
+      ],
+      "popup": "+80 %"
+    },
+    {
+      "id": "slowStep",
+      "name": "Неспешный шаг",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "snail",
+      "archetypes": [
+        "free"
+      ],
+      "desc": "Каждый ход боя: +1 Множ. (до +8)",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "do": [
+            {
+              "type": "addMult",
+              "value": 1,
+              "per": "turn",
+              "max": 8
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "runeHammer",
+      "name": "Рунный молот",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "hammer",
+      "archetypes": [
+        "free"
+      ],
+      "desc": "Сильнейшая руна фазы даёт двойную Силу",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "both",
+          "do": [
+            {
+              "type": "strongestTwice"
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
+    },
+    {
+      "id": "wolfFang",
+      "name": "Волчий клык",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "fang",
+      "archetypes": [
+        "free"
+      ],
+      "desc": "Враг ниже половины HP: Множ. Атаки ×1,5",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "enemyHpBelow": 0.5
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.5
+            }
+          ]
+        }
+      ],
+      "popup": "×1.5"
     }
   ]
 }

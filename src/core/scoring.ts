@@ -109,6 +109,17 @@ export interface ScoreCtx {
   battlePairs: number;
   /** Заряд следующей Атаки, % (Вспышка в Защите, Приливное зеркало). */
   nextAtk: number;
+  /** Рун останется в руке. */
+  handLeft: number;
+  /** Реакция → сколько раз сыграна за бой до этой фазы. */
+  plays: ReadonlyMap<string, number>;
+  /** Герой терял HP после прошлой Атаки. */
+  hurt: boolean;
+  gold: number;
+  turn: number;
+  enemyHpRatio: number;
+  /** Копится весь забег: id заклинания → count. */
+  memory: Record<string, number>;
 }
 
 const VULN = statusById('vuln');
@@ -204,6 +215,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   const cond: CondCtx = {
     reactions: hit.second ? [reaction.id, hit.second.reaction.id] : [reaction.id],
     runes: physical, enemy: ctx.enemy, sameReaction, heroHpRatio: ctx.heroHpRatio, ...elem,
+    prevReaction: ctx.lastReaction, hurt: ctx.hurt, gold: ctx.gold, enemyHpRatio: ctx.enemyHpRatio,
   };
 
   // Уровень: мастерство + заклинания onReaction (без реакции — 1)
@@ -265,6 +277,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   // Заклинания onScore слева направо (repeatLeft повторяет левее)
   const clearStored: string[] = [];
   const refs = rulesFor(ctx.spells, 'onScore', phase);
+  const seen = new Set([...ctx.plays.keys(), ...fx.map((f) => f.reaction.id)]).size;
   const run = (ref: (typeof refs)[number], repeat: boolean): void => {
     if (!condOk(ref.rule.if, cond)) return;
     const per = {
@@ -272,6 +285,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
       runesPlayed: physical, energyLeft: ctx.energyLeft, spellsRight: Math.max(0, ctx.spells.length - 1 - ref.slot),
       enemy: ctx.enemy, cursedInHand: ctx.cursedInHand, stored: ctx.stored[ref.spell.id] ?? 0,
       elems: elem.elems, spellCount: ctx.spells.length, stacks: ctx.stacks[ref.spell.id] ?? 0,
+      handLeft: ctx.handLeft, plays: ctx.plays, seen, turn: ctx.turn, memory: ctx.memory[ref.spell.id] ?? 0,
     };
     for (const a of ref.rule.do) {
       let text = '';
@@ -295,6 +309,9 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
           track.power += add;
           text = fmt(STR.v2.fxPower, { v: add });
         }
+      } else if (a.type === 'strongestTwice') {
+        const v = Math.max(0, ...runes.map((r) => r.contrib));
+        if (v > 0) { track.power += v; text = fmt(STR.v2.fxPower, { v }); }
       } else if (a.type === 'clearStored') {
         if (!clearStored.includes(ref.spell.id)) clearStored.push(ref.spell.id);
       } else if (a.type === 'repeatLeft' && !repeat) {
