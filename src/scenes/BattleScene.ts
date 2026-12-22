@@ -1895,15 +1895,17 @@ export class BattleScene extends Phaser.Scene {
 
   /** Полоса обугленного свитка во весь экран: над именем - кто, ниже - сами пассивки. */
   private async traitBanner(ids: readonly string[], head: string, atShow?: () => Promise<void>): Promise<void> {
-    const list = ids.map((id) => traitById(id)).filter((t) => t !== undefined);
-    noteSeen(list.map((t) => traitSeen(t.id)));
+    const found = ids.map((id) => traitById(id)).filter((t) => t !== undefined);
+    noteSeen(found.map((t) => traitSeen(t.id)));
+    // пассивки у Лича кончились (выпало две на три фазы) - полоса без новой: крупно сама фаза
+    const list: { name: string; desc: string }[] = found.length ? found : [{ name: head, desc: STR.foe.noNewTrait }];
     const D = 150, left = VIEW_MAX.left, full = VIEW_MAX.right - VIEW_MAX.left;
     const h = 44 + Math.max(1, list.length) * 48, cy = 196, top = cy - h / 2;
     this.startPlay();
     const dim = fullRect(this, 0x05020a, 0.55).setDepth(D).setAlpha(0);
     const strip = this.add.rectangle(left, cy, full, h, 0x1c0f10, 0.94).setOrigin(0, 0.5).setDepth(D).setScale(1, 0);
     const edges = [top, top + h].map((y) => this.add.rectangle(W / 2, y, full, 2, 0xb8642a).setDepth(D).setScale(0, 1));
-    const cap = txt(this, W / 2, top + 17, head, FS.body, GLOW.dim).setDepth(D + 1).setAlpha(0);
+    const cap = txt(this, W / 2, top + 17, found.length ? head : this.b.enemy.def.name, FS.body, GLOW.dim).setDepth(D + 1).setAlpha(0);
     const all: Phaser.GameObjects.GameObject[] = [dim, strip, ...edges, cap];
     this.tweens.add({ targets: dim, alpha: 0.55, duration: 180 });
     this.tweens.add({ targets: edges, scaleX: 1, duration: 260, ease: 'Cubic.easeOut' });
@@ -1931,7 +1933,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Новая фаза босса: Лич открывает еще одну пассивку из своих. */
   private async phaseBanner(ev: PhaseEvent): Promise<void> {
-    await this.traitBanner(ev.traits, `${ev.title} · ${STR.foe.newTrait}`, async () => { for (const e of ev.events) await this.playEnemyEvent(e); });
+    await this.traitBanner(ev.traits, ev.traits.length ? `${ev.title} · ${STR.foe.newTrait}` : ev.title, async () => { for (const e of ev.events) await this.playEnemyEvent(e); });
     this.updateMute();
   }
 

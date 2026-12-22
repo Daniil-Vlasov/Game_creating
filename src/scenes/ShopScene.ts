@@ -69,7 +69,7 @@ export class ShopScene extends Phaser.Scene {
       const items: Phaser.GameObjects.GameObject[] = [panel(this, x, y, 196, 204)];
       if (p && game.packOnSale(i)) {
         items.push(
-          this.packIcon(x, y - 58, p.icon),
+          this.packIcon(x, y - 64, p.icon),
           txt(this, x, y - 14, p.name, FS.body, ui.text).setWordWrapWidth(180),
           txt(this, x, y + 6, p.desc, FS.body, ui.textDim, [0.5, 0]).setWordWrapWidth(176),
           button(this, x, y + 76, 168, 28, fmt(STR.economy.packBuy, { p: game.packPrice(p) }), () => this.buyPack(i)).setEnabled(game.gold >= game.packPrice(p)),

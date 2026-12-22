@@ -11,7 +11,7 @@ import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { openReactionsOverlay } from '../ui/reactionsOverlay';
-import { fullRect, pinCorner } from '../ui/viewport';
+import { fullRect, pinCorner, vp } from '../ui/viewport';
 import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { openDeck } from '../ui/deckOverlay';
 import { gainRow, isElite, livePlace, placeFrame, placeId } from '../ui/placeView';
@@ -19,7 +19,7 @@ import { GLOW, bold, scorched } from '../ui/scorched';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 
 /** Крупные карточки развилки (правка владельца): ширина по числу путей, почти вся карточка - картинка места. */
-const FORK = { w2: 272, w3: 201, h: 310, y: 233, pic: 212, gap: 8 } as const;
+const FORK = { w2: 272, w3: 201, h: 310, y: 233, pic: 196, gap: 8 } as const;
 /** Масштаб картинки места и фигуры врага на тропе. */
 const PLACE_SCALE = 2.6, ENEMY_SCALE = 2, BOSS_SCALE = 2.3;
 /** Мир справа от места: герой дошёл — место стоит посередине экрана. */
@@ -102,6 +102,7 @@ export class WalkScene extends Phaser.Scene {
     const fork = game.needsChoice;
     if (!fork && game.choice < 0) game.choose(game.options[0]);
     this.fork = fork;
+    this.caption = null;
     this.poiX = ROUTE_CFG.segmentLength;
     this.stopX = this.poiX - (fork || game.current.type !== 'enemy' ? 112 : 84);
     const worldW = this.poiX + AFTER_PLACE;
@@ -183,6 +184,7 @@ export class WalkScene extends Phaser.Scene {
     const b = gain.box.getBounds();
     const plate = this.add.rectangle(this.poiX, top - 2, Math.max(name.width, b.width) + 22, gain.h + 28, 0x120a0e, 0.72).setOrigin(0.5, 0).setStrokeStyle(1, 0x9a7430, 0.8);
     this.children.moveBelow(plate, gain.box);
+    this.caption = { w: plate.width / 2 + 10, parts: [name, gain.box, plate] };
     this.placeZone(352 - top + 6);
   }
 
@@ -285,11 +287,15 @@ export class WalkScene extends Phaser.Scene {
   }
 
   /** Прокрутка камеры за героем (как прежний startFollow: lerp 0.15, смещение 80, границы мира, целые px). */
+  /** Подпись места: пока оно у края экрана, стоит целиком внутри, дальше - ровно над местом. */
+  private caption: { w: number; parts: (Phaser.GameObjects.Text | Phaser.GameObjects.Container | Phaser.GameObjects.Rectangle)[] } | null = null;
+
   private followHero(snap: boolean): void {
     const cam = this.cameras.main;
     const target = this.hero.x + 80 - W / 2;
     const sx = snap ? target : Phaser.Math.Linear(cam.scrollX, target, 0.15);
     cam.scrollX = Phaser.Math.Clamp(Math.floor(sx), 0, Math.max(0, this.camMaxX));
+    if (this.caption) { const x = Math.min(this.poiX, Math.floor(cam.scrollX + vp().right - this.caption.w)); for (const o of this.caption.parts) o.setX(x); }
   }
 
   /** Развилка: 2–3 крупные карточки-картинки, под картинкой имя и польза; касание карточки сразу ведет туда. */
