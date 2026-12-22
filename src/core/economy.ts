@@ -1,9 +1,9 @@
-import { ECONOMY, ELEMENTS, ELEMENT_ORDER, MARKS, MASTERY, RARITIES, REACTIONS, RUNES, SPELLS, SPELL_PACK, STR, actOf, masteryTrack, packById, runeByRank } from './data';
+import { ECONOMY, ELEMENTS, ELEMENT_ORDER, MASTERY, RARITIES, REACTIONS, RULES, RUNES, SPELLS, SPELL_PACK, STR, actOf, masteryTrack, packById, runeByRank } from './data';
 import { fmt } from './format';
 import { nextUid } from './deck';
-import { battleEndGold, buildRules } from './spells';
-import { affinityRatio, scorePhase, type ScoreCtx } from './scoring';
-import type { BattleStats, Card, ElementId, GoldLine, PackCard, PackDef, PackId, Rarity, SpellDef } from './types';
+import { battleEndGold } from './spells';
+import { affinityRatio } from './scoring';
+import type { BattleStats, Card, ElementId, GoldLine, Phase, ReactionDef, PackCard, PackDef, PackId, Rarity, SpellDef } from './types';
 
 /**
  * Экономика v0.6 (docs/systems/economy-v0.6.md): золото за победу по статистике боя, витрина бустер-паков,
@@ -52,7 +52,7 @@ export function victoryGoldLines(goldBefore: number, enemyReward: number, spells
 }
 
 /**
- * Практика (раздел 5): трек, сыгранный в бою чаще всех (при равенстве — последним), packable,
+ * Практика (раздел 5): трек, сыгранный в бою чаще всех (при равенстве — последним),
  * не меньше practiceMin раз и с уровнем < practiceCap → +1 уровень. Возвращает трек и новый уровень.
  */
 export function practiceTrack(mastery: Record<string, number>, s: BattleStats): { track: string; level: number } | undefined {
@@ -64,7 +64,7 @@ export function practiceTrack(mastery: Record<string, number>, s: BattleStats): 
     if (v > bn || (v === bn && last > bl)) { best = k; bn = v; bl = last; }
   }
   const tr = masteryTrack(best);
-  if (!tr || !tr.packable || bn < ECONOMY.mastery.practiceMin) return undefined;
+  if (!tr || bn < ECONOMY.mastery.practiceMin) return undefined;
   const lvl = masteryLevel(mastery, best);
   if (lvl >= ECONOMY.mastery.practiceCap || lvl >= MASTERY.maxLevel) return undefined;
   return { track: best, level: lvl + 1 };
@@ -79,92 +79,68 @@ export function masteryLevel(mastery: Record<string, number>, id: string): numbe
     const t = MASTERY.affinity.tracks.find((x) => x.id === id);
     return mastery[id] ?? t?.start ?? 1;
   }
-  return mastery[id] ?? masteryTrack(id)?.start ?? 1;
+  return mastery[id] ?? 1;
 }
 
 export function masteryMax(id: string): number {
   return isAffinity(id) ? MASTERY.affinity.maxLevel : MASTERY.maxLevel;
 }
 
-/** Что даёт карточка мастерства: для UI (карточка К1 — фаза, рецепт, «было → стало», печать). */
+/** Строка эффекта реакции: {v} → число уровня; с to — «12 → 15» («было → стало» словами). */
+export function reactionDesc(r: ReactionDef, phase: Phase, level = 1, to?: number): string {
+  const v = r[phase].value;
+  const at = (l: number) => v[Math.min(v.length, Math.max(1, l)) - 1];
+  const a = at(level);
+  return fmt(r[phase].desc, { v: to !== undefined && at(to) !== a ? `${a} → ${at(to)}` : a });
+}
+
+/** Что даёт карточка мастерства — для UI (К1): реакция, эффект обеих фаз «было → стало», база. */
 export interface MasteryCardInfo {
   affinity: boolean;
-  /** Название реакции (для родства — нет). */
-  reaction?: string;
-  /** id реакции (рецепт значками: reactions.json → requirement). */
-  reactionId?: string;
+  /** Трек реакции (для родства — нет). */
+  reaction?: ReactionDef;
   element?: ElementId;
-  phase?: 'atk' | 'def';
-  /** Прирост базы: Сила и Множ. (stat − was). */
-  power: number;
-  mult: number;
-  /** База реакции [Сила, Множ.] до и после — тем же подсчётом, что в бою (scorePhase). */
+  /** Эффект «было → стало» словами. */
+  atk?: string;
+  def?: string;
+  /** База реакции [Сила, Множ.] до и после. */
   was?: [number, number];
   stat?: [number, number];
   /** Родство: доля Силы в чужой фазе до и после (affinityRatio из подсчёта боя). */
   ratioFrom: number;
   ratioTo: number;
-  seal?: string;
-}
-
-/** Руны-пример для реакции: Одиночная — 1 руна, Чистая — 2 руны одной стихии, иначе k разных стихий. */
-function sampleRunes(reactionId: string): Card[] {
-  const q = REACTIONS.find((r) => r.id === reactionId)?.requirement;
-  const k = q?.type === 'distinct' ? q.count ?? 1 : 0;
-  const els: ElementId[] = k === 0 ? ['fire'] : k === 1 ? ['fire', 'fire'] : ELEMENT_ORDER.slice(0, k);
-  return els.map((element, i) => ({ uid: -1 - i, element, power: 1, rank: 1, props: [], rarity: 'common' as Rarity }));
-}
-
-/**
- * База реакции [Сила, Множ.] при уровне мастерства трека — тем же scorePhase, что считает розыгрыш в бою
- * («превью = факт»): без заклинаний, статусов и меток, только уровень мастерства (Корона/заклинания не учитываются).
- */
-function battleBase(reactionId: string, phase: 'atk' | 'def', track: string, level: number): [number, number] {
-  const ctx: ScoreCtx = {
-    phase, mastery: { [track]: level }, spells: [], rules: buildRules([]), enemy: {}, enemyShield: 0, silenced: false,
-    energyLeft: 0, cursedInHand: 0, stored: {}, rune: () => ({ growth: 0, wear: 0, cursed: false }), replayed: () => false,
-    heroHpRatio: 1, stacks: {}, marks: { element: null, count: 0 }, resist: null, markLimit: MARKS.limit, battleBooms: 0,
-    keepUsed: 0, statusSim: (snap, id, amount) => (snap[id] ?? 0) + amount,
-  };
-  const base = scorePhase(sampleRunes(reactionId), ctx).base;
-  return [base[0], base[1]];
 }
 
 export function masteryCardInfo(track: string, from: number, to: number): MasteryCardInfo {
   if (isAffinity(track)) {
     const el = MASTERY.affinity.tracks.find((x) => x.id === track)?.element;
-    if (!el) return { affinity: true, power: 0, mult: 0, ratioFrom: 0, ratioTo: 0 };
-    return { affinity: true, element: el, power: 0, mult: 0, ratioFrom: affinityRatio({ [track]: from }, el), ratioTo: affinityRatio({ [track]: to }, el) };
+    if (!el) return { affinity: true, ratioFrom: 0, ratioTo: 0 };
+    return { affinity: true, element: el, ratioFrom: affinityRatio({ [track]: from }, el), ratioTo: affinityRatio({ [track]: to }, el) };
   }
-  const tr = masteryTrack(track);
-  const re = REACTIONS.find((x) => x.id === tr?.reaction);
-  const phase = tr?.phase ?? 'atk';
-  const seal = tr?.seals.find((s) => s.level === to)?.name;
-  if (!re) return { affinity: false, phase, power: 0, mult: 0, ratioFrom: 0, ratioTo: 0, seal };
-  const was = battleBase(re.id, phase, track, from);
-  const stat = battleBase(re.id, phase, track, to);
-  return { affinity: false, reaction: re.name, reactionId: re.id, phase, power: stat[0] - was[0], mult: stat[1] - was[1], was, stat, ratioFrom: 0, ratioTo: 0, seal };
+  const r = REACTIONS.find((x) => x.id === track);
+  if (!r) return { affinity: false, ratioFrom: 0, ratioTo: 0 };
+  return {
+    affinity: false, reaction: r, atk: reactionDesc(r, 'atk', from, to), def: reactionDesc(r, 'def', from, to),
+    was: r.levels[from - 1], stat: r.levels[to - 1], ratioFrom: 0, ratioTo: 0,
+  };
 }
 
-/** Подпись трека: «Пожар · Атака» или «Родство: Огонь». */
+/** Подпись трека: «Родник» или «Родство: Огонь». */
 export function trackTitle(track: string): string {
-  const E = STR.economy;
   if (isAffinity(track)) {
     const el = MASTERY.affinity.tracks.find((x) => x.id === track)?.element;
-    return fmt(E.affinityCardTitle, { el: ELEMENTS.find((x) => x.id === el)?.name ?? track });
+    return fmt(STR.economy.affinityCardTitle, { el: ELEMENTS.find((x) => x.id === el)?.name ?? track });
   }
-  const tr = masteryTrack(track);
-  const re = REACTIONS.find((x) => x.id === tr?.reaction);
-  return fmt(E.masteryCardTitle, { reaction: re?.name ?? track, phase: tr?.phase === 'def' ? E.masteryPhaseDef : E.masteryPhaseAtk });
+  return REACTIONS.find((x) => x.id === track)?.name ?? track;
 }
 
 /**
- * Случайный packable-трек мастерства ниже maxLevel для исходов событий (minigames-v0.6.md §1.3):
+ * Случайный трек реакции мастерства ниже maxLevel для исходов событий (minigames-v0.6.md §1.3):
  * трек, сыгранный в этом забеге, — с весом economy.mastery.playedWeight. null — все треки на пределе.
  */
 export function randomMasteryTrack(h: EconHero, rnd: Rnd): string | null {
   const cands = MASTERY.tracks
-    .filter((t) => t.packable && masteryLevel(h.mastery, t.id) < MASTERY.maxLevel)
+    .filter((t) => masteryLevel(h.mastery, t.id) < MASTERY.maxLevel)
     .map((t) => ({ id: t.id, w: (h.runTrackPlays.get(t.id) ?? 0) > 0 ? ECONOMY.mastery.playedWeight : 1 }));
   return pickWeighted(cands, (x) => x.w, rnd)?.id ?? null;
 }
@@ -172,7 +148,7 @@ export function randomMasteryTrack(h: EconHero, rnd: Rnd): string | null {
 function masteryCandidates(h: EconHero): { id: string; w: number }[] {
   const out: { id: string; w: number }[] = [];
   for (const t of MASTERY.tracks) {
-    if (!t.packable || masteryLevel(h.mastery, t.id) >= MASTERY.maxLevel) continue;
+    if (masteryLevel(h.mastery, t.id) >= MASTERY.maxLevel) continue;
     const played = (h.runTrackPlays.get(t.id) ?? 0) > 0;
     out.push({ id: t.id, w: MASTERY.pack.trackWeight * (played ? ECONOMY.mastery.playedWeight : 1) });
   }
@@ -258,39 +234,13 @@ export function openPackCards(h: EconHero, pack: PackDef, rnd: Rnd): PackCard[] 
   return Array.from({ length: pack.show }, () => ({ kind: 'rune' as const, card: makePackRune(pack, rnd) }));
 }
 
-const ELEMENTS_EQ: ElementId[] = ['fire', 'air', 'earth', 'water'];
-
-/** Руна из пака (раздел 4.3, runeProperties.json → _packRarity, числа — economy.json → packs.rune.rarityRules). */
+/** Руна из пака: стихия — поровну, ранг и редкость — по весам, редкость = прибавка к Силе (economy.json → packs.rune.rarityPower). */
 export function makePackRune(pack: PackDef, rnd: Rnd): Card {
-  const rr = pack.rarityRules!;
-  const element = ELEMENTS_EQ[Math.min(ELEMENTS_EQ.length - 1, Math.floor(rnd() * ELEMENTS_EQ.length))];
+  const element = ELEMENT_ORDER[Math.min(ELEMENT_ORDER.length - 1, Math.floor(rnd() * ELEMENT_ORDER.length))];
   const rw = pack.rankWeights ?? RUNES.map(() => 1);
-  let rank = (pickWeighted([...rw.keys()], (i) => rw[i], rnd) ?? 0) + 1;
+  const base = runeByRank((pickWeighted([...rw.keys()], (i) => rw[i], rnd) ?? 0) + 1);
   const rws = pack.rarityWeights ?? ({ common: 1 } as Record<Rarity, number>);
   const rarity = (pickWeighted(Object.keys(rws) as Rarity[], (k) => rws[k], rnd) ?? 'common') as Rarity;
-  const extra: string[] = [];
-  if (rarity === 'uncommon') {
-    if (rnd() < rr.sparkChance) extra.push(rr.sparkProp);
-    else rank = Math.min(rr.maxRank, rank + 1);
-  }
-  const base = runeByRank(rank);
-  const props = [base.prop];
-  const rankProps = RUNES.map((r) => r.prop).filter((p) => !rr.excludeProps.includes(p));
-  const randomRankProp = (): string | null => {
-    const pool = rankProps.filter((p) => !props.includes(p) && !extra.includes(p));
-    return pool.length ? pool[Math.floor(rnd() * pool.length)] : null;
-  };
-  const rareProp = (): string | null => (rnd() < rr.wardChance && !extra.includes(rr.wardProp) ? rr.wardProp : randomRankProp());
-  if (rarity === 'rare') { const p = rareProp(); if (p) extra.push(p); }
-  if (rarity === 'epic') {
-    for (let i = 0; i < 2; i++) { const p = rareProp(); if (p) extra.push(p); }
-  }
-  if (rarity === 'legendary') {
-    const first = rnd() < rr.twinChance ? rr.twinProp : rareProp();
-    if (first) extra.push(first);
-    const second = rareProp();
-    if (second) extra.push(second);
-  }
-  if (rarity === 'cursed') extra.push(rr.cursedProp);
-  return { uid: nextUid(), element, power: base.power, rank: base.rank, props: [...props, ...extra], rarity };
+  const power = Math.min(RULES.maxRunePower, base.power + (pack.rarityPower?.[rarity] ?? 0));
+  return { uid: nextUid(), element, power, rank: base.rank, rarity };
 }

@@ -5,52 +5,44 @@ export type Phase = 'atk' | 'def';
 export type Target = 'atk' | 'def' | 'both';
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'cursed';
 
-/** Руна колоды забега. rank — неизменный ранг (имя, цена, свойство), power — Сила (меняется улучшениями). */
+/** Руна колоды забега: стихия, Сила и цена (по рангу). rank — неизменный ранг (имя, цена), power — Сила (меняется улучшениями). */
 export interface Card {
   uid: number;
   element: ElementId;
   power: number;
   rank: number;
-  /** props[0] — свойство ранга, props[1..] — из паков. */
-  props: string[];
   rarity?: Rarity;
   /** Сколько раз руна закалена у костра за забег (насечки 1..3 на виде; Сила уже прибавлена в power). */
   tempered?: number;
 }
 
-// ---------------------------------------------------------------- реакции, статусы, свойства, мастерство
+// ---------------------------------------------------------------- реакции (v0.10.0), статусы, мастерство
 
-/** Эффект реакции/печати/детонации (cards-v2-spec.md, раздел 5). Параметры зависят от type. */
-export interface ReactionEffect {
-  type: string;
-  elements?: ElementId[];
-  element?: ElementId;
-  ratio?: number;
-  turns?: number;
-  count?: number;
-  value?: number;
-  perRune?: number;
-  hits?: number;
-  cut?: number;
-  status?: string;
-  fromStatus?: string;
-  id?: string;
-  ifEnemy?: string;
-  unlessEnemy?: string;
-}
+/** Что делает эффект реакции (reactions.json → _effects). */
+export type FxType =
+  | 'none' | 'total' | 'power' | 'dodge' | 'burn' | 'burnGuard' | 'double' | 'nextAtk'
+  | 'bolt' | 'weaken' | 'shield' | 'carry' | 'leech' | 'heal';
 
 export interface ReactionPhaseDef {
-  name: string;
+  type: FxType;
+  /** Число эффекта на уровнях мастерства 1..5. */
+  value: number[];
+  /** leech: доля удара, %. */
+  ratio?: number;
+  /** Строка справочника: {v} — число. */
   desc: string;
-  effects: ReactionEffect[];
+  /** Строка в бою: {v} — число, {n} — посчитанный итог, {t} — ходов Горения. */
+  live: string;
 }
 
 export interface ReactionDef {
   id: string;
   name: string;
   icon: string;
-  requirement: { type: string; element?: ElementId; a?: ElementId; b?: ElementId; count?: number };
-  levels: { atk: [number, number][]; def: [number, number][] };
+  kind: 'none' | 'pure' | 'pair' | 'all';
+  pair?: [ElementId, ElementId];
+  /** База [Сила, Множ.] на уровнях 1..5. */
+  levels: [number, number][];
   atk: ReactionPhaseDef;
   def: ReactionPhaseDef;
 }
@@ -64,11 +56,10 @@ export interface StatusDef {
   maxStack: number;
   decay: string;
   desc: string;
-  decayFactor?: number;
+  /** Горение: сколько ходов держится одно наложение. */
+  turns?: number;
   healCut?: number;
   mult?: number;
-  immuneTurns?: number;
-  cut?: number;
 }
 
 export interface TraitDef {
@@ -79,76 +70,15 @@ export interface TraitDef {
   /** Ослабление статуса: при наложении amount = floor(amount × mult), не ниже 1 (Пепельный: burn 0.5). */
   statusMult?: Record<string, number>;
   desc: string;
-  /** v0.8: лечение врага меняет число меток (slimy: −2). */
-  marksOnHeal?: number;
-  /** v0.8: лимит меток на враге вместо marks.json → limit (feral: 3). */
-  markLimit?: number;
-  /** v0.8: в Тиках метки −N (fading). */
-  markDecay?: number;
+  /** Лечение врага снимает с него этот статус (slimy: burn). */
+  healClears?: string;
 }
 
-// ---------------------------------------------------------------- метки и взрывы v0.8 (docs/design/marks-v0.8.md)
+/** Сменный резист (enemies.json → resist): руны этой стихии дают powerMult Силы, реакцию дают как обычно. */
+export interface ResistDef { every: number; powerMult: number }
 
-export type MarkId = 'heat' | 'draft' | 'dust' | 'damp';
-export type ExplosionId = 'steam' | 'magma' | 'flare' | 'storm' | 'sandwall' | 'spring';
-
-export interface MarkDef { id: MarkId; element: ElementId; name: string; icon: string; desc: string }
-
-export type ExplosionEffect =
-  | { type: 'phasePower'; perMark: number }
-  | { type: 'status'; status: 'burn' | 'vuln'; perMark: number; round?: 'ceil' | 'floor' }
-  | { type: 'stunScaled'; perMark: number; minMult: number }
-  | { type: 'frozenShield'; perMark: number }
-  | { type: 'heal'; perMark: number };
-
-export interface ExplosionDef { id: ExplosionId; pair: [ElementId, ElementId]; name: string; icon: string; effect: ExplosionEffect; desc: string }
-
-/** Метки на враге: одна стихия, count 0..limit. */
-export interface MarksState { element: ElementId | null; count: number }
-
-/** Сменный резист (enemies.json → resist). */
-export interface ResistDef { every: number; powerMult: number; blocksMarks: boolean }
-
-export interface RunePropertyDef {
-  id: string;
-  name: string;
-  short?: string;
-  source: 'rank' | 'pack';
-  rank?: number;
-  rarity?: Rarity;
-  when: string;
-  icon: string;
-  desc: string;
-  perTurn?: number;
-  max?: number;
-  draw?: number;
-  wear?: number;
-  mult?: number;
-  minRunes?: number;
-  power?: number;
-  levels?: number;
-  energy?: number;
-  powerMult?: number;
-  cost?: number;
-  penalty?: { type: string; value: number };
-}
-
-export interface MasterySeal {
-  level: number;
-  name: string;
-  desc: string;
-  set?: Record<string, number | string[]>;
-  add?: ReactionEffect[];
-}
-
-export interface MasteryTrack {
-  id: string;
-  reaction: string;
-  phase: Phase;
-  start: number;
-  packable: boolean;
-  seals: MasterySeal[];
-}
+/** Трек мастерства: id = id реакции, растит обе фазы. */
+export interface MasteryTrack { id: string }
 
 // ---------------------------------------------------------------- заклинания v2 (spells-v2.md)
 
@@ -164,7 +94,7 @@ export interface ArchetypeDef {
 
 export type SpellHook =
   | 'passive' | 'onBattleStart' | 'onTurnStart' | 'onReforge' | 'onEnergySpent' | 'onReaction' | 'onRunePlayed'
-  | 'onScore' | 'onStatusApplied' | 'onEnemyHit' | 'onThorns' | 'onBurnTick' | 'onEnemyTurnEnd'
+  | 'onScore' | 'onStatusApplied' | 'onEnemyHit' | 'onEnemyMiss' | 'onThorns' | 'onBurnTick' | 'onEnemyTurnEnd'
   | 'onPhaseEnd' | 'onTurnEnd' | 'onBattleEnd';
 
 export interface SpellCond {
@@ -172,7 +102,10 @@ export interface SpellCond {
   runes?: { min?: number; max?: number };
   enemyAny?: string[];
   enemyLacks?: string[];
-  echoPlay?: boolean;
+  /** Реакция фазы та же, что в прошлой фазе («Без реакции» не считается). */
+  sameReaction?: boolean;
+  /** Каждый n-й розыгрыш реакции id за бой. */
+  everyPlay?: { id: string; n: number };
   status?: string;
   blocked?: { min: number };
   win?: boolean;
@@ -184,10 +117,6 @@ export interface SpellCond {
   /** v0.7: стихия первой / последней руны фазы. */
   first?: string;
   last?: string;
-  /** v0.8: в фазе был взрыв (any) или взрыв одного из id. */
-  exploded?: 'any' | string[];
-  /** v0.8: на враге ≥ min меток (с element — только этой стихии). */
-  marks?: { element?: ElementId; min: number };
 }
 
 /** Действие правила (раздел 4.3–4.4): параметры зависят от type. */
@@ -207,20 +136,16 @@ export interface SpellAction {
   count?: number;
   minusPer?: string;
   param?: string;
-  prop?: string;
+  /** Реакция (pairMult, pairMin). */
   id?: string;
+  /** Только в этой фазе (pairMult, pairMin). */
+  phase?: Phase;
   delta?: number;
   /** v0.7 (jokers-v0.7.md): шаг растущего mulMult, вторая стихия elementAlias и т.п. */
   step?: number;
   also?: string;
   to?: string;
   slot?: number;
-  /** v0.8: стихия (marksPerRune, keepMarks, selfExplode). */
-  element?: ElementId;
-  /** v0.8: взрыв selfExplode. */
-  explosion?: string;
-  /** v0.8: keepMarks — не больше раз за ход. */
-  perTurn?: number;
 }
 
 export interface SpellRule {
@@ -371,18 +296,6 @@ export interface EventDef {
 
 export type PackId = 'spell' | 'spellRare' | 'mastery' | 'rune';
 
-export interface RunePackRules {
-  sparkChance: number;
-  sparkProp: string;
-  maxRank: number;
-  wardChance: number;
-  wardProp: string;
-  twinChance: number;
-  twinProp: string;
-  cursedProp: string;
-  excludeProps: string[];
-}
-
 export interface PackDef {
   id: PackId;
   name: string;
@@ -396,7 +309,8 @@ export interface PackDef {
   guarantee?: Rarity[];
   rarityWeights?: Record<Rarity, number>;
   rankWeights?: number[];
-  rarityRules?: RunePackRules;
+  /** Пак рун: прибавка к Силе по редкости. */
+  rarityPower?: Partial<Record<Rarity, number>>;
 }
 
 export type PackCard =
@@ -442,7 +356,7 @@ export interface BattleStats {
   enemyMaxHp: number;
   distinctReactions: number;
   trackPlays: Map<string, number>;
-  /** «реакция.фаза» → порядковый номер последнего розыгрыша (равенство в Практике). */
+  /** Реакция → порядковый номер последнего розыгрыша (равенство в Практике). */
   trackLast?: Map<string, number>;
 }
 

@@ -6,18 +6,18 @@
     { "id": "earth", "name": "Земля",  "affinity": "defense", "color": "#a07a3a", "icon": "rock"  },
     { "id": "water", "name": "Вода",   "affinity": "defense", "color": "#3a7ad0", "icon": "drop"  }
   ],
-  "_runes": "rank — неизменный ранг (имя, цена, свойство). power — стартовая Сила (= rank); улучшения меняют только power, не цену и не свойство. cost — цена в энергии. prop — id свойства ранга из runeProperties.json.",
+  "_runes": "rank — неизменный ранг (имя, цена). power — стартовая Сила (= rank); улучшения меняют только power, не цену. cost — цена в энергии.",
   "runes": [
-    { "power": 1,  "rank": 1,  "name": "Зерно",  "cost": 0, "prop": "growth"  },
-    { "power": 2,  "rank": 2,  "name": "Росток", "cost": 1, "prop": "sprout"  },
-    { "power": 3,  "rank": 3,  "name": "Тропа",  "cost": 1, "prop": "wanderer" },
-    { "power": 4,  "rank": 4,  "name": "Очаг",   "cost": 1, "prop": "smolder" },
-    { "power": 5,  "rank": 5,  "name": "Страж",  "cost": 2, "prop": "stone"   },
-    { "power": 6,  "rank": 6,  "name": "Клятва", "cost": 3, "prop": "vow"     },
-    { "power": 7,  "rank": 7,  "name": "Знамя",  "cost": 3, "prop": "rally"   },
-    { "power": 8,  "rank": 8,  "name": "Корона", "cost": 4, "prop": "crown"   },
-    { "power": 9,  "rank": 9,  "name": "Звезда", "cost": 4, "prop": "echo"    },
-    { "power": 10, "rank": 10, "name": "Исток",  "cost": 5, "prop": "source"  }
+    { "power": 1,  "rank": 1,  "name": "Зерно",  "cost": 0 },
+    { "power": 2,  "rank": 2,  "name": "Росток", "cost": 1 },
+    { "power": 3,  "rank": 3,  "name": "Тропа",  "cost": 1 },
+    { "power": 4,  "rank": 4,  "name": "Очаг",   "cost": 1 },
+    { "power": 5,  "rank": 5,  "name": "Страж",  "cost": 2 },
+    { "power": 6,  "rank": 6,  "name": "Клятва", "cost": 3 },
+    { "power": 7,  "rank": 7,  "name": "Знамя",  "cost": 3 },
+    { "power": 8,  "rank": 8,  "name": "Корона", "cost": 4 },
+    { "power": 9,  "rank": 9,  "name": "Звезда", "cost": 4 },
+    { "power": 10, "rank": 10, "name": "Исток",  "cost": 5 }
   ],
   "rules": {
     "handSize": 8,
@@ -45,7 +45,7 @@
     "foreignRatio": 0.5
   },
   "reforge": {
-    "_doc": "Переплавка заменяет старые сбросы. Только в фазе Атаки до её подтверждения/пропуска, не чаще perTurn раз за ход: выбрать 1..maxRunes рун руки → они уходят в сброс, добирается столько же. Цена — cost энергии; первые freePerBattle переплавок за бой бесплатны. Прибавка Роста и износ Тлеющей у переплавленных рун сбрасываются.",
+    "_doc": "Переплавка заменяет старые сбросы. Только в фазе Атаки до её подтверждения/пропуска, не чаще perTurn раз за ход: выбрать 1..maxRunes рун руки → они уходят в сброс, добирается столько же. Цена — cost энергии; первые freePerBattle переплавок за бой бесплатны.",
     "name": "Переплавка",
     "perTurn": 1,
     "maxRunes": 3,

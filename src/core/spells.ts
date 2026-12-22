@@ -1,5 +1,5 @@
 import { PHASES, RULES } from './data';
-import type { ElementId, MarksState, Phase, SpellAction, SpellCond, SpellDef, SpellHook, SpellRule } from './types';
+import type { ElementId, Phase, SpellAction, SpellCond, SpellDef, SpellHook, SpellRule } from './types';
 
 /**
  * Движок правил заклинаний v2 (docs/systems/spells-v2.md): общие для боя, превью и симулятора части —
@@ -7,99 +7,62 @@ import type { ElementId, MarksState, Phase, SpellAction, SpellCond, SpellDef, Sp
  * Исполнение действий с побочными эффектами — в core/battle.ts, подсчётные (`onScore`, `onReaction`) — в core/scoring.ts.
  */
 
+/** Источник усиления пары — для попапа над иконкой заклинания. */
+export interface ModSrc { slot: number; spell: SpellDef }
+
+/** Правило заклинания для эффекта реакции: pairMult — умножает число, pairMin — поднимает его до value. */
+export interface PairMod { id: string; phase?: Phase; kind: 'mult' | 'min'; value: number; src: ModSrc }
+
 /** Пассивные правила, собранные из заклинаний (раздел 4.4). */
 export interface BattleRules {
   /** statusBonus: каждое наложение статуса героем — amount += value. */
   statusBonus: Record<string, number>;
-  /** statusParam stun.immuneTurns — берётся меньшее (null — как в statuses.json). */
-  stunImmuneTurns: number | null;
-  /** statusParam burn.decayFactor — берётся большее. */
-  burnDecayFactor: number | null;
-  /** propParam: prop → param → value. */
-  propParam: Record<string, Record<string, number>>;
+  /** burnTurns: каждое Горение держится на N ходов дольше. */
+  burnTurns: number;
+  /** burnForever: Горение не гаснет (Факел безумца). */
+  burnForever: boolean;
   /** thornsBurn весь бой (Пепельная кольчуга). */
   thornsBurn: boolean;
   /** Вклад проклятой руны = floor(Сила × value); 0 — как обычно (Сила 0). */
   cursedPowerRatio: number;
   /** Сумма handSize.delta. */
   handSizeDelta: number;
-  /** elementAlias: основная стихия → дополнительные (Двуликий камень). */
-  elementAlias: Partial<Record<ElementId, ElementId[]>>;
-  /** reactionStep: ступени реакции вверх (Призма). */
-  reactionStep: number;
+  /** thirdPair: третья стихия даёт реакцию со второй (Призма). */
+  thirdPair: ModSrc | null;
   /** Сумма maxRunes.delta (Шестипалая перчатка). */
   maxRunesDelta: number;
   /** affinityAll: все руны с полной Силой в обеих фазах (Плащ странника). */
   affinityAll: boolean;
   /** energyCarry atk → def: остаток энергии Атаки уходит в Защиту (Мельничный жёрнов). */
   energyCarry: boolean;
-  /** v0.8: модификаторы меток и взрывов (marks-v0.8.md разд. 5, jokers-v0.8.md разд. 2.2). */
-  marks: MarkMods;
-}
-
-/** Источник модификатора — для попапа над иконкой заклинания. */
-export interface ModSrc { slot: number; spell: SpellDef }
-
-export interface MarkMods {
-  /** explosionMult: id | 'any' → произведение. */
-  explosionMult: Record<string, { value: number; src: ModSrc[] }>;
-  /** keepMarks: стихия | 'all' → perTurn (максимум). */
-  keepMarks: Partial<Record<ElementId | 'all', { perTurn: number; src: ModSrc }>>;
-  /** marksPerRune: стихия | 'all' → N (максимум). */
-  marksPerRune: Partial<Record<ElementId | 'all', { value: number; src: ModSrc }>>;
-  /** markLimit: +N (сумма). */
-  markLimit: number;
-  /** selfExplode: первый слева. */
-  selfExplode: { element: ElementId | null; explosion: string; src: ModSrc } | null;
+  /** Усиления эффектов реакций, слева направо. Шанс Тумана (dodge) они не меняют — решение владельца. */
+  pairMods: PairMod[];
 }
 
 export function buildRules(spells: readonly SpellDef[]): BattleRules {
   const r: BattleRules = {
-    statusBonus: {}, stunImmuneTurns: null, burnDecayFactor: null, propParam: {},
-    thornsBurn: false, cursedPowerRatio: 0, handSizeDelta: 0,
-    elementAlias: {}, reactionStep: 0, maxRunesDelta: 0, affinityAll: false, energyCarry: false,
-    marks: { explosionMult: {}, keepMarks: {}, marksPerRune: {}, markLimit: 0, selfExplode: null },
+    statusBonus: {}, burnTurns: 0, burnForever: false, thornsBurn: false, cursedPowerRatio: 0, handSizeDelta: 0,
+    thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, pairMods: [],
   };
   for (const ref of rulesFor(spells, 'passive')) {
     const src: ModSrc = { slot: ref.slot, spell: ref.spell };
-    const m = r.marks;
     for (const a of ref.rule.do) {
       switch (a.type) {
-        case 'explosionMult': {
-          const key = a.id ?? 'any';
-          const cur = (m.explosionMult[key] ??= { value: 1, src: [] });
-          cur.value *= a.value ?? 1;
-          cur.src.push(src);
+        case 'pairMult':
+        case 'pairMin':
+          if (a.id) r.pairMods.push({ id: a.id, phase: a.phase, kind: a.type === 'pairMult' ? 'mult' : 'min', value: a.value ?? 1, src });
           break;
-        }
-        case 'keepMarks': {
-          const key = a.element ?? 'all';
-          const cur = m.keepMarks[key];
-          const perTurn = a.perTurn ?? Infinity;
-          if (!cur || perTurn > cur.perTurn) m.keepMarks[key] = { perTurn, src };
-          break;
-        }
-        case 'marksPerRune': {
-          const key = a.element ?? 'all';
-          const cur = m.marksPerRune[key];
-          if (!cur || (a.value ?? 1) > cur.value) m.marksPerRune[key] = { value: a.value ?? 1, src };
-          break;
-        }
-        case 'markLimit':
-          m.markLimit += a.value ?? 0;
-          break;
-        case 'selfExplode':
-          if (!m.selfExplode && a.explosion) m.selfExplode = { element: a.element ?? null, explosion: a.explosion, src };
+        case 'thirdPair':
+          r.thirdPair ??= src;
           break;
         case 'statusBonus':
           if (a.status) r.statusBonus[a.status] = (r.statusBonus[a.status] ?? 0) + (a.amount ?? a.value ?? 0);
           break;
-        case 'statusParam':
-          if (a.status === 'stun' && a.param === 'immuneTurns') r.stunImmuneTurns = Math.min(r.stunImmuneTurns ?? Infinity, a.value ?? 0);
-          if (a.status === 'burn' && a.param === 'decayFactor') r.burnDecayFactor = Math.max(r.burnDecayFactor ?? 0, a.value ?? 0);
+        case 'burnTurns':
+          r.burnTurns += a.value ?? 0;
           break;
-        case 'propParam':
-          if (a.prop && a.param) (r.propParam[a.prop] ??= {})[a.param] = a.value ?? 0;
+        case 'burnForever':
+          r.burnForever = true;
           break;
         case 'thornsBurn':
           r.thornsBurn = true;
@@ -109,15 +72,6 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
           break;
         case 'handSize':
           r.handSizeDelta += a.delta ?? 0;
-          break;
-        case 'elementAlias':
-          if (a.from && a.also) {
-            const list = (r.elementAlias[a.from as ElementId] ??= []);
-            if (!list.includes(a.also as ElementId)) list.push(a.also as ElementId);
-          }
-          break;
-        case 'reactionStep':
-          r.reactionStep += a.value ?? 0;
           break;
         case 'maxRunes':
           r.maxRunesDelta += a.delta ?? 0;
@@ -144,29 +98,17 @@ export function maxRunesOf(rules: BattleRules): number {
   return Math.max(PHASES.minRunes, PHASES.maxRunes + rules.maxRunesDelta);
 }
 
-/** Стихии руны с учётом elementAlias: основная + дополнительные. */
-export function elementsOf(el: ElementId, rules: BattleRules): ElementId[] {
-  const also = rules.elementAlias[el];
-  return also ? [el, ...also.filter((x) => x !== el)] : [el];
-}
-
-/** Стихийный контекст фазы (jokers-v0.7.md, разд. 1): счётчики с Двойником (2) и elementAlias, крайние руны. */
+/** Стихийный контекст фазы (условия elem / elemMin / first / last, per: "elem.<id>"). */
 export interface ElemCtx {
   elems: Record<string, number>;
-  firstElems: string[];
-  lastElems: string[];
+  firstElem?: ElementId;
+  lastElem?: ElementId;
 }
 
-export function elemCtx(runes: readonly { element: ElementId; twin: boolean }[], rules: BattleRules): ElemCtx {
+export function elemCtx(els: readonly ElementId[]): ElemCtx {
   const elems: Record<string, number> = { fire: 0, air: 0, earth: 0, water: 0 };
-  for (const r of runes) for (const el of elementsOf(r.element, rules)) elems[el] += r.twin ? 2 : 1;
-  const first = runes[0];
-  const last = runes[runes.length - 1];
-  return {
-    elems,
-    firstElems: first ? elementsOf(first.element, rules) : [],
-    lastElems: last ? elementsOf(last.element, rules) : [],
-  };
+  for (const el of els) elems[el]++;
+  return { elems, firstElem: els[0], lastElem: els[els.length - 1] };
 }
 
 /** Правило конкретного заклинания в ряду. key — для лимитов и защиты от рекурсии. */
@@ -199,43 +141,37 @@ export function rulesFor(spells: readonly SpellDef[], hook: SpellHook, phase?: P
 
 /** Контекст условий. enemy — статусы врага (снимок или текущие — решает вызывающий). */
 export interface CondCtx {
-  reaction?: string | null;
+  /** id реакций фазы: главная, затем вторая пара от Призмы. */
+  reactions?: readonly string[];
   runes?: number;
   enemy?: Record<string, number>;
-  echoPlay?: boolean;
+  sameReaction?: boolean;
+  /** Сколько раз каждая реакция сыграна за бой, включая эту фазу. */
+  plays?: ReadonlyMap<string, number>;
   status?: string;
   blocked?: number;
   win?: boolean;
   heroHpRatio?: number;
   /** Стихийный контекст фазы (elem / elemMin / first / last). */
   elems?: Record<string, number>;
-  firstElems?: string[];
-  lastElems?: string[];
-  /** v0.8: id взрывов фазы (вне фазы — undefined → условие exploded ложно). */
-  booms?: string[];
-  /** v0.8: метки врага после рун фазы. */
-  marks?: MarksState;
+  firstElem?: string;
+  lastElem?: string;
 }
 
 export function condOk(c: SpellCond | undefined, ctx: CondCtx): boolean {
   if (!c) return true;
-  if (c.exploded !== undefined) {
-    const b = ctx.booms ?? [];
-    if (c.exploded === 'any' ? b.length === 0 : !b.some((id) => c.exploded!.includes(id))) return false;
-  }
-  if (c.marks !== undefined) {
-    const m = ctx.marks;
-    if (!m || m.count < c.marks.min) return false;
-    if (c.marks.element && m.element !== c.marks.element) return false;
-  }
   if (c.elem !== undefined) {
     const need = Array.isArray(c.elem) ? c.elem : [c.elem];
     const min = c.elemMin ?? 1;
     if (need.some((el) => (ctx.elems?.[el] ?? 0) < min)) return false;
   }
-  if (c.first !== undefined && !(ctx.firstElems ?? []).includes(c.first)) return false;
-  if (c.last !== undefined && !(ctx.lastElems ?? []).includes(c.last)) return false;
-  if (c.reaction && (!ctx.reaction || !c.reaction.includes(ctx.reaction))) return false;
+  if (c.first !== undefined && ctx.firstElem !== c.first) return false;
+  if (c.last !== undefined && ctx.lastElem !== c.last) return false;
+  if (c.reaction && !(ctx.reactions ?? []).some((id) => c.reaction!.includes(id))) return false;
+  if (c.everyPlay) {
+    const n = ctx.plays?.get(c.everyPlay.id) ?? 0;
+    if (n === 0 || n % c.everyPlay.n !== 0) return false;
+  }
   if (c.runes) {
     const n = ctx.runes ?? 0;
     if (c.runes.min !== undefined && n < c.runes.min) return false;
@@ -244,7 +180,7 @@ export function condOk(c: SpellCond | undefined, ctx: CondCtx): boolean {
   const en = ctx.enemy ?? {};
   if (c.enemyAny && !c.enemyAny.some((s) => (en[s] ?? 0) > 0)) return false;
   if (c.enemyLacks && c.enemyLacks.some((s) => (en[s] ?? 0) > 0)) return false;
-  if (c.echoPlay !== undefined && !!ctx.echoPlay !== c.echoPlay) return false;
+  if (c.sameReaction !== undefined && !!ctx.sameReaction !== c.sameReaction) return false;
   if (c.status !== undefined && ctx.status !== c.status) return false;
   if (c.blocked && (ctx.blocked ?? 0) < c.blocked.min) return false;
   if (c.win !== undefined && ctx.win !== c.win) return false;
@@ -266,12 +202,10 @@ export interface PerCtx {
   spellCount?: number;
   /** Стек этого заклинания за бой (per: "stacks"). */
   stacks?: number;
-  /** v0.8: взрывы фазы {id, marks = N}. */
-  booms?: { id: string; marks: number }[];
-  /** v0.8: метки врага после рун фазы. */
-  marks?: MarksState;
-  /** v0.8: взрывов за бой, включая эту фазу. */
-  battleBooms?: number;
+  /** Пар стихий, сработавших в фазе. */
+  pairs?: number;
+  /** Пар стихий за бой, включая эту фазу. */
+  battlePairs?: number;
 }
 
 /** Сырой счётчик per (без div/value/max). */
@@ -285,13 +219,8 @@ export function perCount(per: string, ctx: PerCtx): number {
   if (per === 'emptySlots') return Math.max(0, RULES.maxSpellSlots - (ctx.spellCount ?? 0));
   if (per.startsWith('enemy.')) return ctx.enemy?.[per.slice(6)] ?? 0;
   if (per.startsWith('elem.')) return ctx.elems?.[per.slice(5)] ?? 0;
-  if (per === 'explosions') return ctx.booms?.length ?? 0;
-  if (per === 'battleExplosions') return ctx.battleBooms ?? 0;
-  if (per.startsWith('boomMarks.')) {
-    const id = per.slice(10);
-    return (ctx.booms ?? []).filter((b) => id === 'any' || b.id === id).reduce((s, b) => s + b.marks, 0);
-  }
-  if (per.startsWith('marks.')) return ctx.marks && ctx.marks.element === per.slice(6) ? ctx.marks.count : 0;
+  if (per === 'pairs') return ctx.pairs ?? 0;
+  if (per === 'battlePairs') return ctx.battlePairs ?? 0;
   return 0;
 }
 

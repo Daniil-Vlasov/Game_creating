@@ -8,10 +8,10 @@ export function nextUid(): number {
   return uidCounter++;
 }
 
-/** Стартовая колода: по одной руне каждого ранга для каждой стихии (40 рун); rank = power, props = [свойство ранга]. */
+/** Стартовая колода: по одной руне каждого ранга для каждой стихии (40 рун); rank = power. */
 export function createDeck(): Card[] {
   const deck: Card[] = [];
-  for (const el of ELEMENTS) for (const r of RUNES) deck.push({ uid: uidCounter++, element: el.id, power: r.power, rank: r.rank, props: [r.prop] });
+  for (const el of ELEMENTS) for (const r of RUNES) deck.push({ uid: uidCounter++, element: el.id, power: r.power, rank: r.rank });
   return deck;
 }
 

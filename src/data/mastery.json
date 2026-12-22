@@ -1,265 +1,34 @@
 {
-  "_doc": "Мастерство v0.7 (GD-1). Трек = реакция × фаза (atk/def): 5 реакций × 2 = 10 треков; lone (Одиночная) в паки не попадает (packable false) — её уровень поднимает только Венец, поэтому в паках 8 треков + 4 трека родства. Уровень 1..maxLevel, база реакции на уровне — reactions.json → levels. Печать открывается, когда уровень РОЗЫГРЫША (мастерство + Венец) ≥ seal.level; печать ур.5 действует вместе с печатью ур.3 (set ур.5 перекрывает ур.3). Печати не добавляют новых эффектов — они усиливают единственный эффект реакции. Спецификация — docs/design/cards-v2-spec.md, разделы 3.0 и 7.",
-  "_seals": "set — переопределение параметра базового эффекта этой фазы реакции: ключ «тип.параметр» (например runePowerMult.value). add — дополнительные эффекты (словарь reactions.json). Эхо удваивает и печати (множители 1 + 2 × (v − 1)).",
+  "_doc": "Мастерство v0.10.0: один трек на реакцию (ключ = id реакции), растит обе фазы — базу (reactions.json → levels) и эффект (atk/def.value). «Без реакции» не прокачивается. Пак мастерства: +1 уровень выбранного трека до maxLevel.",
   "maxLevel": 5,
-  "perLevel": "Числа — в reactions.json → levels: Одиночная +3/+1, остальные +5/+1 Силы/Множ. за уровень",
   "tracks": [
     {
-      "id": "lone.atk",
-      "reaction": "lone",
-      "phase": "atk",
-      "start": 1,
-      "packable": false,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Сосредоточение",
-          "desc": "Сила руны ×4",
-          "set": {
-            "runePowerMult.value": 4
-          }
-        },
-        {
-          "level": 5,
-          "name": "Точный удар",
-          "desc": "Сила руны ×5",
-          "set": {
-            "runePowerMult.value": 5
-          }
-        }
-      ]
+      "id": "pure"
     },
     {
-      "id": "lone.def",
-      "reaction": "lone",
-      "phase": "def",
-      "start": 1,
-      "packable": false,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Стойка",
-          "desc": "Сила руны ×4",
-          "set": {
-            "runePowerMult.value": 4
-          }
-        },
-        {
-          "level": 5,
-          "name": "Непоколебимость",
-          "desc": "Сила руны ×5",
-          "set": {
-            "runePowerMult.value": 5
-          }
-        }
-      ]
+      "id": "steam"
     },
     {
-      "id": "duo.atk",
-      "reaction": "duo",
-      "phase": "atk",
-      "start": 1,
-      "packable": true,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Обломки",
-          "desc": "Половина снесённого Щита — в урон",
-          "add": [
-            {
-              "type": "breakBonus",
-              "ratio": 0.5
-            }
-          ]
-        },
-        {
-          "level": 5,
-          "name": "Таран",
-          "desc": "Весь снесённый Щит — в урон",
-          "set": {
-            "breakBonus.ratio": 1
-          }
-        }
-      ]
+      "id": "magma"
     },
     {
-      "id": "duo.def",
-      "reaction": "duo",
-      "phase": "def",
-      "start": 1,
-      "packable": true,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Монолит",
-          "desc": "¾ Щита перейдёт на след. ход",
-          "set": {
-            "carryShield.ratio": 0.75
-          }
-        },
-        {
-          "level": 5,
-          "name": "Скала",
-          "desc": "Весь Щит перейдёт на след. ход",
-          "set": {
-            "carryShield.ratio": 1
-          }
-        }
-      ]
+      "id": "flare"
     },
     {
-      "id": "triad.atk",
-      "reaction": "triad",
-      "phase": "atk",
-      "start": 1,
-      "packable": true,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Тройной удар",
-          "desc": "Сильнейшая руна считается трижды",
-          "set": {
-            "repeatTop.count": 2
-          }
-        },
-        {
-          "level": 5,
-          "name": "Вершина",
-          "desc": "Сильнейшая руна считается 4 раза",
-          "set": {
-            "repeatTop.count": 3
-          }
-        }
-      ]
+      "id": "storm"
     },
     {
-      "id": "triad.def",
-      "reaction": "triad",
-      "phase": "def",
-      "start": 1,
-      "packable": true,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Тройной заслон",
-          "desc": "Сильнейшая руна считается трижды",
-          "set": {
-            "repeatTop.count": 2
-          }
-        },
-        {
-          "level": 5,
-          "name": "Твердыня",
-          "desc": "Сильнейшая руна считается 4 раза",
-          "set": {
-            "repeatTop.count": 3
-          }
-        }
-      ]
+      "id": "sandwall"
     },
     {
-      "id": "pure.atk",
-      "reaction": "pure",
-      "phase": "atk",
-      "start": 1,
-      "packable": true,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Раскалённая суть",
-          "desc": "Сила всех рун ×2,5",
-          "set": {
-            "runePowerMult.value": 2.5
-          }
-        },
-        {
-          "level": 5,
-          "name": "Первостихия",
-          "desc": "Сила всех рун ×3",
-          "set": {
-            "runePowerMult.value": 3
-          }
-        }
-      ]
+      "id": "spring"
     },
     {
-      "id": "pure.def",
-      "reaction": "pure",
-      "phase": "def",
-      "start": 1,
-      "packable": true,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Цельный оплот",
-          "desc": "Сила всех рун ×2,5",
-          "set": {
-            "runePowerMult.value": 2.5
-          }
-        },
-        {
-          "level": 5,
-          "name": "Первостихия",
-          "desc": "Сила всех рун ×3",
-          "set": {
-            "runePowerMult.value": 3
-          }
-        }
-      ]
-    },
-    {
-      "id": "circle.atk",
-      "reaction": "circle",
-      "phase": "atk",
-      "start": 1,
-      "packable": true,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Гармония",
-          "desc": "Итог фазы ×2,5",
-          "set": {
-            "totalMult.value": 2.5
-          }
-        },
-        {
-          "level": 5,
-          "name": "Великий круг",
-          "desc": "Итог фазы ×3",
-          "set": {
-            "totalMult.value": 3
-          }
-        }
-      ]
-    },
-    {
-      "id": "circle.def",
-      "reaction": "circle",
-      "phase": "def",
-      "start": 1,
-      "packable": true,
-      "seals": [
-        {
-          "level": 3,
-          "name": "Равновесие",
-          "desc": "Итог фазы ×2,5",
-          "set": {
-            "totalMult.value": 2.5
-          }
-        },
-        {
-          "level": 5,
-          "name": "Великий круг",
-          "desc": "Итог фазы ×3",
-          "set": {
-            "totalMult.value": 3
-          }
-        }
-      ]
+      "id": "circle"
     }
   ],
   "affinity": {
-    "_doc": "Мастерство родства: для стихии element поднимает долю Силы в ЧУЖОЙ фазе. Уровень 1 = cards.json → affinity.foreignRatio. Странник/Исток и так дают полную Силу.",
+    "_doc": "Мастерство родства: для стихии element поднимает долю Силы в ЧУЖОЙ фазе. Уровень 1 = cards.json → affinity.foreignRatio.",
     "maxLevel": 3,
     "ratios": [
       0.5,

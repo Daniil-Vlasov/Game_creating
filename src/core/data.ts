@@ -1,7 +1,6 @@
 import cardsJson from '../data/cards.json';
 import reactionsJson from '../data/reactions.json';
 import statusesJson from '../data/statuses.json';
-import runePropsJson from '../data/runeProperties.json';
 import masteryJson from '../data/mastery.json';
 import spellsJson from '../data/spells.json';
 import enemiesJson from '../data/enemies.json';
@@ -9,10 +8,9 @@ import routeJson from '../data/route.json';
 import eventsJson from '../data/events.json';
 import stringsJson from '../data/strings.json';
 import economyJson from '../data/economy.json';
-import marksJson from '../data/marks.json';
 import type {
-  Affinity, ArchetypeDef, ExplosionDef, MarkDef, ResistDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
-  RouteNode, RunePropertyDef, SpellDef, StatusDef, TraitDef,
+  Affinity, ArchetypeDef, ResistDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
+  RouteNode, SpellDef, StatusDef, TraitDef,
 } from './types';
 
 export const ELEMENTS = cardsJson.elements as { id: ElementId; name: string; affinity: Affinity; color: string; icon: string }[];
@@ -30,7 +28,6 @@ export const REFORGE = cardsJson.reforge;
 export const REACTIONS = reactionsJson.reactions as unknown as ReactionDef[];
 export const STATUSES = statusesJson.statuses as unknown as StatusDef[];
 export const TRAITS = statusesJson.traits as unknown as TraitDef[];
-export const RUNE_PROPS = runePropsJson.properties as unknown as RunePropertyDef[];
 export const MASTERY = masteryJson as unknown as {
   maxLevel: number;
   tracks: MasteryTrack[];
@@ -47,15 +44,6 @@ export const SPELL_PACK = spellsJson.pack;
 export const ENEMIES = enemiesJson.enemies as unknown as EnemyDef[];
 /** v0.8: сменный резист врагов. */
 export const RESIST = (enemiesJson as unknown as { resist: ResistDef }).resist;
-/** v0.8: метки и взрывы (marks.json). */
-export const MARKS = marksJson as unknown as { limit: number; rule: string; weight?: number[]; marks: MarkDef[]; explosions: ExplosionDef[] };
-/** v0.8: «вес» взрыва N меток (marks.json → weight[N]; нет таблицы или N за её краем — N). Эффект = perMark × вес. */
-export const boomWeight = (n: number): number => MARKS.weight?.[n] ?? n;
-export const markByElement = (el: ElementId): MarkDef => MARKS.marks.find((m) => m.element === el)!;
-export const explosionById = (id: string): ExplosionDef | undefined => MARKS.explosions.find((x) => x.id === id);
-/** Взрыв по неупорядоченной паре стихий. */
-export const explosionFor = (a: ElementId, b: ElementId): ExplosionDef | undefined =>
-  MARKS.explosions.find((x) => x.pair.includes(a) && x.pair.includes(b) && a !== b);
 export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageDef };
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */
 export const ROUTE_LAYERS = routeJson.layers as unknown as RouteNode[][];
@@ -92,6 +80,9 @@ export const elementById = (id: ElementId) => ELEMENTS.find((e) => e.id === id)!
 export const isAttackElement = (id: ElementId) => elementById(id).affinity === 'attack';
 /** Родная фаза стихии. */
 export const nativePhase = (id: ElementId): Phase => (isAttackElement(id) ? 'atk' : 'def');
+/** Реакция пары стихий (порядок не важен). */
+export const pairReaction = (a: ElementId, b: ElementId): ReactionDef =>
+  REACTIONS.find((r) => r.pair && a !== b && r.pair.includes(a) && r.pair.includes(b))!;
 export const enemyById = (id: string) => {
   const e = ENEMIES.find((x) => x.id === id);
   if (!e) throw new Error(`Unknown enemy ${id}`);
@@ -109,7 +100,6 @@ export const reactionById = (id: string): ReactionDef => {
 };
 export const statusById = (id: string): StatusDef | undefined => STATUSES.find((s) => s.id === id);
 export const traitById = (id: string): TraitDef | undefined => TRAITS.find((t) => t.id === id);
-export const propById = (id: string): RunePropertyDef | undefined => RUNE_PROPS.find((p) => p.id === id);
 export const archetypeById = (id: string): ArchetypeDef | undefined => ARCHETYPES.find((a) => a.id === id);
 export const runeByRank = (rank: number) => RUNES.find((r) => r.rank === rank) ?? RUNES[Math.max(0, Math.min(RUNES.length - 1, rank - 1))];
 export const masteryTrack = (id: string): MasteryTrack | undefined => MASTERY.tracks.find((t) => t.id === id);
@@ -120,3 +110,6 @@ export function actOf(node: number): { act: number; name: string; fromLayer: num
   for (const a of ENERGY.acts) if (a.fromLayer <= node && a.fromLayer >= best.fromLayer) best = a;
   return best;
 }
+
+/** Сколько ходов держится одно наложение Горения (statuses.json → burn.turns). */
+export const BURN_TURNS = statusById('burn')?.turns ?? 3;

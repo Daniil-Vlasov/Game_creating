@@ -11,8 +11,9 @@
  *   --set path=value    временная подмена числа в данных (можно несколько раз; src/data не меняется).
  *                       Путь: <файл>.<ключ|id|индекс>...; элементы массивов можно адресовать по id.
  *                       Примеры: enemies.lich.hp=3000  enemies.wolf.rage.step=12  route.campfire.healPercent=35
- *                                cards.rules.heroMaxHp=100  spells.kindling.price=6  cards.energy.carryMax=2  reactions.blaze.levels.atk.0.0=12
+ *                                cards.rules.heroMaxHp=100  spells.kindling.price=6  cards.energy.carryMax=2  reactions.steam.levels.0.0=12  reactions.magma.atk.value=[20,24,28,32,40]
  *   --ban id1,id2       убрать заклинания из пула (абляция)
+ *   --favor id         smart всегда берёт реакцию id, если она собирается (сравнение пар: доля побед при ставке на одну пару)
  *   --aggr C            вес Атаки в оценке розыгрыша (по умолчанию 0.35 HP героя за 1 урон)
  *   --report FILE       записать markdown-отчёт
  *   --brief             короткий вывод (одна строка на политику)
@@ -23,19 +24,19 @@ import eventsJson from '../src/data/events.json';
 import masteryJson from '../src/data/mastery.json';
 import reactionsJson from '../src/data/reactions.json';
 import routeJson from '../src/data/route.json';
-import runePropsJson from '../src/data/runeProperties.json';
 import spellsJson from '../src/data/spells.json';
 import statusesJson from '../src/data/statuses.json';
 import economyJson from '../src/data/economy.json';
 import { Battle } from '../src/core/battle';
-import type { BEvent } from '../src/core/battle';
+import type { BEvent, Preview } from '../src/core/battle';
+import { isDamaging } from '../src/core/enemyAI';
 import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { optionExpectations, rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
-import { MARKS, boomWeight, explosionFor, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
+import { REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
 import { openPackCards } from '../src/core/economy';
-import type { Card, ElementId, MarksState, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
+import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,9 +60,7 @@ for (let i = 0; i < argv.length; i++) {
 const RUNS = Number(opt.runs ?? 2000);
 const SEED = Number(opt.seed ?? 1);
 const AGGR = Number(opt.aggr ?? 0.35);
-/** smart-бой: понижающий коэффициент ценности меток, оставшихся на враге (--mark-k), и штраф за взрыв 1 метки (--boom1-pen, доля). */
-const MARK_K = Number(opt['mark-k'] ?? 0.6);
-const BOOM1_PEN = Number(opt['boom1-pen'] ?? 1);
+const FAVOR = opt.favor ?? '';
 const policyArg = opt.policy ?? 'all';
 const POLICY_NAMES = policyArg === 'all' ? ['random', 'greedy', 'smart'] : policyArg.split(',');
 
@@ -69,7 +68,7 @@ const POLICY_NAMES = policyArg === 'all' ? ['random', 'greedy', 'smart'] : polic
 
 const DATA: Record<string, unknown> = {
   cards: cardsJson, enemies: enemiesJson, events: eventsJson, route: routeJson, spells: spellsJson,
-  reactions: reactionsJson, statuses: statusesJson, runeProperties: runePropsJson, mastery: masteryJson, economy: economyJson,
+  reactions: reactionsJson, statuses: statusesJson, mastery: masteryJson, economy: economyJson,
 };
 
 function stepInto(cur: unknown, seg: string): unknown {
@@ -177,14 +176,11 @@ interface Stats {
   pokerByLayer: Map<string, number>; // v0.8 база: визиты/net по слою таверны (ключи `${layer}:n`, `${layer}:net`)
   dmgSrc: Map<string, number>; // урон по врагу по источникам: strike (удар рунами) / blast / thorns / reflect / burn
   elemRuns: number; elemWins: number; // забеги, где был хотя бы один стихийный артефакт (spell.element)
-  /** v0.8: урон от взрывов (Пар в Атаке + тики Горения Магмы), число взрывов по id, проверка превью = факт. */
-  boomDmg: number;
-  booms: Map<string, number>;
-  marksPlaced: number;
-  boomByN: Map<number, number>;
+  /** Туман: атак врага под ним и промахов. */
+  fogRolls: number;
+  fogMiss: number;
   previewChecks: number;
   previewMismatch: number;
-  previewMismatchBoom: number;
   /** v0.8 C-B: трофейные паки по типам. */
   trophies: Map<string, number>;
   /** v0.8 C-C: обычных паков заклинаний открыто / стихийных карт в них (гарантия spells.json → pack.elementGuarantee). */
@@ -201,7 +197,7 @@ const newStats = (name: string): Stats => ({
   name, runs: 0, wins: 0, deathLayer: new Map(), battles: [], combos: new Map(), plays: 0, spellRuns: new Map(), spellAtLich: new Map(),
   lichFights: 0, lichWins: 0, forks: new Map(), nodeVisits: new Map(), fightsPerRun: [], winFights: [], eventRepeats: 0,
   runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
-  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, boomDmg: 0, booms: new Map(), boomByN: new Map(), marksPlaced: 0, previewChecks: 0, previewMismatch: 0, previewMismatchBoom: 0, trophies: new Map(), spellPacksSeen: 0, elemPackCards: 0,
+  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, fogRolls: 0, fogMiss: 0, previewChecks: 0, previewMismatch: 0, trophies: new Map(), spellPacksSeen: 0, elemPackCards: 0,
 });
 let FORCE_SPELL: SpellDef | null = null;
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
@@ -259,10 +255,10 @@ function takeCard(st: GameState, o: PackOffer, idx: number, S: Stats, replaceSlo
   if (st.takeFromPack(o, idx, replaceSlot) && o.cards[idx].kind === 'mastery') S.masteryUp++;
 }
 
-/** Ценность руны из пака для smart: Сила (×1.3 у Огня/Воздуха) + 3 за доп. свойство − 4 за Кровь. */
+/** Ценность руны из пака для smart: Сила (×1.3 у Огня/Воздуха). */
 function runeValue(c: Card): number {
   const atk = c.element === 'fire' || c.element === 'air';
-  return c.power * (atk ? 1.3 : 1) + (c.props.length - 1) * 3 + (c.props.includes('blood') ? -4 : 0);
+  return c.power * (atk ? 1.3 : 1);
 }
 
 /** Выбор smart в открытом паке (economy-v0.6.md, раздел 7). */
@@ -493,8 +489,37 @@ function subsets(n: number, max: number): number[][] {
   return s;
 }
 
-/** Ценность эффектов реакции для оценки розыгрыша (в «очках HP героя»). */
-const EFFECT_VALUE: Record<string, number> = { stun: 10, vuln: 3, draw: 2, cleanse: 1, energyNext: 3 };
+/** Порядки набора рун, дающие разные реакции: сильнейшая слева; при 3 стихиях — каждая пара первой (с Призмой — все 6 порядков). */
+function orders(cards: Card[], prism: boolean): Card[][] {
+  const base = [...cards].sort((x, y) => y.power - x.power);
+  const els = [...new Set(base.map((c) => c.element))];
+  if (els.length !== 3) return [base];
+  const heads = els.flatMap((a) => els.filter((b) => b !== a && (prism || els.indexOf(b) > els.indexOf(a))).map((b) => [a, b]));
+  return heads.map(([a, b]) => {
+    const h = [base.find((c) => c.element === a)!, base.find((c) => c.element === b)!];
+    const third = base.filter((c) => !h.includes(c));
+    return [...h, ...third];
+  });
+}
+
+/** Ценность эффектов реакции, которых нет в числах превью (в «очках HP героя»). */
+function fxValue(b: Battle, st: GameState, p: Preview): number {
+  let v = 0;
+  for (const f of p.score.fx) {
+    switch (f.type) {
+      case 'burn': v += AGGR * 0.8 * 3 * Math.min(f.n, b.enemy.hp / 3); break;
+      case 'burnGuard': v += isDamaging(b.enemy.intent) ? AGGR * 0.8 * 3 * Math.min(f.n, b.enemy.hp / 3) : 0; break;
+      case 'bolt': v += AGGR * f.n; break;
+      case 'double': v += AGGR * (f.value / 100) * Math.min(p.score.total, b.enemy.hp); break;
+      case 'nextAtk': v += AGGR * (f.value / 100) * Math.min(b.enemy.hp, Math.max(200, b.lastAttack)); break;
+      case 'shield': v += 0.6 * Math.min(f.n, b.projectIncoming(0)); break;
+      case 'carry': v += 0.3 * Math.min(f.n, 1.2 * b.enemy.rawPerHit({ type: 'attack', value: b.enemy.actions.list[0].value ?? 100 })); break;
+      case 'leech': v += p.heal; break;
+      case 'dodge': v += (f.value / 100) * p.willTake; break;
+    }
+  }
+  return v;
+}
 
 interface Move { uids: number[]; val: number; lethal: boolean; skip: boolean }
 
@@ -507,93 +532,42 @@ function bestMove(b: Battle, st: GameState, smart = false): Move {
     val: phase === 'def' ? -b.projectIncoming() : 0,
   };
   if (phase === 'def' && b.projectIncoming() >= st.hp) best.val -= 1e6;
-  const mirror = phase === 'def' ? rulesFor(b.spells, 'onPhaseEnd', 'def').filter((r) => r.rule.do.some((a) => a.type === 'damageEnemy' && a.from === 'result')) : [];
+  const erupt = rulesFor(b.spells, 'onPhaseEnd', phase).filter((r) => r.rule.do.some((a) => a.type === 'damageEnemy' && a.from === 'result'));
   for (const idx of subsets(hand.length, b.maxRunes)) {
-    const cards = idx.map((i) => hand[i]);
-    if (b.cost(cards) > b.energy) continue;
-    const uids = cards.map((c) => c.uid);
-    const p = b.preview(uids);
-    if (!p || !p.affordable || p.selfLethal) continue;
-    let val: number;
-    if (phase === 'atk') {
-      if (p.lethal) val = 1e7 - p.hpLoss * 10;
-      else {
-        const shield = p.score.pierce || p.score.broken > 0 ? 0 : b.enemy.shield;
-        const eff = Math.min(Math.max(0, p.score.total - shield), b.enemy.hp);
-        // energyCarry: несыгранная энергия Атаки уходит в Защиту — цена рун Атаки выше
-        val = AGGR * eff - p.hpLoss - (b.rules.energyCarry ? 1.2 : 0.6) * p.cost;
-        for (const e of p.score.effects) {
-          if (e.type === 'burn') val += 0.4 * Math.floor((e.ratio ?? 1) * (e.elements ?? []).reduce((a, el) => a + p.score.sums[el], 0));
-          else val += EFFECT_VALUE[e.type] ?? 0;
+    const set = idx.map((i) => hand[i]);
+    if (b.cost(set) > b.energy) continue;
+    for (const cards of orders(set, !!b.rules.thirdPair)) {
+      const uids = cards.map((c) => c.uid);
+      const p = b.preview(uids);
+      if (!p || !p.affordable || p.selfLethal) continue;
+      const sc = p.score;
+      let val: number;
+      if (phase === 'atk') {
+        if (p.lethal) val = 1e7 - p.hpLoss * 10;
+        else {
+          const eff = Math.min(Math.max(0, sc.total - b.enemy.shield), b.enemy.hp);
+          // energyCarry: несыгранная энергия Атаки уходит в Защиту — цена рун Атаки выше
+          val = AGGR * eff - p.hpLoss - (b.rules.energyCarry ? 1.2 : 0.6) * p.cost;
         }
+      } else {
+        val = -p.willTake + p.heal - p.hpLoss - 0.6 * p.cost;
+        if (p.willTake >= st.hp) val -= 1e6 * (1 - p.dodge / 100);
       }
-    } else {
-      val = -p.willTake + p.heal - p.hpLoss - 0.6 * p.cost;
-      if (p.willTake >= st.hp) val -= 1e6;
-      // Приливное зеркало: часть Щита бьёт врага (damageEnemy from: result)
-      for (const r of mirror) {
-        const sc = p.score;
-        if (!condOk(r.rule.if, { reaction: sc.reaction.id, runes: sc.physical, enemy: b.enemy.status, echoPlay: sc.echoPlay, heroHpRatio: st.hp / st.maxHp, ...sc.elem })) continue;
-        for (const a of r.rule.do) if (a.type === 'damageEnemy' && a.from === 'result') val += AGGR * Math.min(b.enemy.hp, Math.floor(sc.total * (a.ratio ?? 0)));
+      if (!(phase === 'atk' && p.lethal)) {
+        if (smart) val += fxValue(b, st, p);
+        // Сердце горна: извержение бьёт на весь итог фазы
+        for (const r of erupt) {
+          const plays = new Map(b.trackPlays);
+          for (const f of sc.fx) plays.set(f.reaction.id, (plays.get(f.reaction.id) ?? 0) + 1);
+          if (!condOk(r.rule.if, { reactions: sc.fx.map((f) => f.reaction.id), runes: sc.physical, enemy: b.enemy.status, sameReaction: sc.sameReaction, plays, heroHpRatio: st.hp / st.maxHp, ...sc.elem })) continue;
+          for (const a of r.rule.do) if (a.type === 'damageEnemy' && a.from === 'result') val += AGGR * Math.min(b.enemy.hp, Math.floor(sc.total * (a.ratio ?? 0)));
+        }
+        if (FAVOR && smart && sc.reaction.id === FAVOR && !(phase === 'def' && p.willTake >= st.hp && p.dodge === 0)) val += 1e5;
       }
-      for (const e of p.score.effects) val += (e.type === 'thorns' ? 0.3 : 0) * p.score.total + (EFFECT_VALUE[e.type] ?? 0) * 0.5;
+      if (val > best.val) best = { uids, val, lethal: phase === 'atk' && p.lethal, skip: false };
     }
-    if (smart && !(phase === 'atk' && p.lethal)) val += markValue(b, st, phase, uids, p.score);
-    if (val > best.val) best = { uids, val, lethal: phase === 'atk' && p.lethal, skip: false };
   }
   return best;
-}
-
-/** Ценность одной единицы «веса» взрыва (в очках оценки bestMove; perMark — из marks.json). */
-function boomUnit(id: string, b: Battle, phase: 'atk' | 'def'): number {
-  const def = MARKS.explosions.find((x) => x.id === id);
-  if (!def) return 0;
-  const e = def.effect as { type: string; status?: string; perMark: number };
-  switch (e.type) {
-    case 'phasePower': return e.perMark * (phase === 'atk' ? AGGR * 1.5 : 0.5);
-    case 'status': return e.status === 'burn' ? AGGR * e.perMark * 0.7 : (EFFECT_VALUE[e.status ?? ''] ?? 2) * e.perMark;
-    case 'stunScaled': return e.perMark * Math.max(10, b.projectIncoming(0));
-    case 'frozenShield': return e.perMark * 0.5;
-    case 'heal': return e.perMark;
-    default: return 0;
-  }
-}
-
-/** Часть эффекта взрыва, которую превью уже учло в оценке хода (Пар — в Силе фазы; в Защите — Гроза и Родник). */
-function boomCaptured(id: string, phase: 'atk' | 'def'): boolean {
-  const t = MARKS.explosions.find((x) => x.id === id)?.effect.type;
-  return t === 'phasePower' || (phase === 'def' && (t === 'stunScaled' || t === 'heal'));
-}
-
-/** Ожидаемая ценность N меток стихии el: лучший взрыв доступной руной-взрывателем (рука без сыгранных + колода) × вес × MARK_K. */
-function storedMarks(b: Battle, st: GameState, el: ElementId | null, n: number, played: Set<number>): number {
-  if (!el || n <= 0) return 0;
-  const pool = new Set<ElementId>();
-  for (const c of b.hand) if (!played.has(c.uid) && c.element !== el) pool.add(c.element);
-  for (const c of st.deck) if (c.element !== el) pool.add(c.element);
-  let unit = 0;
-  for (const other of pool) {
-    const x = explosionFor(el, other);
-    if (!x) continue;
-    // взрыв скорее всего случится в Атаке следующего хода — оцениваем по средней фазе
-    unit = Math.max(unit, 0.5 * (boomUnit(x.id, b, 'atk') + boomUnit(x.id, b, 'def')));
-  }
-  return unit * boomWeight(n) * MARK_K;
-}
-
-/** smart-бой: реализованная (не учтённая превью) ценность взрывов + прирост ценности меток на враге − штраф за взрыв 1 метки. */
-function markValue(b: Battle, st: GameState, phase: 'atk' | 'def', uids: number[], sc: { marksAfter: MarksState; booms: { id: string; marks: number }[] }): number {
-  const played = new Set(uids);
-  const now = b.enemy.marks;
-  let v = 0;
-  for (const x of sc.booms) {
-    const u = boomUnit(x.id, b, phase);
-    if (!boomCaptured(x.id, phase)) v += u * boomWeight(x.marks);
-    // взрыв одиночной метки, когда её можно было копить (на враге есть место и метка не под резистом)
-    if (x.marks === 1 && MARKS.limit > 1 && now.element !== b.enemy.resist) v -= BOOM1_PEN * u * (boomWeight(2) - boomWeight(1)) * MARK_K;
-  }
-  v += storedMarks(b, st, sc.marksAfter.element, sc.marksAfter.count, played) - storedMarks(b, st, now.element, now.count, new Set());
-  return v;
 }
 
 /** Случайный ход: случайные 1–4 руны в пределах энергии (или пропуск с малой вероятностью). */
@@ -613,7 +587,7 @@ function randomMove(b: Battle): Move {
 function maybeReforge(b: Battle, S: Stats): void {
   if (!b.canReforge || b.reforgeCost > 0) return;
   const bad = b.hand
-    .map((c) => ({ c, w: (b.isCursed(c.uid) ? -10 : 0) + b.runePowerNow(c) }))
+    .map((c) => ({ c, w: (b.isCursed(c.uid) ? -10 : 0) + c.power }))
     .filter((x) => x.w <= 2)
     .sort((x, y) => x.w - y.w)
     .slice(0, 3);
@@ -643,12 +617,10 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
         src(events);
         if (pv && score) {
           S.previewChecks++;
-          const same = pv.score.total === score.total && pv.score.marksAfter.count === score.marksAfter.count
-            && pv.score.marksAfter.element === score.marksAfter.element && pv.score.booms.length === score.booms.length
-            && pv.score.booms.every((x, i) => JSON.stringify(x) === JSON.stringify(score.booms[i]));
-          if (!same) { S.previewMismatch++; if (score.booms.length) S.previewMismatchBoom++; }
-          for (const x of score.booms) { inc(S.booms, x.id, 1); inc(S.boomByN, x.marks, 1); }
-          for (const st2 of score.steps) if (st2.kind === 'mark') S.marksPlaced += st2.added;
+          // Вспышка в Атаке: превью показывает итог без удачи, факт — ×1 или ×2
+          const lucky = events.some((e) => e.k === 'double');
+          const same = score.total === pv.score.total * (lucky ? 2 : 1) && JSON.stringify(pv.score.fx) === JSON.stringify(score.fx);
+          if (!same) S.previewMismatch++;
         }
         if (score) {
           S.plays++;
@@ -660,7 +632,9 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
       }
     } else if (b.phase === 'enemy') {
       let acc = 0;
+      const fog = b.fog > 0;
       const fe = b.finishTurn();
+      if (fog && fe.some((e) => e.k === 'miss' || e.k === 'hit')) { S.fogRolls++; if (fe.some((e) => e.k === 'miss')) S.fogMiss++; }
       src(fe);
       for (const ev of fe) {
         if (ev.k === 'hit') acc += ev.damage;
@@ -669,7 +643,6 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
       maxHit = Math.max(maxHit, acc);
     }
   }
-  S.boomDmg += b.boomDamage;
   if (!b.over) st.hp = 0; // страховка от бесконечного боя
   return { won: b.won, turns: b.turn, heroDmg: b.damageTaken, maxHit, b };
 }
@@ -925,12 +898,14 @@ function econLine(S: Stats): string {
 }
 
 /** Показатели для сравнения v0.7 → v0.8: стихийные артефакты, покер по слоям и доля в золоте, урон по источникам. */
-/** Распределение взрывов по числу меток N в момент взрыва. */
-function boomByNLine(S: Stats): string {
-  const tot = [...S.boomByN.values()].reduce((a, b) => a + b, 0);
-  if (!tot) return '—';
-  const avg = [...S.boomByN.entries()].reduce((a, [k, v]) => a + k * v, 0) / tot;
-  return [...S.boomByN.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => `${k}м ${pct(v, tot)}`).join(' ') + ` (ср. ${f1(avg)})`;
+/** Доля каждой реакции среди розыгрышей и средний итог фазы: «Туман Атака 12 % ⌀ 310 · Защита 20 % ⌀ 180». */
+function reactionLine(S: Stats): string {
+  const sum = (k: 'nAtk' | 'nDef') => [...S.combos.values()].reduce((a, c) => a + c[k], 0);
+  const [ta, td] = [sum('nAtk'), sum('nDef')];
+  return REACTIONS.map((r) => {
+    const c = S.combos.get(r.id);
+    return c ? `${r.name} А ${pct(c.nAtk, ta)} ⌀${Math.round(c.atk / Math.max(1, c.nAtk))} З ${pct(c.nDef, td)} ⌀${Math.round(c.def / Math.max(1, c.nDef))}` : `${r.name} —`;
+  }).join(' | ');
 }
 
 function baseLine(S: Stats): string {
@@ -939,30 +914,25 @@ function baseLine(S: Stats): string {
   const pk = layers.map((l) => { const n = S.pokerByLayer.get(`${l}:n`) ?? 0; return `сл.${l} ${n} виз. net ${f1((S.pokerByLayer.get(`${l}:net`) ?? 0) / Math.max(1, n))}`; }).join(', ') || 'нет визитов';
   const dmgTot = [...S.dmgSrc.values()].reduce((a, b) => a + b, 0);
   const dmg = [...S.dmgSrc.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v, dmgTot)}`).join(' ');
-  const boomN = [...S.booms.values()].reduce((a, b) => a + b, 0);
-  const booms = [...S.booms.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v, boomN)}`).join(' ');
-  const fights = Math.max(1, S.battles.length);
-  const byN = boomByNLine(S);
   const tro = [...S.trophies.entries()].map(([k, v]) => `${k} ${f1(v / Math.max(1, S.runs))}`).join(' ') || '0';
   const pokerPos = Math.max(0, S.pokerNet);
   const allGold = goldBattles + pokerPos;
-  return `покер / всё золото забега: ${f1(pokerPos / Math.max(1, S.runs))} / ${f1(allGold / Math.max(1, S.runs))} (${pct(pokerPos, allGold)}) | трофеи/забег: ${tro} | стих. карт в паке закл.: ${f1(S.elemPackCards / Math.max(1, S.spellPacksSeen))} (${S.spellPacksSeen} паков) | взрывы: доля урона ${pct(S.boomDmg, dmgTot)}, ${f1(boomN / fights)}/бой (${booms || '—'}), меток ${f1(S.marksPlaced / fights)}/бой, по числу меток ${byN} | превью≠факт ${S.previewMismatch}/${S.previewChecks} (со взрывом ${S.previewMismatchBoom}) | стих. артефакт: в ${pct(S.elemRuns, S.runs)} забегов, доля побед с ним ${pct(S.elemWins, S.wins)} (винрейт с ним ${pct(S.elemWins, S.elemRuns)}) | покер: ${pk}; net покера ${f1(S.pokerNet / Math.max(1, S.runs))}/забег, доля в золоте ${pct(Math.max(0, S.pokerNet), goldBattles + Math.max(0, S.pokerNet))} | урон по врагу: ${dmg}`;
+  return `покер / всё золото забега: ${f1(pokerPos / Math.max(1, S.runs))} / ${f1(allGold / Math.max(1, S.runs))} (${pct(pokerPos, allGold)}) | трофеи/забег: ${tro} | стих. карт в паке закл.: ${f1(S.elemPackCards / Math.max(1, S.spellPacksSeen))} (${S.spellPacksSeen} паков) | реакции: ${reactionLine(S)} | туман: промахов ${pct(S.fogMiss, S.fogRolls)} из ${S.fogRolls} | превью≠факт ${S.previewMismatch}/${S.previewChecks} | стих. артефакт: в ${pct(S.elemRuns, S.runs)} забегов, доля побед с ним ${pct(S.elemWins, S.wins)} (винрейт с ним ${pct(S.elemWins, S.elemRuns)}) | покер: ${pk}; net покера ${f1(S.pokerNet / Math.max(1, S.runs))}/забег, доля в золоте ${pct(Math.max(0, S.pokerNet), goldBattles + Math.max(0, S.pokerNet))} | урон по врагу: ${dmg}`;
 }
 
 const SUMMARY_HEAD = ['| Политика | Винрейт | Боёв за забег | Слизень ход. | Гоблин | Волк | Призрак | Лич | Дошли до Лича | Победа над Личем | Закл. в конце |', '|---|---|---|---|---|---|---|---|---|---|---|'];
 
 // ---------------------------------------------------------------- main
 
-/** --joker-check: каждый джокер архетипа boom с начала забега, smart, 8 забегов — превью = факт по розыгрышам. */
+/** --joker-check: каждое заклинание с начала забега, smart, 8 забегов — превью = факт по розыгрышам. */
 if (opt['joker-check'] === 'true') {
   let bad = 0;
-  for (const sp of SPELLS.filter((x) => x.archetypes.includes('boom'))) {
+  for (const sp of SPELLS) {
     FORCE_SPELL = sp;
     const S = newStats(sp.id);
     for (let i = 0; i < 8; i++) { S.runs++; runOnce(POLICIES.smart, S); }
-    const fired = [...S.booms.values()].reduce((a, b) => a + b, 0);
     bad += S.previewMismatch;
-    console.log(`${sp.id.padEnd(14)} розыгрышей ${S.previewChecks} взрывов ${fired} превью≠факт ${S.previewMismatch}`);
+    console.log(`${sp.id.padEnd(14)} розыгрышей ${S.previewChecks} превью≠факт ${S.previewMismatch}`);
   }
   FORCE_SPELL = null;
   console.log(`joker-check: расхождений ${bad}`);

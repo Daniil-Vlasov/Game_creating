@@ -1,6 +1,6 @@
 {
-  "_doc": "Заклинания v0.8 (джокеры; метки и взрывы — docs/systems/jokers-v0.8.md). Спецификация — docs/systems/spells-v2.md + docs/systems/jokers-v0.7.md (новые условия/действия для @coder). Поля: element — стихийная пассивка (значок стихии на иконке); kind — mult (×Множ.) | rule (ломка правил); popup — подпись срабатывания ≤ 6 симв.; iconNew — ключ будущей иконки (пока icon — ближайшая существующая).",
-  "_effect": "effect и penalty — массивы правил { trigger, phase?, if?, do[], limit? }. trigger — крючок core (docs/design/cards-v2-spec.md, раздел 13, плюс onEnemyTurnEnd и passive). phase — atk | def | both (по умолчанию both; для крючков без фазы игнорируется). if — все условия должны выполниться. do — действия по порядку. limit.perTurn / perBattle — сколько раз правило может сработать. Словарь условий и действий — spells-v2.md, разделы 2–4.",
+  "_doc": "Заклинания v0.10.0 (джокеры). Поля: element — стихийная пассивка (значок стихии на иконке); kind — mult (×Множ.) | rule (ломка правил); popup — подпись срабатывания ≤ 6 симв.; iconNew — ключ иконки.",
+  "_effect": "effect и penalty — массивы правил { trigger, phase?, if?, do[], limit? }: trigger — крючок core (types.ts → SpellHook), phase — atk | def | both, if — все условия должны выполниться (reaction — id реакций; sameReaction — та же, что в прошлой фазе; everyPlay — каждый n-й розыгрыш реакции за бой; elem / elemMin / first / last — руны фазы), do — действия по порядку, limit — раз за ход / бой. pairMult / pairMin — умножить / поднять число эффекта реакции id; шанс Тумана они не меняют никогда.",
   "rarities": {
     "common": {
       "name": "Обычное",
@@ -66,7 +66,7 @@
       "name": "Гроза",
       "color": "#5a9ae0",
       "icon": "bolt",
-      "desc": "Оглушение и Уязвимость: бей по беззащитному"
+      "desc": "Гроза, Слабость и Уязвимость: бей по беззащитному"
     },
     {
       "id": "bulwark",
@@ -80,7 +80,7 @@
       "name": "Отзвук",
       "color": "#c8a0f0",
       "icon": "star",
-      "desc": "Повторы рун и порядок заклинаний"
+      "desc": "Повторы реакций и порядок рун и заклинаний"
     },
     {
       "id": "thrift",
@@ -101,7 +101,7 @@
       "name": "Раскаты",
       "color": "#e08a3a",
       "icon": "steam",
-      "desc": "Копи метки и взрывай их другой стихией"
+      "desc": "Пары стихий: чем чаще сходятся, тем сильнее удар"
     }
   ],
   "spells": [
@@ -115,16 +115,14 @@
         "storm",
         "boom"
       ],
-      "desc": "Если после Защиты 3+ Сырости: Уязвимость +1",
+      "desc": "Защита с 2+ рунами Воды: Уязвимость +1",
       "effect": [
         {
           "trigger": "onPhaseEnd",
           "phase": "def",
           "if": {
-            "marks": {
-              "element": "water",
-              "min": 3
-            }
+            "elem": "water",
+            "elemMin": 2
           },
           "do": [
             {
@@ -230,7 +228,7 @@
       "archetypes": [
         "boom"
       ],
-      "desc": "+3 Множ. за каждый взрыв в этой фазе",
+      "desc": "Сработала пара стихий: +3 Множ.",
       "effect": [
         {
           "trigger": "onScore",
@@ -239,7 +237,7 @@
             {
               "type": "addMult",
               "value": 3,
-              "per": "explosions"
+              "per": "pairs"
             }
           ]
         }
@@ -256,13 +254,13 @@
       "archetypes": [
         "echo"
       ],
-      "desc": "Звезда или руна, сыгранная 2-й раз за ход: +3 Множ.",
+      "desc": "Та же реакция, что в прошлой фазе: +3 Множ.",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "both",
           "if": {
-            "echoPlay": true
+            "sameReaction": true
           },
           "do": [
             {
@@ -284,16 +282,14 @@
         "thrift",
         "boom"
       ],
-      "desc": "Если после Атаки 3+ Сквозняка: добери 2 руны",
+      "desc": "Атака с 2+ рунами Воздуха: добери 2 руны",
       "effect": [
         {
           "trigger": "onPhaseEnd",
           "phase": "atk",
           "if": {
-            "marks": {
-              "element": "air",
-              "min": 3
-            }
+            "elem": "air",
+            "elemMin": 2
           },
           "do": [
             {
@@ -319,7 +315,7 @@
         "burn",
         "boom"
       ],
-      "desc": "Если Одиночный Огонь взорвал метки: Горение +40",
+      "desc": "Атака одной руной Огня: Горение +40",
       "effect": [
         {
           "trigger": "onPhaseEnd",
@@ -328,8 +324,7 @@
             "reaction": [
               "lone"
             ],
-            "elem": "fire",
-            "exploded": "any"
+            "elem": "fire"
           },
           "do": [
             {
@@ -353,15 +348,15 @@
         "bulwark",
         "boom"
       ],
-      "desc": "Родник ×2: лечит 6 HP за метку",
+      "desc": "Родник лечит вдвое больше",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "explosionMult",
-              "id": "spring",
-              "value": 2
+              "type": "pairMult",
+              "value": 2,
+              "id": "spring"
             }
           ]
         }
@@ -379,7 +374,7 @@
         "bulwark",
         "boom"
       ],
-      "desc": "Если Чистая Земля и Пыли 4+: Множ. ×1.5",
+      "desc": "Защита Чистой Землёй: Множ. ×1.5",
       "effect": [
         {
           "trigger": "onScore",
@@ -388,11 +383,7 @@
             "reaction": [
               "pure"
             ],
-            "elem": "earth",
-            "marks": {
-              "element": "earth",
-              "min": 4
-            }
+            "elem": "earth"
           },
           "do": [
             {
@@ -416,17 +407,15 @@
         "storm",
         "boom"
       ],
-      "desc": "Если Слияние с Воздухом взорвало метки: +4 Множ.",
+      "desc": "Гроза в Атаке: +4 Множ.",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "atk",
           "if": {
             "reaction": [
-              "duo"
-            ],
-            "elem": "air",
-            "exploded": "any"
+              "storm"
+            ]
           },
           "do": [
             {
@@ -449,21 +438,21 @@
         "storm",
         "boom"
       ],
-      "desc": "Если взорвана Гроза: +1 Множ. за её метку",
+      "desc": "Гроза: +2 Множ. за каждую руну Воздуха",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "both",
           "if": {
-            "exploded": [
+            "reaction": [
               "storm"
             ]
           },
           "do": [
             {
               "type": "addMult",
-              "value": 1,
-              "per": "boomMarks.storm"
+              "value": 2,
+              "per": "elem.air"
             }
           ]
         }
@@ -482,7 +471,7 @@
         "burn",
         "boom"
       ],
-      "desc": "Атака: +4 Силы за каждый Жар на враге",
+      "desc": "Атака: +4 Силы за каждую руну Огня",
       "effect": [
         {
           "trigger": "onScore",
@@ -491,7 +480,7 @@
             {
               "type": "addPower",
               "value": 4,
-              "per": "marks.fire"
+              "per": "elem.fire"
             }
           ]
         }
@@ -509,21 +498,22 @@
         "storm",
         "boom"
       ],
-      "desc": "Пар ×1.5: +12 Силы фазы за метку",
+      "desc": "Туман в Атаке: пар вдвое сильнее",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "explosionMult",
+              "type": "pairMult",
+              "value": 2,
               "id": "steam",
-              "value": 1.5
+              "phase": "atk"
             }
           ]
         }
       ],
       "element": "water",
-      "popup": "Пар!"
+      "popup": "Туман!"
     },
     {
       "id": "mossyStone",
@@ -535,21 +525,21 @@
         "bulwark",
         "boom"
       ],
-      "desc": "Песчаная стена ×2: Застывший щит 30 за метку",
+      "desc": "Пыль даёт в 1,5 раза больше Щита",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "explosionMult",
-              "id": "sandwall",
-              "value": 2
+              "type": "pairMult",
+              "value": 1.5,
+              "id": "sandwall"
             }
           ]
         }
       ],
       "element": "earth",
-      "popup": "Стена!"
+      "popup": "Пыль!"
     },
     {
       "id": "blightEater",
@@ -585,7 +575,7 @@
         "bulwark",
         "boom"
       ],
-      "desc": "Защита: +3 Силы за каждую Пыль на враге",
+      "desc": "Защита: +3 Силы за каждую руну Земли",
       "effect": [
         {
           "trigger": "onScore",
@@ -594,7 +584,7 @@
             {
               "type": "addPower",
               "value": 3,
-              "per": "marks.earth"
+              "per": "elem.earth"
             }
           ]
         }
@@ -611,7 +601,7 @@
       "archetypes": [
         "burn"
       ],
-      "desc": "Каждый поджог +5 Горения; тает до ¾, а не ½",
+      "desc": "Горение сильнее на 5 и держится на ход дольше",
       "effect": [
         {
           "trigger": "passive",
@@ -622,10 +612,8 @@
               "amount": 5
             },
             {
-              "type": "statusParam",
-              "status": "burn",
-              "param": "decayFactor",
-              "value": 0.75
+              "type": "burnTurns",
+              "value": 1
             }
           ]
         }
@@ -674,7 +662,7 @@
         "echo",
         "boom"
       ],
-      "desc": "Если Круг стихий взорвал метки: Множ. ×1.5",
+      "desc": "Буря стихий: Множ. ×1.5",
       "effect": [
         {
           "trigger": "onScore",
@@ -682,8 +670,7 @@
           "if": {
             "reaction": [
               "circle"
-            ],
-            "exploded": "any"
+            ]
           },
           "do": [
             {
@@ -708,23 +695,21 @@
         "bulwark",
         "boom"
       ],
-      "desc": "Если Триада с Землёй взорвала метки: Оглушение",
+      "desc": "Магма: следующий удар врага слабее на 25 %",
       "effect": [
         {
           "trigger": "onPhaseEnd",
           "phase": "both",
           "if": {
             "reaction": [
-              "triad"
-            ],
-            "elem": "earth",
-            "exploded": "any"
+              "magma"
+            ]
           },
           "do": [
             {
               "type": "applyStatus",
-              "status": "stun",
-              "amount": 1
+              "status": "weak",
+              "amount": 25
             }
           ],
           "limit": {
@@ -769,13 +754,13 @@
         "burn",
         "boom"
       ],
-      "desc": "Если взорван Пар: Множ. ×2",
+      "desc": "Туман в Атаке: Множ. ×2",
       "effect": [
         {
           "trigger": "onScore",
-          "phase": "both",
+          "phase": "atk",
           "if": {
-            "exploded": [
+            "reaction": [
               "steam"
             ]
           },
@@ -800,16 +785,16 @@
       "archetypes": [
         "storm"
       ],
-      "desc": "Нет Стойкости: Оглушать можно каждый ход",
+      "desc": "Гроза в Защите ослабляет удар врага вдвое",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "statusParam",
-              "status": "stun",
-              "param": "immuneTurns",
-              "value": 0
+              "type": "pairMin",
+              "value": 50,
+              "id": "storm",
+              "phase": "def"
             }
           ]
         }
@@ -867,13 +852,13 @@
         "echo"
       ],
       "slotHint": "Сильнее справа: повторяет всё, что левее",
-      "desc": "Звезда или повтор руны: заклинания левее — ещё раз",
+      "desc": "Реакция как в прошлой фазе: заклинания левее — ещё раз",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "both",
           "if": {
-            "echoPlay": true
+            "sameReaction": true
           },
           "do": [
             {
@@ -895,13 +880,13 @@
         "storm",
         "boom"
       ],
-      "desc": "Если взорвана Вспышка: Множ. ×2",
+      "desc": "Вспышка: Множ. ×2",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "both",
           "if": {
-            "exploded": [
+            "reaction": [
               "flare"
             ]
           },
@@ -927,16 +912,16 @@
         "storm",
         "boom"
       ],
-      "desc": "Если взрыв по Оглушённому: Множ. ×2",
+      "desc": "Гроза и в прошлой фазе, и сейчас: Множ. ×2",
       "effect": [
         {
           "trigger": "onScore",
-          "phase": "atk",
+          "phase": "both",
           "if": {
-            "enemyAny": [
-              "stun"
+            "reaction": [
+              "storm"
             ],
-            "exploded": "any"
+            "sameReaction": true
           },
           "do": [
             {
@@ -960,15 +945,15 @@
         "burn",
         "boom"
       ],
-      "desc": "Магма ×2: Горение 40 за метку",
+      "desc": "Магма жжёт вдвое сильнее",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "explosionMult",
-              "id": "magma",
-              "value": 2
+              "type": "pairMult",
+              "value": 2,
+              "id": "magma"
             }
           ]
         }
@@ -988,7 +973,7 @@
         "boom",
         "storm"
       ],
-      "desc": "Атака: Множ. +×0.15 за взрыв в бою (до ×2.5)",
+      "desc": "Атака: Множ. +×0.15 за каждую пару в бою (до ×2.5)",
       "kind": "mult",
       "effect": [
         {
@@ -999,7 +984,7 @@
               "type": "mulMult",
               "value": 1,
               "step": 0.15,
-              "per": "battleExplosions",
+              "per": "battlePairs",
               "max": 2.5
             }
           ]
@@ -1072,20 +1057,19 @@
         "echo"
       ],
       "slotHint": "Левее множителей «×»",
-      "desc": "Реакция считается так, будто стихий на 1 больше",
+      "desc": "Третья стихия тоже даёт реакцию — со второй",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "reactionStep",
-              "value": 1
+              "type": "thirdPair"
             }
           ]
         }
       ],
       "kind": "rule",
-      "popup": "+1 ст."
+      "popup": "+1 пара"
     },
     {
       "id": "sixFinger",
@@ -1123,21 +1107,20 @@
         "bulwark",
         "boom"
       ],
-      "desc": "Руны Воды ставят по 2 Сырости",
+      "desc": "Враг промахнулся — твоя следующая Атака +50 %",
       "effect": [
         {
-          "trigger": "passive",
+          "trigger": "onEnemyMiss",
           "do": [
             {
-              "type": "marksPerRune",
-              "element": "water",
-              "value": 2
+              "type": "nextAtk",
+              "value": 50
             }
           ]
         }
       ],
       "element": "water",
-      "popup": "×2 мет",
+      "popup": "Мимо!",
       "iconNew": "tide",
       "kind": "rule"
     },
@@ -1151,15 +1134,25 @@
         "burn",
         "boom"
       ],
-      "desc": "Если Жара 5: руна Огня взрывает его Магмой",
+      "desc": "Каждая третья Магма за бой бьёт ещё раз на весь итог",
       "effect": [
         {
-          "trigger": "passive",
+          "trigger": "onPhaseEnd",
+          "phase": "both",
+          "if": {
+            "reaction": [
+              "magma"
+            ],
+            "everyPlay": {
+              "id": "magma",
+              "n": 3
+            }
+          },
           "do": [
             {
-              "type": "selfExplode",
-              "element": "fire",
-              "explosion": "magma"
+              "type": "damageEnemy",
+              "from": "result",
+              "ratio": 1
             }
           ]
         }
@@ -1179,15 +1172,16 @@
         "bulwark",
         "boom"
       ],
-      "desc": "Если взорвана Пыль: метки остаются (раз в ход)",
+      "desc": "Пыль в Защите: на следующий ход остаётся весь Щит",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "keepMarks",
-              "element": "earth",
-              "perTurn": 1
+              "type": "pairMin",
+              "value": 100,
+              "id": "sandwall",
+              "phase": "def"
             }
           ]
         }
@@ -1305,15 +1299,15 @@
         "storm",
         "thrift"
       ],
-      "desc": "Оглушил врага: добери 2 руны, +3 энергии след. хода",
+      "desc": "Гроза: добери 2 руны, +3 энергии след. хода",
       "effect": [
         {
-          "trigger": "onStatusApplied",
+          "trigger": "onPhaseEnd",
+          "phase": "both",
           "if": {
-            "status": "stun"
-          },
-          "limit": {
-            "perTurn": 1
+            "reaction": [
+              "storm"
+            ]
           },
           "do": [
             {
@@ -1324,7 +1318,10 @@
               "type": "energyNext",
               "value": 3
             }
-          ]
+          ],
+          "limit": {
+            "perTurn": 1
+          }
         }
       ],
       "popup": "+руны"
@@ -1511,16 +1508,13 @@
         "burn",
         "hex"
       ],
-      "desc": "Горение не затухает. Проклятие: пока горит, −3 HP в ход",
+      "desc": "Горение не гаснет. Проклятие: пока горит, −3 HP в ход",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
-              "type": "statusParam",
-              "status": "burn",
-              "param": "decayFactor",
-              "value": 1
+              "type": "burnForever"
             }
           ]
         }

@@ -1,6 +1,6 @@
-import { ENEMY_PACING, MARKS, RESIST, STR, statusById, traitById } from './data';
+import { ENEMY_PACING, RESIST, STR, statusById, traitById } from './data';
 import { fmt, pluralRu } from './format';
-import type { ElementId, EnemyAction, EnemyActions, EnemyActionType, EnemyDef, MarksState, RageDef } from './types';
+import type { ElementId, EnemyAction, EnemyActions, EnemyActionType, EnemyDef, RageDef } from './types';
 
 /**
  * ИИ врага: намерения, Щит, ярость, фазы босса и статусы на враге (v0.4). Чистая логика без Phaser.
@@ -15,7 +15,7 @@ export type EnemyEvent =
   | { kind: 'block'; shield: number }
   | { kind: 'buff'; value: number; total: number }
   | { kind: 'heal'; amount: number; hp: number }
-  | { kind: 'marks'; marks: MarksState; delta: number };
+  | { kind: 'cleared'; status: string };
 
 export interface AttackResult {
   /** Сколько Атаки поглотил Щит врага. */
@@ -55,11 +55,12 @@ const DAMAGING: ReadonlySet<EnemyActionType> = new Set(['attack', 'heavy', 'mult
 export const isDamaging = (a: EnemyAction): boolean => DAMAGING.has(a.type) && (a.value ?? 0) > 0;
 export const hitsOf = (a: EnemyAction): number => (a.type === 'multi' ? Math.max(1, a.hits ?? 1) : isDamaging(a) ? 1 : 0);
 
-const STUN = statusById('stun');
 const BURN = statusById('burn');
 
 export class EnemyState {
   readonly def: EnemyDef;
+  /** Слои Горения: урон за ход и сколько ходов осталось. */
+  burns: { dmg: number; left: number }[] = [];
   readonly maxHp: number;
   hp: number;
   /** Щит врага (поглощает Атаку игрока на следующем ходу). */
@@ -74,20 +75,10 @@ export class EnemyState {
   turn = 0;
   /** Индекс активной фазы (только у боссов с phases). */
   phase = 0;
-  /** Статусы на враге: burn, stun (0/1), stunImmune, vuln. */
+  /** Статусы на враге: burn (сумма слоёв burns), weak (%), vuln. */
   status: Record<string, number> = {};
-  /** decayFactor текущего Горения от печати «Раздувай» (0 — нет); снимается, когда Горение гаснет. */
-  burnDecay = 0;
-  /** Сколько ближайших тиков Горение не уменьшается. */
-  burnNoDecay = 0;
-  /** Оглушение сработало в этом ходу (в Тиках станет Стойкостью). */
-  stunFired = false;
-  /** v0.8: метки на враге (одна стихия, 0..markLimit). */
-  marks: MarksState = { element: null, count: 0 };
   /** v0.8: номер хода для цикла резиста (растёт только в endTurn). */
   resistTurn = 1;
-  /** v0.8: множитель Оглушения от Грозы (null — statuses.json → stun.mult). */
-  stunPower: number | null = null;
   intent!: EnemyAction;
   intentIndex = -1;
   private cursor = 0;
@@ -134,12 +125,6 @@ export class EnemyState {
     return Math.max(1, Math.floor(amount * m));
   }
 
-  /** v0.8: лимит меток без джокеров (черта markLimit или marks.json → limit). */
-  get markLimit(): number {
-    for (const t of this.traits) { const v = traitById(t)!.markLimit; if (v !== undefined) return v; }
-    return MARKS.limit;
-  }
-
   /** v0.8: резист на ходу t цикла (null — у врага нет resists). */
   resistAt(t: number): ElementId | null {
     const list = this.def.resists ?? [];
@@ -157,20 +142,6 @@ export class EnemyState {
     return every - ((this.resistTurn - 1) % every);
   }
 
-  /** Изменить число меток на delta (не ниже 0; 0 → без стихии). Возвращает фактическое изменение. */
-  shiftMarks(delta: number): number {
-    if (this.marks.count <= 0 || delta === 0) return 0;
-    const next = Math.max(0, Math.min(this.markLimit, this.marks.count + delta));
-    const d = next - this.marks.count;
-    this.marks = next > 0 ? { element: this.marks.element, count: next } : { element: null, count: 0 };
-    return d;
-  }
-
-  /** Сумма поля черт (markDecay / marksOnHeal). */
-  traitSum(key: 'markDecay' | 'marksOnHeal'): number {
-    return this.traits.reduce((s, t) => s + (traitById(t)![key] ?? 0), 0);
-  }
-
   st(id: string): number {
     return this.status[id] ?? 0;
   }
@@ -178,8 +149,29 @@ export class EnemyState {
   setSt(id: string, v: number): void {
     if (v <= 0) delete this.status[id];
     else this.status[id] = v;
-    if (id === 'burn' && v <= 0) { this.burnDecay = 0; this.burnNoDecay = 0; }
-    if (id === 'stun' && v <= 0) this.stunPower = null;
+    if (id === 'burn' && v <= 0) this.burns = [];
+  }
+
+  /** Поджечь: слой Горения dmg на turns ходов; слои с тем же сроком сливаются. */
+  addBurn(dmg: number, turns: number): void {
+    const same = this.burns.find((b) => b.left === turns);
+    if (same) same.dmg += dmg;
+    else this.burns.push({ dmg, left: turns });
+    this.status.burn = this.burns.reduce((s, b) => s + b.dmg, 0);
+  }
+
+  /** Конец хода: у каждого слоя Горения −1 ход, догоревшие снимаются. Возвращает остаток Горения. */
+  fadeBurn(): number {
+    for (const b of this.burns) b.left--;
+    this.burns = this.burns.filter((b) => b.left > 0);
+    const n = this.burns.reduce((s, b) => s + b.dmg, 0);
+    this.setSt('burn', n);
+    return n;
+  }
+
+  /** Сколько ходов ещё будет гореть самый долгий слой. */
+  get burnLeft(): number {
+    return this.burns.reduce((m, b) => Math.max(m, b.left), 0);
   }
 
   /** Снимок статусов (условия «по снимку до розыгрыша»). */
@@ -209,8 +201,9 @@ export class EnemyState {
     return this.rage + (grows ? this.rageDef.step : 0);
   }
 
-  get stunMult(): number {
-    return this.st('stun') > 0 ? this.stunPower ?? STUN?.mult ?? 0.5 : 1;
+  /** Доля удара, которая остаётся при Слабости weak %. */
+  static weakMult(weak: number): number {
+    return Math.max(0, 1 - weak / 100);
   }
 
   /** Урон одного удара без статусов (value + buff + ярость). */
@@ -219,14 +212,14 @@ export class EnemyState {
     return (a.value ?? 0) + this.buff + rage;
   }
 
-  /** Урон одного удара с Оглушением (до Щита героя). */
-  perHit(a: EnemyAction = this.intent, rage = this.projectedRage): number {
-    return Math.floor(Math.floor(this.rawPerHit(a, rage) * this.stunMult));
+  /** Урон одного удара со Слабостью (до Щита героя). weak — подменить Слабость (превью). */
+  perHit(a: EnemyAction = this.intent, rage = this.projectedRage, weak = this.st('weak')): number {
+    return Math.floor(this.rawPerHit(a, rage) * EnemyState.weakMult(weak));
   }
 
-  /** Величина block/buff/heal с Оглушением. */
+  /** Величина block/buff/heal. */
   instantValue(a: EnemyAction = this.intent): number {
-    return Math.floor(Math.max(0, a.value ?? 0) * this.stunMult);
+    return Math.max(0, a.value ?? 0);
   }
 
   describeIntent(): IntentView {
@@ -272,7 +265,7 @@ export class EnemyState {
     return { absorbed, damage, broke: had > 0 && this.shield === 0 && damage > 0 };
   }
 
-  /** Урон мимо Щита (Горение, Шипы, Паровой взрыв, отражение). */
+  /** Урон мимо Щита (Горение, Шипы, Молния, отражение). */
   damageDirect(n: number): number {
     const d = Math.max(0, Math.min(this.hp, Math.floor(n)));
     this.hp -= d;
@@ -300,18 +293,14 @@ export class EnemyState {
     return this.perHit(a, this.rage);
   }
 
-  /** Шаг 4.5: Оглушение снимается (→ Стойкость в Тиках). */
-  endAct(): void {
-    if (this.st('stun') > 0) {
-      this.stunFired = true;
-      this.setSt('stun', 0);
-    }
+  /** Шаг 4.5: ударивший враг стряхивает Слабость (промах и Щит/лечение её не тратят). */
+  endAct(struck: boolean): void {
+    if (struck) this.setSt('weak', 0);
   }
 
-  /** Мгновенные действия без урона: block / buff / heal (также onEnter фазы — без Оглушения). */
-  applyInstant(a: EnemyAction, stunned = true): EnemyEvent[] {
-    let v = Math.max(0, a.value ?? 0);
-    if (stunned) v = Math.floor(v * this.stunMult);
+  /** Мгновенные действия без урона: block / buff / heal (также onEnter фазы). */
+  applyInstant(a: EnemyAction): EnemyEvent[] {
+    let v = this.instantValue(a);
     switch (a.type) {
       case 'block':
         this.shield = v;
@@ -324,8 +313,10 @@ export class EnemyState {
         const before = this.hp;
         this.hp = Math.min(this.maxHp, this.hp + v);
         const out: EnemyEvent[] = [{ kind: 'heal', amount: this.hp - before, hp: this.hp }];
-        const d = this.shiftMarks(this.traitSum('marksOnHeal'));
-        if (d !== 0) out.push({ kind: 'marks', marks: { ...this.marks }, delta: d });
+        for (const t of this.traits) {
+          const id = traitById(t)!.healClears;
+          if (id && this.st(id) > 0) { this.setSt(id, 0); out.push({ kind: 'cleared', status: id }); }
+        }
         return out;
       }
       default:
@@ -356,7 +347,7 @@ export class EnemyState {
     // Пропущенные фазы тоже «входят» — их onEnter применяется по порядку.
     for (let i = this.phase + 1; i <= target; i++) {
       const on = phases[i].onEnter;
-      if (on) events.push(...this.applyInstant(on, false));
+      if (on) events.push(...this.applyInstant(on));
     }
     this.phase = target;
     this.cursor = 0;
@@ -390,7 +381,7 @@ export class EnemyState {
   }
 }
 
-/** Выбирает count случайных рун руки (uid) из кандидатов (непроклятые, без Оберега — фильтрует вызывающий). */
+/** Выбирает count случайных рун руки (uid) из кандидатов (непроклятые — фильтрует вызывающий). */
 export function pickCurseTargets(candidates: number[], count: number, rnd: () => number = Math.random): number[] {
   const pool = [...candidates];
   const out: number[] = [];
