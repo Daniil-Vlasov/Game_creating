@@ -1,0 +1,284 @@
+import { game, type GameState } from './GameState';
+import type { Battle, BattleSnap, BEvent } from './battle';
+import { PROGRESS, packById, SPELLS } from './data';
+import { bumpUid } from './deck';
+import { bump, newTally, type Counts, type Tally } from './tally';
+import type { PhaseScore } from './scoring';
+import type { Card, PackCard, PackDef, PackId, SpellDef, VictoryResult } from './types';
+
+/**
+ * Сохранения (v0.10.4), без Phaser. Два ящика на устройстве:
+ *   profile — между забегами: фонарь, встреченные артефакты, статистика, история забегов;
+ *   run     — незаконченный забег: состояние, экран и, если идёт бой, его точный снимок.
+ * Хранилище — localStorage; где его нет или оно запрещено (Node, приватный режим), всё живёт в памяти до закрытия.
+ */
+const PROFILE_KEY = 'rune-trail.profile';
+const RUN_KEY = 'rune-trail.run';
+const FORMAT = 1;
+
+const memory = new Map<string, string>();
+const storage = {
+  get(k: string): string | null {
+    try { return globalThis.localStorage?.getItem(k) ?? memory.get(k) ?? null; } catch { return memory.get(k) ?? null; }
+  },
+  set(k: string, v: string): void {
+    memory.set(k, v);
+    try { globalThis.localStorage?.setItem(k, v); } catch { /* места нет или запрещено — остаётся память */ }
+  },
+  del(k: string): void {
+    memory.delete(k);
+    try { globalThis.localStorage?.removeItem(k); } catch { /* то же */ }
+  },
+};
+
+function read<T extends { v: number }>(k: string): T | null {
+  try {
+    const d = JSON.parse(storage.get(k) ?? 'null') as T | null;
+    return d && d.v === FORMAT ? d : null;
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------- статистика
+
+export interface Stats extends Tally {
+  runs: number;
+  wins: number;
+  quits: number;
+  /** Дальше всего пройдено точек. */
+  far: number;
+  deaths: Counts;
+  /** Артефакт → забегов с ним / побед с ним (по набору в конце забега). */
+  artifactRuns: Counts;
+  artifactWins: Counts;
+}
+
+export type RunEnd = 'win' | 'lose' | 'quit';
+
+export interface RunRecord {
+  at: number;
+  end: RunEnd;
+  /** Пройдено точек маршрута. */
+  node: number;
+  place: number;
+  /** id врага, который остановил забег. */
+  killer: string | null;
+  best: number;
+  artifacts: string[];
+  lantern: boolean;
+}
+
+export interface Profile {
+  v: number;
+  lantern: { points: number; charged: boolean };
+  seen: string[];
+  stats: Stats;
+  /** Последние забеги, новый — первый. */
+  runHistory: RunRecord[];
+}
+
+const newProfile = (): Profile => ({
+  v: FORMAT, lantern: { points: 0, charged: false }, seen: [],
+  stats: { ...newTally(), runs: 0, wins: 0, quits: 0, far: 0, deaths: {}, artifactRuns: {}, artifactWins: {} }, runHistory: [],
+});
+
+/** Дополнить старое сохранение полями, которых в нём ещё не было. */
+function fill<T extends object>(base: T, saved: Partial<T> | undefined): T {
+  const out = { ...base, ...saved };
+  for (const k of Object.keys(base) as (keyof T)[]) {
+    const b = base[k];
+    if (b && typeof b === 'object' && !Array.isArray(b)) out[k] = fill(b as object, saved?.[k] as object | undefined) as T[keyof T];
+  }
+  return out;
+}
+
+function loadProfile(): Profile {
+  return fill(newProfile(), read<Profile>(PROFILE_KEY) ?? undefined);
+}
+
+export let profile: Profile = loadProfile();
+export const saveProfile = (): void => storage.set(PROFILE_KEY, JSON.stringify(profile));
+
+/** Перечитать с устройства (тесты). */
+export const reloadProfile = (): void => { profile = loadProfile(); };
+
+/** Настройки → «Сбросить прогресс»: и профиль, и незаконченный забег. */
+export function resetProgress(): void {
+  storage.del(PROFILE_KEY);
+  storage.del(RUN_KEY);
+  profile = newProfile();
+}
+
+/** Артефакты встретились игроку (карта пака, награда события) — в глоссарии они больше не силуэты. */
+export function noteSeen(ids: readonly string[]): void {
+  const fresh = ids.filter((id) => !profile.seen.includes(id));
+  if (!fresh.length) return;
+  profile.seen.push(...fresh);
+  saveProfile();
+}
+
+function addTally(to: Tally, t: Tally): void {
+  if (t.best > to.best) { to.best = t.best; to.bestReaction = t.bestReaction; }
+  for (const k of ['gold', 'damageTaken', 'healed', 'turns', 'events', 'lantern'] as const) to[k] += t[k];
+  for (const k of ['kills', 'elements', 'reactions'] as const) for (const [id, n] of Object.entries(t[k])) bump(to[k], id, n);
+  for (const k of ['visits', 'hands', 'won', 'net', 'trophies'] as const) to.poker[k] += t.poker[k];
+  to.poker.best = Math.max(to.poker.best, t.poker.best);
+  for (const k of ['rolls', 'sum', 'six', 'one'] as const) to.dice[k] += t.dice[k];
+  to.camp.rest += t.camp.rest;
+  to.camp.temper += t.camp.temper;
+}
+
+/** Забег закончен: счётчики — в профиль, запись — в историю, сохранение забега убрать. */
+export function endRun(end: RunEnd, st: GameState = game, now = Date.now()): RunRecord {
+  const s = profile.stats;
+  const artifacts = st.spells.map((x) => x.id);
+  const rec: RunRecord = {
+    at: now, end, node: end === 'win' ? st.routeLength : st.node, place: st.place, killer: end === 'lose' ? st.enemy.id : null, best: st.tally.best, artifacts,
+    lantern: st.tally.lantern > 0,
+  };
+  addTally(s, st.tally);
+  s.runs++;
+  if (end === 'win') s.wins++;
+  if (end === 'quit') s.quits++;
+  if (rec.killer) bump(s.deaths, rec.killer);
+  s.far = Math.max(s.far, rec.node);
+  for (const id of artifacts) {
+    bump(s.artifactRuns, id);
+    if (end === 'win') bump(s.artifactWins, id);
+  }
+  profile.runHistory = [rec, ...profile.runHistory].slice(0, PROGRESS.history);
+  saveProfile();
+  clearRun();
+  return rec;
+}
+
+// ---------------------------------------------------------------- фонарь возрождения
+
+/** Победа заряжает фонарь; больше одного заряда нет — пока он полон, счёт ждёт. Возвращает true, если фонарь зажёгся. */
+export function chargeLantern(boss: boolean): boolean {
+  const l = profile.lantern;
+  if (l.charged) return false;
+  l.points += boss ? PROGRESS.lantern.boss : PROGRESS.lantern.mob;
+  if (l.points >= PROGRESS.lantern.need) { l.points = 0; l.charged = true; }
+  saveProfile();
+  return l.charged;
+}
+
+/** Смертельный удар: заряженный фонарь тратит заряд и уносит героя с боя. false — фонарь пуст, забег окончен. */
+export function useLantern(st: GameState = game): boolean {
+  if (!profile.lantern.charged) return false;
+  profile.lantern = { points: 0, charged: false };
+  saveProfile();
+  st.rescue();
+  return true;
+}
+
+// ---------------------------------------------------------------- бой: счётчики и итоги
+
+/** Сыграна фаза: стихии и реакция — в счётчики; удар — в рекорд. */
+export function notePlay(cards: readonly Card[], score: PhaseScore, events: readonly BEvent[], st: GameState = game): void {
+  for (const c of cards) bump(st.tally.elements, c.element);
+  if (score.reaction.kind !== 'none') bump(st.tally.reactions, score.reaction.id);
+  for (const e of events) {
+    if (e.k === 'strike' && e.attack > st.tally.best) { st.tally.best = e.attack; st.tally.bestReaction = score.reaction.kind === 'none' ? '' : score.reaction.id; }
+  }
+}
+
+export interface WonBattle extends VictoryResult { lit: boolean; record?: RunRecord }
+
+/** Победа: золото и Практика, очки фонаря; на последней точке забег закончен. */
+export function winBattle(b: Battle, st: GameState = game): WonBattle {
+  const boss = st.enemy.boss;
+  const r = st.applyVictory({
+    turns: b.turn, damageTaken: b.damageTaken, rageStacks: b.enemy.rageStacks, overkill: b.overkill, enemyMaxHp: b.enemy.maxHp,
+    distinctReactions: b.reactionsPlayed.size, trackPlays: b.trackPlays, trackLast: b.trackLast,
+  });
+  const lit = chargeLantern(boss);
+  return { ...r, lit, record: st.isLastNode ? endRun('win', st) : undefined };
+}
+
+/** Герой пал: заряженный фонарь уносит его дальше по тропе (null), иначе забег закончен. */
+export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
+  st.tally.damageTaken += b.damageTaken;
+  st.tally.turns += b.turn;
+  if (!useLantern(st)) return endRun('lose', st);
+  if (st === game) saveRun('Walk');
+  return null;
+}
+
+// ---------------------------------------------------------------- незаконченный забег
+
+export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter';
+
+interface RunSave {
+  v: number;
+  /** Версия игры: снимок боя из другой версии не годится (цифры врагов могли измениться) — бой начнётся сначала. */
+  app: string;
+  at: number;
+  screen: RunScreen;
+  state: Record<string, unknown>;
+  battle?: BattleSnap;
+}
+
+let appVersion = '';
+export const setAppVersion = (v: string): void => { appVersion = v; };
+let screen: RunScreen | null = null;
+
+type SavedCard = { kind: 'spell'; id: string } | Exclude<PackCard, { kind: 'spell' }>;
+
+/** Записать забег. patch — поля, которые в сохранении должны быть не такими, как сейчас (покер: фишки — уже золотом). */
+export function saveRun(where: RunScreen, battle?: Battle, patch: Partial<GameState> = {}): void {
+  screen = where;
+  const { spells, packs, offer, runTrackPlays, resume: _r, ...rest } = { ...game, ...patch } as GameState;
+  const state = {
+    ...rest, spells: spells.map((s) => s.id), packs: packs.map((p) => p?.id ?? null), runTrackPlays: [...runTrackPlays],
+    offer: offer && { pack: offer.pack.id, cards: offer.cards.map((c): SavedCard => (c.kind === 'spell' ? { kind: 'spell', id: c.spell.id } : c)) },
+  };
+  const data: RunSave = { v: FORMAT, app: appVersion, at: Date.now(), screen: where, state, battle: battle?.snapshot() };
+  storage.set(RUN_KEY, JSON.stringify(data));
+}
+
+/** Обновить сохранение на том же экране (купил, продал, переставил). В бою не трогаем: там точный снимок пишет сцена. */
+export function touchRun(): void {
+  if (screen && screen !== 'Battle') saveRun(screen);
+}
+
+export function clearRun(): void {
+  screen = null;
+  storage.del(RUN_KEY);
+}
+
+export const hasRun = (): boolean => read<RunSave>(RUN_KEY) !== null;
+
+/** Вернуть забег в game. null — сохранения нет или оно не читается (тогда оно убрано). */
+export function loadRun(): RunScreen | null {
+  const d = read<RunSave>(RUN_KEY);
+  if (!d) return null;
+  try {
+    const { spells, packs, offer, runTrackPlays, ...rest } = d.state as unknown as Record<string, never> & {
+      spells: string[]; packs: (PackId | null)[]; offer: { pack: PackId; cards: SavedCard[] } | null; runTrackPlays: [string, number][];
+    };
+    const spell = (id: string): SpellDef => {
+      const s = SPELLS.find((x) => x.id === id);
+      if (!s) throw new Error(`Нет артефакта ${id}`);
+      return s;
+    };
+    const cards = offer?.cards.map((c): PackCard => (c.kind === 'spell' ? { kind: 'spell', spell: spell(c.id) } : c));
+    const next = {
+      ...rest, spells: spells.map(spell), packs: packs.map((p): PackDef | null => (p ? packById(p) : null)), runTrackPlays: new Map(runTrackPlays),
+      offer: offer && cards ? { pack: packById(offer.pack), cards } : null,
+    };
+    game.reset();
+    Object.assign(game, next);
+    game.tally = fill(newTally(), game.tally);
+    bumpUid(Math.max(0, ...game.deck.map((c) => c.uid)));
+    game.resume = d.screen === 'Battle' && d.app === appVersion ? d.battle ?? null : null;
+    screen = d.screen;
+    // исход события уже получен, оставалось нажать «Дальше»
+    if (d.screen === 'Encounter' && game.eventDone) { game.advance(); saveRun('Walk'); }
+    return screen;
+  } catch {
+    clearRun();
+    game.reset();
+    return null;
+  }
+}

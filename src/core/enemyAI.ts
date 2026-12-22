@@ -96,6 +96,16 @@ export class EnemyState {
     this.pickNext();
   }
 
+  /** Снимок для сохранения боя: всё, кроме описания врага и ГПСЧ. */
+  save(): Record<string, unknown> {
+    const { def: _d, rageDef: _r, rnd: _n, ...state } = this as unknown as Record<string, unknown>;
+    return structuredClone(state);
+  }
+
+  load(s: Record<string, unknown>): void {
+    Object.assign(this, structuredClone(s));
+  }
+
   get isDead(): boolean {
     return this.hp <= 0;
   }

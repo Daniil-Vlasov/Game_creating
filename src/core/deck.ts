@@ -8,6 +8,11 @@ export function nextUid(): number {
   return uidCounter++;
 }
 
+/** После загрузки забега: новые руны получают uid больше всех сохранённых. */
+export function bumpUid(max: number): void {
+  uidCounter = Math.max(uidCounter, max + 1);
+}
+
 /** Стартовая колода: по одной руне каждого ранга для каждой стихии (40 рун); rank = power. */
 export function createDeck(): Card[] {
   const deck: Card[] = [];
@@ -48,6 +53,16 @@ export class BattleDeck {
 
   constructor(cards: Card[], private readonly rnd: () => number = Math.random) {
     this.pile = shuffle([...cards], rnd);
+  }
+
+  /** Стопки для сохранения боя: руны — по uid. */
+  piles(): { pile: number[]; discard: number[] } {
+    return { pile: this.pile.map((c) => c.uid), discard: this.discardPile.map((c) => c.uid) };
+  }
+
+  restore(pile: Card[], discard: Card[]): void {
+    this.pile = pile;
+    this.discardPile = discard;
   }
 
   draw(n: number): Card[] {

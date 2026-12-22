@@ -2,14 +2,16 @@
  * Постоянные тесты ядра (v0.10.0): npm run core-test. Без Phaser.
  *  1) какая реакция складывается из рук (порядок рун, 1–4 стихии, Немота, Призма);
  *  2) эффект каждой реакции в Атаке и Защите; 3) порядок руки (moveCard); 4) каждое заклинание, завязанное на реакции;
- *  5) превью = факт на случайных руках со случайными заклинаниями; 6) закалка и усиление на пределе Силы.
+ *  5) превью = факт на случайных руках со случайными заклинаниями; 6) закалка и усиление на пределе Силы;
+ *  7) сохранение забега и точного хода боя, фонарь возрождения, история и статистика.
  */
-import { Battle, type BEvent, type HeroLike } from '../src/core/battle';
+import { Battle, BattleRng, type BEvent, type HeroLike } from '../src/core/battle';
 import { battleEndGold } from '../src/core/spells';
-import { ENEMIES, PHASES, REACTIONS, RULES, SPELLS, reactionById } from '../src/core/data';
+import { ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, reactionById } from '../src/core/data';
 import { masteryCardInfo } from '../src/core/economy';
-import { deckRows } from '../src/core/deck';
-import { GameState } from '../src/core/GameState';
+import { createDeck, deckRows } from '../src/core/deck';
+import { GameState, game } from '../src/core/GameState';
+import * as save from '../src/core/save';
 import { detectReaction } from '../src/core/scoring';
 import type { Card, ElementId, EnemyDef, Phase, SpellDef } from '../src/core/types';
 
@@ -424,6 +426,80 @@ for (let i = 0; i < 6000; i++) {
   ok(g.gold === gold + 4 && log.length === 1, 'все на пределе — исход события даёт золото');
   g.applyOutcome({ upgradeRandom: -2 }, () => 0);
   ok(g.deck[0].power === max - 2, 'ослабление работает и на пределе');
+}
+
+// ---------- 7) сохранения и фонарь
+{
+  const back = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+  // Точный ход: бой со снимка и бой без выхода проходят одинаково — рука, враг, удача, события
+  for (let k = 0; k < 120; k++) {
+    save.resetProgress();
+    game.reset();
+    game.hp = 60;
+    game.node = 5;
+    for (let i = 0; i < 5; i++) { const s = SPELLS[(k * 5 + i) % SPELLS.length]; if (!game.spells.includes(s)) game.spells.push(s); }
+    const def = ENEMIES[k % ENEMIES.length];
+    const a = new Battle(game, def, new BattleRng(k * 7919 + 1));
+    a.start();
+    const step = (b: Battle, n: number): string => {
+      const log: unknown[] = [];
+      for (let i = 0; i < n && !b.over; i++) {
+        if (b.phase === 'enemy') { log.push(b.finishTurn()); continue; }
+        const uids = b.hand.slice(0, 1 + ((k + i) % 3)).map((c) => c.uid);
+        const p = b.preview(uids);
+        log.push(p?.affordable ? b.commit(uids) : b.skip());
+      }
+      return JSON.stringify([log, b.hero.hp, b.hero.gold, b.hero.memory, b.enemy.save(), b.hand.map((c) => c.uid), b.energy, b.heroShield, b.fog, b.rules, b.projectIncoming()]);
+    };
+    step(a, k % 9);
+    if (a.over) continue;
+    save.saveRun('Battle', a);
+    const cont = step(a, 12);
+    ok(save.loadRun() === 'Battle' && !!game.resume, 'забег с боем читается');
+    const b = Battle.restore(game, def, game.resume!);
+    ok(step(b, 12) === cont, `бой со снимка разошёлся (вариант ${k}, ${def.id})`);
+  }
+  // Новая версия игры: снимок боя не берём, бой начнётся сначала
+  save.setAppVersion('a'); save.saveRun('Battle', new Battle(game, ENEMIES[0], new BattleRng(1))); save.setAppVersion('b');
+  ok(save.loadRun() === 'Battle' && game.resume === null, 'снимок боя другой версии не используется');
+  // Лавка с открытым паком
+  game.reset(); game.gold = 500; game.enterShop(); game.runTrackPlays.set('pure.atk', 3);
+  const offer = game.buyPack(0);
+  save.saveRun('Shop');
+  const was = JSON.stringify([game.deck, game.packs, offer, game.gold, [...game.runTrackPlays], game.tableOpponents]);
+  game.reset();
+  ok(save.loadRun() === 'Shop' && JSON.stringify([game.deck, game.packs, game.offer, game.gold, [...game.runTrackPlays], game.tableOpponents]) === was, 'лавка и открытый пак восстановлены');
+  ok(createDeck().every((c) => !game.deck.some((d) => d.uid === c.uid)), 'uid новых рун не повторяют сохранённые');
+  game.reset(); game.node = 2; game.eventDone = true; save.saveRun('Encounter');
+  ok(save.loadRun() === 'Walk' && game.node === 3, 'пройденное событие не проходится второй раз');
+  // Испорченное сохранение не ломает игру
+  game.reset(); game.spells.push({ ...SPELLS[0], id: 'нет такого' }); save.saveRun('Walk');
+  ok(save.loadRun() === null && !save.hasRun(), 'нечитаемый забег убран');
+
+  // Фонарь: 10 очков (моб 1, босс 3), один заряд, счёт ждёт, пока полон
+  save.resetProgress(); game.reset();
+  ok(!save.useLantern(), 'в первом забеге фонарь пуст');
+  for (let i = 0; i < 7; i++) ok(!save.chargeLantern(false), 'ещё не горит');
+  ok(save.chargeLantern(true) && save.profile.lantern.charged, '7 мобов и босс — фонарь горит');
+  save.chargeLantern(true);
+  eq(save.profile.lantern.points, 0, 'полный фонарь не копит сверх');
+  const lost = new Battle(game, ENEMIES[0], new BattleRng(3));
+  game.node = 4; game.hp = 0; game.gold = 11;
+  ok(save.loseBattle(lost) === null && game.hp === 1 && game.node === 5 && game.gold === 11 && game.rescued, 'спасение: 1 HP, следующая точка, без награды');
+  ok(!save.profile.lantern.charged && save.loadRun() === 'Walk', 'заряд потрачен, забег продолжается');
+  { const mult = (rescued: boolean) => { const b = battle('atk', [], { spells: ['lastBreath'], hp: 1 }); b.hero.rescued = rescued; return play(b, 'ff').score!.total; }; ok(mult(true) < mult(false), '«Последний вздох» после спасения молчит'); }
+  game.heal(23); ok(game.rescued, '24 HP — ещё молчит'); game.heal(1); ok(!game.rescued, 'четверть HP — снова работает');
+  // Лич: бой начинается заново
+  game.node = game.routeLength - 1; save.profile.lantern.charged = true; game.hp = 0;
+  ok(save.loseBattle(lost) === null && game.isLastNode && game.hp === 1, 'у последнего боя фонарь оставляет на месте');
+  // Конец забега: история и статистика
+  game.spells.push(SPELLS[0]); game.tally.best = 77; game.hp = 0;
+  const rec = save.loseBattle(lost)!;
+  ok(rec.end === 'lose' && rec.killer === game.enemy.id && rec.best === 77 && !save.hasRun(), 'забег записан');
+  for (let i = 0; i < 25; i++) save.endRun('quit');
+  save.reloadProfile();
+  ok(save.profile.runHistory.length === PROGRESS.history && save.profile.stats.runs === 26 && save.profile.stats.best === 77 && save.profile.stats.deaths[rec.killer!] === 1, 'история и счётчики');
+  save.resetProgress(); game.reset();
 }
 
 console.log(`core-test: ${checks} проверок, ошибок ${fails}`);

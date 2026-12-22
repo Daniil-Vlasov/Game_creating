@@ -27,6 +27,8 @@ export interface HeroLike {
   mastery: Record<string, number>;
   /** Накопления джокеров за забег (addMemory): id → count. */
   memory?: Record<string, number>;
+  /** Герой только что спасён фонарём и ещё не подлечился (условие heroHpBelow не срабатывает). */
+  rescued?: boolean;
   heal(n: number): number;
 }
 
@@ -63,6 +65,35 @@ export type BEvent =
   | { k: 'resist'; element: ElementId | null; prev: ElementId | null }
   | { k: 'victory' }
   | { k: 'defeat' };
+
+/** Точный снимок боя (JSON): поля Battle, где Map и Set — массивы, руны — uid. */
+export interface BattleSnap {
+  fields: Record<string, unknown>;
+  maps: Record<string, [unknown, unknown][]>;
+  made: [string, string[]][];
+  reactionsPlayed: string[];
+  hand: number[];
+  pile: number[];
+  discard: number[];
+  enemy: Record<string, unknown>;
+  rng?: number;
+}
+
+const SNAP_MAPS = ['trackPlays', 'trackLast', 'curses', 'turnCount', 'battleCount'] as const;
+/** Не поля состояния: ссылки, пересобираемое и то, что сохраняется отдельно. */
+const SNAP_SKIP = new Set<string>(['hero', 'enemy', 'deck', 'rules', 'rnd', 'rng', 'firing', 'hand', 'made', 'reactionsPlayed', ...SNAP_MAPS]);
+
+/** ГПСЧ боя с видимым состоянием: после «Продолжить» туман и добор выпадут так же, как выпали бы без выхода. */
+export class BattleRng {
+  constructor(public state = Math.floor(Math.random() * 0x7fffffff)) {}
+  readonly next = (): number => {
+    this.state = (this.state + 0x6d2b79f5) >>> 0;
+    let t = this.state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 export type BattlePhase = 'atk' | 'def' | 'enemy' | 'over';
 
@@ -176,12 +207,47 @@ export class Battle {
   private readonly battleCount = new Map<string, number>();
   private readonly firing = new Set<string>();
   private readonly rnd: () => number;
+  private readonly rng?: BattleRng;
 
-  constructor(readonly hero: HeroLike, def: EnemyDef, rnd: () => number = Math.random) {
+  constructor(readonly hero: HeroLike, def: EnemyDef, rnd: (() => number) | BattleRng = Math.random) {
+    this.rng = rnd instanceof BattleRng ? rnd : undefined;
+    rnd = rnd instanceof BattleRng ? rnd.next : rnd;
     this.rnd = rnd;
     this.enemy = new EnemyState(def, rnd);
     this.deck = new BattleDeck(hero.deck, rnd);
     this.rules = buildRules(hero.spells);
+  }
+
+  // ---------------------------------------------------------------- сохранение
+
+  snapshot(): BattleSnap {
+    const self = this as unknown as Record<string, unknown>;
+    const fields = Object.fromEntries(Object.entries(self).filter(([k]) => !SNAP_SKIP.has(k)));
+    return {
+      fields: structuredClone(fields), maps: Object.fromEntries(SNAP_MAPS.map((k) => [k, [...this[k]]])),
+      made: [...this.made].map(([k, v]) => [k, [...v]]), reactionsPlayed: [...this.reactionsPlayed],
+      hand: this.hand.map((c) => c.uid), ...this.deck.piles(), enemy: this.enemy.save(), rng: this.rng?.state,
+    };
+  }
+
+  /** Бой со снимка: тот же ход, рука, статусы и удача. Руны — те же объекты, что в колоде героя. */
+  static restore(hero: HeroLike, def: EnemyDef, s: BattleSnap): Battle {
+    const b = new Battle(hero, def, new BattleRng(s.rng));
+    const byUid = new Map(hero.deck.map((c) => [c.uid, c]));
+    const cards = (uids: number[]): Card[] => uids.map((u) => {
+      const c = byUid.get(u);
+      if (!c) throw new Error(`Нет руны ${u}`);
+      return c;
+    });
+    Object.assign(b, structuredClone(s.fields));
+    for (const k of SNAP_MAPS) for (const [a, v] of s.maps[k]) (b[k] as Map<unknown, unknown>).set(a, v);
+    for (const [k, v] of s.made) b.made.set(k, new Set(v));
+    for (const r of s.reactionsPlayed) b.reactionsPlayed.add(r);
+    b.hand = cards(s.hand);
+    b.deck.restore(cards(s.pile), cards(s.discard));
+    b.enemy.load(s.enemy);
+    b.rng!.state = s.rng ?? b.rng!.state;
+    return b;
   }
 
   // ---------------------------------------------------------------- геттеры
@@ -310,7 +376,7 @@ export class Battle {
       cursedInHand: this.hand.filter((c) => !playedSet.has(c.uid) && this.isCursed(c.uid)).length,
       stored: this.stored,
       cursed: (c) => this.isCursed(c.uid),
-      heroHpRatio: this.hero.hp / Math.max(1, this.hero.maxHp),
+      heroHpRatio: this.hpRatio,
       stacks: this.stacks,
       resist: this.enemy.resist,
       lastReaction: this.lastReaction,
@@ -578,8 +644,9 @@ export class Battle {
     this.battlePairs += score.pairs;
   }
 
+  /** Доля HP для условия heroHpBelow; после спасения фонарём, пока герой не подлечится, — как здоровый. */
   private get hpRatio(): number {
-    return this.hero.hp / Math.max(1, this.hero.maxHp);
+    return this.hero.rescued ? 1 : this.hero.hp / Math.max(1, this.hero.maxHp);
   }
 
   /** Переход после фазы: у Защиты свой запас энергии (9 + 9 за ход); energyCarry добавляет остаток Атаки. */

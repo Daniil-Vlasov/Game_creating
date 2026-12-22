@@ -8,6 +8,7 @@ import routeJson from '../data/route.json';
 import eventsJson from '../data/events.json';
 import stringsJson from '../data/strings.json';
 import economyJson from '../data/economy.json';
+import progressJson from '../data/progress.json';
 import type {
   Affinity, ResistDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
   RouteNode, SpellDef, StatusDef, TraitDef,
@@ -66,6 +67,8 @@ for (const ev of EVENTS) {
     }
   });
 }
+/** Прогресс между забегами: фонарь возрождения, длина истории (progress.json). */
+export const PROGRESS = progressJson;
 export const STR = stringsJson;
 /** Экономика v0.6: золото за победу, витрина паков, рост мастерства (economy.json). */
 export const ECONOMY = economyJson as unknown as EconomyDef;

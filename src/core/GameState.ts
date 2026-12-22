@@ -1,9 +1,11 @@
-import { ECONOMY, ENEMIES, EVENTS, MASTERY, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById } from './data';
+import type { BattleSnap } from './battle';
+import { ECONOMY, ENEMIES, EVENTS, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById } from './data';
 import { createDeck } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
 import { dealTableOpponents, mulberry32 } from './holdem';
 import { handSizeOf } from './spells';
+import { bump, newTally, type Tally } from './tally';
 import type { BattleStats, Card, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
 /** Состояние забега (без Phaser-зависимостей). */
@@ -44,7 +46,17 @@ export class GameState {
   /** Место предыдущей прогулки (для плавного перехода в WalkScene). */
   prevPlace = 0;
   /** Победа на текущем слое (место сдвинется при advance()). */
-  private wonHere = false;
+  wonHere = false;
+  /** Счётчики забега; в статистику профиля уходят в его конце (save.ts → endRun). */
+  tally: Tally = newTally();
+  /** Открытый, но ещё не разобранный пак: после перезапуска игры лавка откроет его снова. */
+  offer: PackOffer | null = null;
+  /** Исход события или костра уже получен (сохранение: событие не проходится второй раз). */
+  eventDone = false;
+  /** Фонарь спас героя, и HP ещё не поднялись до четверти: «Последний вздох» молчит. */
+  rescued = false;
+  /** Снимок боя, который продолжает BattleScene (после «Продолжить»). */
+  resume: BattleSnap | null = null;
 
   reset(): void {
     Object.assign(this, new GameState());
@@ -142,12 +154,24 @@ export class GameState {
     this.rerolls = 0;
     this.packs = [];
     this.packsNode = -1;
+    this.offer = null;
+    this.eventDone = false;
   }
 
   heal(n: number): number {
     const before = this.hp;
     this.hp = Math.max(0, Math.min(this.maxHp, this.hp + n));
+    if (this.hp >= this.maxHp * PROGRESS.lantern.muteBelow) this.rescued = false;
+    if (this.hp > before) this.tally.healed += this.hp - before;
     return this.hp - before;
+  }
+
+  /** Дух фонаря уносит с боя: награды нет, тропа идёт дальше; последний бой (Лич) начнётся заново. */
+  rescue(): void {
+    this.hp = PROGRESS.lantern.hp;
+    this.rescued = true;
+    this.tally.lantern++;
+    if (!this.isLastNode) this.advance();
   }
 
   /**
@@ -159,6 +183,10 @@ export class GameState {
     const lines = victoryGoldLines(this.gold, this.enemy.reward, this.spells, s);
     const gold = lines.reduce((a, l) => a + l.gold, 0);
     this.gold = Math.max(0, this.gold + gold);
+    this.tally.gold += Math.max(0, gold);
+    this.tally.turns += s.turns;
+    this.tally.damageTaken += s.damageTaken;
+    bump(this.tally.kills, this.enemy.id);
     for (const [k, v] of s.trackPlays) this.runTrackPlays.set(k, (this.runTrackPlays.get(k) ?? 0) + v);
     const practice = practiceTrack(this.mastery, s);
     if (practice) this.mastery[practice.track] = practice.level;
@@ -223,7 +251,8 @@ export class GameState {
     this.gold -= this.packPrice(pack);
     this.packBought = true;
     this.packs[i] = null;
-    return { pack, cards };
+    this.offer = { pack, cards };
+    return this.offer;
   }
 
   /** Нужна ли замена заклинания для карты idx (все слоты заняты). */
