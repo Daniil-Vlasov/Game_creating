@@ -31,13 +31,13 @@ export function rimRight(r: Raster, y0: number, y1: number, warm: number, k: num
 // ------------------------------------------------------------------ герой со спины
 
 /** lit = false — фонарь пуст: тёмное стекло, красный уголёк, тёплого отсвета на плаще нет.
- * Герой со спины: капюшон, наплечная пелерина, плащ, красный шарф, фонарь в правой руке. 36×46 (+обводка). */
+ * Герой со спины: капюшон, наплечная пелерина, плащ, тёмно-синий шарф, фонарь в правой руке. 36×46 (+обводка). */
 export function heroBack(lit = true): SpriteArt {
   const r = new Raster(36, 46);
   // плащ и пелерина — бирюзовые, блики холодные (иначе тёплый свет «сереет» ткань)
   const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a);
   const mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
-  const scarf = P(0xb83a3a);
+  const scarf = ramp(0x2a3a92, 0x90a8f0, 0x0c0828); // тёмно-синий: красный издалека читался бородой
   const leather = P(0x6a4426);
   const glass = lit ? [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] as const : [0xc84a20, 0x2a2230, 0x3a2c38, 0x4a3440] as const;
 

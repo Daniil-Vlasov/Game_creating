@@ -224,7 +224,7 @@ function heroCamp(breath: number): Raster {
   const r = new Raster(66, 72);
   const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a);
   const mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
-  const scarf = ramp(0xb83a3a);
+  const scarf = ramp(0x2c3e9c, 0x90a8f0, 0x0c0828);
   const leather = ramp(0x6a4426);
   const cloth = ramp(0x54445c, 0xffc890, 0x140a2a);
   const skin = ramp(0xe0a878);

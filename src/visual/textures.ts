@@ -20,7 +20,7 @@ import { CARD_W, CARD_H, registerRuneCards } from './runeCards';
 export const SLOT = 40;
 const SPRITE = { outline: true, shading: true };
 
-// ---------- Герой: странник с фонарём и красным шарфом (16x23 + обводка) ----------
+// ---------- Герой: странник с фонарём и тёмно-синим шарфом (16x23 + обводка) ----------
 const HERO_TOP = [
   '......CCCC......',
   '.....CCCCCC.....',
@@ -83,7 +83,7 @@ const HERO_SIT = [
   '.kkkkkkkk..ooooo..',
 ];
 const HERO_COLORS = {
-  C: '#2e4a5e', r: '#6a3a1a', s: '#f0c090', e: '#1a1010', S: '#b0383a', t: '#c8b088', b: '#5a3a1a',
+  C: '#2e4a5e', r: '#6a3a1a', s: '#f0c090', e: '#1a1010', S: '#2c3e9c', t: '#c8b088', b: '#5a3a1a',
   g: '#e0b030', h: '#a07a2a', w: '#d8e0ec', p: '#4a3a4a', o: '#3a2418', L: '#4a3a30', y: '#ffe070',
 };
 
