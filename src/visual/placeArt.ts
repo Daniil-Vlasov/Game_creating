@@ -264,13 +264,14 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
     r.ellipse(52, 30, 24, 7, P(0x4a5c50));
     wall(r, 47, 15, 15, 12, P(0x5a4a40), 'logs'); roof(r, 44, 7, 21, 9, P(0x5a5268)); window2(r, 50, 18, 4, 4); door(r, 57, 19, 4, 8);
     tree(r, 38, 28, 17, true); tree(r, 69, 30, 20, true);
-    for (let x = 0; x < 72; x++) for (let y = 31; y < 52; y++) r.set(x, y, water[(x * 3 + y * 13) % 23 === 0 ? 4 : (x + y * 5) % 11 === 0 ? 3 : (x * 2 + y) % 13 === 0 ? 1 : 2]);
+    const bank = (y: number): number => Math.round((1 - Math.sqrt(Math.max(0, 1 - ((y - 42) / 12) ** 2))) * 13);
+    for (let y = 31; y < 54; y++) for (let x = bank(y); x < 72 - bank(y); x++) r.set(x, y, Math.min(x - bank(y), 71 - bank(y) - x) < 2 ? GRASS[(x + y) % 3 ? 2 : 3] : water[(x * 3 + y * 13) % 23 === 0 ? 4 : (x + y * 5) % 11 === 0 ? 3 : (x * 2 + y) % 13 === 0 ? 1 : 2]);
     for (let y = 31; y < 46; y += 2) for (let k = 0; k < 4; k++) if ((y + k) % 3) r.set(51 + k, y, LIT[(y >> 1) % 2 ? 0 : 1]);
     for (const [x, y, a] of [[50, 34, 3], [44, 37, 3.6], [36, 40, 4.4], [27, 43, 5.2], [16, 47, 6.4]] as const) { r.ellipse(x, y + 1, a + 1, a * 0.5, 0x34505c); r.ellipse(x, y, a, a * 0.5, STONE); r.set(x - 1, y, MOSS[3]); }
     // камыш и столб с верёвкой
-    for (const [x, h] of [[3, 16], [6, 20], [9, 13], [62, 14], [66, 18], [69, 12]] as const) { r.line(x, 53, x, 53 - h, MOSS[2]); r.rect(x, 51 - h, 1, 4, 0x6a4a2a); r.line(x, 48, x + 2, 42, MOSS[1]); }
+    for (const [x, h] of [[9, 16], [12, 20], [15, 13], [57, 13], [60, 17], [63, 12]] as const) { r.line(x, 52, x, 53 - h, MOSS[2]); r.rect(x, 51 - h, 1, 4, 0x6a4a2a); r.line(x, 48, x + 2, 42, MOSS[1]); }
     r.rect(22, 30, 2, 23, WOOD[2]); r.rect(22, 30, 1, 23, WOOD[4]); r.line(23, 32, 44, 26, 0xb8a888); r.rect(20, 30, 6, 1, WOOD[1]);
-    for (let x = 0; x < 72; x++) for (let y = 52; y < 54; y++) r.set(x, y, GRASS[(x + y) % 5 === 0 ? 3 : 1]);
+    for (let y = 51; y < 54; y++) for (let x = bank(y); x < 72 - bank(y); x++) r.set(x, y, GRASS[(x + y) % 5 === 0 ? 3 : y === 51 ? 2 : 1]);
     return { r, fx: [{ k: 'glow', x: 52, y: 20, r: 0.9, c: 0xffb050 }, { k: 'mist', y: 30 }, { k: 'mist', y: 40 }, { k: 'ripple', x: 40, y: 46, w: 50 }] };
   },
   /** Вороний пир: путник у дерева, погасший фонарь, вороны. */

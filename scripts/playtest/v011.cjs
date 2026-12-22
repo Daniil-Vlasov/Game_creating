@@ -37,7 +37,7 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     const [l, p] = n.split(':').map(Number); await start('Walk', `g.node=${l};g.prevChoice=${p};`); await sleep(1300); if (n === '1:0' || ids.length === 1) await shot(`20-razvilka-tropa-${l}`);
     await page.evaluate(() => { const s = window.__game.scene.getScene('Walk'); s.hero.x = s.stopX; }); await sleep(900); await page.evaluate(() => window.__game.scene.getScene('Walk').openFork()); await sleep(1500); await shot(`21-razvilka-${l}-${p}`); await clean(`развилка ${n}`, 500);
   }
-  if (has('event')) for (const e of ids.length ? ids : ['bard', 'smith']) { await start('Encounter', `g.node=3;g.choice=0;Object.defineProperty(g,'current',{configurable:true,get:()=>({type:'${e === 'campfire' ? 'campfire' : 'event'}',id:'${e}',next:[0]})});`); await sleep(2600); await shot(`30-sobytie-${e}`); await page.evaluate(() => { delete window.__run.current; }); }
+  if (has('event')) for (const e of ids.length ? ids : ['bard', 'smith']) { await start('Encounter', `g.node=8;g.choice=0;Object.defineProperty(g,'current',{configurable:true,get:()=>({type:'${e === 'campfire' ? 'campfire' : 'event'}',id:'${e}',next:[0]})});`); await sleep(2600); await shot(`30-sobytie-${e}`); await page.evaluate(() => { delete window.__run.current; }); }
   const battle = async (l, c, extra = '') => { await start('Battle', `g.node=${l};g.choice=${c};g.prevChoice=0;${extra}`); };
   const ready = () => wait(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy; });
   const B = (f) => page.evaluate(`(() => { const s = window.__game.scene.getScene('Battle'); return ${f}; })()`);
@@ -55,6 +55,12 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
   if (has('win')) for (const [l, c, n] of [[2, 1, 'pobeda'], [10, 3, 'pobeda-elita']]) {
     await battle(l, c, 'g.gold=60;'); await ready(); await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 0; s.b.turn = 3; s.b.overkill = 900; ['steam', 'magma', 'storm'].forEach((r) => s.b.reactionsPlayed.add(r)); s.b.enemy.hp = 0; s.victory(); });
     await sleep(1100); await shot(`50-${n}-1`); await wait(() => window.__game.scene.getScene('Battle').children.list.some((o) => o.depth > 200 && o.list && o.list.some((t) => t.text === 'В лавку'))).catch(() => ok(false, 'нет кнопки «В лавку»')); await sleep(400); await shot(`51-${n}`); await clean(n, 201);
+  }
+  if (has('book')) {
+    const press = async (text, ms = 500) => { const at = await page.evaluate((text) => { let hit = null; const walk = (o) => { if (!o.visible) return; if (o.type === 'Text' && o.text.startsWith(text)) { const b = o.getBounds(); hit = [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; for (const s of window.__game.scene.getScenes(true)) [...s.children.list].sort((a, b) => a.depth - b.depth).forEach(walk); return hit; }, text); if (!at) { ok(false, `нет «${text}»`); return; } await tap(at[0], at[1], ms); };
+    await page.evaluate(() => { const p = window.__save.profile; p.seen.push('trait:seal', 'trait:mirror'); p.seen.push('goblin'); });
+    await press('Глоссарий'); await press('Состояния'); await press('Далее'); await press('Далее'); await shot('60-passivki'); await clean('пассивки 1', 900); await press('Далее'); await shot('61-passivki-2'); await clean('пассивки 2', 900); await press('Закрыть');
+    await press('Статистика'); await sleep(300); await press('Враги'); await press('Далее'); await shot('62-dnevnik');
   }
   await browser.close(); console.log(bad ? `ПРОБЛЕМ: ${bad}` : 'ЧИСТО'); process.exit(bad ? 1 : 0);
 })();
