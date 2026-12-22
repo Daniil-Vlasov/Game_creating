@@ -38,6 +38,8 @@ export interface PhaseFx {
   /** Две руны, давшие пару (у Чистой и Бури — пусто). */
   uids: number[];
   popups: StepPopup[];
+  /** Магма/Туман в Защите, а враг в этот ход не бьёт: эффект пропадёт — так и пишем. */
+  idle?: boolean;
 }
 
 type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -186,6 +188,7 @@ function fxAmount(fx: PhaseFx, phase: Phase, total: number): number {
 
 /** Строка эффекта для боя: «Враг горит 3 хода по 120». */
 export function fxText(fx: PhaseFx, phase: Phase, burnTurns = 0): string {
+  if (fx.idle) return STR.v2.foeIdle;
   return fmt(fx.reaction[phase].live, { v: fx.value, n: fx.n, t: BURN_TURNS + burnTurns });
 }
 

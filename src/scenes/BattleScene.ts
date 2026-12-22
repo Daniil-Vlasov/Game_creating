@@ -5,6 +5,7 @@ import { RARITIES, REFORGE, STR, elementById, statusById, traitById } from '../c
 import type { EnemyEvent, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
+import { isDamaging } from '../core/enemyAI';
 import { type PhaseFx, type PhaseScore, type Track, fxText, runeCost } from '../core/scoring';
 import { trackTitle } from '../core/economy';
 import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef, VictoryResult } from '../core/types';
@@ -727,7 +728,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateEnemyUi();
     this.updateHeroUi();
     this.updateIntent(false);
-    this.updateFog(this.b.fog);
+    this.updateFog(isDamaging(this.b.enemy.intent) ? this.b.fog : 0);
     this.updateResist();
   }
 
@@ -783,7 +784,7 @@ export class BattleScene extends Phaser.Scene {
     this.outcomeLine.setText('');
     const p = this.mode !== 'reforge' && cards.length > 0 ? b.preview(cards.map((c) => c.uid)) : null;
     this.markPair(p?.score ?? null);
-    this.updateFog(p ? p.dodge : b.fog);
+    this.updateFog(p ? p.dodge : isDamaging(b.enemy.intent) ? b.fog : 0);
     if (this.mode === 'reforge') {
       this.setRowsVisible(false);
       this.setReaction(STR.v2.reforge);
@@ -814,7 +815,7 @@ export class BattleScene extends Phaser.Scene {
     } else {
       const parts = [p.dodge > 0 && p.willTake > 0 ? fmt(STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(STR.v2.willTake, { v: p.willTake })];
       if (p.heal > 0) parts.push(fmt(STR.v2.fxHeal, { v: p.heal }));
-      this.outcomeLine.setText(parts.join(' ')).setColor(p.willTake >= b.hero.hp ? '#ff8a8a' : p.willTake > 0 ? '#ffd0a0' : GOOD_COLOR);
+      this.outcomeLine.setText(parts.join(' · ')).setColor(p.willTake >= b.hero.hp ? '#ff8a8a' : p.willTake > 0 ? '#ffd0a0' : GOOD_COLOR);
     }
     const good = p.notes.filter((n) => !n.bad).map((n) => n.text);
     const bad = p.notes.filter((n) => n.bad).map((n) => n.text);
@@ -831,7 +832,10 @@ export class BattleScene extends Phaser.Scene {
 
   /** «Туман ур.2»; у одной руны уровня нет. */
   private reactionTitle(sc: PhaseScore): string {
-    return sc.reaction.kind === 'none' ? sc.name : `${sc.name} ${fmt(STR.v2.reactionLevel, { n: sc.level })}`;
+    if (sc.reaction.kind === 'none') return sc.name;
+    // Чистая и Буря: процент рядом с названием, иначе «41 × 15 = 922» выглядит ошибкой счёта
+    const pct = sc.fx.find((f) => f.type === 'total')?.value;
+    return `${sc.name} ${fmt(STR.v2.reactionLevel, { n: sc.level })}${pct ? ` · +${pct}\u00a0%` : ''}`;
   }
 
   /** Пометить две руны, которые дают пару (значок реакции над картой). */

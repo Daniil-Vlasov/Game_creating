@@ -306,7 +306,7 @@ export class Battle {
     if (phase === 'atk') {
       lethal = Math.max(0, score.total - this.enemy.shield) + sum('bolt') >= this.enemy.hp;
     } else {
-      dodge = Math.max(this.fog, sum('dodge'));
+      dodge = isDamaging(this.enemy.intent) ? Math.max(this.fog, sum('dodge')) : 0;
       const weak = sum('weaken');
       willTake = this.projectIncoming(this.heroShield + score.total, weak > 0 ? this.statusNext(this.enemy.status, 'weak', weak).next : undefined);
     }
@@ -331,9 +331,17 @@ export class Battle {
     return taken;
   }
 
+  /** Магма и Туман в Защите ждут удара; если враг в этот ход не бьёт, эффект пропадёт. */
+  private markIdle(score: PhaseScore): void {
+    if (isDamaging(this.enemy.intent)) return;
+    for (const f of score.fx) if (f.type === 'burnGuard' || f.type === 'dodge') f.idle = true;
+  }
+
   /** Что сделает реакция — теми же числами, что применит commit; неудача (иммунитет) — красным. */
   private previewNotes(score: PhaseScore): PreviewNote[] {
+    this.markIdle(score);
     return score.fx.map((f) => {
+      if (f.idle) return { text: STR.v2.foeIdle, bad: true };
       const burn = f.type === 'burn' || f.type === 'burnGuard';
       const r = burn ? this.statusNext(this.enemy.status, 'burn', f.n) : null;
       if (r?.fail) {
@@ -364,6 +372,7 @@ export class Battle {
     this.fire('onEnergySpent', ev, { phase, cond: { enemy: this.enemy.status } });
     if (this.checkEnd(ev)) return { score, events: ev };
 
+    this.markIdle(score);
     this.notePlay(score);
     const playedSet = new Set(played.map((c) => c.uid));
     this.hand = this.hand.filter((c) => !playedSet.has(c.uid));

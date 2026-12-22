@@ -103,6 +103,16 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
   b = battle('def', [], { rnd: () => 0, enemy: { actions: { mode: 'cycle', list: [{ type: 'block', value: 70 }] } } });
   play(b, 'wf');
   ok(!has(b.finishTurn(), 'miss') && b.enemy.shield === 70, 'Щит врага сквозь Туман поднимается');
+  // враг не бьёт: Магма и Туман в Защите честно пишут «не сработает», при ударе — нет; Гроза ждёт следующего удара и не меняется
+  for (const [els, idle] of [['fw', true], ['fe', true], ['aw', false]] as const) for (const type of ['block', 'attack'] as const) {
+    const hand = runes(els);
+    const t = battle('def', hand, { enemy: { actions: { mode: 'cycle', list: [{ type, value: 70 }] } } });
+    const p = t.preview(hand.map((c) => c.uid));
+    const expected = idle && type === 'block';
+    eq(p.notes[0].bad, expected, `${els} против ${type}: предупреждение`);
+    eq(p.dodge > 0, els === 'fw' && type === 'attack', `${els} против ${type}: шанс промаха`);
+    eq(!!t.commit(hand.map((c) => c.uid)).score!.fx[0].idle, expected, `${els} против ${type}: плашка`);
+  }
   // Шанс Тумана: 30 → 40 %, никакое заклинание не поднимает
   for (const lvl of [1, 2, 3, 4, 5]) for (const s of SPELLS) {
     b = battle('def', [], { spells: [s.id], mastery: { steam: lvl } });

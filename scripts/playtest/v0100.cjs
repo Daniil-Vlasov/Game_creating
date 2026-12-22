@@ -37,7 +37,7 @@ async function run(browser, dev) {
   /** Рука встала на места: при медленном рендере руны летят из колоды дольше фиксированной паузы. */
   const settled = () => page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return s.hand.length && s.hand.every((v, i) => Math.abs(v.x - s.handX(i)) < 1 && Math.abs(v.y - s.handY(v)) < 1); }, null, { timeout: 60000 });
   const state = () => B((s) => ({ phase: s.b.phase, hand: s.hand.map((v) => ({ uid: v.card.uid, el: v.card.element, x: v.x, y: v.y, sel: s.selected.has(v.card.uid), badge: v.pairBadge ? v.pairBadge.name : '' })),
-    core: s.b.hand.map((c) => c.uid), reaction: s.reactionText.text, hint: s.hintText.text, fog: s.fogBox.visible ? s.fogText.text : '', out: s.outcomeLine.text }));
+    core: s.b.hand.map((c) => c.uid), reaction: s.reactionText.text, hint: s.hintText.text || s.warnText.text, fog: s.fogBox.visible ? s.fogText.text : '', out: s.outcomeLine.text }));
   const hold = async (from, toX, shotName) => {
     await touch('touchStart', from.x, from.y);
     for (let i = 1; i <= 8; i++) { await touch('touchMove', from.x + ((toX - from.x) * i) / 8, from.y - 4); await sleep(30); }
