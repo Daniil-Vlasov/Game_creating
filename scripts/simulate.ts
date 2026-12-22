@@ -18,6 +18,7 @@
  *   --aggr C            вес Атаки в оценке розыгрыша (по умолчанию 0.35 HP героя за 1 урон)
  *   --report FILE       записать markdown-отчёт
  *   --joker-power N      каждый джокер с начала забега, N забегов на общих сидах: победы и пройденные бои (--part 0..3 — четверть списка)
+ *   --build-power N     каждая сборка: её джокеры (3 случайных) с начала забега, N забегов (--part 0..3)
  *   --big true          крупные Атаки: доля HP врага за удар, множители и из чего сложился каждый (с --brief)
  *   --brief             короткий вывод (одна строка на политику)
  */
@@ -33,7 +34,7 @@ import economyJson from '../src/data/economy.json';
 import { Battle } from '../src/core/battle';
 import type { BEvent, Preview } from '../src/core/battle';
 import { isDamaging } from '../src/core/enemyAI';
-import { condOk, rulesFor } from '../src/core/spells';
+import { condOk, matesOf, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { optionExpectations, rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
@@ -64,6 +65,9 @@ const RUNS = Number(opt.runs ?? 2000);
 const SEED = Number(opt.seed ?? 1);
 const AGGR = Number(opt.aggr ?? 0.35);
 const FAVOR = opt.favor ?? '';
+/** Мягкое предпочтение реакций (--build-power): игрок со сборкой тянется к «своим» реакциям, но не любой ценой. */
+let LEAN: string[] = [];
+const BUILD_LEAN: Record<string, string[]> = { pyre: ['magma'], fog: ['steam'], storm: ['storm'], bulwark: ['sandwall'], spring: ['spring'], gold: ['pure'] };
 const policyArg = opt.policy ?? 'all';
 const POLICY_NAMES = policyArg === 'all' ? ['random', 'greedy', 'smart'] : policyArg.split(',');
 
@@ -221,6 +225,7 @@ const newStats = (name: string): Stats => ({
   goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, fogRolls: 0, fogMiss: 0, previewChecks: 0, previewMismatch: 0, trophies: new Map(), spellPacksSeen: 0, elemPackCards: 0,
 });
 let FORCE_SPELL: SpellDef | null = null;
+let FORCE_SPELLS: SpellDef[] = [];
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
 
 // ---------------------------------------------------------------- политики
@@ -263,7 +268,7 @@ const naiveRun = {
 // Проклятые берутся только как последний шанс (приоритет ниже порога покупки).
 const RARITY_PRIO: Record<string, number> = { common: 3, uncommon: 4, rare: 6, epic: 7, legendary: 8, cursed: 1 };
 const prio = (s: SpellDef, st: GameState): number => {
-  const mates = st.spells.filter((o) => o.id !== s.id && o.archetypes.some((a) => s.archetypes.includes(a))).length;
+  const mates = matesOf(s, st.spells).length;
   return (RARITY_PRIO[s.rarity] ?? 2) + Math.min(3, mates) * 1.5;
 };
 
@@ -542,6 +547,25 @@ function fxValue(b: Battle, st: GameState, p: Preview): number {
   return v;
 }
 
+/** Что фаза даёт джокерам с отложенной пользой: Горение, Яд, Шипы, лечение-урон, энергия промаха. */
+function jokerValue(b: Battle, st: GameState, p: NonNullable<ReturnType<Battle['preview']>>, cards: Card[]): number {
+  let v = 0;
+  const hit = Math.max(1, b.projectIncoming(0));
+  const has = (id: string) => b.spells.some((s) => s.id === id);
+  const fire = cards.some((c) => c.element === 'fire');
+  if (has('ashUrn') && fire) v += AGGR * b.enemy.st('burn');
+  if (has('pyreCrown') && p.score.phase === 'atk') v += AGGR * 3 * b.enemy.st('burn');
+  if (has('livingWater')) v += AGGR * 40 * p.heal;
+  if (p.score.phase === 'atk') return v;
+  if (has('thornHedge') && cards.some((c) => c.element === 'earth')) v += AGGR * 3 * 0.15 * p.score.total;
+  if (p.score.reaction.id === 'steam') {
+    if (has('poisonFog') && b.enemy.st('poison') < 40) v += 0.05 * hit * 3;
+    if (has('lostWay') && p.dodge) v += AGGR * (p.dodge / 100) * 2 * hit;
+    if (has('tidalMirror') && p.dodge) v += AGGR * (p.dodge / 100) * 0.5 * Math.max(200, b.lastAttack);
+  }
+  return v;
+}
+
 interface Move { uids: number[]; val: number; lethal: boolean; skip: boolean }
 
 /** Лучший ход фазы: перебор всех наборов рун по живому превью ядра (то же, что видит игрок) + «Пропустить». */
@@ -580,9 +604,11 @@ function bestMove(b: Battle, st: GameState, smart = false): Move {
         for (const r of erupt) {
           const plays = new Map(b.trackPlays);
           for (const f of sc.fx) plays.set(f.reaction.id, (plays.get(f.reaction.id) ?? 0) + 1);
-          if (!condOk(r.rule.if, { reactions: sc.fx.map((f) => f.reaction.id), runes: sc.physical, enemy: b.enemy.status, sameReaction: sc.sameReaction, plays, heroHpRatio: st.hp / st.maxHp, ...sc.elem })) continue;
+          if (!condOk(r.rule.if, { reactions: sc.fx.map((f) => f.reaction.id), runes: sc.physical, enemy: b.enemy.status, sameReaction: sc.sameReaction, plays, streak: sc.sameReaction ? b.streak + 1 : 1, heroHpRatio: st.hp / st.maxHp, ...sc.elem })) continue;
           for (const a of r.rule.do) if (a.type === 'damageEnemy' && a.from === 'result') val += AGGR * Math.min(b.enemy.hp, Math.floor(sc.total * (a.ratio ?? 0)));
         }
+        if (smart) val += jokerValue(b, st, p, cards);
+        if (LEAN.includes(sc.reaction.id) && !(phase === 'def' && p.willTake >= st.hp && p.dodge === 0)) val += AGGR * 0.35 * sc.total;
         if (FAVOR && smart && sc.reaction.id === FAVOR && !(phase === 'def' && p.willTake >= st.hp && p.dodge === 0)) val += 1e5;
       }
       if (val > best.val) best = { uids, val, lethal: phase === 'atk' && p.lethal, skip: false };
@@ -678,6 +704,7 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
 function runOnce(p: Policy, S: Stats): void {
   const st = new GameState();
   if (FORCE_SPELL) st.spells.push(FORCE_SPELL);
+  st.spells.push(...FORCE_SPELLS);
   const everSpells = new Set<string>();
   let fights = 0;
   let repeated = false;
@@ -963,6 +990,26 @@ if (opt['joker-check'] === 'true') {
   FORCE_SPELL = null;
   console.log(`joker-check: расхождений ${bad}`);
   process.exit(bad ? 1 : 0);
+}
+
+/** --build-power N: сила сборки — 3 случайных джокера одной сборки с начала забега. «—» — без них, free — Вольные. */
+if (opt['build-power']) {
+  const n = Number(opt['build-power']);
+  const list = ['—', ...new Set(SPELLS.map((s) => s.archetypes[0] as string))].filter((_, i) => opt.part === undefined || i % 4 === Number(opt.part));
+  for (const id of list) {
+    const S = newStats(id);
+    const pool = SPELLS.filter((s) => s.archetypes[0] === id);
+    LEAN = BUILD_LEAN[id] ?? [];
+    for (let i = 0; i < n; i++) {
+      rng = mulberry32(SEED * 1_000_003 + i * 7919);
+      const pick = [...pool];
+      while (pick.length > 3) pick.splice(rint(pick.length), 1);
+      FORCE_SPELLS = pick;
+      runOnce(POLICIES.smart, S);
+    }
+    console.log(`${id.padEnd(10)} побед ${pct(S.wins, S.runs)} боёв выиграно ${(S.battles.filter((b) => b.won).length / n).toFixed(2)}`);
+  }
+  process.exit(0);
 }
 
 /** --joker-power N: сила каждого джокера — тот же набор забегов, джокер в слоте с начала. «—» — без джокера. */

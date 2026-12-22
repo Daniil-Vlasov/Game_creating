@@ -40,6 +40,7 @@ export const RARITIES = spellsJson.rarities as Record<Rarity, { name: string; co
 export const SHOP = spellsJson.shop;
 export const ARCHETYPES = spellsJson.archetypes as unknown as ArchetypeDef[];
 export const SPELL_PACK = spellsJson.pack;
+export const SPELL_DRAFT = spellsJson.draft;
 
 export const ENEMIES = enemiesJson.enemies as unknown as EnemyDef[];
 /** v0.8: сменный резист врагов. */

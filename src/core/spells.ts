@@ -302,6 +302,16 @@ export function perValue(a: SpellAction, ctx: PerCtx): number {
   return v;
 }
 
+/** Джокеры, с которыми spell сочетается: общая сборка. «Вольный» — не сборка. */
+export function matesOf(spell: SpellDef, owned: readonly SpellDef[]): SpellDef[] {
+  return owned.filter((o) => o.id !== spell.id && o.archetypes.some((a) => a !== 'free' && spell.archetypes.includes(a)));
+}
+
+/** Приходит ли джокер в забеге с раскладом builds. */
+export function inDraft(spell: SpellDef, builds: readonly string[]): boolean {
+  return spell.archetypes[0] === 'free' || builds.includes(spell.archetypes[0]);
+}
+
 /** Счётчики, которые копятся: их показываем числом на иконке. */
 const GROWING = ['stacks', 'battlePairs', 'seen', 'memory', 'stored', 'turn'];
 

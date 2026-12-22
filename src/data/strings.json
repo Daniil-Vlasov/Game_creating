@@ -24,6 +24,8 @@
     "packTake": "Взять",
     "packSkip": "Не брать ничего",
     "packSkipSure": "Пак пропадёт. Коснись ещё раз",
+    "packMates": "Вместе с: {list}",
+    "packMatesMore": "{name} и ещё {n}",
     "packReplaceTitle": "Все 5 слотов заняты",
     "packReplaceHint": "Продай одно заклинание, чтобы взять «{name}»",
     "packReplaceSell": "Продать «{name}» (+{g})",
@@ -386,6 +388,10 @@
     "stack": "×{n}",
     "close": "Закрыть"
   },
+  "draft": {
+    "title": "В этом забеге встретятся",
+    "hint": "Джокеры этих пяти сборок и вольные"
+  },
   "bag": {
     "title": "Сумка",
     "hint": "Коснись заклинания: продать или переставить",
@@ -425,9 +431,9 @@
     "lethal": "Добьёт!",
     "willTake": "Получишь {v}",
     "immune": "Иммунитет",
-    "itemArchetypes": "Связки:",
+    "itemArchetypes": "Сборка:",
     "itemSlotHint": "Позиция:",
-    "itemSynergy": "Связано с: {list}",
+    "itemSynergy": "Вместе с: {list}",
     "spellRepeat": "Повтор!",
     "spellStored": "Запасено {v} Силы",
     "reforgeDo": "Переплавить",

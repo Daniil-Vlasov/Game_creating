@@ -12,6 +12,7 @@ import { cardView, decorateCard, spellView } from './views';
 import { FS, H, W, button, floatText, panel, rarityChip, txt } from './widgets';
 import { VIEW_MAX, fullRect } from './viewport';
 import { shade, uiPalette } from '../visual/palette';
+import { matesOf } from '../core/spells';
 import { runeCost } from '../core/scoring';
 import { ELEMENT_ICON } from '../visual/textures';
 import { PACK_KINDS, type PackKind } from '../visual/packArt';
@@ -258,6 +259,12 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
       txt(scene, x, top + 115, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
       txt(scene, x, top + 129, s.desc, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
     );
+    // С чем из уже взятого сочетается — внизу карты
+    const mates = matesOf(s, game.spells);
+    if (mates.length) {
+      const names = mates.length > 1 ? fmt(E.packMatesMore, { name: mates[0].name, n: mates.length - 1 }) : mates[0].name;
+      out.push(txt(scene, x, cy + 110, fmt(E.packMates, { list: names }), FS.body, ui.style === 'light' ? '#2a6a3a' : '#8ae0a0', [0.5, 1]).setWordWrapWidth(wrap));
+    }
   } else if (c.kind === 'mastery') {
     out.push(...masteryCard(scene, c, x, cy, cw));
   } else {

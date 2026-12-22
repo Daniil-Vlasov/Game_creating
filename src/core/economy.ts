@@ -1,7 +1,7 @@
 import { ECONOMY, ELEMENTS, ELEMENT_ORDER, MASTERY, RARITIES, REACTIONS, RULES, RUNES, SPELLS, SPELL_PACK, STR, actOf, masteryTrack, packById, runeByRank } from './data';
 import { fmt } from './format';
 import { nextUid } from './deck';
-import { battleEndGold } from './spells';
+import { battleEndGold, inDraft, matesOf } from './spells';
 import { affinityRatio } from './scoring';
 import type { BattleStats, Card, ElementId, GoldLine, Phase, ReactionDef, PackCard, PackDef, PackId, Rarity, SpellDef } from './types';
 
@@ -19,6 +19,8 @@ export interface EconHero {
   spells: SpellDef[];
   mastery: Record<string, number>;
   runTrackPlays: Map<string, number>;
+  /** Сборки, пришедшие в этот забег. */
+  builds: string[];
 }
 
 type Rnd = () => number;
@@ -176,7 +178,7 @@ export const rerollCostOf = (rerolls: number) => ECONOMY.shop.rerollBase + ECONO
 
 function spellPool(h: EconHero, pack: PackDef): SpellDef[] {
   const owned = new Set(h.spells.map((s) => s.id));
-  return SPELLS.filter((s) => !owned.has(s.id) && (!pack.rarities || pack.rarities.includes(s.rarity)));
+  return SPELLS.filter((s) => !owned.has(s.id) && inDraft(s, h.builds) && (!pack.rarities || pack.rarities.includes(s.rarity)));
 }
 
 /** Есть ли из чего собрать пак (пустой пул — пак не продаётся). */
@@ -192,23 +194,14 @@ export function packAvailable(h: EconHero, pack: PackDef): boolean {
 export function openPackCards(h: EconHero, pack: PackDef, rnd: Rnd): PackCard[] {
   if (pack.id === 'spell' || pack.id === 'spellRare') {
     const pool = spellPool(h, pack);
-    const ownedArch = new Set(h.spells.flatMap((s) => s.archetypes));
-    const w = (s: SpellDef) => RARITIES[s.rarity].weight * (s.archetypes.some((a) => ownedArch.has(a)) ? SPELL_PACK.ownedArchetypeWeight : 1);
+    const mate = (s: SpellDef) => matesOf(s, h.spells).length > 0;
+    const w = (s: SpellDef) => RARITIES[s.rarity].weight * (mate(s) ? SPELL_PACK.ownedArchetypeWeight : 1);
     const out: PackCard[] = [];
-    // v0.8 (jokers-v0.8.md, разд. 5): в обычном паке ровно elementGuarantee карт со стихией на случайных местах,
-    // остальные — без стихии; редкость и вес — внутри своего пула; пустой пул → карта из другого.
-    const eg = pack.id === 'spell' ? Math.min(pack.show, SPELL_PACK.elementGuarantee ?? 0) : 0;
-    const elemSlots = new Set<number>();
-    while (elemSlots.size < eg) elemSlots.add(Math.min(pack.show - 1, Math.floor(rnd() * pack.show)));
+    // v0.10.3: первые mateGuarantee карт сочетаются с джокерами героя; место в паке — случайное
     for (let i = 0; i < pack.show && pool.length > 0; i++) {
-      let sub = pool;
-      if (eg > 0) {
-        const wantElem = elemSlots.has(i);
-        const own = pool.filter((x) => (x.element !== undefined) === wantElem);
-        if (own.length > 0) sub = own;
-      }
-      const s = pickWeighted(sub, w, rnd)!;
-      out.push({ kind: 'spell', spell: s });
+      const mates = i < SPELL_PACK.mateGuarantee ? pool.filter(mate) : [];
+      const s = pickWeighted(mates.length ? mates : pool, w, rnd)!;
+      out.splice(Math.floor(rnd() * (out.length + 1)), 0, { kind: 'spell', spell: s });
       pool.splice(pool.indexOf(s), 1);
     }
     // Гарантия редкого пака (economy.json → packs.spellRare.guarantee): хотя бы одна карта эпик+ без проклятия.
@@ -216,7 +209,8 @@ export function openPackCards(h: EconHero, pack: PackDef, rnd: Rnd): PackCard[] 
     if (g?.length && out.length && !out.some((c) => c.kind === 'spell' && g.includes(c.spell.rarity))) {
       const gp = pool.filter((s) => g.includes(s.rarity));
       const s = pickWeighted(gp, w, rnd);
-      if (s) out[out.length - 1] = { kind: 'spell', spell: s };
+      const at = Math.max(0, out.findIndex((c) => c.kind === 'spell' && !mate(c.spell)));
+      if (s) out[at] = { kind: 'spell', spell: s };
     }
     return out;
   }

@@ -47,11 +47,11 @@
     "sellRatio": 0.5
   },
   "pack": {
-    "_doc": "Пак заклинаний: показать show, выбрать pick. Редкость каждой карты — по rarities.weight. Вес заклинания, чей архетип уже есть у героя, ×ownedArchetypeWeight (сборка «склеивается», но не гарантирована). Уже купленные id не выпадают. Пустой пул редкости → берётся соседняя ниже. v0.8: в обычном паке (economy.json → packs.spell) ровно elementGuarantee карт со стихией (поле element), остальные — без стихии; редкость каждой — по rarities.weight в своём пуле (jokers-v0.8.md, разд. 5).",
+    "_doc": "Пак заклинаний: показать show, выбрать pick; редкость — по rarities.weight. mateGuarantee карт из пака сочетаются с джокерами героя (общая сборка), если такие есть. Уже купленные не выпадают. ownedArchetypeWeight — вес сочетающихся в остальных картах.",
     "show": 3,
     "pick": 1,
     "ownedArchetypeWeight": 1.5,
-    "elementGuarantee": 1
+    "mateGuarantee": 1
   },
   "archetypes": [
     {
@@ -142,7 +142,7 @@
       "archetypes": [
         "pyre"
       ],
-      "desc": "Атака начинается с Огня: враг горит на 8 % от удара",
+      "desc": "Атака начинается с Огня: враг горит на 10 % от удара",
       "effect": [
         {
           "trigger": "onPhaseEnd",
@@ -155,7 +155,7 @@
               "type": "applyStatus",
               "status": "burn",
               "from": "result",
-              "ratio": 0.08
+              "ratio": 0.1
             }
           ]
         }
@@ -266,7 +266,7 @@
         "pyre",
         "bulwark"
       ],
-      "desc": "Враг ударил по Щиту: горит на 15 % от принятого Щитом",
+      "desc": "Враг ударил по Щиту: горит на 25 % от принятого Щитом",
       "effect": [
         {
           "trigger": "onEnemyHit",
@@ -280,7 +280,7 @@
               "type": "applyStatus",
               "status": "burn",
               "from": "blocked",
-              "ratio": 0.15
+              "ratio": 0.25
             }
           ]
         }
@@ -297,7 +297,7 @@
         "pyre"
       ],
       "slotHint": "Правее Растопки: сначала Горение, потом жар",
-      "desc": "Атака по горящему: Горение сразу жжёт дважды",
+      "desc": "Атака по горящему: Горение сразу жжёт трижды",
       "effect": [
         {
           "trigger": "onPhaseEnd",
@@ -314,6 +314,10 @@
             "perTurn": 1
           },
           "do": [
+            {
+              "type": "burnTick",
+              "decay": false
+            },
             {
               "type": "burnTick",
               "decay": false
@@ -499,7 +503,7 @@
         "fog",
         "bulwark"
       ],
-      "desc": "Враг промахнулся: удар попадает по нему самому",
+      "desc": "Враг промахнулся: бьёт сам себя с двойной силой",
       "effect": [
         {
           "trigger": "onEnemyMiss",
@@ -507,7 +511,7 @@
             {
               "type": "damageEnemy",
               "from": "strike",
-              "ratio": 1
+              "ratio": 2
             }
           ]
         }
@@ -617,7 +621,7 @@
         "storm",
         "bulwark"
       ],
-      "desc": "Каждый удар врага: +3 Множ. следующей Грозе (до +12)",
+      "desc": "Каждый удар врага: +4 Множ. следующей Грозе (до +16)",
       "effect": [
         {
           "trigger": "onEnemyHit",
@@ -638,9 +642,9 @@
           "do": [
             {
               "type": "addMult",
-              "value": 3,
+              "value": 4,
               "per": "stacks",
-              "max": 12
+              "max": 16
             },
             {
               "type": "clearStored"
@@ -757,7 +761,7 @@
       "archetypes": [
         "bulwark"
       ],
-      "desc": "Защита с Землёй: Шипы +8 % от Щита, до конца боя",
+      "desc": "Защита с Землёй: Шипы +15 % от Щита, до конца боя",
       "effect": [
         {
           "trigger": "onPhaseEnd",
@@ -768,7 +772,7 @@
           "do": [
             {
               "type": "growThorns",
-              "ratio": 0.08
+              "ratio": 0.15
             }
           ]
         }
@@ -1198,7 +1202,7 @@
         "echo"
       ],
       "slotHint": "Сильнее справа: повторяет всё, что левее",
-      "desc": "Реакция как в прошлой фазе: +2 Множ., заклинания левее — ещё раз",
+      "desc": "Реакция как в прошлой фазе: +3 Множ., заклинания левее — ещё раз",
       "effect": [
         {
           "trigger": "onScore",
@@ -1209,7 +1213,7 @@
           "do": [
             {
               "type": "addMult",
-              "value": 2
+              "value": 3
             },
             {
               "type": "repeatLeft"
@@ -1230,13 +1234,13 @@
         "echo",
         "pyre"
       ],
-      "desc": "Каждая третья одинаковая реакция подряд бьёт ещё раз на весь итог",
+      "desc": "Каждая вторая одинаковая реакция подряд бьёт ещё раз на весь итог",
       "effect": [
         {
           "trigger": "onPhaseEnd",
           "phase": "both",
           "if": {
-            "streak": 3
+            "streak": 2
           },
           "do": [
             {
@@ -1341,7 +1345,8 @@
         }
       ],
       "popup": "×1.5",
-      "kind": "mult"
+      "kind": "mult",
+      "iconNew": "deepbell"
     },
     {
       "id": "windrose",
@@ -1352,7 +1357,7 @@
       "archetypes": [
         "wheel"
       ],
-      "desc": "Каждая новая для боя реакция: +2 Множ. до конца боя",
+      "desc": "Каждая новая для боя реакция: +1 Множ. до конца боя",
       "effect": [
         {
           "trigger": "onScore",
@@ -1360,7 +1365,7 @@
           "do": [
             {
               "type": "addMult",
-              "value": 2,
+              "value": 1,
               "per": "seen"
             }
           ]
@@ -1554,7 +1559,7 @@
       "archetypes": [
         "hex"
       ],
-      "desc": "Победа: +1 Множ. до конца забега, с проклятой руной в руке +3",
+      "desc": "Победа: +1 Множ. до конца забега, с проклятой руной в руке +2",
       "effect": [
         {
           "trigger": "onVictory",
@@ -1573,7 +1578,7 @@
           "do": [
             {
               "type": "addMemory",
-              "count": 2
+              "count": 1
             }
           ]
         },
@@ -1600,7 +1605,7 @@
       "archetypes": [
         "hex"
       ],
-      "desc": "+4 Множ. за проклятую в руке. Проклятие: проклинает 1 в ход",
+      "desc": "+3 Множ. за проклятую в руке. Проклятие: проклинает 1 в ход",
       "effect": [
         {
           "trigger": "onScore",
@@ -1608,7 +1613,7 @@
           "do": [
             {
               "type": "addMult",
-              "value": 4,
+              "value": 3,
               "per": "cursedInHand"
             }
           ]
@@ -1638,7 +1643,7 @@
         "spring"
       ],
       "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
-      "desc": "Множ. Атаки ×3. Проклятие: −3 HP за каждую Атаку",
+      "desc": "Множ. Атаки ×2. Проклятие: −3 HP за каждую Атаку",
       "effect": [
         {
           "trigger": "onScore",
@@ -1646,7 +1651,7 @@
           "do": [
             {
               "type": "mulMult",
-              "value": 3
+              "value": 2
             }
           ]
         }
@@ -1664,7 +1669,7 @@
         }
       ],
       "kind": "mult",
-      "popup": "×3"
+      "popup": "×2"
     },
     {
       "id": "hollowCrown",
@@ -1736,7 +1741,7 @@
       "archetypes": [
         "spring"
       ],
-      "desc": "Вода и в Атаке, и в Защите: +8 HP",
+      "desc": "Вода и в Атаке, и в Защите: +10 HP",
       "effect": [
         {
           "trigger": "onPhaseEnd",
@@ -1748,7 +1753,7 @@
           "do": [
             {
               "type": "heal",
-              "value": 8
+              "value": 10
             }
           ]
         }
@@ -1766,14 +1771,14 @@
         "spring",
         "bulwark"
       ],
-      "desc": "Лечение сверх полного HP: +15 Щита за каждый HP",
+      "desc": "Лечение сверх полного HP: +25 Щита за каждый HP",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
               "type": "overheal",
-              "ratio": 15
+              "ratio": 25
             }
           ]
         }
@@ -1790,7 +1795,7 @@
         "spring",
         "hex"
       ],
-      "desc": "Потерял HP: следующая Атака +5 Множ.",
+      "desc": "Потерял HP: следующая Атака +6 Множ.",
       "effect": [
         {
           "trigger": "onScore",
@@ -1801,7 +1806,7 @@
           "do": [
             {
               "type": "addMult",
-              "value": 5
+              "value": 6
             }
           ]
         }
@@ -1845,14 +1850,14 @@
       "archetypes": [
         "spring"
       ],
-      "desc": "Каждый вылеченный HP ранит врага на 25",
+      "desc": "Каждый вылеченный HP ранит врага на 40",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
               "type": "healStrike",
-              "ratio": 25
+              "ratio": 40
             }
           ]
         }
@@ -2062,7 +2067,7 @@
       "archetypes": [
         "free"
       ],
-      "desc": "Атака: +8 Силы",
+      "desc": "Атака: +6 Силы",
       "effect": [
         {
           "trigger": "onScore",
@@ -2070,7 +2075,7 @@
           "do": [
             {
               "type": "addPower",
-              "value": 8
+              "value": 6
             }
           ]
         }
@@ -2086,7 +2091,7 @@
       "archetypes": [
         "free"
       ],
-      "desc": "Защита: +8 Силы",
+      "desc": "Защита: +6 Силы",
       "effect": [
         {
           "trigger": "onScore",
@@ -2094,7 +2099,7 @@
           "do": [
             {
               "type": "addPower",
-              "value": 8
+              "value": 6
             }
           ]
         }
@@ -2229,7 +2234,7 @@
       "archetypes": [
         "free"
       ],
-      "desc": "Враг ниже половины HP: Множ. Атаки ×1,5",
+      "desc": "Враг ниже половины HP: Множ. Атаки ×2",
       "effect": [
         {
           "trigger": "onScore",
@@ -2240,12 +2245,16 @@
           "do": [
             {
               "type": "mulMult",
-              "value": 1.5
+              "value": 2
             }
           ]
         }
       ],
-      "popup": "×1.5"
+      "popup": "×2"
     }
-  ]
+  ],
+  "draft": {
+    "_doc": "Расклад забега: из 10 сборок приходит builds, видно на старте и в Сумке; Вольные (free) есть всегда. Джокер в забеге, если его главная сборка (archetypes[0]) в раскладе.",
+    "builds": 5
+  }
 }

@@ -1,9 +1,9 @@
-import { ECONOMY, ENEMIES, EVENTS, MASTERY, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById } from './data';
+import { ARCHETYPES, ECONOMY, ENEMIES, EVENTS, MASTERY, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, SPELL_DRAFT, actOf, enemyById } from './data';
 import { createDeck } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
 import { dealTableOpponents, mulberry32 } from './holdem';
-import { handSizeOf } from './spells';
+import { handSizeOf, inDraft } from './spells';
 import type { BattleStats, Card, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
 /** Состояние забега (без Phaser-зависимостей). */
@@ -37,6 +37,8 @@ export class GameState {
   visitedEvents: string[] = [];
   /** Сид забега для детерминированной подмены повторных событий (новый при reset()). */
   runSeed = Math.floor(Math.random() * 0x7fffffff);
+  /** Расклад забега: сборки джокеров, которые в нём встретятся. */
+  builds: string[] = dealBuilds(mulberry32(this.runSeed ^ 0xb1d));
   /** Р-6 (v0.9.1): соперники холдема забега — стол → id по местам; 20 из пула без повторов, от сида забега (новый состав при reset()). */
   tableOpponents: Record<string, string[]> = dealTableOpponents(mulberry32(this.runSeed ^ 0x5eed));
   /** Роуд-муви v0.8: индекс места поля (route.json → places), меняется после победы. */
@@ -167,7 +169,7 @@ export class GameState {
 
   randomSpell(rarity?: Rarity, rnd: () => number = Math.random): SpellDef | null {
     const owned = new Set(this.spells.map((s) => s.id));
-    const pool = SPELLS.filter((s) => !owned.has(s.id) && (!rarity || s.rarity === rarity));
+    const pool = SPELLS.filter((s) => !owned.has(s.id) && inDraft(s, this.builds) && (!rarity || s.rarity === rarity));
     return this.weightedPick(pool, rnd);
   }
 
@@ -376,6 +378,14 @@ function hashStr(s: string): number {
     h = Math.imul(h, 0x01000193);
   }
   return h >>> 0;
+}
+
+/** Случайные сборки забега, в порядке списка сборок. */
+export function dealBuilds(rnd: () => number): string[] {
+  const all = ARCHETYPES.map((a) => a.id).filter((id) => id !== 'free') as string[];
+  const left = [...all];
+  while (left.length > SPELL_DRAFT.builds) left.splice(Math.floor(rnd() * left.length), 1);
+  return left;
 }
 
 export const game = new GameState();

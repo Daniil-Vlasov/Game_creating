@@ -72,14 +72,39 @@ const I16: Record<string, number> = {
 };
 const CONTOUR = 0x0e070a;
 
-/** Рисунки 16×16. Ключи — `iconNew ?? icon` из spells.json (12 новых: horn … millstone). */
+/** Рисунки 16×16. Ключи — `iconNew ?? icon` из spells.json (v0.10.3: wisp … fang). */
 export const ICON16: Record<string, string[]> = {
+  wisp: ['................', '.......l........', '......EElEl.....', '....lEllllE.....', '....EllyyllE....', '....ElyhhylE....', '....ElyyyylE....', '....EllyyllE....', '.....EllllE.E...', '...E..EEEE..E...', '...E........E...', '.TTET....TTTET..', '..tEttttttttEt..', '....TTTTTTTTT...', '................', '................'],
+  poison: ['................', '..........l.....', '.....l..........', '......llll......', '...l.llllll.l...', '....llhhhhll....', '..l.llhhhhllEl..', '...ElhkhhkhlEE..', '..EEElkhhklEEEE.', '..EEEEhhhhEEEEE.', '..EEEEhkhkEEEEE.', '...EEEEEEEEEEE..', '....EEEEEEEEE...', '.....EEEEEE.....', '................', '................'],
+  bag: ['................', '......bbbb......', '......b...b.....', '....ppp..cc.....', '....ppp..cc.....', '..WWWWWWWWWWWW..', '..WWWWWWWWWWWW..', '..WWWWWWWWWWWW..', '..WWWWWYGWWWWW..', '..wbbbbGGbbbbw..', '..wwwwwGGwwwww..', '..wwbbwwwwbbww..', '..wwbbwwwwbbww..', '..wwwwwwwwwwww..', '...bbbbbbbbbb...', '................'],
+  ambush: ['................', '................', '.....iiiiii.....', '....iiiiiiiij...', '...iiiikkiiijh..', '...iikkkkkkijh..', '...iikykkykijh..', '..iiikOkkOkijh..', '..iiikkkkkkijh..', '..iiikkkkkkijh..', '..iiikkkkkkijh..', '..iiiiikkiiijh..', '..iiiiiiiiGGGGG.', '..iiiiiiiiiibb..', '............bb..', '................'],
+  book: ['................', '................', '................', '..PPPPPwwppppp..', '.bPPPPPwwpppppb.', '.bPgggPwwpppppb.', '.bPPPPPwwpqyqpb.', '.bPgggPwwpqqqpb.', '.bPPPPPwwpqqqpb.', '.bPggPPwwpppppb.', '.bPPPPPwwpppppb.', '.bPPPPPwwpppppb.', '.bbbbbbwwbbbbbb.', '..RRRRRRRRRRRR..', '................', '................'],
+  mark: ['................', '......p.p.......', '......pWpWp.....', '....p.pWpWp.....', '....pWpWpWp.....', '....pWpWpWp...p.', '....pWpWpWp..p..', '....pppppppp.p..', '....ppkkkkppp...', '....ppkrkkpp....', '....ppkkRkpp....', '....ppkkkkpp....', '....pppppppp....', '.....pppppp.....', '.....pppppp.....', '................'],
+  shade: ['................', '................', '.....dddddd.....', '....diiiiiid....', '....diyiiyid....', '...diqqiiqqid...', '...diiiiiiiid...', '...diiiiiiiid...', '...ddhrhrhrdd...', '...ddrrrrrrdd...', '...ddrhrhrhdd...', '...dddddddddd...', '...dd..dd..dd...', '...d....d...d...', '........d.......', '................'],
+  jug: ['................', '................', '....cWWWWW......', '...a.WWWWW......', '......www.w.....', '...c..www..ww...', '.....WWWWW...w..', '..a.WWWWWWW.w...', '....cccccccWw...', '...WTTTTTTTw....', '...WWWWWWWWW....', '....WWWWWWWW....', '....WWWWWWW.....', '....wwwwwww.....', '................', '................'],
+  cup: ['................', '................', '.....aaaaaa.....', '...cccccccccc...', '..YYYYYYYYYYYY..', '.cYYYYYYYYYYYYc.', '.a.GGGGqqGGGG.c.', '.c.GGGGGGGGGG...', '....GGGGGGGG..a.', '......gggg....c.', '.......GG.......', '.......GG.......', '.....GGGGGG.....', '....YYYYYYYY....', '................', '................'],
+  snow: ['................', '.......a........', '.....A.a.A......', '...c...a...c....', '....c..a..c.....', '..A..c.a.c..A...', '......cac.......', '.aaaaaaAaaqaaa..', '......cac.qq....', '..A..c.a.qqqq...', '....c..a.qqqq...', '...c...aqOqqqq..', '.....A.a.qqqq...', '.......a.qqRq...', '................', '................'],
+  breath: ['................', '...........j.j..', '............j...', '.....R..k.R.....', '...RRORkRRRRR...', '...RORRkRRRRR...', '..RRRRkyRRRORR..', '...RRRRkkRRRR...', '...RRRRRykRRR...', '....RRRRkRR.....', '.....RRRkR......', '......RkR.......', '.......R........', '................', '................', '................'],
+  wave: ['................', '................', '......aaaa......', '....aaTTTTaT....', '...ATTTTTTTTa...', '...TcTTTTTTTTaA.', '..TTccTTTtttTaT.', '..TTcTTttttAtta.', '..TcTTTtt...AtT.', '..TcTTTt.....AT.', '..TTTTT.......T.', '.TTTTccTTTTTTT..', '.TcccTTTcccTTT..', '.TTTTTTTTTTccT..', '..ttttttttttt...', '................'],
+  vein: ['................', '................', '.............y..', '....SSnSSS..Y.Y.', '....SnGSSS...Y..', '....SSGSSSSS....', '...nSSGSSSSSyY..', '..SSSSSGSSSyYS..', '..SYyYSGSYYYSS..', '..SSSYYGyYSSSS..', '..SSSSYYGSSSSS..', '..SSSSSSGSSSSS..', '..sssssssGssss..', '..sssssssGssss..', '......SSSS......', '................'],
+  toll: ['................', '................', '..jj............', '.n.jj...........', '..n.jj..y.......', '...n.jj.GGGG....', '....n.jGGGGGG...', '.....nGGYggYGG..', '.....yGYggggYGG.', '.....GGYYggYYGG.', '....OGGYYggYYGG.', '.....GGYYggYYGG.', '......GGYggYGG..', '.......GGGGGG...', '........GGGG....', '................'],
+  hired: ['................', '............hh..', '...........hhj..', '..........hhj...', '.........hhj....', '........hhj.....', '.......hhj......', '...GG.hhj.......', '....GGhj........', '.....GG...GGGG..', '....bbGG.GGYYGG.', '...bb..GGGYyYYG.', '..bb.....GYYYYG.', '.bb......GGYYGG.', '..q.......GGGG..', '................'],
+  hearth: ['................', '................', '.IIInIIIInIIIII.', '.IIIIIIIIIIIIII.', '.SSSkkkkkkkkSSS.', '.SnSkkkkkokkSSS.', '.SSSkkkoOkkkSSS.', '.SSSkkokokkkSnS.', '.SSSkkooookkSSS.', '.SnSkooOOookSSS.', '.SSSkoOyyOokSSS.', '.SSSkoOyyOokSnS.', '.SSSkoOyyOokSSS.', '.SSSbboOOobbSSS.', '.SSSkwwwwwwkSSS.', '................'],
+  whet: ['................', '................', '........j.......', '........hjj.....', '.....SSSSh.j....', '....SSSnSShhjj..', '...SSnnnnnSSh.j.', '..SSnnnnnnnSSh..', '..SSnnnbnnnyS.O.', '..SnnnbbbnnnSy..', '..SSnnnbnnnSy...', '..SSnnnnnnnSS.O.', '...SSnnnnnSS....', '....SSSnSSS.....', '..bbbbbbbbbbb...', '................'],
+  buckler: ['................', '.......jI.......', '....IIIIIIII....', '...IIwwbwwwII...', '..IIbwwbwwbwII..', '..IwbwwbwwbwwI..', '..IwbwwjjwbwwI..', '.jIwbwjhjjbwwII.', '.IIwbwjjjjbwwIj.', '..IwbwwjjwbwwI..', '..IwbwwbwwbwwI..', '..IIbwwbwwbwII..', '...IIwwbwwwII...', '....IIIIIIII....', '.......Ij.......', '................'],
+  stew: ['................', '.........j......', '.....j....j.....', '....j....j....W.', '.....j....j..W..', '....j....j...W..', '............W...', '...OOqOlOqOl....', '.WWWWWWWWWWWWWW.', '..wwwwwwwwwwww..', '..wwwwwwwwwwww..', '..wwwwwwwwwwww..', '...wwwwwwwwww...', '....wwwwwwww....', '.....bbbbbb.....', '................'],
+  boots: ['................', '.........bbbb...', '..bbbb...bbbb...', '..bbbb...wwww...', '..WWWW...wwpw...', '..WWpW...wwww...', '..WWWW...wwpw...', '..WWpW...wwww...', '..WWWW...wwww...', '..WWWW...WWWWWW.', '..wwwwww.WWWWWW.', '..wwwwww.WWWWWW.', '..wwwwww.bbbbbb.', '..bbbbbbb.......', '................', '................'],
+  coal: ['................', '........y.......', '.......O........', '.....y....O.....', '.......dd.......', '.....ddoodd.....', '.....doyoOd.....', '....doOoyood....', '.....doOood.....', '.pp..ddooddpp...', '.ppp...dd.ppp...', '..pppp..pppp....', '...pppppppp.....', '....pppppp......', '.....WWWW.......', '................'],
+  snail: ['................', '................', '................', '.....WWWW.......', '....WWWWWW.h..h.', '...WWbbbbWWp..p.', '..WWbWWWWbWp..p.', '..WWbWbWWbWWpp..', '..WWbWWbWbWppp..', '..WWbWWWWbWppp..', '...WWbbbbWWpkp..', '....WWWWWW.ppp..', '..pppppppppppp..', '..pppppppppppp..', '................', '................'],
+  hammer: ['................', '................', '..nnnnnnnnnnn...', '.ISSSSSOSSSSSI..', '.ISSSSOyOSSSSI..', '.ISSSSSOSSSSSI..', '.ISSSSSOSSSSSI..', '..SSSSSSSSSSS...', '.......ww.......', '.......ww.......', '.......ww.......', '.......ww.......', '.......ww.......', '.......bb.......', '.......bb.......', '................'],
+  fang: ['................', '..b..........b..', '...bb......bb...', '.....b....b.....', '.....GGGGGG.....', '.....GGGGGG.....', '.....Phhhhh.....', '.....Phhhhh.....', '......Phhhh.....', '......Phhh......', '.......Phh......', '.......Ph.......', '........hq......', '........h.......', '........q.......', '................'],
   drop: ['................', '.......t........', '.......t........', '......tTt.......', '......tTt.......', '.....tTcTt......', '.....tTcTt......', '....tTcTTTt.....', '....tTcTTTt.....', '...tTcTTTTTt....', '...tTATTTTTt....', '...tTcTTTTdt....', '...ttTTTTdtt....', '....ttTTdtt.....', '.....tttt.......', '................'],
   thorns: ['................', '...........e....', '....e.....EE.e..', '.....e...EEeE...', '......E.EEe.....', '...e..EEEe..e...', '....EEEEE..E....', '......EEEEEE....', '....e.EEe.......', '...E.EEe..e.....', '....EEe..E......', '...EEEEEE.......', '..EEe..e........', '.EEe.......R....', '.Ee.......RqR...', '...........R....'],
   lantern: ['................', '.......ii.......', '......i..i......', '......iiii......', '.....iGGGGi.....', '....iiiiiiii....', '....iOyyyyOi....', '....iyyhhyyi....', '....iyhAAhyi....', '....iyyhhyyi....', '....iOyyyyOi....', '....iiiiiiii....', '.....iGGGGi.....', '......iiii......', '................', '................'],
   coin: ['................', '................', '.....gggggg.....', '....gGYYGGGg....', '...gGYGGGGGGg...', '...gYGgGGgGGg...', '..gGGGgGgGGGGg..', '..gGGGggGGGGGg..', '..gGGGgGgGGGGg..', '..gGGGgGGgGGGg..', '...gGGgGGGgGg...', '...gGGGGGGGGg...', '....gGGGGGGg....', '.....gggggg.....', '................', '................'],
   waystone: ['................', '......SSS.......', '.....SnnSS......', '....SnSSSSs.....', '....SnSOSSs.....', '....SSOySSs.....', '....SnSOSSs.....', '....SSSOSSs.....', '....SnOSOSs.....', '....SSSSSSs.....', '...SSnSSSSSs....', '...SSSSSSSSs....', '..eESSSSSSSsE...', '.eEEEEEEEEEEEe..', '................', '................'],
   bell: ['................', '.......gg.......', '......g..g......', '......GGGG......', '.....GYGGGg.....', '....GYGGGGGg....', '....GYGGGGGg....', '....GGGGEGGg....', '...GYGGGGGGGg...', '...GGEGGGGGGg...', '..GGGGGGGGGGGg..', '..gggggggggggg..', '.......ii.......', '.......ii.......', '................', '................'],
+  deepbell: ['................', '.......tt.......', '......t..t......', '......TTTT......', '.....TcTTTt.....', '....TcTTTTTt....', '....TcTTTTTt....', '....TTTTETTt....', '...TcTTTTTTTt...', '...TTETTTTTTt...', '..TTTTTTTTTTTt..', '..tttttttttttt..', '.......ii.......', '.......ii.......', '................', '................'],
   feather: ['................', '............ii..', '...........iIIi.', '..........iIjIi.', '.........iIjIi..', '........iTjIi...', '.......iIjTi....', '......iTjIi.....', '.....iIjIi......', '....iIjTi.......', '...iIjIi........', '...iIii.........', '..wi............', '.w..............', 'w...............', '................'],
   flint: ['................', '.........y......', '......y.yOy.y...', '.......OyhyO....', '......y.yOy.y...', '.........y......', '....SSSS........', '...SnnSSSS......', '..SnSSSSSSs.....', '..SSSSnSSSSs....', '..SSSSSSSSSs....', '...SSSSSSSs.....', '....sSSSSs......', '......ss........', '................', '................'],
   leaf: ['................', '..........EEE...', '........EElllE..', '......EEllllEE..', '.....EllllEElE..', '....EllcEElllE..', '...EllcAcElllE..', '...ElllcEllEE...', '..EllllEllEE....', '..ElllEllEE.....', '..ElEEllEE......', '..EEEEEE........', '.e..............', 'e...............', '................', '................'],
@@ -150,7 +175,7 @@ export function icon16Raster(key: string): Raster {
   return out;
 }
 
-type SpellLite = { id: string; icon: string; iconNew?: string; element?: string; rarity: string; archetypes?: string[] };
+type SpellLite = { id: string; icon: string; iconNew?: string; element?: string; rarity: string };
 const SPELL_LIST = (spellsJson as unknown as { spells: SpellLite[] }).spells;
 const RAR = spellsJson.rarities as Record<string, { color: string; ink: string; outline?: string }>;
 const num = (h: string): number => parseInt(h.slice(1), 16);
@@ -173,8 +198,6 @@ const ELEM_GLYPH: Record<string, { rows: string[]; c: [number, number] }> = {
   air: { rows: ['.aaa.', '....a', '.aa.a', 'a..a.', '.aa..'], c: [0x7ec4e0, 0xe0f4ff] },
   earth: { rows: ['..a..', '.aba.', '.abba', 'abbba', 'aaaaa'], c: [0xa07a3a, 0xd8b070] },
   water: { rows: ['..a..', '.aba.', 'abbba', 'abcba', '.aaa.'], c: [0x3a7ad0, 0xa8d8f0] },
-  /** v0.8: значок взрыва — у нестихийных джокеров архетипа boom (fuse, thunderDrum). */
-  boom: { rows: ['a.b.a', '.bcb.', 'bcccb', '.bcb.', 'a.b.a'], c: [0xe0603a, 0xfff0a0] },
 };
 
 /** Медальон стихии 7×7 в точке (x0, y0) растра. */
@@ -229,7 +252,6 @@ export function spellIconRaster(spell: SpellLite): Raster {
     if (c >= 0) r.set(x + 2, y + 2, c);
   }
   if (spell.element) drawElementBadge(r, 0, 13, spell.element);
-  else if (spell.archetypes?.includes('boom')) drawElementBadge(r, 0, 13, 'boom');
   return r;
 }
 

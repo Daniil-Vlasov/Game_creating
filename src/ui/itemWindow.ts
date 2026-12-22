@@ -3,6 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { RARITIES, RULES, STR, archetypeById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { matesOf } from '../core/spells';
 import { uiPalette } from '../visual/palette';
 import { SLOT } from '../visual/textures';
 import { spellView, type SpellView } from './views';
@@ -122,7 +123,7 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
       ax += cw + 8;
     }
     y += 20;
-    const mates = game.spells.filter((o, i) => i !== index && o.archetypes.some((id) => spell.archetypes.includes(id))).map((o) => o.name);
+    const mates = matesOf(spell, game.spells).map((o) => o.name);
     if (mates.length > 0) {
       const mt = txt(scene, left, y, fmt(STR.v2.itemSynergy, { list: mates.join(', ') }), FS.body, light ? '#2a6a3a' : '#8ae0a0', [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
       box.add(mt);

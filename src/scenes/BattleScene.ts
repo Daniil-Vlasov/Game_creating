@@ -761,6 +761,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Превью выбранных рун, подсказки и состояние кнопок. Во время анимаций — только блокировка кнопок. */
   private updatePreview(): void {
+    this.updateCounters();
     const b = this.b;
     const live = !this.busy && !b.over && (b.phase === 'atk' || b.phase === 'def');
     const phase: 'atk' | 'def' = b.phase === 'def' ? 'def' : 'atk';
@@ -1740,7 +1741,13 @@ export class BattleScene extends Phaser.Scene {
     plate.setPosition(texts[0].x, top - 1).setSize(Math.ceil(Math.max(...texts.map((t) => t.width))) + 10, Math.ceil(bottom - top) + 2);
   }
 
+  /** Накопленное джокерами — на их слотах. */
+  private updateCounters(): void {
+    this.slots.forEach((s, i) => s.setCounter(this.b.spells[i] ? this.b.counter(this.b.spells[i]) : ''));
+  }
+
   private updateHeroUi(): void {
+    this.updateCounters();
     this.shieldText.setText(this.shownShield > 0 ? `${STR.shield} ${this.shownShield}` : '');
     const lines = this.heroStatuses().map((r) => r.name);
     // больше трёх строк закрыли бы героя целиком: остальное — «ещё N», полный список по касанию
