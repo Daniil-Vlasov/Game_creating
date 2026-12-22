@@ -1,3 +1,4 @@
+import { boar, drowned, raven, robber, toad } from './mobSprites';
 import { lerpColor } from './palette';
 import { Raster, ramp } from './spriteKit';
 
@@ -348,7 +349,7 @@ function lich(): Raster {
   return r;
 }
 
-const ENEMIES: Record<string, () => Raster> = { slime, goblin, wolf, wraith, lich };
+const ENEMIES: Record<string, () => Raster> = { slime, raven, goblin, boar, robber, wolf, drowned, toad, wraith, lich };
 
 /** Все спрайты боя: hero-back, hero-back-off (фонарь пуст) и enemy-* (в анфас). */
 export function battleSprites(): SpriteArt[] {
