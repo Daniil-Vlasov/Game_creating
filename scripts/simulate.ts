@@ -17,6 +17,7 @@
  *   --favor id         smart всегда берёт реакцию id, если она собирается (сравнение пар: доля побед при ставке на одну пару)
  *   --aggr C            вес Атаки в оценке розыгрыша (по умолчанию 0.35 HP героя за 1 урон)
  *   --report FILE       записать markdown-отчёт
+ *   --joker-power N      каждый джокер с начала забега, N забегов на общих сидах: победы и пройденные бои (--part 0..3 — четверть списка)
  *   --big true          крупные Атаки: доля HP врага за удар, множители и из чего сложился каждый (с --brief)
  *   --brief             короткий вывод (одна строка на политику)
  */
@@ -962,6 +963,19 @@ if (opt['joker-check'] === 'true') {
   FORCE_SPELL = null;
   console.log(`joker-check: расхождений ${bad}`);
   process.exit(bad ? 1 : 0);
+}
+
+/** --joker-power N: сила каждого джокера — тот же набор забегов, джокер в слоте с начала. «—» — без джокера. */
+if (opt['joker-power']) {
+  const n = Number(opt['joker-power']);
+  const list = [null, ...SPELLS].filter((_, i) => opt.part === undefined || i % 4 === Number(opt.part));
+  for (const sp of list) {
+    FORCE_SPELL = sp;
+    const S = newStats(sp?.id ?? '—');
+    for (let i = 0; i < n; i++) { rng = mulberry32(SEED * 1_000_003 + i * 7919); runOnce(POLICIES.smart, S); }
+    console.log(`${(sp?.id ?? '—').padEnd(14)} побед ${pct(S.wins, S.runs)} боёв выиграно ${(S.battles.filter((b) => b.won).length / n).toFixed(2)}`);
+  }
+  process.exit(0);
 }
 
 const results: Stats[] = [];
