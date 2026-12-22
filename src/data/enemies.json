@@ -157,10 +157,10 @@
       "traits": [
         "fading"
       ],
-      "hp": 15500,
+      "hp": 16430,
       "attack": [
-        142,
-        510
+        151,
+        541
       ],
       "reward": 10,
       "sprite": "wraith",
@@ -175,27 +175,27 @@
           {
             "type": "curse",
             "count": 2,
-            "value": 268,
+            "value": 284,
             "weight": 3
           },
           {
             "type": "attack",
-            "value": 466,
+            "value": 494,
             "weight": 2
           },
           {
             "type": "block",
-            "value": 1669,
+            "value": 1769,
             "weight": 1
           },
           {
             "type": "heavy",
-            "value": 813,
+            "value": 862,
             "weight": 1
           },
           {
             "type": "silence",
-            "value": 232,
+            "value": 246,
             "weight": 1
           }
         ]
@@ -212,10 +212,10 @@
       "name": "Лич Пепельной башни",
       "trait": "Проклятия, немота, затем пепел и ярость",
       "traits": [],
-      "hp": 27610,
+      "hp": 31480,
       "attack": [
-        156,
-        661
+        178,
+        754
       ],
       "reward": 20,
       "sprite": "lich",
@@ -234,19 +234,19 @@
               {
                 "type": "curse",
                 "count": 2,
-                "value": 317
+                "value": 361
               },
               {
                 "type": "attack",
-                "value": 524
+                "value": 597
               },
               {
                 "type": "silence",
-                "value": 274
+                "value": 312
               },
               {
                 "type": "block",
-                "value": 2041
+                "value": 2327
               }
             ]
           },
@@ -260,20 +260,20 @@
             "list": [
               {
                 "type": "attack",
-                "value": 524
+                "value": 597
               },
               {
                 "type": "heavy",
-                "value": 885
+                "value": 1009
               },
               {
                 "type": "curse",
                 "count": 2,
-                "value": 354
+                "value": 404
               },
               {
                 "type": "heavy",
-                "value": 1052
+                "value": 1199
               }
             ]
           },
@@ -292,20 +292,20 @@
               {
                 "type": "multi",
                 "hits": 3,
-                "value": 246
+                "value": 280
               },
               {
                 "type": "heavy",
-                "value": 970
+                "value": 1106
               },
               {
                 "type": "drain",
-                "value": 207,
+                "value": 236,
                 "energy": 1
               },
               {
                 "type": "heal",
-                "value": 1855
+                "value": 2115
               }
             ]
           },
