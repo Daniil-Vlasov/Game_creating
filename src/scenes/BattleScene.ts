@@ -440,7 +440,7 @@ export class BattleScene extends Phaser.Scene {
   update(time: number): void {
     this.scenery.update(0, time);
     // предупреждение — сразу под подсказкой (подсказка бывает в 1–2 строки)
-    if (this.warnText && this.hintText) this.warnText.y = this.hintText.text ? Math.round(this.hintText.y + this.hintText.height) : this.hintText.y;
+    if (this.warnText && this.hintText) this.warnText.y = this.hintText.text ? Math.round(this.hintText.y + this.hintText.displayHeight) : this.hintText.y;
     if (this.posesLocked) return;
     // Дыхание героя: плечи поднимаются на 1–2 px (целые пиксели — без «мыла»)
     const h = this.heroPose;
@@ -713,7 +713,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const cards = this.selectedCards();
-    this.hintText.setText('');
+    this.hintText.setText('').setScale(1);
     this.warnText.setText('');
     this.outcomeLine.setText('');
     const p = this.mode !== 'reforge' && cards.length > 0 ? b.preview(cards.map((c) => c.uid)) : null;
@@ -757,6 +757,8 @@ export class BattleScene extends Phaser.Scene {
     const why = this.reactionWhy(sc);
     // с объяснением состава эффект и пометки — одной строкой: блок остаётся в две строки над столом
     this.hintText.setText(why ? [why, [sc.desc, ...good].join(' · ')].join('\n') : [sc.desc, good.join(' · ')].filter(Boolean).join('\n'));
+    // просвет между героем и врагом ~330 px: длинная подсказка сжимается, а не ложится на фигуры
+    this.hintText.setScale(Math.min(1, 330 / Math.max(1, this.hintText.width)));
     this.warnText.setText(bad.join(' · '));
     this.confirmBtn.setEnabled(p.affordable);
   }
@@ -768,7 +770,7 @@ export class BattleScene extends Phaser.Scene {
     if (r.turned.length === 0 && r.step <= 0) return '';
     const list = [...r.elements.map((el) => elementById(el).name), ...r.turned.map((t) => fmt(STR.v2.sourceTurn, { el: elementById(t.to).name }))].join(' + ');
     if (r.step <= 0) return list;
-    return `${list} · ${fmt(STR.v2.reactionStep, { name: this.stepSpells().map((x) => x.spell.name).join(', '), n: r.step })}`;
+    return `${list} + ${fmt(STR.v2.reactionStep, { name: this.stepSpells().map((x) => x.spell.name).join(', '), n: r.step })}`;
   }
 
   /** Заклинания, поднимающие ступень реакции. */

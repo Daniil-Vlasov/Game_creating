@@ -68,7 +68,7 @@ export function showElement(v: CardView, el: ElementId | null): void {
   v.bg.setTexture(`card-${to}`);
   v.affIcon.setTexture(affKey(to));
   v.caption.setTexture(bakedKey(v.scene, to === own ? name : `→${name}`, FS.body, ELEMENT_INK[to] ?? '#2a1a10'));
-  v.caption.setScale(Math.min(1 / textResolution(), (CARD_W - 4) / v.caption.width));
+  v.caption.setScale(Math.min(1 / textResolution(), (CARD_W - 12) / v.caption.width));
 }
 
 /**

@@ -381,7 +381,7 @@
     "hpLoss": "-{v} HP",
     "sourceAs": "Исток: {el}",
     "sourceTurn": "Исток→{el}",
-    "reactionStep": "{name}: стихий на {n} больше",
+    "reactionStep": "{name} (+{n})",
     "echoDouble": "Эхо x2",
     "multVuln": "x{v} Уязв.",
     "multShield": "x{v} Щит",

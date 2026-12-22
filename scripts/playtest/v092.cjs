@@ -96,7 +96,7 @@ async function run(browser, dev) {
       for (const [pal, near] of [['свет', 1], ['тьма', 11]]) {
         await start({ key: 'Battle', type: 'enemy', near });
         await setHand([['water', 2], ['fire', 4], ['water', 10], ['earth', 3], ['air', 5]]);
-        await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.energy = 30; if (s.b.energyMax) s.b.energyMax = 30; s.updatePreview(); });
+        await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.energy = 9; if (s.b.energyMax) s.b.energyMax = 9; s.updatePreview(); });
         await shot(`src-${pal}-0`, 'Battle');
         for (const i of [0, 1, 2]) await tapCard(i);
         note(`исток-${pal}-триада`, await battleState());
@@ -106,12 +106,12 @@ async function run(browser, dev) {
         await shot(`src-${pal}-2-unselected`, 'Battle');
         // Исток Земля, засчитан чем-то другим: Вода 2 + Огонь 4 + Воздух + Исток
         await setHand([['water', 2], ['air', 3], ['earth', 10], ['earth', 1], ['fire', 4]]);
-        await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.energy = 30; s.updatePreview(); });
+        await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.energy = 9; s.updatePreview(); });
         for (const i of [0, 1, 3, 2]) await tapCard(i);
         note(`исток-${pal}-круг`, await battleState());
         await shot(`src-${pal}-3-circle`, 'Battle');
         await setHand([['water', 2], ['water', 10], ['fire', 4], ['earth', 3]]);
-        await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.energy = 30; s.b.hero.hp = 90; s.b.enemy.hp = s.b.enemy.maxHp = 99999; s.updatePreview(); });
+        await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.energy = 9; s.b.hero.hp = 90; s.b.enemy.hp = s.b.enemy.maxHp = 99999; s.updatePreview(); });
         for (const i of [0, 1, 2]) await tapCard(i);
         note(`перед ударом-${pal}`, await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); return [s.reactionText.text, s.hintText.text]; }));
         const cb = await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); return [s.confirmBtn.x, s.confirmBtn.y]; });
@@ -128,7 +128,7 @@ async function run(browser, dev) {
         note(`призма-${pal}`, await battleState());
         await shot(`prism-${pal}-1`, 'Battle');
         // худший случай по длине: Призма + Исток
-        await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.energy = 30; s.updatePreview(); });
+        await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.energy = 9; s.updatePreview(); });
         await tapCard(1); await tapCard(4);
         note(`призма+исток-${pal}`, await battleState());
         await shot(`prism-${pal}-2-source`, 'Battle');
