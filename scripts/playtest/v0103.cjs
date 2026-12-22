@@ -60,16 +60,20 @@ const ok = (c, what) => { if (!c) { fails.push(what); console.log(`FAIL ${what}`
       const out = [];
       const faces = root.list.filter((o) => o.type === 'Container' && o.list.some((t) => t.type === 'Text') && o.list[0].type === 'Rectangle' && o.list[0].height === 228);
       faces.forEach((f, k) => {
+        for (const mode of ['desc', 'full']) {
+        f.getByName('desc').setText(data.SPELLS.find((q) => q.id === part[k])[mode]);
         const t = f.list.filter((o) => o.type === 'Text').map((o) => ({ s: o.text, t: o.y - o.originY * o.height, b: o.y + (1 - o.originY) * o.height, w: o.width })).sort((a, b) => a.t - b.t);
         t.forEach((x, j) => { if (x.b > 114 || x.w > 186) out.push(`${part[k]}: за картой «${x.s}» ${Math.round(x.b)}`); if (j && x.t < t[j - 1].b - 3) out.push(`${part[k]}: наезд «${x.s}» ${Math.round(x.t)}<${Math.round(t[j - 1].b)}`); });
+        }
+        f.getByName('desc').setText(data.SPELLS.find((q) => q.id === part[k]).desc);
       });
       window.__root = root;
       return { out, n: faces.length };
     }, part);
     if (res.n !== part.length) bad.push(`карт ${res.n} из ${part.length}`);
     bad.push(...res.out);
-    if ([0, 6, 39, 57].includes(i)) { await sleep(200); await tap(320, 20); await tap(320, 20); await sleep(2500); await shot(`03-pak-${i}`); }
-    await page.evaluate(() => { const s = window.__game.scene.getScene('Shop'); s.time.removeAllEvents(); s.tweens.killAll(); window.__root.destroy(); s.tweens.timeScale = 1; s.time.timeScale = 1; });
+    if ([0, 6, 39, 57].includes(i)) { await sleep(200); await tap(320, 20); await tap(320, 20); await sleep(2500); await shot(`03-pak-${i}`); await tap(320, 190); await shot(`03-pak-${i}-vybran`); }
+    await page.evaluate(() => { const s = window.__game.scene.getScene('Shop'); s.time.removeAllEvents(); s.tweens.killAll(); window.__root.destroy(); s.children.list.filter((o) => !window.__keep.has(o)).forEach((o) => o.destroy()); s.tweens.timeScale = 1; s.time.timeScale = 1; });
   }
   ok(!bad.length, `карты паков, ${ids.length} джокеров: ${bad.join(' | ') || 'чисто'}`);
 
@@ -94,7 +98,7 @@ const ok = (c, what) => { if (!c) { fails.push(what); console.log(`FAIL ${what}`
   }
   if (opt('part', 'all') === 'windows') { await browser.close(); console.log(fails.length ? 'ПРОВАЛЫ' : 'ВСЁ ЧИСТО'); process.exit(fails.length ? 1 : 0); }
   // 4. бой: счётчики, Яд, Шипы
-  await start('Battle', opt('foe', 'wolf'), ['lightningRod', 'thunderDrum', 'windrose', 'poisonFog', 'thornHedge']);
+  await start('Battle', opt('foe', 'wolf'), opt('jokers', 'lightningRod,thunderDrum,galeHorn,thunderStaff,eyeOfStorm').split(','));
   const idle = () => page.waitForFunction(() => {
     const s = window.__game.scene.getScene('Battle');
     if (s.playing && s.speed === 1) s.onTapSpeedUp();

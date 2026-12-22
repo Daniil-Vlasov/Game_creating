@@ -211,6 +211,8 @@ interface Stats {
   trophies: Map<string, number>;
   /** v0.8 C-C: обычных паков заклинаний открыто / стихийных карт в них (гарантия spells.json → pack.elementGuarantee). */
   spellPacksSeen: number;
+  /** Паков заклинаний за выигранный забег. */
+  winPacks: number[];
   elemPackCards: number;
 }
 /** Учёт гарантии стихийной карты в обычном паке заклинаний. */
@@ -223,10 +225,12 @@ const newStats = (name: string): Stats => ({
   name, runs: 0, wins: 0, deathLayer: new Map(), battles: [], combos: new Map(), plays: 0, spellRuns: new Map(), spellAtLich: new Map(),
   lichFights: 0, lichWins: 0, forks: new Map(), nodeVisits: new Map(), fightsPerRun: [], winFights: [], eventRepeats: 0,
   runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
-  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, fogRolls: 0, fogMiss: 0, previewChecks: 0, previewMismatch: 0, trophies: new Map(), spellPacksSeen: 0, elemPackCards: 0,
+  goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, fogRolls: 0, fogMiss: 0, previewChecks: 0, previewMismatch: 0, trophies: new Map(), spellPacksSeen: 0, winPacks: [], elemPackCards: 0,
 });
 let FORCE_SPELL: SpellDef | null = null;
 let FORCE_SPELLS: SpellDef[] = [];
+/** Стартовые джокеры закреплены: бот не меняет их на покупки (замер сборок). */
+let LOCK_FORCED = false;
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
 
 // ---------------------------------------------------------------- политики
@@ -306,6 +310,11 @@ function smartPick(st: GameState, o: PackOffer, S: Stats): void {
     if (st.needsReplace(o, bi)) {
       let wi = 0;
       st.spells.forEach((x, i) => { if (prio(x, st) < prio(st.spells[wi], st)) wi = i; });
+      if (LOCK_FORCED && FORCE_SPELLS.length) {
+        const free = st.spells.map((_, i) => i).filter((i) => !FORCE_SPELLS.includes(st.spells[i]));
+        if (!free.length) return;
+        wi = free.reduce((a, i) => (prio(st.spells[i], st) < prio(st.spells[a], st) ? i : a), free[0]);
+      }
       if (sp(cards[bi]) <= prio(st.spells[wi], st)) return;
       takeCard(st, o, bi, S, wi);
     } else takeCard(st, o, bi, S);
@@ -327,7 +336,7 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
   const isSpell = (id: string) => id === 'spell' || id === 'spellRare';
   const free = () => st.spells.length < RULES.maxSpellSlots;
   const value = (id: string): number => {
-    if (isSpell(id)) return allowSpells ? (free() ? 10 : st.gold > 25 ? 3 : -1) + (id === 'spellRare' ? 1 : 0) : -1;
+    if (isSpell(id)) return allowSpells ? (free() ? 10 : 5) + (id === 'spellRare' ? 1 : 0) : -1;
     if (id === 'mastery') return 6;
     if (id === 'rune') return 3;
     return 0;
@@ -706,7 +715,10 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
 
 // ---------------------------------------------------------------- забег
 
+const spellPacks = (S: Stats): number => (S.buys.get('spell') ?? 0) + (S.buys.get('spellRare') ?? 0);
+
 function runOnce(p: Policy, S: Stats): void {
+  const packs0 = spellPacks(S);
   const st = new GameState();
   if (FORCE_SPELL) st.spells.push(FORCE_SPELL);
   st.spells.push(...FORCE_SPELLS);
@@ -784,7 +796,7 @@ function runOnce(p: Policy, S: Stats): void {
 
   S.runs++;
   const won = deathAt === null;
-  if (won) { S.wins++; S.winFights.push(fights); } else inc(S.deathLayer, deathAt!);
+  if (won) { S.wins++; S.winFights.push(fights); S.winPacks.push(spellPacks(S) - packs0); } else inc(S.deathLayer, deathAt!);
   S.fightsPerRun.push(fights);
   if (hadElem) { S.elemRuns++; if (won) S.elemWins++; }
   if (repeated) { S.runsWithRepeat++; if (won) S.winsWithRepeat++; }
@@ -952,7 +964,7 @@ function econLine(S: Stats): string {
   const part = (k: GoldLineKey) => f1((S.goldParts.get(k) ?? 0) / Math.max(1, S.goldWinsCounted));
   const per = (n: number) => f1(n / Math.max(1, S.runs));
   const buy = (id: string) => per(S.buys.get(id) ?? 0);
-  return `gold/win ${f1(mean(S.goldWin))} [reward ${part('reward')} tempo ${part('tempo')} unhurt ${part('unhurt')} over ${part('overkill')} variety ${part('variety')} spells ${part('spells')} interest ${part('interest')}] | packs/run spell ${buy('spell')} rare ${buy('spellRare')} mastery ${buy('mastery')} rune ${buy('rune')} reroll ${per(S.packRerolls)} | masteryUp ${per(S.masteryUp)} practice ${per(S.practiceUp)} gold@end ${f1(mean(S.goldAtEnd))} | poker ${per(S.pokerVisits)}/run net ${f1(S.pokerNet / Math.max(1, S.pokerVisits))}`;
+  return `gold/win ${f1(mean(S.goldWin))} [reward ${part('reward')} tempo ${part('tempo')} unhurt ${part('unhurt')} over ${part('overkill')} variety ${part('variety')} spells ${part('spells')} interest ${part('interest')}] | паков закл. за победный забег ${f1(mean(S.winPacks))} | packs/run spell ${buy('spell')} rare ${buy('spellRare')} mastery ${buy('mastery')} rune ${buy('rune')} reroll ${per(S.packRerolls)} | masteryUp ${per(S.masteryUp)} practice ${per(S.practiceUp)} gold@end ${f1(mean(S.goldAtEnd))} | poker ${per(S.pokerVisits)}/run net ${f1(S.pokerNet / Math.max(1, S.pokerVisits))}`;
 }
 
 /** Показатели для сравнения v0.7 → v0.8: стихийные артефакты, покер по слоям и доля в золоте, урон по источникам. */
@@ -985,7 +997,7 @@ const SUMMARY_HEAD = ['| Политика | Винрейт | Боёв за за�
 /** --joker-check: каждое заклинание с начала забега, smart, 8 забегов — превью = факт по розыгрышам. */
 if (opt['joker-check'] === 'true') {
   let bad = 0;
-  for (const sp of SPELLS) {
+  for (const sp of SPELLS.filter((_, i) => opt.part === undefined || i % 4 === Number(opt.part))) {
     FORCE_SPELL = sp;
     const S = newStats(sp.id);
     for (let i = 0; i < 8; i++) { S.runs++; runOnce(POLICIES.smart, S); }
@@ -997,23 +1009,27 @@ if (opt['joker-check'] === 'true') {
   process.exit(bad ? 1 : 0);
 }
 
-/** --build-power N: сила сборки — 3 случайных джокера одной группы с начала забега. «—» — без них, mix — три из разных групп, free — Вольные. */
+/** --build-power N [--size 5] [--groups a,b] [--without джокер,…] [--lean false]: сила сборки — size (3) случайных джокера, закреплены (бот их не меняет), одной группы с начала забега. «—» — без них, mix — три из разных групп, free — Вольные. */
 if (opt['build-power']) {
   const n = Number(opt['build-power']);
-  const list = ['—', 'mix', ...new Set(SPELLS.map(groupOf))].filter((_, i) => opt.part === undefined || i % 4 === Number(opt.part));
+  const size = Number(opt.size ?? 3);
+  LOCK_FORCED = true;
+  const all = opt.groups ? opt.groups.split(',') : ['—', 'mix', ...new Set(SPELLS.map(groupOf))];
+  const list = all.filter((_, i) => opt.part === undefined || i % 4 === Number(opt.part));
   for (const id of list) {
     const S = newStats(id);
-    const pool = SPELLS.filter((s) => id === 'mix' || groupOf(s) === id);
-    LEAN = BUILD_LEAN[id] ?? [];
+    const without = (opt.without ?? '').split(',');
+    const pool = SPELLS.filter((s) => (id === 'mix' || groupOf(s) === id) && !without.includes(s.id));
+    LEAN = opt.lean === 'false' ? [] : BUILD_LEAN[id] ?? [];
     for (let i = 0; i < n; i++) {
       rng = mulberry32(SEED * 1_000_003 + i * 7919);
       const pick = [...pool];
       if (id === 'mix') {
         // три джокера из трёх разных групп
         pick.length = 0;
-        while (pick.length < 3) { const c = pool[rint(pool.length)]; if (!pick.some((p) => groupOf(p) === groupOf(c))) pick.push(c); }
+        while (pick.length < size) { const c = pool[rint(pool.length)]; if (!pick.some((p) => groupOf(p) === groupOf(c))) pick.push(c); }
       }
-      while (pick.length > 3) pick.splice(rint(pick.length), 1);
+      while (pick.length > size) pick.splice(rint(pick.length), 1);
       FORCE_SPELLS = pick;
       runOnce(POLICIES.smart, S);
     }
