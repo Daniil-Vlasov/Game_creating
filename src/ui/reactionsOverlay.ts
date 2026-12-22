@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { MARKS, REACTIONS, STR, elementById, statusById, traitById } from '../core/data';
+import { REACTIONS, STR, elementById, statusById, traitById } from '../core/data';
+import { masteryLevel, reactionDesc } from '../core/economy';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { ElementId, Phase, ReactionDef } from '../core/types';
@@ -17,39 +18,39 @@ const PHASE_INK = {
   dark: { atk: '#ff8a6a', def: '#8ac0ff' },
 } as const;
 const PHASE_ICON: Record<Phase, string> = { atk: 'icon-intent-attack', def: 'icon-intent-block' };
-/** Стихии-пример рецепта: k разных (Чистая — две одинаковые, Одиночная — одна). */
-const RECIPE_ELS: Record<string, ElementId[]> = {
-  lone: ['fire'], pure: ['water', 'water'], duo: ['fire', 'water'], triad: ['fire', 'air', 'earth'], circle: ['fire', 'air', 'earth', 'water'],
-};
-const PER_PAGE = 5;
+/** Стихии рецепта: две у пары, две одинаковые у Чистой, все четыре у Бури. */
+export function recipeOf(r: ReactionDef): ElementId[] {
+  if (r.kind === 'pair') return [...(r.pair ?? [])];
+  if (r.kind === 'pure') return ['water', 'water'];
+  return r.kind === 'all' ? ['fire', 'air', 'earth', 'water'] : [];
+}
+const SHOWN = REACTIONS.filter((r) => r.kind !== 'none');
+const PER_PAGE = 4;
 /** Поле листа: x от левого края рамки, правый край текста, колонка фаз. */
 const LX = 40;
 const RX = 600;
 const PX = 212;
 
-/** Строка фазы: «Атака 10×2 · Сносит Щит врага до удара» (уровень — текущее мастерство). */
+/** Строка фазы: «Атака · Враг горит 3 хода: 15 % удара за ход» (число — текущего мастерства). */
 function phaseLine(r: ReactionDef, phase: Phase): string {
-  const lvl = Math.max(1, game.mastery[`${r.id}.${phase}`] ?? 1);
-  const [p, m] = r.levels[phase][Math.min(lvl, r.levels[phase].length) - 1];
-  const head = phase === 'atk' ? STR.v2.phaseShort.atk : STR.v2.phaseShort.def;
-  const v = r[phase];
-  const desc = v.name && v.name !== r.name ? `${v.name}: ${v.desc}` : v.desc;
-  return `${head} ${p}×${m} · ${desc}`;
+  return `${STR.v2.phaseShort[phase]} · ${reactionDesc(r, phase, masteryLevel(game.mastery, r.id))}`;
 }
 
-/** Рецепт реакции: значки стихий + подпись «N стихии» / «Одна руна». Возвращает нижний край. */
+/** Рецепт реакции: значки стихий (у Чистой и Бури — ещё подпись). Возвращает нижний край. */
 function recipeRow(scene: Phaser.Scene, body: Phaser.GameObjects.Container, x: number, y: number, r: ReactionDef, dim: string): number {
-  const q = r.requirement;
-  const label = q.type === 'distinct' ? (STR.v2.reqDistinct as string[])[q.count ?? 0] ?? '' : STR.v2.reqSingle;
   let ix = x;
-  for (const el of RECIPE_ELS[r.id] ?? []) {
-    const key = `icon-${elementById(el).icon}`;
-    if (scene.textures.exists(key)) body.add(scene.add.image(ix + 8, y + 8, key).setScale(1.5));
-    ix += 18;
-  }
-  const t = txt(scene, ix + 4, y + 8, label, FS.body, dim, [0, 0.5]);
+  recipeOf(r).forEach((el, i) => {
+    if (i > 0 && r.kind === 'pair') {
+      body.add(txt(scene, ix + 5, y + 8, '+', FS.body, dim));
+      ix += 12;
+    }
+    body.add(scene.add.image(ix + 8, y + 8, `icon-${elementById(el).icon}`).setScale(1.5));
+    ix += 19;
+  });
+  if (r.kind === 'pair') return y + 17;
+  const t = txt(scene, x, y + 18, STR.economy.masteryRecipe[r.kind === 'pure' ? 'pure' : 'all'], FS.body, dim, [0, 0]);
   body.add(t);
-  return y + Math.max(16, Math.ceil(t.height));
+  return y + 18 + Math.ceil(t.height);
 }
 
 /** Модальный фон до краёв экрана (Р-9): закрытие новым касанием (pointerdown → pointerup на фоне). */
@@ -72,7 +73,7 @@ function modalPanel(scene: Phaser.Scene, x: number, y: number, w: number, h: num
 }
 
 /**
- * Справочник реакций: по 5 реакций на странице (название → рецепт значками → Атака → Защита) и страница меток/взрывов;
+ * Справочник реакций: по 4 на странице (значок и имя → рецепт → что делает в Атаке и в Защите одной строкой);
  * кнопки «Назад / Закрыть / Далее» (цели ≥ 24 px), закрытие и касанием вне окна.
  */
 export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void): Phaser.GameObjects.Container {
@@ -90,8 +91,8 @@ export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void):
   layer.add(modalPanel(scene, W / 2, H / 2 + 8, 604, 360));
   layer.add(txt(scene, W / 2, 44, STR.v2.reactionsTitle, FS.title, ui.text));
   layer.add(txt(scene, W / 2, 66, STR.v2.reactionsHint, FS.body, ui.textDim));
-  const rPages = Math.ceil(REACTIONS.length / PER_PAGE);
-  const pages = rPages + 1; // последняя страница — метки и взрывы v0.8
+  layer.add(txt(scene, W / 2, 82, STR.v2.reactionsOrderHint, FS.body, ui.textDim));
+  const pages = Math.ceil(SHOWN.length / PER_PAGE);
   let page = 0;
   let body = scene.add.container(0, 0);
   layer.add(body);
@@ -102,26 +103,23 @@ export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void):
     body.destroy();
     body = scene.add.container(0, 0);
     layer.add(body);
-    if (page >= rPages) renderMarks(scene, body, ui);
-    else {
-      let y = 82;
-      REACTIONS.slice(page * PER_PAGE, (page + 1) * PER_PAGE).forEach((r, i) => {
-        if (i > 0) body.add(scene.add.rectangle(W / 2, y - 3, RX - LX + 8, 1, 0x000000, 0.25).setOrigin(0.5, 0));
-        // слева: название, под ним рецепт
-        const nm = txt(scene, LX, y, r.name, FS.body, ui.text, [0, 0]);
-        body.add(nm);
-        const leftB = recipeRow(scene, body, LX, y + Math.ceil(nm.height) + 1, r, ui.textDim);
-        // справа: Атака и Защита — значок фазы + строка её цветом
-        let ry = y;
-        for (const ph of ['atk', 'def'] as Phase[]) {
-          if (scene.textures.exists(PHASE_ICON[ph])) body.add(scene.add.image(PX + 7, ry + 8, PHASE_ICON[ph]).setScale(1.5));
-          const t = txt(scene, PX + 20, ry, phaseLine(r, ph), FS.body, ink[ph], [0, 0]).setWordWrapWidth(RX - PX - 20).setAlign('left');
-          body.add(t);
-          ry += Math.max(17, Math.ceil(t.height) + 2);
-        }
-        y = Math.max(leftB, ry) + 13;
-      });
-    }
+    let y = 104;
+    SHOWN.slice(page * PER_PAGE, (page + 1) * PER_PAGE).forEach((r, i) => {
+      if (i > 0) body.add(scene.add.rectangle(W / 2, y - 6, RX - LX + 8, 1, 0x000000, 0.25).setOrigin(0.5, 0));
+      // слева: название, под ним рецепт
+      const nm = txt(scene, LX, y, `${r.name} ${fmt(STR.v2.reactionLevel, { n: masteryLevel(game.mastery, r.id) })}`, FS.body, ui.text, [0, 0]);
+      body.add(nm);
+      const leftB = recipeRow(scene, body, LX, y + Math.ceil(nm.height) + 2, r, ui.textDim);
+      // справа: Атака и Защита — значок фазы + строка её цветом
+      let ry = y;
+      for (const ph of ['atk', 'def'] as Phase[]) {
+        body.add(scene.add.image(PX + 7, ry + 8, PHASE_ICON[ph]).setScale(1.5));
+        const t = txt(scene, PX + 20, ry, phaseLine(r, ph), FS.body, ink[ph], [0, 0]).setWordWrapWidth(RX - PX - 20).setAlign('left');
+        body.add(t);
+        ry += Math.max(20, Math.ceil(t.height) + 3);
+      }
+      y = Math.max(leftB, ry) + 16;
+    });
     pageLabel.setText(fmt(STR.v2.reactionsPage, { n: page + 1, m: pages }));
     prev.setEnabled(page > 0);
     next.setEnabled(page < pages - 1);
@@ -134,33 +132,6 @@ export function openReactionsOverlay(scene: Phaser.Scene, onClose?: () => void):
   layer.setAlpha(0);
   scene.tweens.add({ targets: layer, alpha: 1, duration: 140 });
   return layer;
-}
-
-/** Страница справочника: правило меток, резиста (с переносом) и 6 взрывов из marks.json — раскладка по высоте строк. */
-function renderMarks(scene: Phaser.Scene, body: Phaser.GameObjects.Container, ui: ReturnType<typeof uiPalette>): void {
-  let y = 80;
-  const head = txt(scene, LX, y, STR.marks.helpTitle, FS.body, ui.text, [0, 0]);
-  body.add(head);
-  y += Math.ceil(head.height) + 2;
-  for (const line of [MARKS.rule, STR.marks.helpResist]) {
-    const t = txt(scene, LX, y, `• ${line}`, FS.body, ui.textDim, [0, 0]).setWordWrapWidth(RX - LX).setAlign('left');
-    body.add(t);
-    y += Math.ceil(t.height) + 1;
-  }
-  y += 6;
-  const DX = 200;
-  MARKS.explosions.forEach((x) => {
-    body.add(scene.add.rectangle(W / 2, y - 3, RX - LX + 8, 1, 0x000000, 0.25).setOrigin(0.5, 0));
-    const [a, b] = x.pair.map((el) => elementById(el));
-    for (const [k, el] of [a, b].entries()) {
-      const key = `icon-${el.icon}`;
-      if (scene.textures.exists(key)) body.add(scene.add.image(LX + 8 + k * 20, y + 8, key).setScale(1.5));
-    }
-    body.add(txt(scene, LX + 46, y, x.name, FS.body, ui.text, [0, 0]));
-    const d = txt(scene, DX, y, x.desc, FS.body, ui.textDim, [0, 0]).setWordWrapWidth(RX - DX).setAlign('left');
-    body.add(d);
-    y += Math.max(18, Math.ceil(d.height)) + 5;
-  });
 }
 
 /** Строка окна состояния: имя (с плашкой-тегом для черт, значком стихии), описание ниже. */
@@ -185,7 +156,7 @@ const SEC_GAP = 8;
 const PLATE_INK = '#ffffff';
 
 /**
- * Окно состояния (v0.9.1, П91-7): разделы «Намерение / Черта / Статусы / Метки / Резист» (или «Щит / Статусы» героя).
+ * Окно состояния (v0.9.1, П91-7): разделы «Намерение / Черта / Статусы / Резист» (или «Щит / Статусы» героя).
  * Держится, пока игрок не коснётся «Закрыть» или затемнения (новым касанием: pointerdown → pointerup на фоне).
  * Затемнение — на весь экран (fullRect, Р-9), касания мимо окна не доходят до кнопок боя. Пустые разделы не показываются.
  * Текст — тёмный текст палитры окна, без жёлтого (П91-6).

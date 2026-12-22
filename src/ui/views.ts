@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { RARITIES, STR, elementById, isAttackElement, propById, runeByRank } from '../core/data';
-import type { Card, ElementId, Rarity, SpellDef } from '../core/types';
+import { RARITIES, STR, elementById, isAttackElement } from '../core/data';
+import type { Card, ElementId, Rarity, ReactionDef, SpellDef } from '../core/types';
 import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
@@ -14,11 +14,9 @@ export interface CardView extends Phaser.GameObjects.Container {
   card: Card;
   glow: Phaser.GameObjects.Image;
   bg: Phaser.GameObjects.Image;
-  caption: Phaser.GameObjects.Image;
-  affIcon: Phaser.GameObjects.Image;
   powerText: PixText;
-  /** Строка «свойства руны» (механика v0.4) — пока пустая и скрытая. */
-  propText: PixText;
+  /** Значок реакции над картой, если руна — одна из двух, давших пару. */
+  pairBadge?: Phaser.GameObjects.Container;
   /** Камень стоимости энергии (механика v0.4) — пока скрыт. */
   costGem: Phaser.GameObjects.Container;
 }
@@ -57,24 +55,9 @@ function bakedKey(scene: Phaser.Scene, s: string, size: number, color: string): 
 const affKey = (el: ElementId): string => (isAttackElement(el) ? 'icon-intent-attack' : 'icon-intent-block');
 
 /**
- * Исток в розыгрыше (v0.9.2): карта целиком принимает стихию, которой руна засчитана (оправа, знак, подпись «→ВОЗДУХ»),
- * иначе игрок видит «ВОДА», а реакция посчитана от Воздуха. null — вернуть свою стихию.
- */
-export function showElement(v: CardView, el: ElementId | null): void {
-  const own = v.card.element;
-  const to = el ?? own;
-  if (v.bg.texture.key === `card-${to}`) return;
-  const name = elementById(to).name.toUpperCase();
-  v.bg.setTexture(`card-${to}`);
-  v.affIcon.setTexture(affKey(to));
-  v.caption.setTexture(bakedKey(v.scene, to === own ? name : `→${name}`, FS.body, ELEMENT_INK[to] ?? '#2a1a10'));
-  v.caption.setScale(Math.min(1 / textResolution(), (CARD_W - 12) / v.caption.width));
-}
-
-/**
- * Руна-карта 56×84 (иерархия: Сила → стихия → имя):
+ * Руна-карта 56×84 — только Сила, цена и стихия (v0.10.0: без имён и свойств):
  * крупная Сила (16 px) на плашке цвета стихии, гнездо с иконкой стихии и знаком Атака/Щит,
- * подпись стихии цветом стихии, зона свойства (v0.4), имя руны на тёмной ленте.
+ * подпись стихии цветом стихии.
  */
 export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card): CardView {
   const L = CARD_LAYOUT;
@@ -90,9 +73,6 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   // Сила прижата к x=7 от края карты (Kurale — пропорциональный, подгонка «по чернилам» под клетку 8 px больше не нужна)
   const powerText = txt(scene, -CARD_W / 2 + 7, top + L.headerTop + L.headerH / 2 + 1, String(card.power), FS.title, '#fff6dc', [0, 0.5]).setStroke('#1a0e0a', 2);
   const caption = bakedText(scene, 0, top + L.captionY, el.name.toUpperCase(), FS.body, ELEMENT_INK[card.element] ?? '#2a1a10');
-  const propText = txt(scene, 0, top + L.propY, '', FS.body, '#c2b296').setVisible(false);
-  const runeName = runeByRank(card.rank)?.name ?? STR.runeFallback;
-  const name = bakedText(scene, 0, top + L.ribbonTop + L.ribbonH / 2, runeName, FS.body, '#f2dfb8');
   // Камень энергии (v0.4): посажен на правую оправу (центр в 47 px от левого края) — не теснит двузначную Силу
   const costGem = scene.add.container(CARD_W / 2 - 9, top + L.headerTop + L.headerH / 2).setVisible(false);
   // Р-1а «3»≈«8»: под цифрой — тёмно-синяя сердцевина камня (светлый блик камня «закрывал» открытые петли 3/6/9),
@@ -102,32 +82,34 @@ export function cardView(scene: Phaser.Scene, x: number, y: number, card: Card):
   costGem.add([scene.add.image(0, 0, 'card-cost-gem'), scene.add.circle(0, 0, 5.2, 0x153a80, 1), costDigit]);
   // насечки закалки (v0.8): паз слева от гнезда, раскалённые шевроны по уровню закалки
   const temper = (card.tempered ?? 0) > 0 ? [scene.add.image(0, 0, temperTexture(scene, card.tempered ?? 0))] : [];
-  c.add([glow, bg, ...trim, ...temper, aff, powerText, caption, propText, name, costGem]);
+  c.add([glow, bg, ...trim, ...temper, aff, powerText, caption, costGem]);
   c.card = card;
   c.glow = glow;
   c.bg = bg;
-  c.caption = caption;
-  c.affIcon = aff;
   c.powerText = powerText;
-  c.propText = propText;
   c.costGem = costGem;
   c.setSize(CARD_W, CARD_H);
   return c;
 }
 
-/** Короткое имя свойства руны для строки на карте (≤ 7 символов при 8 px). */
-export function propLabel(id: string | undefined): string {
-  const p = id ? propById(id) : undefined;
-  return p ? (p.short ?? p.name).slice(0, 7) : '';
-}
-
-/** Боевая информация на карте: цена в энергии (камень), текущая Сила (Рост/износ), свойство ранга. */
+/** Боевая информация на карте: цена в энергии (камень) и текущая Сила. */
 export function decorateCard(v: CardView, o: { cost: number; power: number; cursed: boolean }): void {
   v.powerText.setText(String(o.power));
-  v.propText.setText(propLabel(v.card.props[0])).setVisible(v.card.props.length > 0 && !o.cursed);
   v.costGem.setVisible(o.cost > 0);
   const label = v.costGem.list[v.costGem.list.length - 1] as PixText | undefined;
   label?.setText(String(o.cost));
+}
+
+/** Пометить руну, которая даёт пару: значок реакции в медальоне на верхней кромке карты. null — снять. */
+export function setPairBadge(v: CardView, r: ReactionDef | null): void {
+  if (v.pairBadge?.name === (r?.id ?? '')) return;
+  v.pairBadge?.destroy();
+  v.pairBadge = undefined;
+  if (!r) return;
+  const b = v.scene.add.container(0, -CARD_H / 2 - 7).setName(r.id);
+  b.add([v.scene.add.circle(0, 0, 11, 0x1a1014).setStrokeStyle(2, 0xffe070), v.scene.add.image(0, 0, `icon-${r.icon}`).setScale(1.5)]);
+  v.add(b);
+  v.pairBadge = b;
 }
 
 /** Мини-руна 40×52 (выбор руны из колоды): Сила 16 px + иконка стихии. */

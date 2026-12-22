@@ -8,6 +8,7 @@
  *   --runs N            забегов на политику (по умолчанию 2000)
  *   --policy P[,P2]     random | greedy | smart | smart-nospell | smart-avoid | smart-fight | all (= random,greedy,smart)
  *   --seed S            базовый сид (забег i использует сид S·1e6 + i — одинаковые сиды у всех политик)
+ *   --foe-hp K, --foe-hit K  масштаб HP и ударов врагов (подбор чисел).
  *   --set path=value    временная подмена числа в данных (можно несколько раз; src/data не меняется).
  *                       Путь: <файл>.<ключ|id|индекс>...; элементы массивов можно адресовать по id.
  *                       Примеры: enemies.lich.hp=3000  enemies.wolf.rage.step=12  route.campfire.healPercent=35
@@ -107,6 +108,21 @@ function applySet(expr: string): void {
   else (cur as Record<string, unknown>)[last] = value;
 }
 sets.forEach(applySet);
+// --foe-hp K / --foe-hit K — подбор чисел: масштаб HP и всех значений действий врагов (в памяти).
+{
+  const kHp = Number(opt['foe-hp'] ?? 1), kHit = Number(opt['foe-hit'] ?? 1);
+  const scale = (n: unknown): void => {
+    if (Array.isArray(n)) n.forEach(scale);
+    else if (n && typeof n === 'object') {
+      const o = n as Record<string, unknown>;
+      if (typeof o.type === 'string' && typeof o.value === 'number') {
+        o.value = Math.round(o.value * (['block', 'heal'].includes(o.type) ? kHp : o.type === 'buff' ? 1 : kHit));
+      }
+      Object.values(o).forEach(scale);
+    }
+  };
+  for (const e of enemiesJson.enemies as { hp: number }[]) { e.hp = Math.round(e.hp * kHp); scale(e); }
+}
 // --ban id1,id2 — убрать заклинания из пула (абляция «насколько забег держится на этом заклинании»).
 const BANNED = (opt.ban && opt.ban !== 'true' ? opt.ban : '').split(',').filter(Boolean);
 for (const id of BANNED) {

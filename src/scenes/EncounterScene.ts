@@ -485,7 +485,7 @@ export class EncounterScene extends Phaser.Scene {
     if (!this.fire) return;
     this.layer.removeAll(true);
     this.campCard?.destroy();
-    const track = Object.keys(game.mastery)[0] ?? MASTERY.tracks.find((t) => t.packable)?.id ?? '';
+    const track = Object.keys(game.mastery)[0] ?? MASTERY.tracks[0].id;
     const from = Math.min(MASTERY.maxLevel - 1, masteryLevel(game.mastery, track));
     this.campScroll(trackTitle(track), from, from + 1, MASTERY.maxLevel);
   }
@@ -574,10 +574,10 @@ export class EncounterScene extends Phaser.Scene {
         },
       });
       // К1: что именно выросло — рецепт значками и «было → стало»
-      const strip = masteryStrip(this, m.track, m.from, m.to, W / 2, even(cy + PAPER_H / 2 + 14));
+      const strip = masteryStrip(this, m.track, m.from, m.to, W / 2, even(cy + PAPER_H / 2 + 18));
       this.layer.add(strip);
       steps.push({ objs: [strip], gap: 200 });
-      y = strip.y + 10;
+      y = strip.y + 18;
     } else if (!dead && (g?.rune || g?.spell)) {
       const both = !!(g.rune && g.spell);
       const cy = even(y + 8 + 42);

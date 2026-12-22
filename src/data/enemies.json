@@ -5,7 +5,7 @@
     "_doc": "Ярость: начиная с хода rage.from (ход = номер розыгрыша игрока, с 1) перед каждым действием врага его ярость растёт на rage.step и прибавляется к КАЖДОМУ удару (attack, heavy, multi — к каждому хиту, curse/steal — к их value). Не сбрасывается до конца боя.",
     "default": {
       "from": 5,
-      "step": 11
+      "step": 17
     }
   },
   "enemies": [
@@ -18,22 +18,22 @@
       ],
       "hp": 1232,
       "attack": [
-        92,
-        124
+        143,
+        192
       ],
       "reward": 6,
       "sprite": "slime",
       "boss": false,
       "rage": {
         "from": 3,
-        "step": 5
+        "step": 8
       },
       "actions": {
         "mode": "cycle",
         "list": [
           {
             "type": "attack",
-            "value": 116
+            "value": 180
           },
           {
             "type": "block",
@@ -41,7 +41,7 @@
           },
           {
             "type": "heavy",
-            "value": 155
+            "value": 240
           },
           {
             "type": "heal",
@@ -63,33 +63,33 @@
       "traits": [],
       "hp": 4060,
       "attack": [
-        92,
-        252
+        143,
+        391
       ],
       "reward": 7,
       "sprite": "goblin",
       "boss": false,
       "rage": {
         "from": 4,
-        "step": 6
+        "step": 9
       },
       "actions": {
         "mode": "weighted",
         "list": [
           {
             "type": "attack",
-            "value": 159,
+            "value": 246,
             "weight": 3
           },
           {
             "type": "steal",
             "gold": 3,
-            "value": 115,
+            "value": 178,
             "weight": 2
           },
           {
             "type": "heavy",
-            "value": 316,
+            "value": 490,
             "weight": 1
           }
         ]
@@ -110,15 +110,15 @@
       ],
       "hp": 5020,
       "attack": [
-        81,
-        199
+        126,
+        308
       ],
       "reward": 8,
       "sprite": "wolf",
       "boss": false,
       "rage": {
         "from": 4,
-        "step": 6
+        "step": 9
       },
       "actions": {
         "mode": "cycle",
@@ -126,7 +126,7 @@
           {
             "type": "multi",
             "hits": 2,
-            "value": 118
+            "value": 183
           },
           {
             "type": "buff",
@@ -135,11 +135,11 @@
           {
             "type": "multi",
             "hits": 3,
-            "value": 101
+            "value": 157
           },
           {
             "type": "attack",
-            "value": 251
+            "value": 389
           }
         ]
       },
@@ -159,15 +159,15 @@
       ],
       "hp": 8610,
       "attack": [
-        74,
-        267
+        115,
+        414
       ],
       "reward": 10,
       "sprite": "wraith",
       "boss": false,
       "rage": {
         "from": 5,
-        "step": 6
+        "step": 9
       },
       "actions": {
         "mode": "weighted",
@@ -175,12 +175,12 @@
           {
             "type": "curse",
             "count": 2,
-            "value": 140,
+            "value": 217,
             "weight": 3
           },
           {
             "type": "attack",
-            "value": 244,
+            "value": 378,
             "weight": 2
           },
           {
@@ -190,12 +190,12 @@
           },
           {
             "type": "heavy",
-            "value": 426,
+            "value": 660,
             "weight": 1
           },
           {
             "type": "silence",
-            "value": 121,
+            "value": 188,
             "weight": 1
           }
         ]
@@ -214,15 +214,15 @@
       "traits": [],
       "hp": 14530,
       "attack": [
-        81,
-        346
+        126,
+        536
       ],
       "reward": 20,
       "sprite": "lich",
       "boss": true,
       "rage": {
         "from": 8,
-        "step": 6
+        "step": 9
       },
       "phases": [
         {
@@ -234,15 +234,15 @@
               {
                 "type": "curse",
                 "count": 2,
-                "value": 166
+                "value": 257
               },
               {
                 "type": "attack",
-                "value": 274
+                "value": 425
               },
               {
                 "type": "silence",
-                "value": 144
+                "value": 223
               },
               {
                 "type": "block",
@@ -260,20 +260,20 @@
             "list": [
               {
                 "type": "attack",
-                "value": 274
+                "value": 425
               },
               {
                 "type": "heavy",
-                "value": 463
+                "value": 718
               },
               {
                 "type": "curse",
                 "count": 2,
-                "value": 185
+                "value": 287
               },
               {
                 "type": "heavy",
-                "value": 551
+                "value": 854
               }
             ]
           },
@@ -292,11 +292,11 @@
               {
                 "type": "multi",
                 "hits": 3,
-                "value": 129
+                "value": 200
               },
               {
                 "type": "heavy",
-                "value": 508
+                "value": 787
               },
               {
                 "type": "drain",

@@ -1,23 +1,18 @@
 import Phaser from 'phaser';
 import { mapTexture } from './pixelArt';
 import {
-  BOLT, BOLT_PAL, BOOM_PAL, BURST_FRAMES, FLARE_PAL, FLARE_STAR, GOLD_RIM, HEAL_CROSS, MAGMA_BLOB, MAGMA_PAL, MARK_PAL,
-  SAND_BLOCK, SAND_PAL, SPRING_DROP, SPRING_PAL, STEAM_PAL, STEAM_PUFF, markCoin, type BoomId, type MarkId,
+  BOLT, BOLT_PAL, BOOM_PAL, BURST_FRAMES, FLARE_PAL, FLARE_STAR, HEAL_CROSS, MAGMA_BLOB, MAGMA_PAL,
+  SAND_BLOCK, SAND_PAL, SPRING_DROP, SPRING_PAL, STEAM_PAL, STEAM_PUFF, type BoomId,
 } from './markMaps';
 
-export type { BoomId, MarkId } from './markMaps';
+export type { BoomId } from './markMaps';
 
 /**
- * Арт v2: метки на враге и взрывы меток. Все спрайты — карты пикселей из markMaps.ts, на экране в одном целом
+ * Реакции пар в бою. Все спрайты — карты пикселей из markMaps.ts, на экране в одном целом
  * масштабе MARK_SCALE (×2, как костёр и свиток). Без твинов scale/angle: двигаются позиции (кратные 2) и прозрачность.
  */
 export const MARK_SCALE = 2;
 const S = MARK_SCALE;
-/** Медальон на экране: 32×32, шаг ряда 36. */
-export const COIN_PX = 16 * S;
-const STEP = COIN_PX + 4;
-
-const MARK_OF: Record<string, MarkId> = { fire: 'heat', air: 'draft', earth: 'dust', water: 'damp' };
 const BOOMS: BoomId[] = ['steam', 'magma', 'flare', 'storm', 'sandwall', 'spring'];
 
 const even = (v: number): number => Math.round(v / 2) * 2;
@@ -39,12 +34,8 @@ function sandWallRows(): string[] {
   return g.map((r) => r.join(''));
 }
 
-/** Текстуры меток и взрывов арта v2 (идемпотентно). */
+/** Текстуры реакций (идемпотентно). */
 export function registerMarkArt2(scene: Phaser.Scene): void {
-  for (const id of Object.values(MARK_OF)) {
-    mapTexture(scene, `mk-${id}`, markCoin(id), MARK_PAL[id]);
-    mapTexture(scene, `mk-${id}-gold`, markCoin(id), { ...MARK_PAL[id], ...GOLD_RIM });
-  }
   for (const b of BOOMS) BURST_FRAMES.forEach((f, i) => mapTexture(scene, `bx-${b}-${i}`, f, BOOM_PAL[b]));
   mapTexture(scene, 'bx-puff', STEAM_PUFF, STEAM_PAL);
   mapTexture(scene, 'bx-blob', MAGMA_BLOB, MAGMA_PAL);
@@ -55,106 +46,18 @@ export function registerMarkArt2(scene: Phaser.Scene): void {
   mapTexture(scene, 'bx-cross', HEAL_CROSS, SPRING_PAL);
 }
 
-/** Стихия → id метки. */
-export const markIdOf = (element: string): MarkId => MARK_OF[element] ?? 'heat';
-
-// ---------------------------------------------------------------- ряд меток на враге
-
-/**
- * Ряд медальонов метки у ног врага: N медальонов стихии (1..5), на лимите — золотая оправа.
- * cx, cy — центр ряда. Новые медальоны падают на место с белой вспышкой; consume — медальоны слетаются в точку взрыва.
- */
-export class MarkRow {
-  private coins: Phaser.GameObjects.Image[] = [];
-  private id: MarkId | null = null;
-  private n = 0;
-
-  constructor(private scene: Phaser.Scene, private cx: number, private cy: number, private depth = 30) {}
-
-  /** Экранная позиция i-го медальона при count медальонах. */
-  slot(i: number, count: number): { x: number; y: number } {
-    return { x: even(this.cx + (i - (count - 1) / 2) * STEP), y: even(this.cy) };
-  }
-
-  /** Куда лететь искре новой метки (позиция следующего медальона). */
-  nextAnchor(): { x: number; y: number } {
-    return this.slot(Math.min(4, this.n), Math.min(5, this.n + 1));
-  }
-
-  get count(): number { return this.n; }
-  get bounds(): { x: number; y: number; w: number; h: number } {
-    return { x: this.cx, y: this.cy, w: 5 * STEP, h: COIN_PX + 8 };
-  }
-
-  /** Показать состояние: element/count. animate — новый медальон падает со вспышкой. */
-  set(element: string | null, count: number, animate = false): void {
-    count = element ? Math.max(0, Math.min(5, count)) : 0;
-    const id = element ? markIdOf(element) : null;
-    if (id !== this.id || count < this.n) this.clear();
-    this.id = id;
-    const prev = this.n;
-    const gold = count >= 5;
-    while (this.coins.length < count) {
-      this.coins.push(this.scene.add.image(0, 0, `mk-${id}`).setScale(S).setDepth(this.depth));
-    }
-    this.n = count;
-    this.coins.forEach((c, i) => {
-      const p = this.slot(i, count);
-      this.scene.tweens.killTweensOf(c);
-      c.setTexture(`mk-${id}${gold ? '-gold' : ''}`).setPosition(p.x, p.y).setAlpha(1);
-      const fresh = i >= prev;
-      if (animate && (fresh || (gold && prev < 5))) {
-        c.setTintFill(0xffffff);
-        if (fresh) c.setY(p.y - 10);
-        const o = { t: 0 };
-        this.scene.tweens.add({
-          targets: o, t: 1, duration: 160, ease: 'Quad.easeIn',
-          onUpdate: () => c.setY(even(p.y - 10 * (1 - o.t) * (fresh ? 1 : 0))),
-          onComplete: () => c.clearTint(),
-        });
-      }
-    });
-  }
-
-  /** Медальоны слетаются в (tx, ty) и гаснут (взрыв меток). */
-  consume(tx: number, ty: number, ms = 160): void {
-    const list = this.coins;
-    this.coins = [];
-    this.n = 0;
-    this.id = null;
-    list.forEach((c) => {
-      const sx = c.x, sy = c.y, o = { t: 0 };
-      this.scene.tweens.killTweensOf(c);
-      c.setTintFill(0xffffff);
-      this.scene.tweens.add({
-        targets: o, t: 1, duration: ms, ease: 'Quad.easeIn',
-        onUpdate: () => c.setPosition(even(sx + (tx - sx) * o.t), even(sy + (ty - sy) * o.t)),
-        onComplete: () => c.destroy(),
-      });
-    });
-  }
-
-  clear(): void {
-    this.coins.forEach((c) => { this.scene.tweens.killTweensOf(c); c.destroy(); });
-    this.coins = [];
-    this.n = 0;
-  }
-
-  setVisible(v: boolean): void { this.coins.forEach((c) => c.setVisible(v)); }
-}
-
 // ---------------------------------------------------------------- взрыв
 
 export interface BoomOpts {
   id: BoomId;
-  /** Число взорванных меток 1..5 (больше осколков и длиннее подпись не делает — только частицы). */
+  /** Размах 1..5: число частиц. */
   marks: number;
-  /** Центр врага и точка героя (грудь), куда приходят Песчаная стена и Родник. */
+  /** Центр врага и точка героя (грудь), куда приходят Пыль и Родник. */
   enemy: { x: number; y: number };
   hero: { x: number; y: number };
-  /** Линия земли под героем: на ней встаёт Песчаная стена (справа от героя, к врагу). */
+  /** Линия земли под героем: на ней встаёт стена Пыли (справа от героя, к врагу). */
   ground: number;
-  /** Подпись: название взрыва и строка эффекта; центр плашки. */
+  /** Подпись: название реакции и строка эффекта; центр плашки. */
   title: string;
   effect: string;
   caption: { x: number; y: number };
@@ -168,7 +71,7 @@ const CAPTION_INK: Record<BoomId, string> = {
 };
 
 /**
- * Взрыв меток (~0,7 с): вспышка 5 кадров на враге (80×80) + свой мотив (пар, лава, звезда, молния, стена, родник)
+ * Реакция пары (~0,7 с): вспышка 5 кадров на враге (80×80) + свой мотив (пар, лава, звезда, молния, стена, родник)
  * + плашка с названием и эффектом. Всё в ×2, кадры сменяются ступенями.
  */
 export function playExplosion(scene: Phaser.Scene, o: BoomOpts): void {

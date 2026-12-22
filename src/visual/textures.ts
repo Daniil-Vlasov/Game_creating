@@ -201,7 +201,7 @@ export function generateStaticTextures(scene: Phaser.Scene): void {
     for (const [x, y] of [[3, 3], [n - 4, 3], [3, n - 4], [n - 4, n - 4]]) p.px(x, y, 0xc9a227);
   });
 
-  registerMarkArt2(scene); // арт v2: медальоны меток, взрывы
+  registerMarkArt2(scene); // реакции пар
   canvasTexture(scene, 'px', 2, 2, (p) => p.rect(0, 0, 2, 2, 0xffffff));
 
   // Мягкое пиксельное свечение (ступенчатые кольца) — для фонарей, костра, огней

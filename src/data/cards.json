@@ -6,18 +6,18 @@
     { "id": "earth", "name": "Земля",  "affinity": "defense", "color": "#a07a3a", "icon": "rock"  },
     { "id": "water", "name": "Вода",   "affinity": "defense", "color": "#3a7ad0", "icon": "drop"  }
   ],
-  "_runes": "rank — неизменный ранг (имя, цена). power — стартовая Сила (= rank); улучшения меняют только power, не цену. cost — цена в энергии.",
+  "_runes": "rank — неизменный ранг (цена). power — стартовая Сила (= rank); улучшения меняют только power, не цену. cost — цена в энергии.",
   "runes": [
-    { "power": 1,  "rank": 1,  "name": "Зерно",  "cost": 0 },
-    { "power": 2,  "rank": 2,  "name": "Росток", "cost": 1 },
-    { "power": 3,  "rank": 3,  "name": "Тропа",  "cost": 1 },
-    { "power": 4,  "rank": 4,  "name": "Очаг",   "cost": 1 },
-    { "power": 5,  "rank": 5,  "name": "Страж",  "cost": 2 },
-    { "power": 6,  "rank": 6,  "name": "Клятва", "cost": 3 },
-    { "power": 7,  "rank": 7,  "name": "Знамя",  "cost": 3 },
-    { "power": 8,  "rank": 8,  "name": "Корона", "cost": 4 },
-    { "power": 9,  "rank": 9,  "name": "Звезда", "cost": 4 },
-    { "power": 10, "rank": 10, "name": "Исток",  "cost": 5 }
+    { "power": 1,  "rank": 1,  "cost": 0 },
+    { "power": 2,  "rank": 2,  "cost": 1 },
+    { "power": 3,  "rank": 3,  "cost": 1 },
+    { "power": 4,  "rank": 4,  "cost": 1 },
+    { "power": 5,  "rank": 5,  "cost": 2 },
+    { "power": 6,  "rank": 6,  "cost": 3 },
+    { "power": 7,  "rank": 7,  "cost": 3 },
+    { "power": 8,  "rank": 8,  "cost": 4 },
+    { "power": 9,  "rank": 9,  "cost": 4 },
+    { "power": 10, "rank": 10, "cost": 5 }
   ],
   "rules": {
     "handSize": 8,
