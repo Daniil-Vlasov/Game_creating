@@ -4,8 +4,8 @@ import { lerpColor, shade } from './palette';
 
 /**
  * Карты рун v0.8.1 — «табличка из базальта в кованой оправе» (дарк-фэнтези).
- * Та же раскладка, что у прежней каменной таблички (CARD_LAYOUT): плашка Силы → гнездо знака → подпись стихии →
- * строка свойства → лента имени. Всё рисуется в целевом размере (1 px текстуры = 1 игровой пиксель), без шума:
+ * Та же раскладка, что у прежней каменной таблички (CARD_LAYOUT): плашка Силы → гнездо знака → подпись стихии.
+ * Всё рисуется в целевом размере (1 px текстуры = 1 игровой пиксель), без шума:
  * знаки стихий и руны-насечки — ручные карты пикселей, камень — ровные тона с упорядоченным дизерингом.
  * Яркие акценты — только свечение стихии в гнезде и раскалённая эмаль плашки. Оправа — металл стихии; редкость — безель гнезда с камнями (оверлей).
  */
@@ -19,10 +19,8 @@ export const MINI_H = 52;
 /** Раскладка лица карты (координаты от верхнего левого угла текстуры). */
 export const CARD_LAYOUT = {
   headerTop: 4, headerH: 18, // плашка Силы
-  socketY: 35, socketR: 11, // гнездо иконки стихии
-  captionY: 52, // подпись стихии
-  propY: 62, // зона «свойства руны» (v0.4)
-  ribbonTop: 69, ribbonH: 12, // лента имени
+  socketY: 38, socketR: 11, // гнездо иконки стихии
+  captionY: 65, captionH: 15, // плита с подписью стихии
 };
 /** Мини-руна: центр гнезда и плашка Силы. */
 export const MINI_LAYOUT = { plaqueY: 5, plaqueH: 16, socketY: 36, socketR: 10 };
@@ -335,14 +333,9 @@ function socket(p: Pix, cx: number, cy: number, r: number, el: number, sign: str
 
 const SIGN_OF: Record<string, string> = { fire: 'fire', air: 'air', earth: 'earth', water: 'water' };
 
-/**
- * Полосы текста лица карты (подпись стихии + свойство, лента имени) лежат поверх оправы до её внешней полосы:
- * так 6 букв по 8 px (47 px чернил) получают 2–3 px воздуха от металла с обеих сторон.
- */
-const CARD_HOLES: Hole[] = [
-  { x0: 0, y0: CARD_LAYOUT.captionY - 5, x1: CARD_W - 1, y1: CARD_LAYOUT.propY + 5, keep: 2 },
-  { x0: 0, y0: CARD_LAYOUT.ribbonTop - 1, x1: CARD_W - 1, y1: CARD_LAYOUT.ribbonTop + CARD_LAYOUT.ribbonH - 1, keep: 2 },
-];
+/** Плита подписи стихии лежит поверх оправы до её внешней полосы: 6 букв получают 2–3 px воздуха от металла с обеих сторон. */
+const CAPTION_TOP = CARD_LAYOUT.captionY - (CARD_LAYOUT.captionH >> 1) - 1;
+const CARD_HOLES: Hole[] = [{ x0: 0, y0: CAPTION_TOP, x1: CARD_W - 1, y1: CAPTION_TOP + CARD_LAYOUT.captionH, keep: 2 }];
 
 /** Лицо руны 56×84. */
 function cardFace(p: Pix, el: string, elColor: number, rarity: string, trimOnly: boolean): void {
@@ -354,20 +347,13 @@ function cardFace(p: Pix, el: string, elColor: number, rarity: string, trimOnly:
   }
   if (!trimOnly) ironFrame(p, W, H, m, false, CARD_HOLES);
   if (!trimOnly) {
-    // подпись стихии + строка свойства: утопленная плита поверх оправы, канавка между строками
-    const top = L.captionY - 5, bot = L.propY + 5, x0 = 2, x1 = W - 3;
+    // подпись стихии: утопленная плита поверх оправы
+    const top = CAPTION_TOP, bot = CAPTION_TOP + L.captionH, x0 = 2, x1 = W - 3;
     const plate = lerpColor(BASALT.low, elColor, 0.06);
     p.rect(x0, top, x1 - x0 + 1, bot - top + 1, plate);
     p.rect(x0, top, x1 - x0 + 1, 1, DEEP); // тень верхней кромки
     p.rect(x0, top + 1, x1 - x0 + 1, 1, shade(plate, -0.25));
-    p.rect(x0 + 2, L.propY - 5, x1 - x0 - 3, 1, DEEP); p.rect(x0 + 2, L.propY - 4, x1 - x0 - 3, 1, shade(plate, 0.22));
     p.rect(x0, bot, x1 - x0 + 1, 1, shade(plate, 0.28)); // блик нижней кромки
-    // лента имени: кованая полоса поверх оправы, сливается с нижней кромкой
-    const rt = L.ribbonTop, base = lerpColor(0x1e1b22, elColor, 0.12);
-    p.rect(x0, rt - 1, x1 - x0 + 1, 1, OUT);
-    p.rect(x0, rt, x1 - x0 + 1, 1, shade(base, 0.35));
-    p.ditherV(x0, rt + 1, x1 - x0 + 1, L.ribbonH - 2, shade(base, 0.08), shade(base, -0.25));
-    p.rect(x0, rt + L.ribbonH - 1, x1 - x0 + 1, 1, OUT);
   }
   socket(p, W / 2, L.socketY, L.socketR, elColor, SIGN_OF[el], rm, trimOnly, rarity);
 }

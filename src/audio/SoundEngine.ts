@@ -1003,49 +1003,9 @@ class SoundEngineImpl {
     this.duck(0.25, 0.5);
   }
 
-  // ---------------- v0.8: метки и взрывы ----------------
+  // ---------------- реакции пар стихий ----------------
 
-  /**
-   * Метка легла на врага. el — стихия, stack — число меток после наложения (1..5).
-   * Тихо (громкость ниже hit()), высота растёт на ступень пентатоники с каждой меткой.
-   */
-  markApply(el: 'fire' | 'water' | 'earth' | 'air', stack = 1): void {
-    if (!this.ctx || !this.gate('mark', 0.05)) return;
-    const n = Math.min(5, Math.max(1, Math.round(stack)));
-    const step = [0, 2, 4, 7, 9][n - 1];
-    const lift = 1 + (n - 1) * 0.12;          // чуть громче к пятой, но всё ещё тише удара
-    switch (el) {
-      case 'fire': { // уголёк: треск + тёплый тык
-        const f = NOTE(69 + step);
-        this.noise(0.025, 0.04 * lift, 2200 + n * 200, 0, 'bandpass', undefined, 0.002, 2);
-        this.voice(f, 0.09, 'square', 0.035 * lift, { filter: 1600, slideTo: f * 1.06, attack: 0.003 });
-        break;
-      }
-      case 'air': { // свист: короткий подъём полосы шума + флажолет
-        const f = NOTE(76 + step);
-        this.noise(0.12, 0.03 * lift, 900 + n * 150, 0, 'bandpass', 2400 + n * 200, 0.03, 5);
-        this.voice(f, 0.1, 'triangle', 0.03 * lift, { when: 0.02, attack: 0.02 });
-        break;
-      }
-      case 'earth': { // камешек: низкий стук
-        const f = NOTE(52 + step);
-        this.voice(f, 0.11, 'triangle', 0.06 * lift, { slideTo: f * 0.8, attack: 0.002 });
-        this.noise(0.04, 0.05 * lift, 600, 0, 'lowpass', 250, 0.002, 0.7);
-        break;
-      }
-      case 'water': { // капля
-        const f = NOTE(72 + step);
-        this.voice(f, 0.09, 'sine', 0.06 * lift, { slideTo: f * 1.5, attack: 0.002 });
-        break;
-      }
-    }
-    if (n >= 5) this.voice(NOTE(81 + step), 0.18, 'triangle', 0.025, { when: 0.05, attack: 0.01 }); // «полная стопка»
-  }
-
-  /**
-   * Взрыв меток. id — из marks.json, n — число меток в момент взрыва (1..5).
-   * Громкость и длина растут с n; при n = 5 — короткий хит-стоп (вдох-пауза перед ударом).
-   */
+  /** Реакция пары. id — из reactions.json, n — размах 1..5: громкость и длина растут с ним, на 5 — короткий вдох перед ударом. */
   explosion(id: 'steam' | 'magma' | 'flare' | 'storm' | 'sandwall' | 'spring', n = 1): void {
     if (!this.ctx || !this.gate('explosion', 0.12)) return;
     const k = Math.min(5, Math.max(1, Math.round(n)));

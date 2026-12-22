@@ -13,3 +13,6 @@ docs/playtest/v0.9.1/re/*
 docs/playtest/v0.9.1/va/*
 docs/playtest/v0.9.1/coder/*
 !docs/playtest/v0.9.1/coder/score-baseline.txt
+
+# v0.10.0: сырые кадры плейтеста
+docs/playtest/v0.10.0/raw/

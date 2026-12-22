@@ -473,7 +473,7 @@
     "fogChance": "Туман {v} %",
     "dodgeLine": "Промах {v} % · иначе получишь {t}",
     "reactionsOrderHint": "Зажми руну и веди — порядок рун меняет реакцию",
-    "burnLeft": "{name} {n} · {t} {w}",
+    "burnLeft": "{name} {n} ({t} {w})",
     "turnForms": [
       "ход",
       "хода",
