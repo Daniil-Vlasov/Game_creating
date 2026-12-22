@@ -1,0 +1,88 @@
+{
+ "errors": [],
+ "fork": {
+  "892x412": {
+   "soundToggled": true,
+   "forkStillOpen": true,
+   "soundRestored": true,
+   "bagOpenOnFork": true
+  },
+  "800x360": {
+   "soundToggled": true,
+   "forkStillOpen": true,
+   "soundRestored": true,
+   "bagOpenOnFork": true
+  },
+  "1280x800": {
+   "soundToggled": true,
+   "forkStillOpen": true,
+   "soundRestored": true,
+   "bagOpenOnFork": true
+  }
+ },
+ "poker": {
+  "892x412": {
+   "visLeft": -113,
+   "hand": [
+    {
+     "key": "hero-hand-lantern",
+     "x0": -113,
+     "y0": 230,
+     "x1": 43,
+     "y1": 362
+    }
+   ],
+   "nButtons": 1,
+   "nCards": 5,
+   "overlaps": [],
+   "buttons": [
+    "Комбинации"
+   ]
+  },
+  "800x360": {
+   "visLeft": -124,
+   "hand": [
+    {
+     "key": "hero-hand-lantern-1",
+     "x0": -124,
+     "y0": 230,
+     "x1": 32,
+     "y1": 362
+    }
+   ],
+   "nButtons": 10,
+   "nCards": 6,
+   "overlaps": [],
+   "buttons": [
+    "Комбинации",
+    "Фолд",
+    "Колл 5",
+    "-",
+    "Рейз до 10",
+    "+",
+    "Мин",
+    "1/2 банка",
+    "Банк",
+    "Олл-ин"
+   ]
+  },
+  "1280x800": {
+   "visLeft": 0,
+   "hand": [
+    {
+     "key": "hero-hand-lantern",
+     "x0": 0,
+     "y0": 230,
+     "x1": 156,
+     "y1": 362
+    }
+   ],
+   "nButtons": 1,
+   "nCards": 4,
+   "overlaps": [],
+   "buttons": [
+    "Комбинации"
+   ]
+  }
+ }
+}

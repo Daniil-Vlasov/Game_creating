@@ -4,3 +4,12 @@ dist
 .DS_Store
 .claude/settings.local.json
 .sim
+
+# v0.9.1: рабочие кадры исполнителей (локально; в репозитории — только отобранные и final/)
+docs/playtest/v0.9.1/ui2/*
+docs/playtest/v0.9.1/ui3/*
+docs/playtest/v0.9.1/ui4/*
+docs/playtest/v0.9.1/re/*
+docs/playtest/v0.9.1/va/*
+docs/playtest/v0.9.1/coder/*
+!docs/playtest/v0.9.1/coder/score-baseline.txt
