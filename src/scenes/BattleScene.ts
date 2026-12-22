@@ -1654,13 +1654,15 @@ export class BattleScene extends Phaser.Scene {
   /** Удар врага по герою (одно попадание серии). */
   private async playHit(ev: { index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }): Promise<void> {
     const multi = ev.hits > 1;
+    const up = multi ? ev.index * 22 : 0; // удары серии подписаны друг над другом: заблокированный второй не прячется под первым
+    if (multi) this.texts.float(this.hero.x - 58, this.hero.y - 88 - up, fmt(STR.v2.hitNo, { n: ev.index + 1 }), '#ffd0a0', FS.body);
     // П91-4: выпад врага «на камеру» (≤ 24 px, чуть крупнее) — экран стоит; цикл серии ≥ 340 мс (вспышки ≤ 3 раз/с)
     await this.tweenP({
       targets: this.enemyPose, x: ENEMY_X + FIG.lungeX, y: ENEMY_Y + FIG.lungeY, s: ENEMY_SCALE * FIG.lungeScale,
       duration: multi ? 130 : 160, ease: 'Cubic.easeIn',
     });
     if (ev.blocked > 0) {
-      this.texts.float(this.hero.x + 52, this.hero.y - 92, `${STR.shield} ${ev.blocked}`, DEF_COLOR, 16); // выше и правее «−N»
+      this.texts.float(this.hero.x + 52, this.hero.y - 92 - up, `${STR.shield} ${ev.blocked}`, DEF_COLOR, 16); // выше и правее «−N»
     }
     this.shownShield = ev.shieldLeft;
     this.updateHeroUi();
@@ -1674,10 +1676,11 @@ export class BattleScene extends Phaser.Scene {
       // удар целиком в щит: щит вспыхивает на герое, «Заблокировано»
       this.figureFlash('hero', 0x9ad0ff, 1.1);
       this.burst(this.hero.x + 24, this.hero.y - 60, 0x7ab8ff, 8, 30);
-      this.texts.float(this.hero.x + 30, this.hero.y - 88, STR.v2.blocked, DEF_COLOR, FS.body);
+      if (!multi) this.texts.float(this.hero.x + 30, this.hero.y - 88, STR.v2.blocked, DEF_COLOR, FS.body);
     }
     this.refreshBar();
     await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE, duration: multi ? 210 : 220, ease: 'Cubic.easeOut' });
+    if (multi && ev.index < ev.hits - 1) await this.wait(180);
   }
 
   /** Туман: враг бьёт мимо — выпад уходит в сторону, над героем «Промах!». */

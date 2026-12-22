@@ -55,7 +55,7 @@ export class ShopScene extends Phaser.Scene {
   private renderAll(): void {
     this.renderOffers();
     this.renderOwned();
-    this.rerollBtn.setLabel(fmt(STR.economy.packRerollV2, { c: game.rerollCost })).setEnabled(game.packs.some((p) => p));
+    this.rerollBtn.setLabel(fmt(STR.economy.packRerollV2, { c: game.rerollCost }));
     this.refreshBar();
     touchRun();
   }

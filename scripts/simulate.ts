@@ -40,7 +40,7 @@ import GROUPS_JSON from './joker-groups.json';
 import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { optionExpectations, rollOption } from '../src/core/dice';
-import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
+import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, brawlResult, rollBrawl, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
 import { ENEMIES, PROGRESS, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
 import { openPackCards } from '../src/core/economy';
 import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
@@ -418,7 +418,8 @@ function pokerVisit(st: GameState, table: string, S: Stats, layer = -1): void {
   if (!ci.canSit) return;
   st.gold -= ci.buyInGold;
   const v = createVisit(table, ci.chips, Math.random);
-  for (let guard = 0; !v.ended && guard < 100; guard++) {
+  let fight = false;
+  for (let guard = 0; !v.ended && !fight && guard < 100; guard++) {
     const h = startHand(v, Math.random);
     for (let g2 = 0; h.street !== 'done' && g2 < 500; g2++) {
       const seat = h.toAct;
@@ -426,8 +427,15 @@ function pokerVisit(st: GameState, table: string, S: Stats, layer = -1): void {
       if (holdemAct(h, seat, d.action)) holdemAct(h, seat, holdemLegal(h, seat).check ? { kind: 'check' } : { kind: 'fold' });
     }
     endHand(v);
+    fight = rollBrawl(v, Math.random) > 0;
   }
-  const payout = v.ended === 'busted' ? 0 : holdemCashOut(table, v.stacks[0], ci.buyInGold).gold;
+  let payout = v.ended === 'busted' ? 0 : holdemCashOut(table, v.stacks[0], ci.buyInGold).gold;
+  if (fight) {
+    const r = brawlResult(1 + Math.floor(Math.random() * 6), payout, ci.buyInGold, st.hp, st.maxHp);
+    payout -= r.gold;
+    st.heal(-r.hp);
+    inc(S.trophies, r.win ? 'драка: отбился' : 'драка: побит');
+  }
   st.gold += payout;
   // Трофеи: бесплатный пак типа выбитого соперника, выбор — как из купленного
   for (const tr of visitTrophies(v)) {

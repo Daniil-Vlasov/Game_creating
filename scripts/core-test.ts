@@ -1,3 +1,4 @@
+import * as H from '../src/core/holdem';
 /**
  * Постоянные тесты ядра (v0.10.0): npm run core-test. Без Phaser.
  *  1) какая реакция складывается из рук (порядок рун, 1–4 стихии, Немота, Призма);
@@ -240,6 +241,15 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
   { const a = play(battle('atk', [], T('hide')), 'ff').score!, c = play(battle('atk', [], T('hide')), 'fff').score!; ok(a.total === Math.floor(play(battle('atk', []), 'ff').score!.total / 2) && c.total === play(battle('atk', []), 'fff').score!.total, 'Толстая шкура'); }
   { const a = play(battle('def', [], T('bolt')), 'ee').score!; ok(a.total === Math.floor(play(battle('def', []), 'ee').score!.total / 2) && play(battle('atk', [], T('bolt')), 'ff').score!.total === play(battle('atk', []), 'ff').score!.total, 'Бронебойный болт: только Щит'); }
   { const b = battle('atk', [], T('wary')); b.hero.hp = b.hero.maxHp = 1e6; const one = play(b, 'fw').score!.total; b.skip(); b.finishTurn(); const two = play(b, 'fw').score!.total; b.skip(); b.finishTurn(); b.skip(); b.skip(); b.finishTurn(); eq(two, Math.floor(one * 0.7), 'Чутье: повтор слабее'); eq(play(b, 'fw').score!.total, one, 'Чутье: пропуск Атаки забывает реакцию'); }
+  // Двойная атака: оба удара идут всегда, даже если первый целиком ушел в Щит (правка владельца к 0.11.1)
+  for (const [shield, want] of [[0, 200], [100, 100], [150, 50], [300, 0]] as const) {
+    const b = battle('def', []); b.enemy.intent = { type: 'multi', hits: 2, value: 100 } as never; b.hero.hp = b.hero.maxHp = 1000; b.heroShield = shield; b.phase = 'enemy';
+    const ev = b.finishTurn().filter((e) => e.k === 'hit'); ok(ev.length === 2 && 1000 - b.hero.hp === want, `Двойной удар при Щите ${shield}: ${ev.length} удара, урон ${1000 - b.hero.hp}`);
+  }
+  // Проклятая руна - полный ноль: ни стихии, ни реакции
+  { const h = runes('fwf'); const b = battle('atk', h); (b as unknown as { curses: Map<number, number> }).curses.set(h[1].uid, 9); const s = b.commit(h.map((c) => c.uid)).score!;
+    ok(s.reaction.kind === 'pure' && s.runes[1].contrib === 0 && s.physical === 2 && !s.elem.elems.water, `Проклятие: реакция ${s.reaction.id}, рун ${s.physical}`); }
+  { const h = runes('fw'); const b = battle('atk', h); for (const c of h) (b as unknown as { curses: Map<number, number> }).curses.set(c.uid, 9); const s = b.commit(h.map((c) => c.uid)).score!; ok(s.total === 0 && s.reaction.kind === 'none', `Все руны прокляты: ${s.total}`); }
   { const b = battle('atk', [], T('echo')); eq(contribs(b, 'fw'), '4,2', 'Память: первый ход чист'); b.phase = 'atk'; eq(contribs(b, 'fa'), '2,4', 'Память: Огонь вполовину'); }
   { const b = battle('atk', runes('ffff'), T('net')); eq(b.maxRunes, PHASES.maxRunes - 1, 'Сеть'); ok(b.commit(b.hand.map((c) => c.uid)).score === null, 'Сеть: 4 руны нельзя'); }
   { const b = battle('atk', [], { ...T('evilEye'), spells: ['whetstone', 'slowStep'], rnd: () => 0.1 }); b.hero.hp = b.hero.maxHp = 1e6; b.start(); const m1 = b.mutedSlot; b.skip(); b.skip(); b.finishTurn(); ok(m1 >= 0 && b.mutedSlot === 1 - m1, 'Дурной глаз: молчит то один, то другой'); }
@@ -513,6 +523,24 @@ for (let i = 0; i < 6000; i++) {
   ok(createDeck().every((c) => !game.deck.some((d) => d.uid === c.uid)), 'uid новых рун не повторяют сохранённые');
   game.reset(); game.node = 2; game.eventDone = true; save.saveRun('Encounter');
   ok(save.loadRun() === 'Walk' && game.node === 3, 'пройденное событие не проходится второй раз');
+  // Покер: «Продолжить» возвращает за стол в ту же раздачу
+  { game.reset(); const v = H.createVisit('wagoner', 60, () => 0.4); H.startHand(v, () => 0.37);
+    game.poker = { eventId: 'tavern', optionIndex: 1, visit: v, buyInGold: 6, brawl: -1 }; save.saveRun('Poker'); const was = JSON.stringify(game.poker); game.reset();
+    ok(game.poker === null && save.loadRun() === 'Poker' && JSON.stringify(game.poker) === was, 'стол и раздача восстановлены'); }
+  // Драка: нужен выбитый гость и второй не больше 40 % стека; шанс растет
+  { const v = H.createVisit('wagoner', 60, () => 0.4); v.stacks = [130, 32, 0];
+    ok(H.rollBrawl(v, () => 0) === -1 && v.rage === 0, 'никого не выбил сам - драки нет'); v.trophies = [v.opps[1]];
+    v.stacks[1] = 33; ok(H.angrySeat(v) === -1, '41 % - спокоен'); v.stacks[1] = 32; ok(H.angrySeat(v) === 1, '40 % - злится');
+    const ch = [1, 2, 3, 9].map(H.brawlChance); eq(ch.join(), '20,35,50,80', 'шанс драки');
+    ok(H.rollBrawl(v, () => 0.3) === -1 && H.rollBrawl(v, () => 0.3) === 1, 'та же удача, вторая раздача - уже драка');
+    v.ended = 'closed'; ok(H.rollBrawl(v, () => 0) === -1, 'стол закрылся - драки нет');
+    eq(JSON.stringify([5, 6, 4, 1].map((d) => H.brawlResult(d, 28, 10, 80, 100))), JSON.stringify([{ win: true, hp: 0, gold: 0 }, { win: true, hp: 0, gold: 0 }, { win: false, hp: 35, gold: 6 }, { win: false, hp: 35, gold: 6 }]), 'исход драки');
+    ok(H.brawlResult(1, 5, 10, 20, 100).hp === 19 && H.brawlResult(1, 5, 10, 20, 100).gold === 0, 'в драке не умирают, без выигрыша нечего отнять'); }
+  // Обновление лавки: всегда три пака, даже после скупки, набор другой, возможны три одинаковых
+  { game.reset(); game.gold = 1e6; game.enterShop(); const seen = new Set<string>(); let same = 0;
+    for (let i = 0; i < 400; i++) { const old = game.packs.map((p) => p?.id).sort().join(); game.rerolls = 0; if (i % 2) game.packs = [null, null, null];
+      ok(game.rerollPacks() && game.packs.length === 3 && game.packs.every((p) => p), 'обновление скупленной лавки'); const now = game.packs.map((p) => p!.id).sort().join(); if (!(i % 2) && now === old) same++; seen.add(now); }
+    ok(same === 0, `набор повторился ${same} раз`); ok(['spell,spell,spell', 'mastery,mastery,mastery', 'rune,rune,rune', 'mastery,rune,spell'].every((k) => seen.has(k)), `наборы: ${[...seen].join(' | ')}`); }
   // Испорченное сохранение не ломает игру
   game.reset(); game.spells.push({ ...SPELLS[0], id: 'нет такого' }); save.saveRun('Walk');
   ok(save.loadRun() === null && !save.hasRun(), 'нечитаемый забег убран');

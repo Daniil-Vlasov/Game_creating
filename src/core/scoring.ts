@@ -223,11 +223,13 @@ export function fxText(fx: PhaseFx, phase: Phase, burnTurns = 0): string {
 /** Подсчёт фазы: played — руны в порядке розыгрыша (слева направо). */
 export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   const { phase, rules } = ctx;
-  const els = played.map((c) => c.element);
+  // Проклятая руна - полный ноль: ни Силы, ни стихии, ни реакции, ни счета рун (Пожиратель порчи снимает это)
+  const live = played.filter((c) => !ctx.cursed(c) || rules.cursedPowerRatio > 0);
+  const els = live.map((c) => c.element);
   const hit = detectReaction(els, ctx.silenced, !!rules.thirdPair);
   const reaction = hit.reaction;
   const elem = elemCtx(els);
-  const physical = played.length;
+  const physical = live.length;
   const sameReaction = reaction.kind !== 'none' && reaction.id === ctx.lastReaction;
   const cond: CondCtx = {
     reactions: hit.second ? [reaction.id, hit.second.reaction.id] : [reaction.id],
@@ -250,8 +252,9 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   }
   const levelOf = (id: string) => Math.min(MASTERY.maxLevel, Math.max(1, ctx.mastery[id] ?? 1) + levelBonus);
   const level = levelOf(reaction.id);
-  const base = reaction.levels[level - 1] ?? reaction.levels[0];
-  const uidsOf = (idx: number[]) => idx.map((i) => played[i].uid);
+  const stat = reaction.levels[level - 1] ?? reaction.levels[0];
+  const base: [number, number] = live.length ? stat : [0, stat[1]];
+  const uidsOf = (idx: number[]) => idx.map((i) => live[i].uid);
   const fx: PhaseFx[] = reaction.kind === 'none' ? [] : [phaseFx(reaction, phase, level, uidsOf(hit.idx), rules)];
   if (hit.second) {
     const second = phaseFx(hit.second.reaction, phase, levelOf(hit.second.reaction.id), uidsOf(hit.second.idx), rules);
@@ -295,7 +298,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     const hush = (r?: { v: number; name: string }): void => { if (r && contrib > 0) { contrib = Math.floor(contrib * r.v); by = r.name; } };
     if (i === 0) hush(foe.firstRune);
     if (i === top) hush(foe.topRune);
-    if (c.element === ctx.lastAtk.element) hush(foe.echoElement);
+    if (live.includes(c) && c.element === ctx.lastAtk.element) hush(foe.echoElement);
     track.power += contrib;
     runes.push({ card: c, contrib, ratio, cursed });
     push({ kind: 'card', card: c, cursed, contrib, ratio, element: c.element, resisted, foe: by });
