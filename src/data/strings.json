@@ -55,7 +55,7 @@
     "practiceHint": "Чаще всего в бою: +1 уровень (до ур.{cap})",
     "deckSize": "В колоде: {n}",
     "runeRarityNote": "{rarity}: +{v} Силы",
-    "masteryBase": "Основа: {a} → {b}"
+    "masteryBase": "Удар и Щит: от {a} → {b}"
   },
   "minigames": {
     "dice": {
