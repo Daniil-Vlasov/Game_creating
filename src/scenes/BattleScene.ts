@@ -505,7 +505,7 @@ export class BattleScene extends Phaser.Scene {
     const traits: StateRow[] = [];
     for (const id of en.traits) { const t = traitById(id); if (t) traits.push({ plate: true, name: t.name, desc: t.desc }); }
     const statuses: StateRow[] = ENEMY_STATUS_ORDER.filter((id) => en.st(id) > 0)
-      .map((id) => ({ name: `${statusName(id)} ${en.st(id)}`, desc: statusById(id)?.desc }));
+      .map((id) => ({ name: `${statusName(id)} ${en.st(id)}`, desc: statusDesc(id, en.st(id)) }));
     const marks: StateRow[] = [];
     const m = en.marks;
     if (m.element && m.count > 0) {
@@ -536,7 +536,7 @@ export class BattleScene extends Phaser.Scene {
     const shield: StateRow[] = this.shownShield > 0 ? [{ name: `${STR.shield} ${this.shownShield}`, desc: STR.v2.heroShieldDesc }] : [];
     const val: Record<string, number> = { thorns: b.thorns, frozenShield: b.frozen, silence: 0, drained: b.drained };
     const statuses: StateRow[] = this.heroStatusIds()
-      .map((id) => ({ name: val[id] > 0 ? `${statusName(id)} ${val[id]}` : statusName(id), desc: statusById(id)?.desc }));
+      .map((id) => ({ name: val[id] > 0 ? `${statusName(id)} ${val[id]}` : statusName(id), desc: statusDesc(id, val[id]) }));
     this.openState(STR.v2.heroStateTitle, [
       { title: STR.shield, rows: shield },
       { title: STR.v2.statusesTitle, rows: statuses },
@@ -1774,4 +1774,10 @@ export class BattleScene extends Phaser.Scene {
   private tweenP(cfg: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> {
     return new Promise((res) => this.tweens.add({ ...cfg, onComplete: () => res() }));
   }
+}
+
+/** В-7 приёмки v0.9.1: «N» в описании статуса → текущее число стаков (в окне состояния — живые числа, не заглушка). */
+function statusDesc(id: string, n: number): string | undefined {
+  const d = statusById(id)?.desc;
+  return d && n > 0 ? d.replace(/(^|[^A-Za-zА-Яа-я])N(?![A-Za-zА-Яа-я])/g, `$1${n}`) : d;
 }
