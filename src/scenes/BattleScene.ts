@@ -153,6 +153,8 @@ export class BattleScene extends Phaser.Scene {
   private rageText!: Phaser.GameObjects.Text;
   private phaseText!: Phaser.GameObjects.Text;
   private enemyStatusText!: Phaser.GameObjects.Text;
+  /** Низ колонки врага (HP, щит, фаза, статусы) — число урона ставится ниже (В-1 v0.9.1). */
+  private enemyColBottom = 0;
   /** v0.8: метки на враге (значок стихии × N) и резист рядом с намерением. */
   private marksRow!: MarkRow;
   private resistBox!: Phaser.GameObjects.Container;
@@ -370,6 +372,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyStatusText.setY(y);
     const top = hpC - (HP_H + 4) / 2;
     const bottom = this.enemyStatusText.text ? y + this.enemyStatusText.height : y;
+    this.enemyColBottom = bottom;
     this.enemyStatusZone.setPosition(COL_X, Math.round((top + bottom) / 2)).setSize(COL_W, Math.max(28, bottom - top));
     this.enemyStatusZone.input?.hitArea.setSize(this.enemyStatusZone.width, this.enemyStatusZone.height);
   }
@@ -1427,11 +1430,12 @@ export class BattleScene extends Phaser.Scene {
   /** Число урона над врагом: появляется крупным во время хит-стопа, после — оседает и уплывает. */
   private damageNumber(dmg: number, tier: 0 | 1 | 2): () => void {
     const size = [20, 28, 36][tier];
-    const y = this.enemy.y - 64; // на теле врага: не налезает на строку статусов колонки
+    // В-1 (v0.9.1): на теле врага и всегда ниже колонки статусов (с учётом увеличения ×1.6), уплывает вниз — не на текст
+    const y = Math.max(this.enemy.y - 64, this.enemyColBottom + size * 0.8 + 4);
     const t = this.texts.get(this.enemy.x, y, `−${dmg}`, size, tier === 2 ? '#ffe070' : ATK_COLOR, 4, 100).setScale(1.6);
     return () => {
       this.tweens.add({ targets: t, scale: 1, duration: 160, ease: 'Back.easeOut' });
-      this.tweens.add({ targets: t, y: y - 26, alpha: 0, delay: 450 + tier * 200, duration: 500, ease: 'Cubic.easeIn', onComplete: () => this.texts.release(t) });
+      this.tweens.add({ targets: t, y: y + 18, alpha: 0, delay: 450 + tier * 200, duration: 500, ease: 'Cubic.easeIn', onComplete: () => this.texts.release(t) });
     };
   }
 
