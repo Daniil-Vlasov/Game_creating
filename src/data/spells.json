@@ -3,37 +3,43 @@
   "_effect": "effect и penalty — массивы правил { trigger, phase?, if?, do[], limit? }: trigger — крючок core (types.ts → SpellHook), phase — atk | def | both, if — все условия должны выполниться (reaction — id реакций; sameReaction — та же, что в прошлой фазе; everyPlay — каждый n-й розыгрыш реакции за бой; elem / elemMin / first / last — руны фазы), do — действия по порядку, limit — раз за ход / бой. pairMult / pairMin — умножить / поднять число эффекта реакции id; шанс Тумана они не меняют никогда. v0.10.3, условия: otherReaction — реакция не та, что в прошлой фазе; prev — реакция прошлой фазы; prevElem — стихия была в прошлой фазе; streak — каждая n-я одинаковая реакция подряд; cursedMin — сыграно проклятых рун; cursedHand — проклятая в руке; hurt — терял HP после прошлой Атаки; goldMin; action — действие врага. Счётчики per: handLeft, plays.<реакция>, seen (разных реакций за бой), memory (копится весь забег).",
   "rarities": {
     "common": {
-      "name": "Обычное",
+      "name": "Обычный",
+      "nameRune": "Обычная",
       "color": "#a8b0b8",
       "ink": "#c8d0d8",
       "weight": 55
     },
     "uncommon": {
-      "name": "Необычное",
+      "name": "Необычный",
+      "nameRune": "Необычная",
       "color": "#4caf6a",
       "ink": "#6ccf8a",
       "weight": 27
     },
     "rare": {
-      "name": "Редкое",
+      "name": "Редкий",
+      "nameRune": "Редкая",
       "color": "#4a8ae0",
       "ink": "#7aaaf0",
       "weight": 11
     },
     "epic": {
-      "name": "Эпическое",
+      "name": "Эпический",
+      "nameRune": "Эпическая",
       "color": "#9a4ae0",
       "ink": "#b878f0",
       "weight": 5
     },
     "legendary": {
-      "name": "Легендарное",
+      "name": "Легендарный",
+      "nameRune": "Легендарная",
       "color": "#e8a830",
       "ink": "#f0c050",
       "weight": 3
     },
     "cursed": {
-      "name": "Проклятое",
+      "name": "Проклятый",
+      "nameRune": "Проклятая",
       "color": "#5a0f1e",
       "ink": "#e0485a",
       "outline": "#140608",

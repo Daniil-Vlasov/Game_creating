@@ -38,7 +38,7 @@ function auditFn() {
   }
   const vis = texts.filter((t) => t.d >= topDepth);
   for (const t of vis) {
-    if (/метк|меток|взрыв|исток|тлеет|сплоч/i.test(t.t)) out.push(`СЛОВО: «${t.t}»`);
+    if (/заклин|джокер|метк|меток|взрыв|исток|тлеет|сплоч/i.test(t.t)) out.push(`СЛОВО: «${t.t}»`);
     if (/\{\w+\}|undefined|NaN/.test(t.t)) out.push(`ШАБЛОН: «${t.t}»`);
     if (t.x < v.left - 1 || t.r > v.left + v.width + 1 || t.y < v.top - 3 || t.b > v.top + v.height + 3) out.push(`ЗА ЭКРАНОМ: «${t.t}» ${[t.x, t.y, t.r, t.b].map(Math.round)}`);
   }
@@ -319,7 +319,7 @@ function auditFn() {
           const b = Math.max(...p.map((t) => t.getBounds().bottom)), t0 = Math.min(...p.map((t) => t.getBounds().y)), r = Math.max(...p.map((t) => t.getBounds().right));
           if (b - t0 > max[1]) max = [sp.id, Math.round(b - t0)];
           if (t0 < 4 || b > 396 || r > 520) bad.push(`${sp.id} ${Math.round(t0)}–${Math.round(b)} r${Math.round(r)}`);
-          for (const t of p) if (/метк|меток|взрыв|исток|тлеет|сплоч|\{\w+\}|undefined/i.test(t.text)) bad.push(`${sp.id}: «${t.text}»`);
+          for (const t of p) if (t.text !== 'Чёрная метка' && /метк|меток|взрыв|исток|тлеет|сплоч|\{\w+\}|undefined/i.test(t.text)) bad.push(`${sp.id}: «${t.text}»`);
           l.destroy();
         }
         window.__run.spells = keep; return { n: data.SPELLS.length, max, bad };

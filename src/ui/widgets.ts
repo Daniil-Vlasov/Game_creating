@@ -305,7 +305,7 @@ function relLum(c: number): number {
  * рамке, надпись — тёмная или белая, смотря что контрастнее к плашке (≥ 4.5:1). Проклятое — багрово-чёрная плашка,
  * надпись цветом проклятия. Центр (x, y); возвращает контейнер.
  */
-export function rarityChip(scene: Phaser.Scene, x: number, y: number, rarity: Rarity): Phaser.GameObjects.Container {
+export function rarityChip(scene: Phaser.Scene, x: number, y: number, rarity: Rarity, name: string = RARITIES[rarity].name): Phaser.GameObjects.Container {
   const rar = RARITIES[rarity];
   const cursed = rarity === 'cursed';
   const fill = cursed ? 0x2a0810 : Phaser.Display.Color.HexStringToColor(rar.color).color;
@@ -313,7 +313,7 @@ export function rarityChip(scene: Phaser.Scene, x: number, y: number, rarity: Ra
   const dark = (L + 0.05) / (relLum(0x120a0e) + 0.05);
   const light = 1.05 / (L + 0.05);
   const ink = cursed ? '#ff6a7a' : dark >= light ? '#120a0e' : '#ffffff';
-  const t = txt(scene, 0, 1, rar.name, FS.body, ink);
+  const t = txt(scene, 0, 1, name, FS.body, ink);
   const w = Math.ceil(t.width) + 12;
   const c = scene.add.container(x, y);
   c.add([scene.add.rectangle(0, 0, w + 2, 16, 0x120a0e), scene.add.rectangle(0, 0, w, 14, fill), t]);

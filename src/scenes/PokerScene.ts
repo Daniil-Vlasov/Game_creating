@@ -143,7 +143,7 @@ export class PokerScene extends Phaser.Scene {
     ]).setDepth(10).setVisible(false);
     this.potText = label(W / 2, 238, '#ffd860', [0.5, 0]).setLineSpacing(4);
     // низ строки фиксирован (y 274): лишние строки («… встаёт из-за стола») растут вверх, а не на карты героя
-    this.status = label(W / 2, 274, '#ffe8a0', [0.5, 1]);
+    this.status = label(W / 2, 267, '#ffe8a0', [0.5, 1]);
     this.add.existing(pin(this, button(this, 576, 300, 112, 26, P.combos, () => openPokerHelpOverlay(this)).setDepth(20), 'right', 64));
 
     this.skip = fullRect(this, 0, 0.001).setDepth(30).setInteractive().setVisible(false);
@@ -353,6 +353,7 @@ export class PokerScene extends Phaser.Scene {
     this.dBet = [];
     this.dPot = 0;
     this.drawAll();
+    this.seats[0].name.setText(''); // до «Сесть» подпись висела бы одна под окном
     this.seats[0].stack.setText('');
     this.seats[0].stackIcon.setVisible(false);
     this.panelText(ci.canSit
@@ -368,6 +369,7 @@ export class PokerScene extends Phaser.Scene {
     const ci = buyIn(this.tableId, game.gold);
     if (!ci.canSit || this.v) return;
     this.closePanel();
+    this.seats[0].name.setText(P.you);
     this.buyInGold = ci.buyInGold;
     game.gold -= ci.buyInGold;
     Sound.chips();

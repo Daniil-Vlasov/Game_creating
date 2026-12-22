@@ -339,9 +339,9 @@ export class BattleScene extends Phaser.Scene {
     // зона героя: Щит (y≈104) и статусы под ним
     this.addTapZone(HERO_X, 124, 150, 60, () => this.openHeroState());
     // Энергия — слева под кнопкой справочника
-    txt(this, 34, 67, STR.v2.energy, FS.body, '#fff4d0').setStroke('#000000', 2);
-    this.add.circle(18, 88, 7, 0x1a3a5a).setStrokeStyle(2, 0x6ac0ff);
-    this.energyText = txt(this, 32, 88, '', FS.title, ENERGY_COLOR, [0, 0.5]).setStroke('#000000', 2);
+    txt(this, 34, 70, STR.v2.energy, FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.add.circle(18, 91, 7, 0x1a3a5a).setStrokeStyle(2, 0x6ac0ff);
+    this.energyText = txt(this, 32, 91, '', FS.title, ENERGY_COLOR, [0, 0.5]).setStroke('#000000', 2);
     // Над врагом (колонка ~200 px): намерение (иконка + число + подсказка), ярость, HP, Щит врага, фаза, статусы.
     // Колонка поджата на 4–9 px вверх, чтобы крупный спрайт врага (до 108 px) не налезал на текст.
     this.intentBox = this.add.container(ENEMY_X, INTENT_Y);

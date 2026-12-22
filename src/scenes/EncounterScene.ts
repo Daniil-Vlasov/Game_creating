@@ -331,7 +331,7 @@ export class EncounterScene extends Phaser.Scene {
     if (spell) noteSeen([spell.id]);
     const track = Object.keys(game.mastery).find((t) => masteryLevel(game.mastery, t) > masteryLevel(before.mastery, t));
     const actual: EventOutcome = { ...res };
-    if ((res.hp ?? 0) < 0) actual.hp = game.hp - before.hp;
+    if (res.hp) actual.hp = game.hp - before.hp; // и лечение: у полного здоровья «+14 HP» было бы неправдой
     if ((res.gold ?? 0) < 0) actual.gold = game.gold - before.gold;
     if (res.upgradeRandom) actual.upgradeRandom = rune ? rune.power - (before.power.get(rune.uid) ?? rune.power) : 0;
     const text = fillOutcome(r.template, actual);

@@ -272,9 +272,9 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
     decorateCard(v, { cost: runeCost(card), power: card.power, cursed: false });
     out.push(v);
     if (card.rarity) {
-      out.push(rarityChip(scene, x, top + 118, card.rarity));
+      out.push(rarityChip(scene, x, top + 118, card.rarity, RARITIES[card.rarity].nameRune));
       const v = packById('rune').rarityPower?.[card.rarity] ?? 0;
-      if (v > 0) out.push(txt(scene, x, top + 136, fmt(E.runeRarityNote, { rarity: RARITIES[card.rarity].name, v }), FS.body, ui.text, [0.5, 0]).setWordWrapWidth(wrap));
+      if (v > 0) out.push(txt(scene, x, top + 136, fmt(E.runeRarityNote, { rarity: RARITIES[card.rarity].nameRune, v }), FS.body, ui.text, [0.5, 0]).setWordWrapWidth(wrap));
     }
   }
   return out;

@@ -31,6 +31,8 @@ const ok = (c, what) => { if (!c) { fails.push(what); console.log(`FAIL ${what}`
   const shot = (n) => page.screenshot({ path: path.join(OUT, `${id}-${n}.png`), timeout: 60000 });
   /** Коснуться надписи (видимой, верхней по глубине) по её началу. */
   const press = async (text) => {
+    // окно события ещё раскрывается: касание в это время лишь ускоряет анимацию (на медленном рендере — дольше фиксированной паузы)
+    await page.waitForFunction(() => { const s = window.__game.scene.getScene('Encounter'); return !s.sys.isActive() || !s.blocker; }, null, { timeout: 60000 });
     const at = await page.evaluate((text) => {
       let hit = null;
       const walk = (o) => { if (o.visible === false) return; if (o.type === 'Text' && o.text.replace(/\u00a0/g, ' ').startsWith(text)) { const b = o.getBounds(); const s = o.scene.cameras.main; hit = [b.centerX - (o.scrollFactorX === 0 ? 0 : s.scrollX), b.centerY]; } (o.list || []).forEach(walk); };

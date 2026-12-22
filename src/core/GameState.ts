@@ -350,6 +350,7 @@ export class GameState {
     // HP — первым. Предохранитель Тумана (events-fog-v0.9.md §1.7): исход события не опускает HP ниже 1.
     if (o.hp) {
       const d = this.heal(Math.max(o.hp, Math.min(0, 1 - this.hp)));
+      if (d < 0) this.tally.damageTaken -= d;
       log.push(`${d > 0 ? '+' : ''}${d} HP`);
       if (this.hp <= 0) return log;
     }
