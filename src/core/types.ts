@@ -82,17 +82,6 @@ export interface MasteryTrack { id: string }
 
 // ---------------------------------------------------------------- заклинания v2 (spells-v2.md)
 
-/** Сборки джокеров (docs/design/jokers-v0.10.3.md). */
-export type ArchetypeId = 'pyre' | 'fog' | 'storm' | 'bulwark' | 'light' | 'echo' | 'wheel' | 'hex' | 'spring' | 'gold' | 'free';
-
-export interface ArchetypeDef {
-  id: ArchetypeId;
-  name: string;
-  color: string;
-  icon: string;
-  desc: string;
-}
-
 export type SpellHook =
   | 'passive' | 'onBattleStart' | 'onTurnStart' | 'onReforge' | 'onEnergySpent' | 'onReaction' | 'onRunePlayed'
   | 'onScore' | 'onStatusApplied' | 'onEnemyHit' | 'onEnemyMiss' | 'onThorns' | 'onBurnTick' | 'onEnemyTurnEnd'
@@ -183,7 +172,6 @@ export interface SpellDef {
   rarity: Rarity;
   price: number;
   icon: string;
-  archetypes: ArchetypeId[];
   desc: string;
   slotHint?: string;
   effect: SpellRule[];

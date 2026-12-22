@@ -9,7 +9,7 @@ import eventsJson from '../data/events.json';
 import stringsJson from '../data/strings.json';
 import economyJson from '../data/economy.json';
 import type {
-  Affinity, ArchetypeDef, ResistDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
+  Affinity, ResistDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
   RouteNode, SpellDef, StatusDef, TraitDef,
 } from './types';
 
@@ -38,9 +38,7 @@ export const MASTERY = masteryJson as unknown as {
 export const SPELLS = spellsJson.spells as unknown as SpellDef[];
 export const RARITIES = spellsJson.rarities as Record<Rarity, { name: string; color: string; ink: string; outline?: string; weight: number }>;
 export const SHOP = spellsJson.shop;
-export const ARCHETYPES = spellsJson.archetypes as unknown as ArchetypeDef[];
 export const SPELL_PACK = spellsJson.pack;
-export const SPELL_DRAFT = spellsJson.draft;
 
 export const ENEMIES = enemiesJson.enemies as unknown as EnemyDef[];
 /** v0.8: сменный резист врагов. */
@@ -101,7 +99,6 @@ export const reactionById = (id: string): ReactionDef => {
 };
 export const statusById = (id: string): StatusDef | undefined => STATUSES.find((s) => s.id === id);
 export const traitById = (id: string): TraitDef | undefined => TRAITS.find((t) => t.id === id);
-export const archetypeById = (id: string): ArchetypeDef | undefined => ARCHETYPES.find((a) => a.id === id);
 export const runeByRank = (rank: number) => RUNES.find((r) => r.rank === rank) ?? RUNES[Math.max(0, Math.min(RUNES.length - 1, rank - 1))];
 export const masteryTrack = (id: string): MasteryTrack | undefined => MASTERY.tracks.find((t) => t.id === id);
 

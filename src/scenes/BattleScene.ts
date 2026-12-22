@@ -297,7 +297,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Кадр 1 сборки: слоты заклинаний, статусы героя, энергия, колонка врага (намерение, HP, резист). */
   private buildTopUi(): void {
-    // Слоты заклинаний: касание → окно предмета (описание, архетипы, перестановка); во время подсчёта недоступны
+    // Слоты заклинаний: касание → окно предмета (описание, перестановка); во время подсчёта недоступны
     this.spellsLabel = txt(this, W / 2, 84, STR.spells, FS.body, '#fff4d0').setStroke('#000000', 2);
     this.spellRow = new SpellRow(this, {
       x: W / 2, y: 52, mode: 'battle',

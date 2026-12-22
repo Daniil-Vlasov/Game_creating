@@ -34,7 +34,8 @@ import economyJson from '../src/data/economy.json';
 import { Battle } from '../src/core/battle';
 import type { BEvent, Preview } from '../src/core/battle';
 import { isDamaging } from '../src/core/enemyAI';
-import { condOk, matesOf, rulesFor } from '../src/core/spells';
+import GROUPS_JSON from './joker-groups.json';
+import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { optionExpectations, rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
@@ -264,7 +265,12 @@ const naiveRun = {
   },
 };
 
-// Приоритет заклинаний для smart: по редкости + бонус за общий архетип с уже взятыми (сборка «склеивается»).
+/** Группы джокеров по механикам — только для замеров и бота; в игре их нет. free — вне групп. */
+const GROUPS = GROUPS_JSON as Record<string, string[]>;
+const groupOf = (s: SpellDef): string => GROUPS[s.id][0];
+const matesOf = (s: SpellDef, owned: SpellDef[]): SpellDef[] => owned.filter((o) => o.id !== s.id && GROUPS[o.id].some((g) => g !== 'free' && GROUPS[s.id].includes(g)));
+
+// Приоритет заклинаний для smart: по редкости + бонус за общую механику с уже взятыми (игрок сам видит сочетания).
 // Проклятые берутся только как последний шанс (приоритет ниже порога покупки).
 const RARITY_PRIO: Record<string, number> = { common: 3, uncommon: 4, rare: 6, epic: 7, legendary: 8, cursed: 1 };
 const prio = (s: SpellDef, st: GameState): number => {
@@ -555,7 +561,7 @@ function jokerValue(b: Battle, st: GameState, p: NonNullable<ReturnType<Battle['
   const fire = cards.some((c) => c.element === 'fire');
   if (has('ashUrn') && fire) v += AGGR * b.enemy.st('burn');
   if (has('pyreCrown') && p.score.phase === 'atk') v += AGGR * 3 * b.enemy.st('burn');
-  if (has('livingWater')) v += AGGR * 40 * p.heal;
+  if (has('livingWater')) v += AGGR * 60 * p.heal;
   if (p.score.phase === 'atk') return v;
   if (has('thornHedge') && cards.some((c) => c.element === 'earth')) v += AGGR * 3 * 0.15 * p.score.total;
   if (p.score.reaction.id === 'steam') {
@@ -992,17 +998,22 @@ if (opt['joker-check'] === 'true') {
   process.exit(bad ? 1 : 0);
 }
 
-/** --build-power N: сила сборки — 3 случайных джокера одной сборки с начала забега. «—» — без них, free — Вольные. */
+/** --build-power N: сила сборки — 3 случайных джокера одной группы с начала забега. «—» — без них, mix — три из разных групп, free — Вольные. */
 if (opt['build-power']) {
   const n = Number(opt['build-power']);
-  const list = ['—', ...new Set(SPELLS.map((s) => s.archetypes[0] as string))].filter((_, i) => opt.part === undefined || i % 4 === Number(opt.part));
+  const list = ['—', 'mix', ...new Set(SPELLS.map(groupOf))].filter((_, i) => opt.part === undefined || i % 4 === Number(opt.part));
   for (const id of list) {
     const S = newStats(id);
-    const pool = SPELLS.filter((s) => s.archetypes[0] === id);
+    const pool = SPELLS.filter((s) => id === 'mix' || groupOf(s) === id);
     LEAN = BUILD_LEAN[id] ?? [];
     for (let i = 0; i < n; i++) {
       rng = mulberry32(SEED * 1_000_003 + i * 7919);
       const pick = [...pool];
+      if (id === 'mix') {
+        // три джокера из трёх разных групп
+        pick.length = 0;
+        while (pick.length < 3) { const c = pool[rint(pool.length)]; if (!pick.some((p) => groupOf(p) === groupOf(c))) pick.push(c); }
+      }
       while (pick.length > 3) pick.splice(rint(pick.length), 1);
       FORCE_SPELLS = pick;
       runOnce(POLICIES.smart, S);

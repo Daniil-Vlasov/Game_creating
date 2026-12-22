@@ -1,5 +1,5 @@
 {
-  "_doc": "Джокеры v0.10.3 (docs/design/jokers-v0.10.3.md): 70 штук: 10 сборок и Вольные. archetypes — сборки: первая главная, остальные — с чем стыкуется. Поля: element — значок стихии на иконке; popup — подпись срабатывания ≤ 6 симв.; iconNew — ключ иконки.",
+  "_doc": "Джокеры v0.10.3 (docs/design/jokers-v0.10.3.md): 70 штук. Сборок в игре нет: сочетания находит игрок, ни экран, ни пак их не подсказывают. Файл — единственный источник цифр и описаний.",
   "_effect": "effect и penalty — массивы правил { trigger, phase?, if?, do[], limit? }: trigger — крючок core (types.ts → SpellHook), phase — atk | def | both, if — все условия должны выполниться (reaction — id реакций; sameReaction — та же, что в прошлой фазе; everyPlay — каждый n-й розыгрыш реакции за бой; elem / elemMin / first / last — руны фазы), do — действия по порядку, limit — раз за ход / бой. pairMult / pairMin — умножить / поднять число эффекта реакции id; шанс Тумана они не меняют никогда. v0.10.3, условия: otherReaction — реакция не та, что в прошлой фазе; prev — реакция прошлой фазы; prevElem — стихия была в прошлой фазе; streak — каждая n-я одинаковая реакция подряд; cursedMin — сыграно проклятых рун; cursedHand — проклятая в руке; hurt — терял HP после прошлой Атаки; goldMin; action — действие врага. Счётчики per: handLeft, plays.<реакция>, seen (разных реакций за бой), memory (копится весь забег).",
   "rarities": {
     "common": {
@@ -47,91 +47,10 @@
     "sellRatio": 0.5
   },
   "pack": {
-    "_doc": "Пак заклинаний: показать show, выбрать pick; редкость — по rarities.weight. mateGuarantee карт из пака сочетаются с джокерами героя (общая сборка), если такие есть. Уже купленные не выпадают. ownedArchetypeWeight — вес сочетающихся в остальных картах.",
+    "_doc": "Пак заклинаний: показать show, выбрать pick; редкость — по rarities.weight. Уже купленные не выпадают. Сочетания пак не подбирает.",
     "show": 3,
-    "pick": 1,
-    "ownedArchetypeWeight": 1.5,
-    "mateGuarantee": 1
+    "pick": 1
   },
-  "archetypes": [
-    {
-      "id": "pyre",
-      "name": "Пожарище",
-      "color": "#e0603a",
-      "icon": "flame",
-      "desc": "Почти не бьёшь сам: враг сгорает"
-    },
-    {
-      "id": "fog",
-      "name": "Туман",
-      "color": "#9ab8c8",
-      "icon": "steam",
-      "desc": "Каждый промах врага работает на тебя"
-    },
-    {
-      "id": "storm",
-      "name": "Гроза",
-      "color": "#5a9ae0",
-      "icon": "bolt",
-      "desc": "Терпишь удары, копишь заряд, разряжаешь"
-    },
-    {
-      "id": "bulwark",
-      "name": "Твердыня",
-      "color": "#a07a3a",
-      "icon": "rock",
-      "desc": "Щит становится оружием"
-    },
-    {
-      "id": "light",
-      "name": "Налегке",
-      "color": "#d8c890",
-      "icon": "feather",
-      "desc": "Мало рун, точный удар"
-    },
-    {
-      "id": "echo",
-      "name": "Отзвук",
-      "color": "#c8a0f0",
-      "icon": "star",
-      "desc": "Одна реакция снова и снова"
-    },
-    {
-      "id": "wheel",
-      "name": "Круговорот",
-      "color": "#6ac0a0",
-      "icon": "moon",
-      "desc": "Ни одна реакция не повторяется"
-    },
-    {
-      "id": "hex",
-      "name": "Порча",
-      "color": "#d0485a",
-      "icon": "skull",
-      "desc": "Сила в обмен на проклятия"
-    },
-    {
-      "id": "spring",
-      "name": "Живая вода",
-      "color": "#5ab0e8",
-      "icon": "drop",
-      "desc": "Лечение бьёт врага"
-    },
-    {
-      "id": "gold",
-      "name": "Золотая тропа",
-      "color": "#e0b030",
-      "icon": "coin",
-      "desc": "Деньги решают бой"
-    },
-    {
-      "id": "free",
-      "name": "Вольный",
-      "color": "#b8b0a8",
-      "icon": "star",
-      "desc": "Хорош сам по себе, подходит к любой сборке"
-    }
-  ],
   "spells": [
     {
       "id": "flintSpark",
@@ -139,9 +58,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "flint",
-      "archetypes": [
-        "pyre"
-      ],
       "desc": "Атака начинается с Огня: враг горит на 10 % от удара",
       "effect": [
         {
@@ -169,9 +85,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "urn",
-      "archetypes": [
-        "pyre"
-      ],
       "desc": "Играл Огонь в этот ход: Горение не гаснет",
       "effect": [
         {
@@ -199,9 +112,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "candle",
-      "archetypes": [
-        "pyre"
-      ],
       "desc": "Магма жжёт вдвое сильнее",
       "effect": [
         {
@@ -226,10 +136,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "sprout",
-      "archetypes": [
-        "pyre",
-        "fog"
-      ],
       "desc": "Магма: следующий удар врага слабее на 25 %",
       "effect": [
         {
@@ -262,10 +168,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "mail",
-      "archetypes": [
-        "pyre",
-        "bulwark"
-      ],
       "desc": "Враг ударил по Щиту: горит на 25 % от принятого Щитом",
       "effect": [
         {
@@ -293,9 +195,6 @@
       "rarity": "legendary",
       "price": 12,
       "icon": "pyre",
-      "archetypes": [
-        "pyre"
-      ],
       "slotHint": "Правее Растопки: сначала Горение, потом жар",
       "desc": "Атака по горящему: Горение сразу жжёт трижды",
       "effect": [
@@ -337,10 +236,6 @@
       "rarity": "cursed",
       "price": 7,
       "icon": "torch",
-      "archetypes": [
-        "pyre",
-        "hex"
-      ],
       "desc": "Горение каждый ход растёт в 1,5 раза. Проклятие: пока горит, −3 HP в ход",
       "effect": [
         {
@@ -377,10 +272,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "wisp",
-      "archetypes": [
-        "fog",
-        "light"
-      ],
       "desc": "Враг промахнулся: +3 энергии на следующий ход",
       "effect": [
         {
@@ -401,10 +292,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "moon",
-      "archetypes": [
-        "fog",
-        "echo"
-      ],
       "desc": "Каждый Туман за бой: +2 Множ. следующим Туманам",
       "effect": [
         {
@@ -434,9 +321,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "poison",
-      "archetypes": [
-        "fog"
-      ],
       "desc": "Туман в Защите: удары врага до конца боя слабее на 5 % (до 40 %)",
       "effect": [
         {
@@ -465,9 +349,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "steam",
-      "archetypes": [
-        "fog"
-      ],
       "desc": "Туман в Защите, затем Туман в Атаке: Множ. ×2",
       "effect": [
         {
@@ -499,10 +380,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "waystone",
-      "archetypes": [
-        "fog",
-        "bulwark"
-      ],
       "desc": "Враг промахнулся: бьёт сам себя с двойной силой",
       "effect": [
         {
@@ -524,10 +401,6 @@
       "rarity": "epic",
       "price": 10,
       "icon": "mirror",
-      "archetypes": [
-        "fog",
-        "light"
-      ],
       "desc": "Враг промахнулся — твоя следующая Атака +50 %",
       "effect": [
         {
@@ -551,10 +424,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "drop",
-      "archetypes": [
-        "storm",
-        "spring"
-      ],
       "desc": "Защита с 2+ рунами Воды: Уязвимость +1",
       "effect": [
         {
@@ -585,10 +454,7 @@
       "rarity": "common",
       "price": 4,
       "icon": "feather",
-      "archetypes": [
-        "storm"
-      ],
-      "desc": "Гроза: +2 Множ. за каждую руну Воздуха",
+      "desc": "Гроза: +3 Множ. за каждую руну Воздуха",
       "effect": [
         {
           "trigger": "onScore",
@@ -601,7 +467,7 @@
           "do": [
             {
               "type": "addMult",
-              "value": 2,
+              "value": 3,
               "per": "elem.air"
             }
           ]
@@ -617,11 +483,7 @@
       "rarity": "common",
       "price": 4,
       "icon": "rod",
-      "archetypes": [
-        "storm",
-        "bulwark"
-      ],
-      "desc": "Каждый удар врага: +4 Множ. следующей Грозе (до +16)",
+      "desc": "Каждый удар врага: +4 Множ. следующей Грозе (до +20)",
       "effect": [
         {
           "trigger": "onEnemyHit",
@@ -644,7 +506,7 @@
               "type": "addMult",
               "value": 4,
               "per": "stacks",
-              "max": 16
+              "max": 20
             },
             {
               "type": "clearStored"
@@ -661,10 +523,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "staff",
-      "archetypes": [
-        "storm",
-        "echo"
-      ],
       "desc": "Гроза две фазы подряд: молния бьёт ещё раз, на весь итог фазы",
       "effect": [
         {
@@ -695,9 +553,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "bolt",
-      "archetypes": [
-        "storm"
-      ],
       "desc": "Гроза в Защите ослабляет удар врага вдвое",
       "effect": [
         {
@@ -721,10 +576,6 @@
       "rarity": "legendary",
       "price": 12,
       "icon": "eye",
-      "archetypes": [
-        "storm",
-        "light"
-      ],
       "desc": "Гроза: добери 2 руны, +3 энергии след. хода",
       "effect": [
         {
@@ -758,9 +609,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "thorns",
-      "archetypes": [
-        "bulwark"
-      ],
       "desc": "Защита с Землёй: Шипы +15 % от Щита, до конца боя",
       "effect": [
         {
@@ -786,9 +634,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "oak",
-      "archetypes": [
-        "bulwark"
-      ],
       "desc": "Защита: +3 Силы за каждую руну Земли",
       "effect": [
         {
@@ -812,9 +657,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "rock",
-      "archetypes": [
-        "bulwark"
-      ],
       "desc": "Пыль даёт в 1,5 раза больше Щита",
       "effect": [
         {
@@ -837,10 +679,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "sword",
-      "archetypes": [
-        "bulwark",
-        "light"
-      ],
       "slotHint": "Левее множителей: это Сила, а не Множ.",
       "desc": "½ уцелевшего Щита — в Силу Атаки след. хода",
       "effect": [
@@ -878,9 +716,6 @@
       "rarity": "epic",
       "price": 10,
       "icon": "rock",
-      "archetypes": [
-        "bulwark"
-      ],
       "desc": "Пыль в Защите: на следующий ход остаётся весь Щит",
       "effect": [
         {
@@ -906,9 +741,6 @@
       "rarity": "legendary",
       "price": 12,
       "icon": "mirror",
-      "archetypes": [
-        "bulwark"
-      ],
       "desc": "¾ урона, принятого Щитом, бьёт по врагу",
       "effect": [
         {
@@ -936,9 +768,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "lantern",
-      "archetypes": [
-        "light"
-      ],
       "desc": "+2 Множ. за каждую неистраченную энергию (до +6)",
       "effect": [
         {
@@ -962,9 +791,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "feather",
-      "archetypes": [
-        "light"
-      ],
       "desc": "Атака 1–2 рунами: добери 2 руны",
       "effect": [
         {
@@ -995,9 +821,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "daggers",
-      "archetypes": [
-        "light"
-      ],
       "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
       "desc": "Атака ровно 2 рунами: Множ. ×1,5",
       "effect": [
@@ -1027,10 +850,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "bag",
-      "archetypes": [
-        "light",
-        "bulwark"
-      ],
       "desc": "Защита: +10 % Множ. за каждую руну, что осталась в руке",
       "effect": [
         {
@@ -1055,10 +874,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "ambush",
-      "archetypes": [
-        "light",
-        "bulwark"
-      ],
       "desc": "Пропустил Атаку: следующая Атака +150 %",
       "effect": [
         {
@@ -1085,10 +900,6 @@
       "rarity": "epic",
       "price": 10,
       "icon": "dice",
-      "archetypes": [
-        "light",
-        "bulwark"
-      ],
       "desc": "Неистраченная энергия Атаки переходит в Защиту",
       "effect": [
         {
@@ -1112,9 +923,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "bell",
-      "archetypes": [
-        "echo"
-      ],
       "desc": "Та же реакция, что в прошлой фазе: +3 Множ.",
       "effect": [
         {
@@ -1139,9 +947,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "book",
-      "archetypes": [
-        "echo"
-      ],
       "desc": "Реакция дважды подряд: до конца боя она на уровень выше, раз в ход",
       "effect": [
         {
@@ -1168,10 +973,6 @@
       "rarity": "rare",
       "icon": "bolt",
       "iconNew": "drum",
-      "archetypes": [
-        "echo",
-        "wheel"
-      ],
       "desc": "Атака: Множ. +×0.15 за каждую пару в бою (до ×2.5)",
       "kind": "mult",
       "effect": [
@@ -1198,9 +999,6 @@
       "rarity": "rare",
       "price": 9,
       "icon": "mountain",
-      "archetypes": [
-        "echo"
-      ],
       "slotHint": "Сильнее справа: повторяет всё, что левее",
       "desc": "Реакция как в прошлой фазе: +3 Множ., заклинания левее — ещё раз",
       "effect": [
@@ -1230,10 +1028,6 @@
       "rarity": "epic",
       "price": 10,
       "icon": "heart",
-      "archetypes": [
-        "echo",
-        "pyre"
-      ],
       "desc": "Каждая вторая одинаковая реакция подряд бьёт ещё раз на весь итог",
       "effect": [
         {
@@ -1261,10 +1055,6 @@
       "rarity": "legendary",
       "price": 12,
       "icon": "hourglass",
-      "archetypes": [
-        "echo",
-        "light"
-      ],
       "desc": "После Атаки сильнейшая её руна вернётся в руку",
       "effect": [
         {
@@ -1295,9 +1085,6 @@
       "rarity": "common",
       "icon": "candle",
       "iconNew": "fuse",
-      "archetypes": [
-        "wheel"
-      ],
       "desc": "Реакция не та, что в прошлой фазе: +3 Множ.",
       "effect": [
         {
@@ -1323,9 +1110,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "bell",
-      "archetypes": [
-        "wheel"
-      ],
       "desc": "Буря стихий: Множ. ×1.5",
       "effect": [
         {
@@ -1354,9 +1138,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "compass",
-      "archetypes": [
-        "wheel"
-      ],
       "desc": "Каждая новая для боя реакция: +1 Множ. до конца боя",
       "effect": [
         {
@@ -1379,10 +1160,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "jar",
-      "archetypes": [
-        "wheel",
-        "storm"
-      ],
       "desc": "После Бури стихий следующая фаза: Множ. ×2",
       "effect": [
         {
@@ -1410,9 +1187,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "glove",
-      "archetypes": [
-        "wheel"
-      ],
       "desc": "Все руны дают полную Силу в обеих фазах",
       "effect": [
         {
@@ -1434,9 +1208,6 @@
       "rarity": "epic",
       "price": 10,
       "icon": "prism",
-      "archetypes": [
-        "wheel"
-      ],
       "slotHint": "Левее множителей «×»",
       "desc": "Третья стихия тоже даёт реакцию — со второй",
       "effect": [
@@ -1458,10 +1229,6 @@
       "rarity": "epic",
       "price": 10,
       "icon": "glove",
-      "archetypes": [
-        "wheel",
-        "hex"
-      ],
       "desc": "В каждую фазу можно положить 5 рун",
       "effect": [
         {
@@ -1484,9 +1251,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "maw",
-      "archetypes": [
-        "hex"
-      ],
       "desc": "+2 Множ. Проклятые руны дают полную Силу, а не 0",
       "effect": [
         {
@@ -1518,9 +1282,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "mark",
-      "archetypes": [
-        "hex"
-      ],
       "desc": "Первый удар врага в бою слабее на 25 %. Сыграл проклятую руну — ещё раз",
       "effect": [
         {
@@ -1556,9 +1317,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "shade",
-      "archetypes": [
-        "hex"
-      ],
       "desc": "Победа: +1 Множ. до конца забега, с проклятой руной в руке +2",
       "effect": [
         {
@@ -1602,9 +1360,6 @@
       "rarity": "cursed",
       "price": 7,
       "icon": "candle",
-      "archetypes": [
-        "hex"
-      ],
       "desc": "+3 Множ. за проклятую в руке. Проклятие: проклинает 1 в ход",
       "effect": [
         {
@@ -1638,10 +1393,6 @@
       "rarity": "cursed",
       "price": 7,
       "icon": "skull",
-      "archetypes": [
-        "hex",
-        "spring"
-      ],
       "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
       "desc": "Множ. Атаки ×2. Проклятие: −3 HP за каждую Атаку",
       "effect": [
@@ -1677,10 +1428,6 @@
       "rarity": "cursed",
       "price": 7,
       "icon": "crown",
-      "archetypes": [
-        "hex",
-        "echo"
-      ],
       "desc": "Реакции на 2 уровня выше. Проклятие: рука −1 руна",
       "effect": [
         {
@@ -1713,9 +1460,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "leaf",
-      "archetypes": [
-        "spring"
-      ],
       "desc": "Родник лечит вдвое больше",
       "effect": [
         {
@@ -1738,10 +1482,7 @@
       "rarity": "common",
       "price": 4,
       "icon": "jug",
-      "archetypes": [
-        "spring"
-      ],
-      "desc": "Вода и в Атаке, и в Защите: +10 HP",
+      "desc": "Вода и в Атаке, и в Защите: +14 HP",
       "effect": [
         {
           "trigger": "onPhaseEnd",
@@ -1753,7 +1494,7 @@
           "do": [
             {
               "type": "heal",
-              "value": 10
+              "value": 14
             }
           ]
         }
@@ -1767,18 +1508,14 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "cup",
-      "archetypes": [
-        "spring",
-        "bulwark"
-      ],
-      "desc": "Лечение сверх полного HP: +25 Щита за каждый HP",
+      "desc": "Лечение сверх полного HP: +40 Щита за каждый HP",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
               "type": "overheal",
-              "ratio": 25
+              "ratio": 40
             }
           ]
         }
@@ -1791,11 +1528,7 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "snow",
-      "archetypes": [
-        "spring",
-        "hex"
-      ],
-      "desc": "Потерял HP: следующая Атака +6 Множ.",
+      "desc": "Потерял HP: следующая Атака +8 Множ.",
       "effect": [
         {
           "trigger": "onScore",
@@ -1806,7 +1539,7 @@
           "do": [
             {
               "type": "addMult",
-              "value": 6
+              "value": 8
             }
           ]
         }
@@ -1819,10 +1552,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "breath",
-      "archetypes": [
-        "spring",
-        "hex"
-      ],
       "desc": "HP меньше трети: Множ. ×2",
       "effect": [
         {
@@ -1847,17 +1576,14 @@
       "rarity": "legendary",
       "price": 12,
       "icon": "wave",
-      "archetypes": [
-        "spring"
-      ],
-      "desc": "Каждый вылеченный HP ранит врага на 40",
+      "desc": "Каждый вылеченный HP ранит врага на 60",
       "effect": [
         {
           "trigger": "passive",
           "do": [
             {
               "type": "healStrike",
-              "ratio": 40
+              "ratio": 60
             }
           ]
         }
@@ -1871,10 +1597,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "coin",
-      "archetypes": [
-        "gold",
-        "light"
-      ],
       "desc": "Победа за N ходов: +(14 − N) золота, минимум 3",
       "effect": [
         {
@@ -1900,9 +1622,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "vein",
-      "archetypes": [
-        "gold"
-      ],
       "desc": "Чистая стихия: +1 золото, раз в ход",
       "effect": [
         {
@@ -1932,10 +1651,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "toll",
-      "archetypes": [
-        "gold",
-        "bulwark"
-      ],
       "desc": "Мощный удар врага: платишь 3 золота, он вдвое слабее",
       "effect": [
         {
@@ -1964,9 +1679,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "hired",
-      "archetypes": [
-        "gold"
-      ],
       "desc": "Атака берёт 1 золото: Множ. ×1,5",
       "effect": [
         {
@@ -2004,9 +1716,6 @@
       "rarity": "epic",
       "price": 10,
       "icon": "hearth",
-      "archetypes": [
-        "gold"
-      ],
       "desc": "Первый купленный пак в каждой лавке вдвое дешевле",
       "effect": [
         {
@@ -2026,10 +1735,6 @@
       "rarity": "cursed",
       "price": 7,
       "icon": "scroll",
-      "archetypes": [
-        "gold",
-        "hex"
-      ],
       "desc": "Рука +2 руны. Проклятие: −5 золота за победу",
       "effect": [
         {
@@ -2064,9 +1769,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "whet",
-      "archetypes": [
-        "free"
-      ],
       "desc": "Атака: +6 Силы",
       "effect": [
         {
@@ -2088,9 +1790,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "buckler",
-      "archetypes": [
-        "free"
-      ],
       "desc": "Защита: +6 Силы",
       "effect": [
         {
@@ -2112,10 +1811,6 @@
       "rarity": "common",
       "price": 4,
       "icon": "stew",
-      "archetypes": [
-        "free",
-        "spring"
-      ],
       "desc": "После победы: +6 HP",
       "effect": [
         {
@@ -2136,9 +1831,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "boots",
-      "archetypes": [
-        "free"
-      ],
       "desc": "Рука +1 руна",
       "effect": [
         {
@@ -2159,9 +1851,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "coal",
-      "archetypes": [
-        "free"
-      ],
       "desc": "Первая Атака в бою: +80 %",
       "effect": [
         {
@@ -2182,9 +1871,6 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "snail",
-      "archetypes": [
-        "free"
-      ],
       "desc": "Каждый ход боя: +1 Множ. (до +8)",
       "effect": [
         {
@@ -2208,9 +1894,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "hammer",
-      "archetypes": [
-        "free"
-      ],
       "desc": "Сильнейшая руна фазы даёт двойную Силу",
       "effect": [
         {
@@ -2231,9 +1914,6 @@
       "rarity": "rare",
       "price": 8,
       "icon": "fang",
-      "archetypes": [
-        "free"
-      ],
       "desc": "Враг ниже половины HP: Множ. Атаки ×2",
       "effect": [
         {
@@ -2252,9 +1932,5 @@
       ],
       "popup": "×2"
     }
-  ],
-  "draft": {
-    "_doc": "Расклад забега: из 10 сборок приходит builds, видно на старте и в Сумке; Вольные (free) есть всегда. Джокер в забеге, если его главная сборка (archetypes[0]) в раскладе.",
-    "builds": 5
-  }
+  ]
 }

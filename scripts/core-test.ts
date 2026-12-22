@@ -351,12 +351,12 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   J('hollowCrown', two('atk', 'fw', 'hollowCrown').on.s.level === 3);
   // 9. Живая вода
   J('dewLeaf', kFx('def', 'ew', 'dewLeaf') === 2 && kFx('atk', 'ew', 'dewLeaf') === 2);
-  { const b = battle('atk', [], { spells: ['pilgrimJug'], hp: 50 }); play(b, 'ww'); play(b, 'ww'); J('pilgrimJug', b.hero.hp === 60); const c = battle('atk', [], { spells: ['pilgrimJug'], hp: 50 }); play(c, 'ff'); play(c, 'ww'); J('pilgrimJug', c.hero.hp === 50, 'Вода только в Защите'); }
-  { const h = runes('ew'); const b = battle('def', h, { spells: ['fullCup'] }); b.hero.hp = b.hero.maxHp - 8; const r = b.commit(h.map((c) => c.uid)); J('fullCup', b.heroShield === r.score!.total + (val('spring', 'def') - 8) * 25); }
-  { const b = battle('atk', [], { spells: ['bloodSnow'] }); b.skip(); b.skip(); fin(b); const s1 = play(b, 'ff').score!; J('bloodSnow', s1.track.mult - s1.base[1] === 6); b.phase = 'atk'; const s2 = play(b, 'ff').score!; J('bloodSnow', s2.track.mult === s2.base[1], 'один раз'); }
+  { const b = battle('atk', [], { spells: ['pilgrimJug'], hp: 50 }); play(b, 'ww'); play(b, 'ww'); J('pilgrimJug', b.hero.hp === 64); const c = battle('atk', [], { spells: ['pilgrimJug'], hp: 50 }); play(c, 'ff'); play(c, 'ww'); J('pilgrimJug', c.hero.hp === 50, 'Вода только в Защите'); }
+  { const h = runes('ew'); const b = battle('def', h, { spells: ['fullCup'] }); b.hero.hp = b.hero.maxHp - 8; const r = b.commit(h.map((c) => c.uid)); J('fullCup', b.heroShield === r.score!.total + (val('spring', 'def') - 8) * 40); }
+  { const b = battle('atk', [], { spells: ['bloodSnow'] }); b.skip(); b.skip(); fin(b); const s1 = play(b, 'ff').score!; J('bloodSnow', s1.track.mult - s1.base[1] === 8); b.phase = 'atk'; const s2 = play(b, 'ff').score!; J('bloodSnow', s2.track.mult === s2.base[1], 'один раз'); }
   { const b = battle('atk', [], { spells: ['bloodPact', 'bloodSnow'] }); play(b, 'ff'); J('bloodSnow', b.hurt, 'пакт питает следующую Атаку'); }
   J('lastBreath', kMult('atk', 'ff', 'lastBreath', (b) => { b.hero.hp = 33; }) === 2 && kMult('atk', 'ff', 'lastBreath', (b) => { b.hero.hp = 34; }) === 1);
-  { const r = go('def', 'ew', ['livingWater'], (b) => { b.hero.hp = 50; }); J('livingWater', dmg(r.ev, 'reflect') === 40 * val('spring', 'def')); }
+  { const r = go('def', 'ew', ['livingWater'], (b) => { b.hero.hp = 50; }); J('livingWater', dmg(r.ev, 'reflect') === 60 * val('spring', 'def')); }
   // 10. Золотая тропа
   J('pilgrimPurse', battleEndGold(SPELLS.filter((s) => s.id === 'pilgrimPurse'), true, 4) === 10);
   J('goldVein', two('atk', 'ff', 'goldVein').on.b.hero.gold - two('atk', 'ff', 'goldVein').off.b.hero.gold === 1 && two('atk', 'fw', 'goldVein').on.b.hero.gold === two('atk', 'fw', 'goldVein').off.b.hero.gold);
@@ -376,7 +376,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   for (const s of SPELLS) ok(tested.has(s.id), `у джокера ${s.id} нет проверки`);
   // Смеси: части работают друг на друга
   { const b = battle('atk', [], { spells: ['madTorch', 'ashUrn'] }); b.enemy.addBurn(100, 1); play(b, 'f'); b.skip(); fin(b); eq(b.enemy.st('burn'), 150, 'Факел + Урна: растёт и не гаснет'); }
-  { const h = runes('ew'); const b = battle('def', h, { spells: ['livingWater', 'fullCup', 'dewLeaf'] }); b.hero.hp = b.hero.maxHp - 10; const r = b.commit(h.map((c) => c.uid)); eq(dmg(r.events, 'reflect'), 400, 'Живая вода + Чаша: урон за вылеченное'); eq(b.heroShield, r.score!.total + (2 * val('spring', 'def') - 10) * 25, 'Живая вода + Чаша: Щит за лишнее'); }
+  { const h = runes('ew'); const b = battle('def', h, { spells: ['livingWater', 'fullCup', 'dewLeaf'] }); b.hero.hp = b.hero.maxHp - 10; const r = b.commit(h.map((c) => c.uid)); eq(dmg(r.events, 'reflect'), 600, 'Живая вода + Чаша: урон за вылеченное'); eq(b.heroShield, r.score!.total + (2 * val('spring', 'def') - 10) * 40, 'Живая вода + Чаша: Щит за лишнее'); }
   { const b = battle('atk', [], { spells: ['ambush', 'millstone', 'shieldToBlade'] }); b.skip(); play(b, 'eeee'); fin(b); const s1 = play(b, 'ff').score!; ok(s1.total > 4 * go('atk', 'ff', []).s.total, `Засада: ${s1.total}`); }
 }
 

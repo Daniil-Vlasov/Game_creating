@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { STR, archetypeById } from '../core/data';
+import { STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
@@ -19,31 +19,8 @@ import { FS, W, button, panel, txt } from './widgets';
 /** Глубина: ниже верхней полосы (900), выше мира прогулки и развилки (500). */
 const DEPTH = 800;
 const WIN_W = 360;
-const WIN_H = 252;
-const WIN_Y = 210;
-
-/** Расклад забега: цветные плашки сборок по центру, с переносом по ширине maxW. Возвращает высоту. */
-export function draftChips(scene: Phaser.Scene, box: Phaser.GameObjects.Container, cx: number, y: number, maxW: number): number {
-  const chips = game.builds.map((id) => archetypeById(id)!).map((a) => ({ a, t: txt(scene, 0, 0, a.name, FS.body, '#120a0e') }));
-  const rows: (typeof chips)[] = [[]];
-  let w = 0;
-  for (const c of chips) {
-    const cw = c.t.width + 18;
-    if (w + cw > maxW && rows[rows.length - 1].length) { rows.push([]); w = 0; }
-    rows[rows.length - 1].push(c);
-    w += cw;
-  }
-  rows.forEach((row, r) => {
-    let x = cx - row.reduce((s, c) => s + c.t.width + 18, 0) / 2 + 9;
-    for (const c of row) {
-      const cw = c.t.width + 10;
-      box.add([scene.add.rectangle(x + c.t.width / 2, y + r * 22, cw + 2, 18, 0x120a0e), scene.add.rectangle(x + c.t.width / 2, y + r * 22, cw, 16, Phaser.Display.Color.HexStringToColor(c.a.color).color)]);
-      box.add(c.t.setPosition(x + c.t.width / 2, y + r * 22));
-      x += c.t.width + 18;
-    }
-  });
-  return rows.length * 22;
-}
+const WIN_H = 176;
+const WIN_Y = 204;
 
 export interface BagHandle {
   close(): void;
@@ -85,9 +62,6 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
   const hint = txt(scene, W / 2, top + 40, '', FS.body, ui.textDim).setWordWrapWidth(WIN_W - 32);
   layer.add(hint);
   const rowY = top + 50 + SLOT / 2 + 8;
-  const dy = rowY + SLOT / 2 + 20;
-  layer.add(txt(scene, W / 2, dy, STR.draft.title, FS.body, ui.textDim));
-  draftChips(scene, layer, W / 2, dy + 20, WIN_W - 24);
   layer.add(button(scene, W / 2, top + WIN_H - 24, 140, 28, STR.bag.close, close));
 
   let lastGold = game.gold;

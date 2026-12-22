@@ -9,8 +9,7 @@ import { placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { uiPalette } from '../visual/palette';
 import { fullRect, pinCorner, screenCenterX } from '../ui/viewport';
-import { draftChips, openBag, type BagHandle } from '../ui/bagOverlay';
-import { fixToScreen } from '../ui/itemWindow';
+import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { openDeck } from '../ui/deckOverlay';
 import { FS, W, fadeTo, panel, topBar, txt } from '../ui/widgets';
 
@@ -137,16 +136,6 @@ export class WalkScene extends Phaser.Scene {
       // Подпись нового места
       const cap = txt(this, W / 2, 96, ROUTE_PLACES.names[this.place] ?? '', FS.title, '#fff4d0').setStroke('#000000', 3).setScrollFactor(0).setAlpha(0);
       this.tweens.add({ targets: cap, alpha: 1, delay: PLACE_FADE.delay, duration: 500, hold: 1600, yoyo: true, onComplete: () => cap.destroy() });
-    }
-
-    if (game.node === 0) {
-      // Старт забега: какие сборки джокеров в нём встретятся (потом — в Сумке)
-      const box = this.add.container(0, 0).setDepth(400).setAlpha(0);
-      box.add([this.add.rectangle(W / 2, 110, 560, 74, 0x120a0e, 0.72), txt(this, W / 2, 88, STR.draft.title, FS.title, '#ffe8a0')]);
-      draftChips(this, box, W / 2, 113, 540);
-      box.add(txt(this, W / 2, 135, STR.draft.hint, FS.body, '#e8dcc0'));
-      fixToScreen(box);
-      this.tweens.add({ targets: box, alpha: 1, delay: 400, duration: 400, hold: 5200, yoyo: true, onComplete: () => box.destroy() });
     }
 
     // Прогресс-бар сегмента
