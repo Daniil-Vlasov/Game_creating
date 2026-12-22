@@ -1800,7 +1800,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyShieldBg.setVisible(sh > 0);
     this.enemyShieldBar.setVisible(sh > 0).width = Math.max(4, BAR_W * Math.min(1, sh / f.maxHp));
     this.enemyShieldText.setText(sh > 0 ? `${STR.shield} ${sh}` : '');
-    this.phaseText.setText(f.phaseTitle ?? '');
+    this.phaseText.setText(f.traits.length > 1 ? '' : f.phaseTitle ?? ''); // имена пассивок важнее, фаза есть в окне врага
     const parts: string[] = f.traits.map((t) => traitById(t)?.name ?? t);
     for (const id of ENEMY_STATUS_ORDER) {
       const n = f.st(id);

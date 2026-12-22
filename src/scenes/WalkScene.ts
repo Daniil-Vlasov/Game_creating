@@ -314,13 +314,12 @@ export class WalkScene extends Phaser.Scene {
       const picY = -FORK.h / 2 + 18 + FORK.pic / 2;
       card.add(placeFrame(this, 0, picY, cw - 34, FORK.pic - 6, placeId(node), { seed: idx + game.node * 3, elite }));
       if (elite) card.add(bold(txt(this, 0, picY - FORK.pic / 2 + 16, STR.foe.elite, FS.title, '#e8b8ff'), '#e8b8ff').setShadow(0, 1, '#1a0828', 4));
-      let ty = picY + FORK.pic / 2 + 11;
+      const ty = picY + FORK.pic / 2 + 11;
       const ink = foe ? GLOW.red : GLOW.gold;
       const name = bold(txt(this, 0, ty, this.nodeName(node), FS.title, ink), ink);
-      for (let px = 17; px >= 13 && name.width > cw - 38; px--) name.setFontSize(px);
-      if (name.width > cw - 34) { name.setWordWrapWidth(cw - 34); ty += 7; name.setY(ty); }
+      if (name.width > cw - 38) name.setScale((cw - 38) / name.width);
       card.add(name);
-      card.add(gainRow(this, 0, ty + name.height / 2 + 1, node, cw - 36).box);
+      card.add(gainRow(this, 0, ty + 13, node, cw - 36).box);
       card.setSize(cw, FORK.h).setInteractive({ useHandCursor: true });
       let armed = false;
       card.on('pointerdown', () => {

@@ -233,13 +233,17 @@ export function openStateOverlay(scene: Phaser.Scene, title: string, sections: S
     }
     const colW = (width - COL_GAP) / 2;
     const heights = shown.map((s) => { const h = drawSection(s, 0, 0, colW, compact); body.removeAll(true); return h; });
-    const total = heights.reduce((a, b) => a + b + SEC_GAP, 0);
-    let split = 1;
-    for (let acc = heights[0] + SEC_GAP; split < shown.length - 1 && acc + heights[split] / 2 < total / 2; split++) acc += heights[split] + SEC_GAP;
+    // какие разделы справа: перебор раскладок, берем самую низкую (порядок внутри колонки прежний, первый раздел слева)
+    let right = 0, best = Infinity;
+    for (let m = 2; m < 1 << shown.length; m += 2) {
+      let l = 0, r = 0;
+      heights.forEach((h, i) => { if (m & (1 << i)) r += h + SEC_GAP; else l += h + SEC_GAP; });
+      if (Math.max(l, r) < best) { best = Math.max(l, r); right = m; }
+    }
     let yl = TOP;
     let yr = TOP;
     shown.forEach((s, i) => {
-      if (i < split) yl += drawSection(s, left, yl, colW, compact) + SEC_GAP;
+      if (!(right & (1 << i))) yl += drawSection(s, left, yl, colW, compact) + SEC_GAP;
       else yr += drawSection(s, left + colW + COL_GAP, yr, colW, compact) + SEC_GAP;
     });
     return Math.max(yl, yr) - SEC_GAP - TOP;
