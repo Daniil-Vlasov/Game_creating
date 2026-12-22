@@ -44,6 +44,8 @@ export const SPELL_PACK = spellsJson.pack;
 export const ENEMIES = enemiesJson.enemies as unknown as EnemyDef[];
 /** v0.8: сменный резист врагов. */
 export const RESIST = (enemiesJson as unknown as { resist: ResistDef }).resist;
+/** Элита (enemies.json → elite): множители, вторая пассивка и пак в награду. */
+export const ELITE = enemiesJson.elite as unknown as { hp: number; hit: number; reward: number; pack: PackId; tiers: [number, number][]; extra: string[] };
 export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageDef };
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */
 export const ROUTE_LAYERS = routeJson.layers as unknown as RouteNode[][];

@@ -1,5 +1,5 @@
 import type { BattleSnap } from './battle';
-import { ECONOMY, ENEMIES, EVENTS, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById } from './data';
+import { ECONOMY, ELITE, ENEMIES, EVENTS, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById, packById, traitById } from './data';
 import { createDeck } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
@@ -125,7 +125,22 @@ export class GameState {
   }
 
   enemyOf(n: RouteNode): EnemyDef {
-    return n.type === 'enemy' ? enemyById(n.id) : ENEMIES[0];
+    if (n.type !== 'enemy') return ENEMIES[0];
+    return n.elite ? this.eliteOf(n.id) : enemyById(n.id);
+  }
+
+  /** Элитный враг слоя: крепче обычного, со второй пассивкой по силе слоя (от сида забега — на развилке и в бою одна). */
+  private eliteOf(id: string): EnemyDef {
+    const def = enemyById(id);
+    const own = def.traits ?? [];
+    const tier = ELITE.tiers.reduce((t, [from, v]) => (this.node >= from ? v : t), 1);
+    const pool = ELITE.extra.filter((t) => !own.includes(t) && traitById(t)!.tier <= tier && traitById(t)!.tier >= tier - 1);
+    const extra = pool[hashStr(`elite:${this.runSeed}:${this.node}:${id}`) % pool.length];
+    const list = def.actions!.list.map((a) => (a.value ? { ...a, value: Math.round(a.value * ELITE.hit) } : a));
+    return {
+      ...def, elite: true, hp: Math.round(def.hp * ELITE.hp), reward: Math.round(def.reward * ELITE.reward),
+      traits: [...own, extra], actions: { ...def.actions!, list },
+    };
   }
 
   get enemy(): EnemyDef {
@@ -178,7 +193,7 @@ export class GameState {
    * Награда за победу (economy-v0.6.md, раздел 2): построчная раскладка золота от статистики боя
    * (все слагаемые — от золота до награды), затем Практика (раздел 5).
    */
-  applyVictory(s: BattleStats): VictoryResult {
+  applyVictory(s: BattleStats, rnd: () => number = Math.random): VictoryResult {
     this.wonHere = true;
     const lines = victoryGoldLines(this.gold, this.enemy.reward, this.spells, s);
     const gold = lines.reduce((a, l) => a + l.gold, 0);
@@ -188,6 +203,12 @@ export class GameState {
     this.tally.damageTaken += s.damageTaken;
     bump(this.tally.kills, this.enemy.id);
     for (const [k, v] of s.trackPlays) this.runTrackPlays.set(k, (this.runTrackPlays.get(k) ?? 0) + v);
+    if (this.enemy.elite) {
+      // пак элиты: лавка откроет его первым, бесплатно
+      const pack = packById(ELITE.pack);
+      const cards = openPackCards(this, pack, rnd);
+      if (cards.length) this.offer = { pack, cards };
+    }
     const practice = practiceTrack(this.mastery, s);
     if (practice) this.mastery[practice.track] = practice.level;
     return { lines, gold, practice };

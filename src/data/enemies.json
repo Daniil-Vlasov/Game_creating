@@ -12,15 +12,10 @@
     {
       "id": "slime",
       "name": "Луговой слизень",
-      "trait": "Лечение тушит на нем Горение",
       "traits": [
-        "slimy"
+        "sticky"
       ],
       "hp": 1600,
-      "attack": [
-        157,
-        240
-      ],
       "reward": 6,
       "sprite": "slime",
       "boss": false,
@@ -57,15 +52,56 @@
       ]
     },
     {
+      "id": "raven",
+      "name": "Ворон-падальщик",
+      "traits": [
+        "scavenger"
+      ],
+      "hp": 3600,
+      "reward": 7,
+      "sprite": "raven",
+      "boss": false,
+      "rage": {
+        "from": 4,
+        "step": 9
+      },
+      "actions": {
+        "mode": "cycle",
+        "list": [
+          {
+            "type": "attack",
+            "value": 250
+          },
+          {
+            "type": "multi",
+            "value": 130,
+            "hits": 2
+          },
+          {
+            "type": "steal",
+            "value": 180,
+            "gold": 2
+          },
+          {
+            "type": "heavy",
+            "value": 430
+          }
+        ]
+      },
+      "resists": [
+        "earth",
+        "fire",
+        "air",
+        "water"
+      ]
+    },
+    {
       "id": "goblin",
       "name": "Гоблин с тракта",
-      "trait": "Режет ножом и шарит по карманам",
-      "traits": [],
-      "hp": 5890,
-      "attack": [
-        173,
-        473
+      "traits": [
+        "pickpocket"
       ],
+      "hp": 5890,
       "reward": 7,
       "sprite": "goblin",
       "boss": false,
@@ -102,17 +138,101 @@
       ]
     },
     {
+      "id": "boar",
+      "name": "Кабан-секач",
+      "traits": [
+        "hide"
+      ],
+      "hp": 6300,
+      "reward": 7,
+      "sprite": "boar",
+      "boss": false,
+      "rage": {
+        "from": 4,
+        "step": 9
+      },
+      "actions": {
+        "mode": "cycle",
+        "list": [
+          {
+            "type": "attack",
+            "value": 290
+          },
+          {
+            "type": "buff",
+            "value": 30
+          },
+          {
+            "type": "heavy",
+            "value": 560
+          },
+          {
+            "type": "block",
+            "value": 500
+          }
+        ]
+      },
+      "resists": [
+        "fire",
+        "water",
+        "earth",
+        "air"
+      ]
+    },
+    {
+      "id": "robber",
+      "name": "Разбойник с арбалетом",
+      "traits": [
+        "bolt"
+      ],
+      "hp": 7300,
+      "reward": 8,
+      "sprite": "robber",
+      "boss": false,
+      "rage": {
+        "from": 4,
+        "step": 9
+      },
+      "actions": {
+        "mode": "weighted",
+        "list": [
+          {
+            "type": "attack",
+            "value": 360,
+            "weight": 3
+          },
+          {
+            "type": "heavy",
+            "value": 620,
+            "weight": 2
+          },
+          {
+            "type": "block",
+            "value": 700,
+            "weight": 1
+          },
+          {
+            "type": "steal",
+            "value": 260,
+            "gold": 3,
+            "weight": 1
+          }
+        ]
+      },
+      "resists": [
+        "water",
+        "air",
+        "fire",
+        "earth"
+      ]
+    },
+    {
       "id": "wolf",
       "name": "Сумрачный волк",
-      "trait": "Слабость на нем вдвое меньше",
       "traits": [
-        "feral"
+        "wary"
       ],
       "hp": 8280,
-      "attack": [
-        156,
-        380
-      ],
       "reward": 8,
       "sprite": "wolf",
       "boss": false,
@@ -151,17 +271,107 @@
       ]
     },
     {
+      "id": "drowned",
+      "name": "Утопленник с сетью",
+      "traits": [
+        "net"
+      ],
+      "hp": 9300,
+      "reward": 9,
+      "sprite": "drowned",
+      "boss": false,
+      "rage": {
+        "from": 4,
+        "step": 9
+      },
+      "actions": {
+        "mode": "cycle",
+        "list": [
+          {
+            "type": "attack",
+            "value": 420
+          },
+          {
+            "type": "drain",
+            "value": 250,
+            "energy": 1
+          },
+          {
+            "type": "heavy",
+            "value": 680
+          },
+          {
+            "type": "heal",
+            "value": 900
+          }
+        ]
+      },
+      "resists": [
+        "water",
+        "earth",
+        "fire",
+        "air"
+      ]
+    },
+    {
+      "id": "toad",
+      "name": "Жаба-ведьма",
+      "traits": [
+        "evilEye"
+      ],
+      "hp": 12200,
+      "reward": 10,
+      "sprite": "toad",
+      "boss": false,
+      "rage": {
+        "from": 5,
+        "step": 9
+      },
+      "actions": {
+        "mode": "weighted",
+        "list": [
+          {
+            "type": "curse",
+            "value": 250,
+            "count": 2,
+            "weight": 2
+          },
+          {
+            "type": "attack",
+            "value": 450,
+            "weight": 3
+          },
+          {
+            "type": "heal",
+            "value": 1100,
+            "weight": 1
+          },
+          {
+            "type": "silence",
+            "value": 230,
+            "weight": 1
+          },
+          {
+            "type": "heavy",
+            "value": 760,
+            "weight": 1
+          }
+        ]
+      },
+      "resists": [
+        "earth",
+        "air",
+        "water",
+        "fire"
+      ]
+    },
+    {
       "id": "wraith",
       "name": "Призрак кургана",
-      "trait": "Горение на нем вдвое слабее",
       "traits": [
-        "fading"
+        "echo"
       ],
       "hp": 16430,
-      "attack": [
-        151,
-        541
-      ],
       "reward": 10,
       "sprite": "wraith",
       "boss": false,
@@ -210,13 +420,8 @@
     {
       "id": "lich",
       "name": "Лич Пепельной башни",
-      "trait": "Проклятия, немота, затем пепел и ярость",
       "traits": [],
       "hp": 31480,
-      "attack": [
-        178,
-        754
-      ],
       "reward": 20,
       "sprite": "lich",
       "boss": true,
@@ -249,8 +454,7 @@
                 "value": 2327
               }
             ]
-          },
-          "traits": []
+          }
         },
         {
           "from": 0.66,
@@ -276,8 +480,7 @@
                 "value": 1199
               }
             ]
-          },
-          "traits": []
+          }
         },
         {
           "from": 0.33,
@@ -308,10 +511,7 @@
                 "value": 2115
               }
             ]
-          },
-          "traits": [
-            "fading"
-          ]
+          }
         }
       ],
       "resists": [
@@ -319,7 +519,22 @@
         "earth",
         "air",
         "fire"
-      ]
+      ],
+      "traitPool": {
+        "pool": [
+          "reverse",
+          "seal",
+          "mirror",
+          "tithe",
+          "tribute",
+          "cold",
+          "wither"
+        ],
+        "roll": [
+          2,
+          3
+        ]
+      }
     }
   ],
   "resist": {
@@ -329,5 +544,37 @@
   },
   "_v08": "v0.8: урон всех действий ×1.25 (value у attack/heavy/multi/steal/curse/silence/drain и поле attack); HP: слизень ×1.15, гоблин/волк/Лич ×1.10, Призрак без изменений. ashen/dry сняты, пассивки — slimy/feral/fading (statuses.json → traits). r4 (GD, после меток): поверх этого HP слизень ×1.15, гоблин ×1.7, волк ×1.4, Призрак ×1.3, Лич ×1.45; урон слизень ×1.3, гоблин ×1.25, остальные ×1.45. r5 (GD, после smart-бота): гоблин/волк HP ×1.05, урон ×1.15; Призрак урон ×1.05; Лич HP ×0.88, урон ×1.25 → smart 23.4 %, greedy 6.8 %, Лич 6.5 хода.",
   "_v0103": "v0.10.3: цель — 15 % побед опытного игрока (анкета владельца). HP: гоблин ×1.45, волк ×1.65, Призрак ×1.8, Лич ×1.9; урон гоблин ×1.1, остальные ×1.12; слизень прежний. Прибавка в основном в HP: при росте урона выигрывали только наборы на выживание, наборы на Атаку — почти никогда.",
-  "_v010": "v0.10.0: урон всех действий ×1.7 (рост базы реакций), шаг Ярости ×1.55; HP прежние. Замер — docs/playtest/v0.10.0/sim-after.txt. v0.10.2: слизень — HP 1600 (было 1232), мощный удар 300 (было 264): бой идёт на ход дольше, игрок успевает увидеть мощный удар и Защиту."
+  "_v010": "v0.10.0: урон всех действий ×1.7 (рост базы реакций), шаг Ярости ×1.55; HP прежние. Замер — docs/playtest/v0.10.0/sim-after.txt. v0.10.2: слизень — HP 1600 (было 1232), мощный удар 300 (было 264): бой идёт на ход дольше, игрок успевает увидеть мощный удар и Защиту.",
+  "elite": {
+    "_doc": "Элитный враг (route.json: elite) - обычный враг с усилением и второй пассивкой из extra (не строже слоя: tier <= tierFrom с наибольшим слоем). hp, hit - множители HP и ударов; reward - множитель золота; pack - пак, который открывается в лавке бесплатно.",
+    "hp": 1.2,
+    "hit": 1.05,
+    "reward": 1.5,
+    "pack": "spellRare",
+    "tiers": [
+      [
+        0,
+        1
+      ],
+      [
+        5,
+        2
+      ],
+      [
+        9,
+        3
+      ]
+    ],
+    "extra": [
+      "sticky",
+      "scavenger",
+      "hide",
+      "bolt",
+      "wary",
+      "net",
+      "evilEye",
+      "echo"
+    ]
+  },
+  "_v011": "v0.11: пять новых врагов (ворон, кабан, разбойник, утопленник, жаба-ведьма), своя пассивка у каждого, элита по выбору. Старые числа врагов не менялись. "
 }

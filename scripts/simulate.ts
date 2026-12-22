@@ -20,6 +20,7 @@
  *   --joker-power N      каждый джокер с начала забега, N забегов на общих сидах: победы и пройденные бои (--part 0..3 — четверть списка)
  *   --build-power N     каждая сборка: её джокеры (3 случайных) с начала забега, N забегов (--part 0..3)
  *   --big true          крупные Атаки: доля HP врага за удар, множители и из чего сложился каждый (с --brief)
+ *   --elite yes|no|smart  брать элиту всегда, никогда или при HP от 70 (по умолчанию smart)
  *   --lantern true      Фонарь возрождения: заряд копится через забеги подряд, как у игрока (сид общий, порядок важен)
  *   --brief             короткий вывод (одна строка на политику)
  */
@@ -40,7 +41,7 @@ import { condOk, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { optionExpectations, rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
-import { PROGRESS, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
+import { ENEMIES, PROGRESS, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
 import { openPackCards } from '../src/core/economy';
 import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
@@ -383,7 +384,8 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
   }
 }
 
-const DANGER: Record<string, number> = { slime: 12, goblin: 25, wolf: 40, wraith: 45, lich: 999 };
+/** Сколько HP обычно стоит бой (замер v0.11): дороже — осторожнее. */
+const DANGER: Record<string, number> = { slime: 0, raven: 5, goblin: 5, boar: 5, robber: 8, wolf: 8, drowned: 10, toad: 12, wraith: 14, lich: 17 };
 const rareLeft = (st: GameState, r: string) => SPELLS.some((s) => s.rarity === r && !st.spells.some((x) => x.id === s.id));
 
 /** Оценка исхода события в у.е. (minigames-v0.6.md §1.5): 1 зол. = 1, 1 HP = 0.5 (×2 при низком HP), Сила +1.2, мастерство 5. */
@@ -473,6 +475,8 @@ function smartFork(st: GameState, opts: number[], mode: 'smart' | 'avoid' | 'fig
     if (n.type === 'enemy') {
       if (mode === 'avoid') return -100;
       if (mode === 'fight') return 100;
+      const el = opt.elite ?? 'smart'; // --elite yes | no | smart
+      if (n.elite) return el === 'yes' ? 50 : el === 'no' || st.hp < 70 ? -6 : 7;
       return st.hp - DANGER[n.id] * 1.3 < 20 ? -5 : 6;
     }
     if (n.type === 'campfire') {
@@ -492,9 +496,9 @@ function smartFork(st: GameState, opts: number[], mode: 'smart' | 'avoid' | 'fig
     }
     return mode === 'fight' ? v - 50 : v;
   };
-  let best = opts[0];
-  for (const i of opts) if (val(st.optionNode(i)) > val(st.optionNode(best))) best = i;
-  return best;
+  const vals = opts.map((i) => val(st.optionNode(i)));
+  const top = opts.filter((_, k) => vals[k] === Math.max(...vals));
+  return top[rint(top.length)];
 }
 
 function makeSmart(name: string, mode: 'smart' | 'avoid' | 'fight', allowSpells: boolean): Policy {
@@ -760,7 +764,7 @@ function runOnce(p: Policy, S: Stats): void {
       }
       const spellsNow = st.spells.map((s) => s.id);
       const out = battle(st, p, S);
-      S.battles.push({ enemy: def.id, layer, turns: out.turns, heroDmg: out.heroDmg, won: out.won, hpBefore, spells: spellsNow.length, maxHit: out.maxHit, oneShotKill: out.won && out.turns === 1 });
+      S.battles.push({ enemy: node.elite ? `${def.id}:elite` : def.id, layer, turns: out.turns, heroDmg: out.heroDmg, won: out.won, hpBefore, spells: spellsNow.length, maxHit: out.maxHit, oneShotKill: out.won && out.turns === 1 });
       if (!out.won && LAMP.charged) {
         LAMP.charged = false; LAMP.used++; saved = true;
         const last = st.isLastNode;
@@ -784,6 +788,7 @@ function runOnce(p: Policy, S: Stats): void {
       });
       if (vr.practice) S.practiceUp++;
       if (!st.isLastNode) {
+        if (st.offer) { const o = st.offer; if (p.name.startsWith('smart')) smartPick(st, o, S); else if (!st.needsReplace(o, 0)) takeCard(st, o, 0, S); st.offer = null; }
         S.goldWin.push(vr.gold);
         S.goldWinsCounted++;
         for (const l of vr.lines) inc(S.goldParts, l.key, l.gold);
@@ -907,7 +912,7 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 const f1 = (x: number) => (Number.isFinite(x) ? x.toFixed(1) : '—');
-const ENEMY_ORDER = ['slime', 'goblin', 'wolf', 'wraith', 'lich'];
+const ENEMY_ORDER = ENEMIES.flatMap((e) => (e.boss ? [e.id] : [e.id, `${e.id}:elite`]));
 
 function enemyTable(S: Stats): string[] {
   const rows = ['| Враг | Боёв | Ходов ср. | Ходов мед. | p90 | Урон по герою ср. | HP героя до боя | Смертей (доля боёв) | Бои > 12 ходов | Ваншот врага (1 ход) | Макс. удар за действие | Закл. в слотах |', '|---|---|---|---|---|---|---|---|---|---|---|---|'];
@@ -915,7 +920,7 @@ function enemyTable(S: Stats): string[] {
     const b = S.battles.filter((x) => x.enemy === id);
     if (!b.length) continue;
     const t = b.map((x) => x.turns).sort((a, c) => a - c);
-    rows.push(`| ${enemyById(id).name} | ${b.length} | ${f1(mean(t))} | ${median(t)} | ${t[Math.floor(t.length * 0.9)]} | ${f1(mean(b.map((x) => x.heroDmg)))} | ${f1(mean(b.map((x) => x.hpBefore)))} | ${pct(b.filter((x) => !x.won).length, b.length)} | ${pct(b.filter((x) => x.turns > 12).length, b.length)} | ${pct(b.filter((x) => x.oneShotKill).length, b.length)} | ${Math.max(...b.map((x) => x.maxHit))} | ${f1(mean(b.map((x) => x.spells)))} |`);
+    rows.push(`| ${enemyById(id.split(':')[0]).name}${id.includes(':') ? ' (элита)' : ''} | ${b.length} | ${f1(mean(t))} | ${median(t)} | ${t[Math.floor(t.length * 0.9)]} | ${f1(mean(b.map((x) => x.heroDmg)))} | ${f1(mean(b.map((x) => x.hpBefore)))} | ${pct(b.filter((x) => !x.won).length, b.length)} | ${pct(b.filter((x) => x.turns > 12).length, b.length)} | ${pct(b.filter((x) => x.oneShotKill).length, b.length)} | ${Math.max(...b.map((x) => x.maxHit))} | ${f1(mean(b.map((x) => x.spells)))} |`);
   }
   return rows;
 }
@@ -1092,7 +1097,7 @@ if (opt.brief === 'true') {
     console.log(`${S.name.padEnd(14)} win ${pct(S.wins, S.runs).padStart(6)} | turns sl ${t('slime')} gob ${t('goblin')} wolf ${t('wolf')} wr ${t('wraith')} lich ${t('lich')} | death% sl ${d('slime')} gob ${d('goblin')} wolf ${d('wolf')} wr ${d('wraith')} lich ${d('lich')} | reachLich ${pct(S.lichFights, S.runs)} fights ${f1(mean(S.fightsPerRun))} spells@wolf ${f1(mean(S.battles.filter((b) => b.enemy === 'wolf').map((b) => b.spells)))} @lich ${f1(mean(S.battles.filter((b) => b.enemy === 'lich').map((b) => b.spells)))} dmg@lich ${f1(mean(S.battles.filter((b) => b.enemy === 'lich').map((b) => b.heroDmg)))}`);
     console.log(`${''.padEnd(14)} ${econLine(S)}`);
     console.log(`${''.padEnd(14)} ${baseLine(S)}`);
-    console.log(`${''.padEnd(14)} потеря HP за бой: ${['slime', 'goblin', 'wolf', 'wraith', 'lich'].map((id) => `${id} ${f1(mean(S.battles.filter((b) => b.enemy === id && b.won).map((b) => b.heroDmg)))}`).join(' · ')}`);
+    console.log(`${''.padEnd(14)} потеря HP за бой: ${ENEMY_ORDER.filter((id) => S.battles.some((b) => b.enemy === id)).map((id) => `${id} ${f1(mean(S.battles.filter((b) => b.enemy === id && b.won).map((b) => b.heroDmg)))}`).join(' · ')}`);
   }
   if (LAMP.on) console.log(`Фонарь: спасений ${LAMP.used}, из них забег потом выигран ${LAMP.wins}`);
   if (opt.big) {

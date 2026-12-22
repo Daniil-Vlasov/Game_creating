@@ -65,13 +65,50 @@ export interface StatusDef {
 export interface TraitDef {
   id: string;
   name: string;
-  icon: string;
+  /** Жёсткость: 1 — начало пути … 4 — Лич. */
+  tier: number;
   immune: string[];
+  /** Чем пассивка ломает привычную тактику героя (v0.11). */
+  rule?: TraitRule;
   /** Ослабление статуса: при наложении amount = floor(amount × mult), не ниже 1 (Пепельный: burn 0.5). */
   statusMult?: Record<string, number>;
   desc: string;
   /** Лечение врага снимает с него этот статус (slimy: burn). */
   healClears?: string;
+}
+
+/** Правила пассивки (statuses.json → traits.rule). Все числа — в данных. */
+export interface TraitRule {
+  /** Доля Силы первой руны Атаки. */
+  firstRune?: number;
+  /** Доля Силы самой сильной руны Атаки. */
+  topRune?: number;
+  /** Доля Силы рун стихии, с которой началась прошлая Атака. */
+  echoElement?: number;
+  /** Атака из max и меньше рун: −pct %. */
+  thinAtk?: { max: number; pct: number };
+  /** Щит из max и меньше рун: −pct %. */
+  thinDef?: { max: number; pct: number };
+  /** Реакция та же, что в прошлой Атаке: −N % Атаки. */
+  repeatAtk?: number;
+  /** Прибавка к пределу рун в фазе (отрицательная). */
+  maxRunes?: number;
+  /** Руны срабатывают справа налево. */
+  reverse?: boolean;
+  /** Какой артефакт молчит: случайный каждый ход или самый левый. */
+  mute?: 'turn' | 'left';
+  /** Множитель лечения героя. */
+  healMult?: number;
+  /** HP героя ниже доли below: удары сильнее на pct %. */
+  lowHp?: { below: number; pct: number };
+  /** Золото за ход, в который удар прошёл мимо Щита. */
+  pickpocket?: number;
+  /** Каждый ход забирает gold; нечем платить — удары сильнее на pct %. */
+  tribute?: { gold: number; pct: number };
+  /** % макс. HP врага за каждую неистраченную энергию фазы. */
+  energyHeal?: number;
+  /** % урона Атаки прибавится к следующему удару врага. */
+  mirror?: number;
 }
 
 /** Сменный резист (enemies.json → resist): руны этой стихии дают powerMult Силы, реакцию дают как обычно. */
@@ -252,12 +289,16 @@ export interface EnemyDef {
   phases?: EnemyPhase[];
   /** v0.8: цикл сменного резиста. */
   resists?: ElementId[];
+  /** Лич: на бой выпадает roll[0]–roll[1] пассивок из pool, по одной на фазу. */
+  traitPool?: { pool: string[]; roll: [number, number] };
+  /** Элитный враг: собран GameState.enemyOf из обычного. */
+  elite?: boolean;
 }
 
 // ---------------------------------------------------------------- маршрут и события
 
 export type RouteNodeBase =
-  | { type: 'enemy'; id: string }
+  | { type: 'enemy'; id: string; elite?: boolean }
   | { type: 'event'; id: string }
   | { type: 'campfire' };
 

@@ -1,6 +1,6 @@
 import { ENEMY_PACING, RESIST, STR, statusById, traitById } from './data';
 import { fmt, pluralRu } from './format';
-import type { ElementId, EnemyAction, EnemyActions, EnemyActionType, EnemyDef, RageDef } from './types';
+import type { ElementId, EnemyAction, EnemyActions, EnemyActionType, EnemyDef, RageDef, TraitRule } from './types';
 
 /**
  * ИИ врага: намерения, Щит, ярость, фазы босса и статусы на враге (v0.4). Чистая логика без Phaser.
@@ -34,6 +34,8 @@ export interface PhaseEvent {
   events: EnemyEvent[];
   /** Статусы, снятые новыми чертами фазы (Горение у Огнеупорного, Промокание у Сухого). */
   removed: string[];
+  /** Пассивки, которые открылись с этой фазой (Лич). */
+  traits: string[];
 }
 
 export interface IntentView {
@@ -57,6 +59,25 @@ export const hitsOf = (a: EnemyAction): number => (a.type === 'multi' ? Math.max
 
 const BURN = statusById('burn');
 
+/** Правила действующих пассивок; у каждого — имя пассивки, чтобы показать, кто виноват. */
+export type FoeRules = { [K in keyof TraitRule]?: { v: NonNullable<TraitRule[K]>; name: string } };
+
+const rulesCache = new Map<string, FoeRules>();
+/** Правила набора пассивок (набор меняется только со сменой фазы — считаем один раз). */
+export function foeRules(traits: readonly string[]): FoeRules {
+  const key = traits.join();
+  let r = rulesCache.get(key);
+  if (!r) {
+    r = {};
+    for (const id of traits) {
+      const t = traitById(id)!;
+      for (const [k, v] of Object.entries(t.rule ?? {})) (r as Record<string, unknown>)[k] = { v, name: t.name };
+    }
+    rulesCache.set(key, r);
+  }
+  return r;
+}
+
 export class EnemyState {
   readonly def: EnemyDef;
   /** Слои Горения: урон за ход и сколько ходов осталось. */
@@ -75,6 +96,12 @@ export class EnemyState {
   turn = 0;
   /** Индекс активной фазы (только у боссов с phases). */
   phase = 0;
+  /** Пассивки, выпавшие на этот бой: каждая фаза открывает следующую. */
+  rolled: string[] = [];
+  /** На сколько % сильнее удары из-за пассивки (Падальщик, Дань мертвым); считает Battle. */
+  boost = 0;
+  /** Урон, который вернётся со следующим атакующим действием (Костяное зеркало). */
+  grudge = 0;
   /** На сколько % слабее текущее действие (Откупная монета). */
   cut = 0;
   /** Статусы на враге: burn (сумма слоёв burns), weak (%), vuln. */
@@ -93,6 +120,12 @@ export class EnemyState {
     this.hp = def.hp;
     this.rnd = rnd;
     this.rageDef = def.rage ?? ENEMY_PACING.default;
+    if (def.traitPool) {
+      const { pool, roll: [lo, hi] } = def.traitPool;
+      const left = [...pool];
+      const n = lo + Math.floor(rnd() * (hi - lo + 1));
+      while (this.rolled.length < n && left.length) this.rolled.push(left.splice(Math.floor(rnd() * left.length), 1)[0]);
+    }
     this.pickNext();
   }
 
@@ -117,7 +150,11 @@ export class EnemyState {
   /** Черты врага: у фазы босса со своими traits — они, иначе черты врага. */
   get traits(): string[] {
     const p = this.def.phases?.[this.phase];
-    return (p?.traits ?? this.def.traits ?? []).filter((t) => !!traitById(t));
+    return [...(p?.traits ?? this.def.traits ?? []), ...this.rolled.slice(0, this.phase + 1)].filter((t) => !!traitById(t));
+  }
+
+  get rules(): FoeRules {
+    return foeRules(this.traits);
   }
 
   /** Иммунитет к статусу по чертам (Огнеупорный → burn). */
@@ -232,12 +269,12 @@ export class EnemyState {
   /** Урон одного удара без статусов (value + buff + ярость). */
   rawPerHit(a: EnemyAction = this.intent, rage = this.projectedRage): number {
     if (!isDamaging(a)) return 0;
-    return (a.value ?? 0) + this.buff + rage;
+    return (a.value ?? 0) + this.buff + rage + Math.floor(this.grudge / Math.max(1, hitsOf(a)));
   }
 
   /** Урон одного удара со Слабостью (до Щита героя). weak — подменить Слабость (превью). */
-  perHit(a: EnemyAction = this.intent, rage = this.projectedRage, weak = this.st('weak'), poison = this.st('poison'), cut = this.cut): number {
-    return Math.floor(this.rawPerHit(a, rage) * EnemyState.weakMult(weak) * EnemyState.weakMult(poison) * EnemyState.weakMult(cut) + 1e-6);
+  perHit(a: EnemyAction = this.intent, rage = this.projectedRage, weak = this.st('weak'), poison = this.st('poison'), cut = this.cut, boost = this.boost): number {
+    return Math.floor(this.rawPerHit(a, rage) * (1 + boost / 100) * EnemyState.weakMult(weak) * EnemyState.weakMult(poison) * EnemyState.weakMult(cut) + 1e-6);
   }
 
   /** Величина block/buff/heal. */
@@ -318,7 +355,7 @@ export class EnemyState {
 
   /** Шаг 4.5: ударивший враг стряхивает Слабость (промах и Щит/лечение её не тратят). */
   endAct(struck: boolean): void {
-    if (struck) this.setSt('weak', 0);
+    if (struck) { this.setSt('weak', 0); this.grudge = 0; }
     this.cut = 0;
   }
 
@@ -373,6 +410,7 @@ export class EnemyState {
       const on = phases[i].onEnter;
       if (on) events.push(...this.applyInstant(on));
     }
+    const before = this.traits;
     this.phase = target;
     this.cursor = 0;
     this.intentIndex = -1;
@@ -381,7 +419,7 @@ export class EnemyState {
       if (this.isImmune(id)) { this.setSt(id, 0); removed.push(id); }
     }
     const p = phases[target];
-    return { index: target, title: p.title, onEnter: p.onEnter, events, removed };
+    return { index: target, title: p.title, onEnter: p.onEnter, events, removed, traits: this.traits.filter((t) => !before.includes(t)) };
   }
 
   private pickNext(): void {

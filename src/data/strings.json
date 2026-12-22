@@ -434,7 +434,7 @@
     "reforgeFree": "бесплатно",
     "selectHintV2": "Выбери руны (1-4)",
     "noEnergy": "Не хватает энергии",
-    "maxRunes": "Не больше 4 рун",
+    "maxRunes": "Не больше {n} рун",
     "reactionLevel": "ур.{n}",
     "blocked": "Заблокировано",
     "lethal": "Добьет!",
@@ -483,7 +483,7 @@
     "reactionsPage": "{n}/{m}",
     "reactionsClose": "Закрыть",
     "statusesTitle": "Статусы",
-    "traitLabel": "Черта",
+    "traitLabel": "Пассивка",
     "noStatuses": "Статусов нет",
     "enemyStateTitle": "Состояние врага",
     "heroStateTitle": "Состояние героя",
@@ -717,5 +717,14 @@
   "look": {
     "runes": "Мои руны",
     "artifacts": "Артефакты"
+  },
+  "foe": {
+    "cut": "{name}: -{v} %",
+    "feeds": "Лишняя энергия вылечит врага: +{v} HP",
+    "muted": "Молчит",
+    "elite": "Элита",
+    "eliteReward": "Больше золота и редкий пак артефактов",
+    "newTrait": "Новая пассивка",
+    "remembers": "Сейчас помнит: {el}"
   }
 }

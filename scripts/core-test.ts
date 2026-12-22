@@ -7,7 +7,7 @@
  */
 import { Battle, BattleRng, type BEvent, type HeroLike } from '../src/core/battle';
 import { battleEndGold } from '../src/core/spells';
-import { ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, reactionById } from '../src/core/data';
+import { ELITE, ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, traitById } from '../src/core/data';
 import { masteryCardInfo } from '../src/core/economy';
 import { createDeck, deckRows } from '../src/core/deck';
 import { GameState, game } from '../src/core/GameState';
@@ -216,7 +216,8 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
   b.silenced = true;
   sc = play(b, 'fwae').score!;
   ok(sc.reaction.id === 'lone' && sc.fx.length === 0, 'Немота');
-  // черты
+  // черты-ослабления: в 0.11 ни у кого из врагов их нет, движок умеет
+  TRAITS.push({ id: 'fading', name: '', tier: 1, immune: [], statusMult: { burn: 0.5 }, desc: '' }, { id: 'feral', name: '', tier: 1, immune: [], statusMult: { weak: 0.5 }, desc: '' }, { id: 'slimy', name: '', tier: 1, immune: [], healClears: 'burn', desc: '' });
   b = battle('atk', [], { enemy: { traits: ['fading'] } });
   sc = play(b, 'fe').score!;
   eq(b.enemy.st('burn'), Math.floor(pct(sc.total, val('magma', 'atk')) / 2), 'Зыбкий: Горение вдвое слабее');
@@ -227,6 +228,45 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
   play(b, 'fe');
   b.skip(); b.finishTurn();
   eq(b.enemy.st('burn'), 0, 'Слизистый: лечение тушит');
+}
+// пассивки врагов (v0.11)
+{
+  const T = (id: string, more: Partial<EnemyDef> = {}) => ({ enemy: { traits: [id], ...more } });
+  const contribs = (b: Battle, s: string) => play(b, s).score!.runes.map((x) => x.contrib).join();
+  eq(contribs(battle('atk', [], T('sticky')), 'fff'), '2,4,4', 'Липкий: первая руна');
+  eq(contribs(battle('def', [], T('sticky')), 'eee'), '4,4,4', 'Липкий: только в Атаке');
+  { const h = [rune('fire', 4), rune('fire', 8), rune('air', 6)]; const b = battle('atk', h, T('wither')); eq(b.commit(h.map((c) => c.uid)).score!.runes.map((x) => x.contrib).join(), '4,4,6', 'Иссушение: сильнейшая'); }
+  { const b = battle('atk', [], T('reverse')); const s = play(b, 'fwe').score!; ok(s.reaction.id === 'spring' && s.runes[0].card.element === 'earth', 'Обратный ход: справа налево'); }
+  { const a = play(battle('atk', [], T('hide')), 'ff').score!, c = play(battle('atk', [], T('hide')), 'fff').score!; ok(a.total === Math.floor(play(battle('atk', []), 'ff').score!.total / 2) && c.total === play(battle('atk', []), 'fff').score!.total, 'Толстая шкура'); }
+  { const a = play(battle('def', [], T('bolt')), 'ee').score!; ok(a.total === Math.floor(play(battle('def', []), 'ee').score!.total / 2) && play(battle('atk', [], T('bolt')), 'ff').score!.total === play(battle('atk', []), 'ff').score!.total, 'Бронебойный болт: только Щит'); }
+  { const b = battle('atk', [], T('wary')); b.hero.hp = b.hero.maxHp = 1e6; const one = play(b, 'fw').score!.total; b.skip(); b.finishTurn(); const two = play(b, 'fw').score!.total; b.skip(); b.finishTurn(); b.skip(); b.skip(); b.finishTurn(); eq(two, Math.floor(one * 0.7), 'Чутье: повтор слабее'); eq(play(b, 'fw').score!.total, one, 'Чутье: пропуск Атаки забывает реакцию'); }
+  { const b = battle('atk', [], T('echo')); eq(contribs(b, 'fw'), '4,2', 'Память: первый ход чист'); b.phase = 'atk'; eq(contribs(b, 'fa'), '2,4', 'Память: Огонь вполовину'); }
+  { const b = battle('atk', runes('ffff'), T('net')); eq(b.maxRunes, PHASES.maxRunes - 1, 'Сеть'); ok(b.commit(b.hand.map((c) => c.uid)).score === null, 'Сеть: 4 руны нельзя'); }
+  { const b = battle('atk', [], { ...T('evilEye'), spells: ['whetstone', 'slowStep'], rnd: () => 0.1 }); b.hero.hp = b.hero.maxHp = 1e6; b.start(); const m1 = b.mutedSlot; b.skip(); b.skip(); b.finishTurn(); ok(m1 >= 0 && b.mutedSlot === 1 - m1, 'Дурной глаз: молчит то один, то другой'); }
+  { const b = battle('atk', [], { ...T('seal'), spells: ['whetstone', 'slowStep'] }); const s = play(b, 'ff').score!; ok(b.mutedSlot === 0 && !s.steps.some((x) => x.kind === 'spell' && x.spell.id === 'whetstone'), 'Печать: левый молчит'); b.hero.spells.reverse(); b.refreshRules(); b.phase = 'atk'; ok(play(b, 'ff').score!.steps.some((x) => x.kind === 'spell' && x.spell.id === 'whetstone'), 'Печать: переставил - говорит'); }
+  { const b = battle('def', runes('ew'), { ...T('cold'), hp: 10 }); const pv = b.preview(b.hand.map((c) => c.uid))!; b.commit(b.hand.map((c) => c.uid)); ok(b.hero.hp === 10 + Math.floor(val('spring', 'def') / 2) && pv.heal === b.hero.hp - 10, 'Могильный холод'); }
+  { const b = battle('atk', [], { ...T('scavenger'), hp: 50 }); eq(b.projectIncoming(0), 100, 'Падальщик: ровно половина'); b.hero.hp = 49; b.skip(); b.skip(); eq(b.enemy.boost, 0, 'пересчет в начале хода'); const w = b.hero.hp; b.finishTurn(); ok(w - b.hero.hp === 49, 'Падальщик добивает'); }
+  { const b = battle('def', runes('ew'), { ...T('scavenger'), hp: 48 }); const pv = b.preview(b.hand.map((c) => c.uid))!; b.commit(b.hand.map((c) => c.uid)); eq(b.projectIncoming(), pv.willTake, 'Падальщик: превью видит лечение'); }
+  for (const [gold, hit, left] of [[5, 100, 2], [2, 120, 2]] as const) { const b = battle('def', [], T('tribute')); b.hero.hp = b.hero.maxHp = 1000; b.hero.gold = gold; b.skip(); b.finishTurn(); ok(1000 - b.hero.hp === hit && b.hero.gold === left, `Дань: ${gold} -> ${b.hero.gold}, удар ${1000 - b.hero.hp}`); }
+  { const b = battle('def', [], T('pickpocket')); b.hero.hp = b.hero.maxHp = 1000; b.hero.gold = 4; b.skip(); b.finishTurn(); eq(b.hero.gold, 3, 'Ловкие пальцы'); b.heroShield = 500; b.enemy.boost = 0; b.phase = 'enemy'; b.finishTurn(); eq(b.hero.gold, 3, 'за Щитом золото цело'); }
+  { const b = battle('atk', [], T('tithe')); b.enemy.hp = 50000; b.energy = 4; b.skip(); eq(b.enemy.hp, 54000, 'Десятина: 4 лишних энергии'); }
+  { const b = battle('atk', [], T('mirror')); const s = play(b, 'ffff').score!; const back = Math.floor((s.total * 4) / 100); eq(b.projectIncoming(0), 100 + back, 'Зеркало'); b.hero.hp = b.hero.maxHp = 1000; b.skip(); b.finishTurn(); eq(b.enemy.grudge, 0, 'Зеркало: один раз'); }
+  // Лич: 2-3 разные, по одной на фазу
+  const lich = ENEMIES.find((e) => e.boss)!;
+  const seen = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    const b = new Battle(battle('atk', []).hero, lich, new BattleRng(i));
+    const n = b.enemy.rolled.length;
+    ok(n >= 2 && n <= 3 && new Set(b.enemy.rolled).size === n && b.enemy.traits.length === 1, 'Лич: пассивки боя');
+    b.enemy.rolled.forEach((t) => seen.add(t));
+    b.start(); b.hero.hp = b.hero.maxHp = 1e6; b.enemy.hp = Math.floor(b.enemy.maxHp / 2);
+    b.skip(); b.skip(); const ev = b.finishTurn(); const ph = ev.find((e) => e.k === 'phaseChange');
+    if (ph?.k === 'phaseChange') ok(ph.ev.traits.length === 1 && b.enemy.traits.length === 2, 'Лич: вторая открылась');
+  }
+  eq(seen.size, lich.traitPool!.pool.length, 'Лич: выпадают все семь');
+  for (const e of ENEMIES) { ok(e.boss || e.traits!.length === 1, `${e.id}: одна пассивка`); for (const t of [...(e.traits ?? []), ...(e.traitPool?.pool ?? [])]) ok(!!traitById(t), `нет пассивки ${t}`); }
+  // Элита: две разные пассивки, крепче; развилка и бой видят одно и то же; за победу - пак
+  { const g = new GameState(); g.node = 7; const n = { type: 'enemy', id: 'robber', elite: true } as const; const a = g.enemyOf(n); ok(a.traits!.length === 2 && a.traits![0] !== a.traits![1] && a.hp > 7300 * 1.1 && JSON.stringify(a) === JSON.stringify(g.enemyOf(n)), 'элита'); ok(ELITE.extra.every((t) => !!traitById(t)), 'пассивки элиты'); }
 }
 // уровни мастерства: эффект и база не убывают, карточка показывает «было → стало»
 for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
@@ -392,6 +432,7 @@ for (let i = 0; i < 6000; i++) {
   const hand = Array.from({ length: n }, () => rune(ELS[Math.floor(rnd() * 4)], 1 + Math.floor(rnd() * 10)));
   const spells = Array.from({ length: Math.floor(rnd() * 6) }, () => SPELLS[Math.floor(rnd() * SPELLS.length)].id).filter((x, j, a) => a.indexOf(x) === j);
   const b = battle(i % 2 ? 'def' : 'atk', hand, { spells, enemy: ENEMIES[i % ENEMIES.length], rnd, mastery: { steam: 1 + (i % 5), magma: 1 + (i % 4) }, hp: 90 });
+  hand.splice(b.maxRunes); // Сеть
   const uids = hand.map((c) => c.uid);
   const pv = b.preview(uids)!;
   const hp = b.enemy.hp;

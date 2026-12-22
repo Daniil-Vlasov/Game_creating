@@ -60,6 +60,8 @@ export type BEvent =
   | { k: 'stealFailed' }
   | { k: 'silence' }
   | { k: 'drain'; energy: number }
+  /** Артефакт молчит (Дурной глаз, Печать молчания); slot −1 — снова говорит. */
+  | { k: 'mute'; slot: number }
   | { k: 'phaseChange'; ev: PhaseEvent }
   | { k: 'gold'; amount: number }
   | { k: 'resist'; element: ElementId | null; prev: ElementId | null }
@@ -166,6 +168,10 @@ export class Battle {
   streak = 0;
   /** Герой терял HP после прошлой Атаки. */
   hurt = false;
+  /** Прошлая Атака: реакция и стихия первой руны (пассивки, которые её помнят). */
+  lastAtk: { reaction: string | null; element: ElementId | null } = { reaction: null, element: null };
+  /** Артефакт, который сейчас молчит из-за пассивки врага. */
+  mutedId: string | null = null;
   /** Сыграно Атак за бой. */
   attacks = 0;
   /** Вылечено HP за бой. */
@@ -201,6 +207,8 @@ export class Battle {
   /** Реакция → порядковый номер последнего розыгрыша (при равенстве Практика берёт сыгранный последним). */
   readonly trackLast = new Map<string, number>();
   private playSeq = 0;
+  /** Идёт действие врага: сила его ударов уже решена. */
+  private acting = false;
   /** Проклятые руны: uid → последний ход проклятия. */
   private readonly curses = new Map<number, number>();
   private readonly turnCount = new Map<string, number>();
@@ -216,6 +224,8 @@ export class Battle {
     this.enemy = new EnemyState(def, rnd);
     this.deck = new BattleDeck(hero.deck, rnd);
     this.rules = buildRules(hero.spells);
+    this.refreshRules();
+    this.syncBoost();
   }
 
   // ---------------------------------------------------------------- сохранение
@@ -246,6 +256,7 @@ export class Battle {
     b.hand = cards(s.hand);
     b.deck.restore(cards(s.pile), cards(s.discard));
     b.enemy.load(s.enemy);
+    b.refreshRules();
     b.rng!.state = s.rng ?? b.rng!.state;
     return b;
   }
@@ -253,7 +264,13 @@ export class Battle {
   // ---------------------------------------------------------------- геттеры
 
   get spells(): SpellDef[] {
-    return this.hero.spells;
+    const id = this.mutedId;
+    return id === null ? this.hero.spells : this.hero.spells.map((s) => (s.id === id ? { ...s, effect: [] } : s));
+  }
+
+  /** Слот артефакта, который молчит (−1 — все говорят). */
+  get mutedSlot(): number {
+    return this.mutedId === null ? -1 : this.hero.spells.findIndex((s) => s.id === this.mutedId);
   }
 
   get actEnergy(): number {
@@ -266,7 +283,7 @@ export class Battle {
 
   /** Предел рун в фазе (4 + maxRunes). */
   get maxRunes(): number {
-    return maxRunesOf(this.rules);
+    return Math.max(2, maxRunesOf(this.rules) + (this.enemy.rules.maxRunes?.v ?? 0));
   }
 
   get over(): boolean {
@@ -275,7 +292,36 @@ export class Battle {
 
   /** Перестановка/продажа заклинаний пересобирает пассивные правила. */
   refreshRules(): void {
-    this.rules = buildRules(this.hero.spells);
+    const mute = this.enemy.rules.mute?.v;
+    if (mute === 'left') this.mutedId = this.hero.spells[0]?.id ?? null;
+    else if (!mute) this.mutedId = null;
+    this.rules = buildRules(this.spells);
+  }
+
+  /** Дурной глаз: в начале хода замолкает другой артефакт; единственный молчит через ход. */
+  private shiftMute(ev: BEvent[]): void {
+    const was = this.mutedId;
+    if (this.enemy.rules.mute?.v === 'turn') {
+      const pool = this.hero.spells.filter((s) => s.id !== was);
+      this.mutedId = pool.length ? pool[Math.floor(this.rnd() * pool.length)].id : null;
+    }
+    this.refreshRules();
+    if (this.mutedId !== was) ev.push({ k: 'mute', slot: this.mutedSlot });
+  }
+
+  /** Порядок розыгрыша: Обратный ход пускает руны справа налево. */
+  private order(cards: Card[]): Card[] {
+    return this.enemy.rules.reverse ? [...cards].reverse() : cards;
+  }
+
+  /** На сколько % сильнее удары врага при таких HP и золоте героя. */
+  private boostAt(hp: number, gold: number): number {
+    const { lowHp, tribute } = this.enemy.rules;
+    return (lowHp && hp < this.hero.maxHp * lowHp.v.below ? lowHp.v.pct : 0) + (tribute && gold < tribute.v.gold ? tribute.v.pct : 0);
+  }
+
+  private syncBoost(): void {
+    if (!this.acting) this.enemy.boost = this.boostAt(this.hero.hp, this.hero.gold);
   }
 
   isCursed(uid: number): boolean {
@@ -335,6 +381,8 @@ export class Battle {
     this.reforgedThisTurn = false;
     this.turnCount.clear();
     this.phase = 'atk';
+    this.shiftMute(ev);
+    this.syncBoost();
     ev.push({ k: 'turnStart', turn: this.turn, energy: this.energy });
     this.fire('onTurnStart', ev, { cond: { enemy: this.enemy.status } });
     this.checkEnd(ev);
@@ -390,6 +438,8 @@ export class Battle {
       healed: this.healed,
       gold: this.hero.gold,
       memory: this.hero.memory ?? {},
+      foe: this.enemy.rules,
+      lastAtk: this.lastAtk,
       turn: this.turn,
       enemyHpRatio: this.enemy.hp / this.enemy.maxHp,
     };
@@ -421,7 +471,7 @@ export class Battle {
   preview(uids: number[]): Preview | null {
     if (this.phase !== 'atk' && this.phase !== 'def') return null;
     const phase = this.phase;
-    const played = uids.map((u) => this.hand.find((c) => c.uid === u)).filter((c): c is Card => !!c);
+    const played = this.order(uids.map((u) => this.hand.find((c) => c.uid === u)).filter((c): c is Card => !!c));
     if (played.length === 0) return null;
     const cost = this.cost(played);
     const energyLeft = this.energy - cost;
@@ -451,12 +501,13 @@ export class Battle {
         for (const a of ref.rule.do) {
           if (a.type === 'applyStatus' && !a.from && (a.status === 'weak' || a.status === 'poison')) put(a.status, a.amount ?? 0);
           if (a.type === 'applyStatus' && a.status === 'burn' && a.from === 'result') put('burn', this.fromAmount(a, score.total, score.elem.elems));
-          if (a.type === 'heal') { const h = perValue(a, { elems: score.elem.elems }); if (h > 0) extra += h + (this.rules.healBonus?.value ?? 0); }
+          if (a.type === 'heal') { const h = perValue(a, { elems: score.elem.elems }); if (h > 0) extra += this.healOf(h); }
         }
       }
       const over = Math.max(0, sum('heal') + extra - (this.hero.maxHp - this.hero.hp));
       const cup = Math.floor(over * (this.rules.overheal?.ratio ?? 0));
-      willTake = this.projectIncoming(this.heroShield + score.total + cup, snap.weak ?? 0, snap.poison ?? 0, snap);
+      willTake = this.projectIncoming(this.heroShield + score.total + cup, snap.weak ?? 0, snap.poison ?? 0, snap,
+        this.boostAt(Math.min(this.hero.maxHp, this.hero.hp - hpLoss + sum('heal') + extra), this.hero.gold));
     }
     const heal = Math.min(sum('heal', 'leech'), this.hero.maxHp - this.hero.hp);
     return {
@@ -466,10 +517,10 @@ export class Battle {
   }
 
   /** Сколько HP заберёт текущее намерение врага при заданной обороне (без промаха и без смерти врага от Шипов). */
-  projectIncoming(shield = this.heroShield, weak = this.enemy.st('weak'), poison = this.enemy.st('poison'), status = this.enemy.status): number {
+  projectIncoming(shield = this.heroShield, weak = this.enemy.st('weak'), poison = this.enemy.st('poison'), status = this.enemy.status, boost = this.enemy.boost): number {
     const a = this.enemy.intent;
     if (!isDamaging(a)) return 0;
-    const d = this.enemy.perHit(a, this.enemy.projectedRage, weak, poison, this.strikeCut(a, status));
+    const d = this.enemy.perHit(a, this.enemy.projectedRage, weak, poison, this.strikeCut(a, status), boost);
     let taken = 0;
     for (let i = 0; i < hitsOf(a); i++) {
       const b = Math.min(shield, d);
@@ -498,7 +549,10 @@ export class Battle {
   /** Что сделает реакция — теми же числами, что применит commit; неудача (иммунитет) — красным. */
   private previewNotes(score: PhaseScore): PreviewNote[] {
     this.markIdle(score);
-    return score.fx.map((f) => {
+    const left = this.energy - this.cost(score.runes.map((r) => r.card));
+    const fed = this.leftoverHeal(left);
+    const warn: PreviewNote[] = fed > 0 ? [{ text: fmt(STR.foe.feeds, { v: fed }), bad: true }] : [];
+    return [...warn, ...score.fx.map((f) => {
       if (f.idle) return { text: STR.v2.foeIdle, bad: true };
       const burn = f.type === 'burn' || f.type === 'burnGuard';
       const r = burn ? this.statusNext(this.enemy.status, 'burn', f.n) : null;
@@ -508,7 +562,7 @@ export class Battle {
       }
       const fx = r ? { ...f, n: r.next - this.enemy.st('burn') } : f.type === 'weaken' ? { ...f, value: this.enemy.scaleStatus('weak', f.value) } : f;
       return { text: fxText(fx, score.phase, this.rules.burnTurns), bad: false };
-    });
+    })];
   }
 
   // ---------------------------------------------------------------- розыгрыш фазы
@@ -518,7 +572,7 @@ export class Battle {
     const ev: BEvent[] = [];
     if (this.phase !== 'atk' && this.phase !== 'def') return { score: null, events: ev };
     const phase = this.phase;
-    const played = uids.map((u) => this.hand.find((c) => c.uid === u)).filter((c): c is Card => !!c);
+    const played = this.order(uids.map((u) => this.hand.find((c) => c.uid === u)).filter((c): c is Card => !!c));
     const cost = this.cost(played);
     if (played.length < PHASES.minRunes || played.length > this.maxRunes || cost > this.energy) return { score: null, events: ev };
 
@@ -548,6 +602,9 @@ export class Battle {
       this.lastAttack = score.total;
       if (this.enemy.isDead) this.overkill = Math.max(0, score.total - r.absorbed - hpBefore);
       ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, hp: this.enemy.hp });
+      const back = this.enemy.rules.mirror;
+      if (back) this.enemy.grudge = Math.floor((r.damage * back.v) / 100);
+      this.lastAtk = { reaction: score.reaction.kind === 'none' ? null : score.reaction.id, element: played[0].element };
       if (vuln > 0 && score.total > 0) this.enemy.setSt('vuln', vuln - 1);
     } else {
       this.heroShield += score.total;
@@ -619,7 +676,7 @@ export class Battle {
         break;
       case 'leech':
       case 'heal':
-        this.healHero(f.n, ev, 0);
+        this.healHero(f.n, ev);
         break;
       // total, power, double — уже в итоге фазы
     }
@@ -651,6 +708,11 @@ export class Battle {
 
   /** Переход после фазы: у Защиты свой запас энергии (9 + 9 за ход); energyCarry добавляет остаток Атаки. */
   private nextPhase(phase: Phase, ev: BEvent[]): void {
+    const fed = Math.min(this.leftoverHeal(this.energy), this.enemy.maxHp - this.enemy.hp);
+    if (fed > 0) {
+      this.enemy.hp += fed;
+      ev.push({ k: 'enemy', ev: { kind: 'heal', amount: fed, hp: this.enemy.hp } });
+    }
     if (phase === 'atk') {
       const left = this.rules.energyCarry ? Math.max(0, this.energy) : 0;
       this.phase = 'def';
@@ -661,11 +723,18 @@ export class Battle {
     }
   }
 
+  /** Душевная десятина: сколько HP даст врагу неистраченная энергия фазы. */
+  private leftoverHeal(energy: number): number {
+    const t = this.enemy.rules.energyHeal;
+    return t ? Math.floor((this.enemy.maxHp * t.v * Math.max(0, energy)) / 100) : 0;
+  }
+
   /** Пропустить фазу: ничего не тратится, onPhaseEnd с runes = 0. */
   skip(): BEvent[] {
     const ev: BEvent[] = [];
     if (this.phase !== 'atk' && this.phase !== 'def') return ev;
     const phase = this.phase;
+    if (phase === 'atk') this.lastAtk = { reaction: null, element: null };
     this.lastReaction = null;
     this.lastElems = [];
     this.streak = 0;
@@ -730,11 +799,15 @@ export class Battle {
     return Math.floor(base * (a.ratio ?? 0) * (a.per ? perCount(a.per, { elems }) : 1) + 1e-6);
   }
 
-  /** Лечение; bonus — прибавка Росы (у реакций она уже в числе эффекта). */
-  private healHero(n: number, ev: BEvent[], bonus = this.rules.healBonus?.value ?? 0): void {
+  /** Лечение артефактом: с Росой и пассивкой врага. У реакций они уже в числе эффекта. */
+  private healOf(n: number): number {
+    return Math.floor((n + (this.rules.healBonus?.value ?? 0)) * (this.enemy.rules.healMult?.v ?? 1));
+  }
+
+  private healHero(n: number, ev: BEvent[]): void {
     if (n <= 0) return;
-    n += bonus;
     const d = this.hero.heal(n);
+    this.syncBoost();
     this.healed += Math.max(0, d);
     if (d !== 0) ev.push({ k: 'heroHp', delta: d });
     const { healStrike, overheal } = this.rules;
@@ -754,6 +827,7 @@ export class Battle {
   private loseHp(n: number, ev: BEvent[]): void {
     if (n <= 0) return;
     const d = this.hero.heal(-n);
+    this.syncBoost();
     this.damageTaken += -d;
     if (d < 0) this.hurt = true;
     ev.push({ k: 'heroHp', delta: d });
@@ -799,6 +873,13 @@ export class Battle {
   }
 
   private enemyAct(ev: BEvent[]): void {
+    this.syncBoost();
+    this.acting = true;
+    this.enemyDeed(ev);
+    this.acting = false;
+  }
+
+  private enemyDeed(ev: BEvent[]): void {
     const en = this.enemy;
     for (const e of en.beginAct()) ev.push({ k: 'enemy', ev: e });
     const a: EnemyAction = en.intent;
@@ -832,6 +913,8 @@ export class Battle {
         if (en.isDead || this.hero.hp <= 0) return;
       }
       if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
+      const pick = takenTotal > 0 ? Math.min(Math.max(0, this.hero.gold), en.rules.pickpocket?.v ?? 0) : 0;
+      if (pick > 0) { this.hero.gold -= pick; ev.push({ k: 'steal', gold: pick }); }
       if (a.type === 'steal') {
         if (takenTotal > 0) {
           const g = Math.min(Math.max(0, this.hero.gold), a.gold ?? 0);
@@ -850,6 +933,8 @@ export class Battle {
       for (const e of en.applyInstant(a)) ev.push({ k: 'enemy', ev: e });
       en.endAct(false);
     }
+    const dues = Math.min(this.hero.gold, en.rules.tribute?.v.gold ?? 0);
+    if (dues > 0 && en.rules.tribute && this.hero.gold >= en.rules.tribute.v.gold) { this.hero.gold -= dues; ev.push({ k: 'steal', gold: dues }); }
     this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status }, heroShieldLeft: this.heroShield });
   }
 
@@ -1096,6 +1181,7 @@ export class Battle {
       case 'gold': {
         const g = a.value ?? 0;
         this.hero.gold = Math.max(0, this.hero.gold + g);
+        this.syncBoost();
         say(fmt(STR.v2.fxGold, { v: g }));
         ev.push({ k: 'gold', amount: g });
         break;
@@ -1103,8 +1189,8 @@ export class Battle {
       case 'heal': {
         const v = perValue(a, per);
         if (v <= 0) break;
-        say(fmt(STR.v2.fxHeal, { v: v + (this.rules.healBonus?.value ?? 0) }));
-        this.healHero(v, ev);
+        say(fmt(STR.v2.fxHeal, { v: this.healOf(v) }));
+        this.healHero(this.healOf(v), ev);
         break;
       }
       case 'curseHand':

@@ -1,4 +1,5 @@
 import { BURN_TURNS, MASTERY, REACTIONS, RESIST, STR, nativePhase, pairReaction, reactionById, runeByRank, statusById } from './data';
+import type { FoeRules } from './enemyAI';
 import { fmt } from './format';
 import { type BattleRules, type CondCtx, type ElemCtx, condOk, elemCtx, mulFactor, perValue, rulesFor, spellPopup } from './spells';
 import type { Card, ElementId, FxType, Phase, ReactionDef, SpellDef } from './types';
@@ -18,7 +19,7 @@ export interface Track { power: number; mult: number }
  */
 export type ScoreStep =
   | { kind: 'reaction'; reaction: ReactionDef; name: string; level: number; before: Track; track: Track }
-  | { kind: 'card'; card: Card; cursed: boolean; contrib: number; ratio: number; element: ElementId; resisted: boolean; before: Track; track: Track }
+  | { kind: 'card'; card: Card; cursed: boolean; contrib: number; ratio: number; element: ElementId; resisted: boolean; foe?: string; before: Track; track: Track }
   | { kind: 'pair'; fx: PhaseFx; before: Track; track: Track }
   | { kind: 'spell'; slot: number; spell: SpellDef; text: string; popup: string; repeat: boolean; before: Track; track: Track }
   | { kind: 'mult'; text: string; from: number; total: number };
@@ -124,6 +125,10 @@ export interface ScoreCtx {
   gold: number;
   turn: number;
   enemyHpRatio: number;
+  /** Правила пассивок врага. */
+  foe: FoeRules;
+  /** Реакция прошлой Атаки и стихия, с которой она началась. */
+  lastAtk: { reaction: string | null; element: ElementId | null };
   /** Копится весь забег: id заклинания → count. */
   memory: Record<string, number>;
 }
@@ -188,7 +193,7 @@ function phaseFx(r: ReactionDef, phase: Phase, level: number, uids: number[], ru
 }
 
 /** Итог эффекта от удара/Щита фазы. */
-function fxAmount(fx: PhaseFx, phase: Phase, total: number, healBonus = 0): number {
+function fxAmount(fx: PhaseFx, phase: Phase, total: number, healBonus = 0, healMult = 1): number {
   const part = (pct: number) => Math.floor((total * pct) / 100);
   switch (fx.type) {
     case 'burn':
@@ -200,10 +205,10 @@ function fxAmount(fx: PhaseFx, phase: Phase, total: number, healBonus = 0): numb
     case 'leech':
     {
       const n = Math.min(fx.value, part(fx.reaction[phase].ratio ?? 10));
-      return n > 0 ? n + healBonus : 0;
+      return n > 0 ? Math.floor((n + healBonus) * healMult) : 0;
     }
     case 'heal':
-      return fx.value + healBonus;
+      return Math.floor((fx.value + healBonus) * healMult);
     default:
       return fx.value;
   }
@@ -273,15 +278,27 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
 
   // Руны слева направо; пара срабатывает на второй своей руне
   const runes: RuneScore[] = [];
-  for (const c of played) {
+  const own = played.map((c) => {
     const cursed = ctx.cursed(c);
     const ratio = runeRatio(c, phase, ctx.mastery, rules.affinityAll);
     const resisted = !cursed && c.element === ctx.resist;
-    let contrib = cursed ? Math.floor(c.power * rules.cursedPowerRatio) : Math.floor(c.power * ratio);
-    if (resisted) contrib = Math.floor(contrib * RESIST.powerMult);
+    const contrib = cursed ? Math.floor(c.power * rules.cursedPowerRatio) : Math.floor(c.power * ratio);
+    return { cursed, ratio, resisted, contrib: resisted ? Math.floor(contrib * RESIST.powerMult) : contrib };
+  });
+  // Пассивки врага, которые глушат отдельные руны Атаки
+  const foe: FoeRules = phase === 'atk' ? ctx.foe : {};
+  const top = foe.topRune ? own.reduce((m, r, i) => (r.contrib > own[m].contrib ? i : m), 0) : -1;
+  for (const [i, c] of played.entries()) {
+    const { cursed, ratio, resisted } = own[i];
+    let contrib = own[i].contrib;
+    let by: string | undefined;
+    const hush = (r?: { v: number; name: string }): void => { if (r && contrib > 0) { contrib = Math.floor(contrib * r.v); by = r.name; } };
+    if (i === 0) hush(foe.firstRune);
+    if (i === top) hush(foe.topRune);
+    if (c.element === ctx.lastAtk.element) hush(foe.echoElement);
     track.power += contrib;
     runes.push({ card: c, contrib, ratio, cursed });
-    push({ kind: 'card', card: c, cursed, contrib, ratio, element: c.element, resisted });
+    push({ kind: 'card', card: c, cursed, contrib, ratio, element: c.element, resisted, foe: by });
     for (const f of pairFx) {
       if (f.uids[1] !== c.uid) continue;
       if (f.type === 'power') track.power += f.value;
@@ -364,7 +381,12 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     }
     if (ctx.nextAtk > 0) mult(ctx.nextAtk, fmt(STR.v2.multNext, { v: ctx.nextAtk }));
   }
-  for (const f of fx) f.n = fxAmount(f, phase, total, rules.healBonus?.value ?? 0);
+  // Пассивки врага, которые режут итог фазы
+  const foeCut = (name: string, pct: number): void => mult(-pct, fmt(STR.foe.cut, { name, v: pct }));
+  const thin = phase === 'atk' ? ctx.foe.thinAtk : ctx.foe.thinDef;
+  if (thin && physical <= thin.v.max) foeCut(thin.name, thin.v.pct);
+  if (foe.repeatAtk && reaction.kind !== 'none' && reaction.id === ctx.lastAtk.reaction) foeCut(foe.repeatAtk.name, foe.repeatAtk.v);
+  for (const f of fx) f.n = fxAmount(f, phase, total, rules.healBonus?.value ?? 0, ctx.foe.healMult?.v ?? 1);
 
   return {
     phase, reaction, name: reaction.name, level, levelBonus, silenced: ctx.silenced,
