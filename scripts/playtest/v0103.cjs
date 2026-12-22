@@ -46,9 +46,10 @@ const ok = (c, what) => { if (!c) { fails.push(what); console.log(`FAIL ${what}`
   const bag = await page.evaluate(() => { const o = window.__game.scene.getScene('Walk').children.list.find((c) => c.texture && c.texture.key === 'icon-bag'); return [o.x, o.y]; });
   await tap(...bag); await sleep(400); await shot('02-sumka');
 
-  // 2. карты пака: каждый джокер — описание не выходит за карту
   await start('Shop', 1, ['cinderMail', 'fullCup', 'bloodPact', 'thunderDrum', 'ambush']);
   await sleep(1800);
+  // 2. карты пака; всё, что осталось в сцене от прошлого пака, убираем сами
+  await page.evaluate(() => { window.__keep = new Set(window.__game.scene.getScene('Shop').children.list); });
   const ids = await page.evaluate(async () => (await import('/src/core/data.ts')).SPELLS.map((s) => s.id));
   const bad = [];
   for (let i = 0; i < ids.length; i += 3) {
@@ -110,6 +111,7 @@ const ok = (c, what) => { if (!c) { fails.push(what); console.log(`FAIL ${what}`
       const s = window.__game.scene.getScene('Battle');
       const uids = els.map((e) => s.b.hand.find((c) => c.element === e)).filter(Boolean).map((c) => c.uid);
       s.b.enemy.hp = Math.max(s.b.enemy.hp, 900);
+      s.b.hero.hp = Math.max(s.b.hero.hp, 80); s.b.hero.maxHp = 100;
       s.selected = new Set(uids); s.onConfirm();
     }, els);
     await sleep(400); await idle();

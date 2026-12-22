@@ -832,6 +832,11 @@ export class BattleScene extends Phaser.Scene {
     if (sc.silenced) bad.push(STR.v2.silencedNote);
     if (p.selfLethal) bad.push(fmt(STR.v2.selfLethal, { v: p.hpLoss }));
     // одна строка эффекта на реакцию (у одной руны — почему эффекта нет)
+    // под панелью место на две строки: третья легла бы на значки над рунами, поэтому короткие строки — через точку
+    while (good.length > 2) {
+      good.sort((x, y) => x.length - y.length);
+      good.push(good.splice(0, 2).join(' · '));
+    }
     this.hintText.setText(good.length ? good.join('\n') : sc.reaction.kind === 'none' && !sc.silenced ? sc.reaction[phase].live : '');
     // просвет между героем и врагом ~330 px: длинная подсказка сжимается, а не ложится на фигуры
     this.hintText.setScale(Math.min(1, 330 / Math.max(1, this.hintText.width)));
