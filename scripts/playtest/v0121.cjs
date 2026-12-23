@@ -97,6 +97,22 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     ok(await S('Battle', '!s.children.list.some((o) => o.depth >= 600 && o.depth <= 603 && o.visible && o.alpha > 0)'), 'темнота убрана, постера нет'); await shot('fonar-2-boj');
     await S('Battle', '(s.toggle ? 1 : 1)'); await S('Battle', '(s.onSkip(), 1)'); await sleep(2500); ok(await S('Battle', "s.b.phase === 'def' || s.b.over"), 'бой играется дальше');
   }
+  if (has('bard')) {
+    const lvl = (sec) => page.evaluate(async (ms) => {
+      const { Sound: S } = await import('/src/audio/SoundEngine.ts'); const a = S.ctx.createAnalyser(); a.fftSize = 32768; S.musicBus.connect(a);
+      const b = new Float32Array(32768); let q = 0, n = 0; for (let t = 0; t < ms; t += 500) { await new Promise((r) => setTimeout(r, 500)); a.getFloatTimeDomainData(b); for (const v of b) { q += v * v; n++; } } S.musicBus.disconnect(a); return Math.sqrt(q / n); }, sec * 1000);
+    const song = () => page.evaluate(async () => (await import('/src/audio/SoundEngine.ts')).Sound.songId);
+    await start('Encounter', `g.node = ${await page.evaluate(async () => (await import('/src/core/data.ts')).ROUTE_LAYERS.findIndex((l) => l.some((n) => n.id === 'bard')))}; g.choice = ${await page.evaluate(async () => (await import('/src/core/data.ts')).ROUTE_LAYERS.find((l) => l.some((n) => n.id === 'bard')).findIndex((n) => n.id === 'bard'))}; g.gold = 20;`); await sleep(2500);
+    await page.evaluate(async () => (await import('/src/audio/SoundEngine.ts')).Sound.unlock()); await sleep(1500); const theme = await lvl(4); await shot('bard-1-vybor');
+    await S('Encounter', "(s.choose('bard', 1), 1)"); await sleep(3500); await shot('bard-2-pesnya');
+    ok(!!(await song()), 'у барда звучит песня'); const sl = await lvl(6); console.log('     уровень: тема', theme.toFixed(4), 'песня', sl.toFixed(4)); ok(sl > theme * 0.5 && sl < theme * 2.2, 'громкость песни рядом с музыкой игры');
+    await press('Дальше', 1500); await scene('Walk'); ok((await song()) === null, 'после «Дальше» песня уходит');
+    await start('Title', "window.__save.profile.songs = ['koza','sapogi','kum','versty','parom','kolybel','bashnya'];"); await sleep(1500);
+    await page.evaluate(async () => { const m = await import('/src/ui/diary.ts'); m.openDiary(window.__game.scene.getScene('Title')); }); await sleep(700);
+    await press('Песни', 500); await press('Кум без шапки', 700); ok((await song()) === 'kum', 'касание включает песню'); await shot('bard-3-pesni');
+    await press('Далее', 500); await press('Пепельная башня', 500); ok((await song()) === 'bashnya', 'другая песня сменяет первую'); await shot('bard-4-grustnye');
+    await press('Закрыть', 500); ok((await song()) === null, 'дневник закрыт - песня смолкла');
+  }
   console.log(bad ? `ошибок: ${bad}` : 'всё хорошо');
   await browser.close();
   process.exit(bad ? 1 : 0);

@@ -4,6 +4,7 @@ import { PROGRESS, packById, SPELLS } from './data';
 import { bumpUid } from './deck';
 import { bump, newTally, type Counts, type Tally } from './tally';
 import { earnedRecords } from './dossier';
+import { pickSong, type SongDef, type SongMood } from './songs';
 import type { PhaseScore } from './scoring';
 import type { Card, PackCard, PackDef, PackId, SpellDef, VictoryResult } from './types';
 
@@ -92,13 +93,15 @@ export interface Profile {
   dossier: { open: string[]; seen: number };
   /** Артефакты, которые герой уже держал в руках: круг перед дорогой может их отдать. */
   arts: string[];
+  /** Песни барда, которые игрок услышал: их можно включить в дневнике. */
+  songs: string[];
 }
 
 const newProfile = (): Profile => ({
   v: FORMAT, lantern: { points: 0, charged: false }, seen: [],
   stats: { ...newTally(), runs: 0, wins: 0, quits: 0, far: 0, deaths: {}, artifactRuns: {}, artifactWins: {}, places: {}, timed: 0, fastWin: 0 }, runHistory: [],
   dossier: { open: [], seen: 0 },
-  arts: [...PROGRESS.startArts],
+  arts: [...PROGRESS.startArts], songs: [],
 });
 
 /** Дополнить старое сохранение полями, которых в нём ещё не было. */
@@ -194,6 +197,14 @@ export function openRecords(st?: GameState): number {
 }
 
 /** Есть непрочитанные записи. */
+/** Бард у моста запевает: выбрать песню и записать ее в дневник. fresh - услышана впервые. */
+export function hearSong(moods: SongMood[], rnd: () => number = Math.random): { song: SongDef; fresh: boolean } {
+  // бард встречается раз за забег: прошлые встречи - в статистике, нынешняя - плюс одна
+  const song = pickSong(profile.songs, moods, (profile.stats.places.bard ?? 0) + 1, rnd), fresh = !profile.songs.includes(song.id);
+  if (fresh) { profile.songs.push(song.id); saveProfile(); }
+  return { song, fresh };
+}
+
 export const dossierNews = (): boolean => profile.dossier.open.length > profile.dossier.seen;
 
 /** Время забега идёт, пока открыт его экран (не главный). Длинный кадр - свёрнутая игра, её не считаем. */

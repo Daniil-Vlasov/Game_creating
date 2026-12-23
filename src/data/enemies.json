@@ -421,7 +421,7 @@
       "id": "lich",
       "name": "Лич Пепельной башни",
       "traits": [],
-      "hp": 31480,
+      "hp": 25000,
       "reward": 20,
       "sprite": "lich",
       "boss": true,

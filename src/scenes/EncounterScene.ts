@@ -4,7 +4,7 @@ import { EVENT_UI, ROUTE_CFG, RULES, STR, eventById } from '../core/data';
 import { fillOutcome, rollOption, type OptionRoll } from '../core/dice';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { endRun, noteRoll, noteSeen, saveRun } from '../core/save';
+import { endRun, hearSong, noteRoll, noteSeen, saveRun } from '../core/save';
 import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { ensureMinigameTextures } from '../ui/minigameViews';
@@ -72,6 +72,8 @@ export class EncounterScene extends Phaser.Scene {
   private fx?: SparkFx;
   private blocker?: Phaser.GameObjects.Zone;
   private opened = false;
+  /** Строка «звучит песня» в окне исхода у барда. */
+  private songLine = '';
 
   constructor() {
     super('Encounter');
@@ -103,6 +105,7 @@ export class EncounterScene extends Phaser.Scene {
     this.box = new EventPanel(this, W / 2, PANEL_TOP, PANEL_W, 20);
     this.fx = new SparkFx(this, 30);
     this.opened = false;
+    this.songLine = '';
 
     if (node.type === 'event' && poker && poker.eventId === node.id) this.pokerDone(node.id, poker);
     else if (node.type === 'event') this.showEvent(node.id);
@@ -203,6 +206,12 @@ export class EncounterScene extends Phaser.Scene {
       if (game.gold < opt.cost) return;
       game.gold -= opt.cost;
       this.refreshBar();
+    }
+    if (eventId === 'bard') {
+      // послушать - дорожная или грустная, заказать свою - застольная или дорожная; звучит по кругу до «Далее»
+      const { song, fresh } = hearSong(index === 0 ? ['sad', 'road'] : ['merry', 'road']);
+      this.songLine = fmt(fresh ? STR.songs.fresh : STR.songs.plays, { name: song.name });
+      Sound.playSong(song.id);
     }
     const r = rollOption(opt, Math.random);
     if (r.roll !== undefined) noteRoll(r.roll);
@@ -555,6 +564,11 @@ export class EncounterScene extends Phaser.Scene {
       const b = this.textBlock(text, FS.body, y, ui.text);
       b.lines.forEach((l) => steps.push({ objs: [l], gap: 70 }));
       y = b.y + 14;
+    }
+    if (this.songLine && !dead) {
+      const b = this.textBlock(this.songLine, FS.body, y - 4, ui.textDim);
+      b.lines.forEach((l) => steps.push({ objs: [l], gap: 120 }));
+      y = b.y + 12;
     }
     const kinds = this.rowKinds(res, log, g);
     log.forEach((line, i) => {

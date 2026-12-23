@@ -1,3 +1,5 @@
+import { SONGS, pickSong } from '../src/core/songs';
+import { bars, compileSong, stepsPerBar } from '../src/audio/bard';
 import { giftChoices, giveArtifact, givePack } from '../src/core/gifts';
 import { SURPRISES, resolveSurprise, surpriseNodes, surpriseNow } from '../src/core/surprise';
 import * as H from '../src/core/holdem';
@@ -560,6 +562,20 @@ for (let i = 0; i < 6000; i++) {
   ok(!save.profile.lantern.charged && save.loadRun() === 'Walk', 'заряд потрачен, забег продолжается');
   { const mult = (rescued: boolean) => { const b = battle('atk', [], { spells: ['lastBreath'], hp: 1 }); b.hero.rescued = rescued; return play(b, 'ff').score!.total; }; ok(mult(true) < mult(false), '«Последний вздох» после спасения молчит'); }
   game.heal(23); ok(game.rescued, '24 HP — ещё молчит'); game.heal(1); ok(!game.rescued, 'четверть HP — снова работает');
+  // Песни барда: ноты сходятся с размером, неуслышанные идут первыми, к третьей встрече - колыбельная
+  {
+    ok(SONGS.length === 30 && new Set(SONGS.map((x) => x.id)).size === 30 && new Set(SONGS.map((x) => x.name)).size === 30 && new Set(SONGS.map((x) => x.a)).size === 30, 'песен 30, все разные');
+    for (const sg of SONGS) {
+      const n = stepsPerBar(sg.meter);
+      for (const [k, c, m] of [['a', 'ac', 4], ['end', 'ec', 2], ['b', 'bc', 4]] as const) ok(bars(sg[k]).length === m && sg[c].split(' ').length === m && bars(sg[k]).every((x) => x.length === n), `песня ${sg.id}: такты ${k}`);
+      const c = compileSong(sg);
+      ok(c.events.every((e) => Number.isFinite(e.at) && e.at >= 0 && e.at < c.length && (e.kind === 'foot' || (e.midi >= 36 && e.midi <= 90))) && c.length > 30, `песня ${sg.id}: события в круге`);
+    }
+    const heard: string[] = [];
+    for (let i = 1; i <= 30; i++) heard.push(pickSong(heard, i % 2 ? ['sad', 'road'] : ['merry', 'road'], i, () => 0.4).id);
+    ok(new Set(heard).size === 30 && heard.indexOf('kolybel') <= 2, 'за 30 встреч бард споет все песни без повторов, колыбельную - не позже третьей');
+    ok(pickSong(heard, ['sad'], 31, () => 0.9).mood === 'sad', 'когда все спето, песня по настроению');
+  }
   // Лич: фонарь поднимает в том же бою, враг и ход остаются
   game.node = game.routeLength - 1; save.profile.lantern.charged = true;
   {

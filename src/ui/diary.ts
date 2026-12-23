@@ -3,6 +3,8 @@ import { ELEMENTS, ENEMIES, REACTIONS, SPELLS, STR } from '../core/data';
 import { clock, fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
 import { profile, type RunRecord } from '../core/save';
+import { SONGS, SONG_MOODS, type SongMood } from '../core/songs';
+import { Sound } from '../audio/SoundEngine';
 import type { Counts } from '../core/tally';
 import { ELEMENT_COLOR } from '../visual/textures';
 import { ensureMinigameTextures } from './minigameViews';
@@ -153,6 +155,29 @@ export function openDiary(scene: Phaser.Scene): void {
     for (const [l, v] of [[D.rolls, num(K.rolls)], [D.avg, K.rolls ? (K.sum / K.rolls).toFixed(1).replace('.', ',') : '-'], [D.six, num(K.six)], [D.one, num(K.one)]]) y = line(add, PAGE.rx, y, l, v) + 4;
   };
 
+  /** Песни барда по настроениям; услышанную можно включить и выключить касанием. */
+  const songs = (p: number, add: Add, refresh: () => void): void => {
+    const column = (x: number, mood: SongMood): void => {
+      const top = pageHead(scene, add, x, PAGE.y, SONG_MOODS[mood]) - 2;
+      SONGS.filter((s) => s.mood === mood).forEach((s, i) => {
+        const y = top + i * 24 + 12, open = profile.songs.includes(s.id), on = Sound.songId === s.id;
+        if (on) add(scene.add.rectangle(x, y, PAGE.w, 22, 0xc9962a, 0.35).setOrigin(0, 0.5));
+        add(txt(scene, x + 14, y, open ? (on ? '■' : '►') : '·', FS.body, open ? INK.red : INK.dim));
+        add(txt(scene, x + 28, y, open ? s.name : STR.songs.locked, FS.body, open ? INK.main : INK.dim, [0, 0.5]));
+        if (!open) return;
+        const z = add(scene.add.zone(x, y, PAGE.w, 24).setOrigin(0, 0.5).setInteractive({ useHandCursor: true }));
+        let down = false;
+        z.on('pointerdown', () => { down = true; });
+        z.on('pointerout', () => { down = false; });
+        z.on('pointerup', () => { if (!down) return; if (on) Sound.stopSong(); else Sound.playSong(s.id); refresh(); });
+      });
+    };
+    if (p === 0) { column(PAGE.lx, 'merry'); column(PAGE.rx, 'road'); return; }
+    column(PAGE.lx, 'sad');
+    add(txt(scene, PAGE.rx + PAGE.w / 2, 180, fmt(STR.songs.count, { n: profile.songs.length, t: SONGS.length }), FS.body, INK.red).setWordWrapWidth(PAGE.w - 20));
+    add(txt(scene, PAGE.rx + PAGE.w / 2, 214, STR.songs.hint, FS.body, INK.dim).setWordWrapWidth(PAGE.w - 40));
+  };
+
   const runs = (p: number, add: Add): void => {
     const list = profile.runHistory.slice(p * RUNS_PER * 2, (p + 1) * RUNS_PER * 2);
     if (!list.length) { empty(add, PAGE.lx, 170, D.empty); return; }
@@ -176,6 +201,7 @@ export function openDiary(scene: Phaser.Scene): void {
     { label: D.tabs.runes, pages: () => 1, render: runes },
     { label: D.tabs.artifacts, pages: () => 1, render: artifacts },
     { label: D.tabs.games, pages: () => 1, render: games },
+    { label: D.tabs.songs, pages: () => 2, render: songs },
     { label: D.tabs.runs, pages: () => Math.max(1, Math.ceil(profile.runHistory.length / (RUNS_PER * 2))), render: runs },
-  ]);
+  ], () => Sound.stopSong());
 }

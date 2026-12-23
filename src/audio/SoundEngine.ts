@@ -16,6 +16,9 @@
  * (расстроенный дрон с LFO, колокола), баланс слоёв задаёт `darkness`.
  */
 
+import { songById } from '../core/songs';
+import { compileSong, playEvent, type Song } from './bard';
+
 const NOTE = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 const rnd = Math.random;
 const pick = <T>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
@@ -156,6 +159,7 @@ const MAX_VOICES: Record<Pool, number> = { sfx: 28, music: 36 };
 const SFX_LEVEL = 0.4;
 const MUSIC_LEVEL = 0.34;
 const MASTER_LEVEL = 0.8;
+const SONG_LEVEL = 0.45;
 
 class SoundEngineImpl {
   private ctx: AudioContext | null = null;
@@ -176,6 +180,8 @@ class SoundEngineImpl {
   private lastSweep = 0;
   private gates = new Map<string, number>();
   private wantTheme: { id: ThemeId; d: number } | null = null;
+  /** Песня барда: играет вместо темы, круг за кругом. */
+  private song: { id: string; def: Song; out: GainNode; send: GainNode; start: number; next: number } | null = null;
 
   private stats = {
     voicesCreated: 0, voicesReleased: 0, voicesStolen: 0, forcedReleases: 0,
@@ -1507,6 +1513,7 @@ class SoundEngineImpl {
     const prev = this.current();
     const d = Math.min(1, Math.max(0, darkness ?? prev?.dark ?? this.wantTheme?.d ?? 0));
     this.wantTheme = { id, d };
+    this.stopSong();
     const ctx = this.ctx;
     if (!ctx) return;
     if (prev && prev.id === id) { this.setDarkness(d); return; }
@@ -1541,8 +1548,51 @@ class SoundEngineImpl {
     this.ensureTimer();
   }
 
+  /** Песня барда по кругу, пока ее не сменит тема, другая песня или stopSong(). */
+  playSong(id: string): void {
+    this.stopMusic();
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const out = ctx.createGain(), send = ctx.createGain();
+    out.gain.value = SONG_LEVEL;
+    send.gain.value = 0.3;
+    out.connect(this.musicIn);
+    out.connect(send).connect(this.reverbIn);
+    this.song = { id, def: compileSong(songById(id)), out, send, start: ctx.currentTime + 0.7, next: 0 };
+    this.ensureTimer();
+  }
+
+  /** Какая песня звучит сейчас. */
+  get songId(): string | null {
+    return this.song?.id ?? null;
+  }
+
+  stopSong(): void {
+    const s = this.song;
+    if (!s || !this.ctx) return;
+    this.song = null;
+    this.glide(s.out.gain, 0, 0.25);
+    // взятые ноты дозвучат в затихающий узел
+    window.setTimeout(() => { s.out.disconnect(); s.send.disconnect(); }, 2500);
+  }
+
+  private advanceSong(now: number): void {
+    const s = this.song;
+    if (!s) return;
+    for (let guard = 0; guard < 200; guard++) {
+      if (s.next >= s.def.events.length) { s.next = 0; s.start += s.def.length; }
+      const e = s.def.events[s.next], t = s.start + e.at;
+      if (t > now + LOOKAHEAD) return;
+      s.next++;
+      if (t < now - 0.03 || !this.reserve('music', 1)) continue; // просроченное после фриза пропускаем
+      const v = playEvent(this.ctx!, s.out, e, Math.max(now, t));
+      this.track('music', 1, v.env, v.srcs, v.nodes, v.end);
+    }
+  }
+
   stopMusic(): void {
     this.wantTheme = null;
+    this.stopSong();
     for (const p of this.players) if (p.fadeEnd === null) this.fadeOut(p, 1.2);
   }
 
@@ -1619,8 +1669,9 @@ class SoundEngineImpl {
       if (p.fadeEnd !== null && now > p.fadeEnd) { this.killPlayer(p); continue; }
       this.advance(p, now);
     }
+    this.advanceSong(now);
     if (now - this.lastSweep > 1 || now < this.lastSweep) { this.lastSweep = now; this.sweepVoices(now); }
-    if (!this.players.length) this.stopTimer();
+    if (!this.players.length && !this.song) this.stopTimer();
   }
 
   private advance(p: Player, now: number): void {
