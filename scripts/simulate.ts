@@ -19,7 +19,7 @@
  *   --favor id         smart всегда берёт реакцию id, если она собирается (сравнение пар: доля побед при ставке на одну пару)
  *   --aggr C            вес Атаки в оценке розыгрыша (по умолчанию 0.35 HP героя за 1 урон)
  *   --report FILE       записать markdown-отчёт
- *   --joker-power N      каждый джокер с начала забега, N забегов на общих сидах: победы и пройденные бои (--part 0..3 — четверть списка)
+ *   --joker-power N      каждый джокер с начала забега, N забегов на общих сидах: победы и пройденные бои (--part 0..3 — четверть списка, --jokers a,b,- — только эти, «-» — без джокера; с --gates — от ворот)
  *   --build-power N     каждая сборка: её джокеры (3 случайных) с начала забега, N забегов (--part 0..3)
  *   --big true          крупные Атаки: доля HP врага за удар, множители и из чего сложился каждый (с --brief)
  *   --elite yes|no|smart  брать элиту всегда, никогда или при HP от 70 (по умолчанию smart)
@@ -43,7 +43,7 @@ import { Battle } from '../src/core/battle';
 import type { BEvent, Preview } from '../src/core/battle';
 import { isDamaging } from '../src/core/enemyAI';
 import GROUPS_JSON from './joker-groups.json';
-import { condOk, rulesFor } from '../src/core/spells';
+import { condOk, roadSum, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
 import { optionExpectations, rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, brawlResult, rollBrawl, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
@@ -297,6 +297,7 @@ const matesOf = (s: SpellDef, owned: SpellDef[]): SpellDef[] => owned.filter((o)
 // Проклятые берутся только как последний шанс (приоритет ниже порога покупки).
 const RARITY_PRIO: Record<string, number> = { common: 3, uncommon: 4, rare: 6, epic: 7, legendary: 8, cursed: 1 };
 const prio = (s: SpellDef, st: GameState): number => {
+  if (groupOf(s) === 'road') return 2; // не про бой: бот берет, когда лучше нечего
   const mates = matesOf(s, st.spells).length;
   return (RARITY_PRIO[s.rarity] ?? 2) + Math.min(3, mates) * 1.5;
 };
@@ -768,7 +769,7 @@ const spellPacks = (S: Stats): number => (S.buys.get('spell') ?? 0) + (S.buys.ge
 function runOnce(p: Policy, S: Stats): void {
   const packs0 = spellPacks(S);
   const st = new GameState();
-  if (FORCE_SPELL) st.spells.push(FORCE_SPELL);
+  if (!GATES && FORCE_SPELL) st.spells.push(FORCE_SPELL);
   st.spells.push(...FORCE_SPELLS);
   if (opt.gifts === 'pack' || opt.gifts === 'both') { const o = givePack(st); if (o) { if (p.name.startsWith('smart')) smartPick(st, o, S); else takeCard(st, o, 0, S); } st.offer = null; }
   if (opt.gifts === 'art' || opt.gifts === 'both') {
@@ -783,6 +784,8 @@ function runOnce(p: Policy, S: Stats): void {
     const g = GATES[rint(GATES.length)];
     Object.assign(st, structuredClone({ ...g, spells: [] }));
     st.spells = g.spells.map((id: string) => SPELLS.find((s) => s.id === id)!);
+    // сила джокера от ворот: он встает на место последнего артефакта сборки
+    if (FORCE_SPELL && !st.spells.includes(FORCE_SPELL)) { if (st.spells.length >= RULES.maxSpellSlots) st.spells.pop(); st.spells.push(FORCE_SPELL); }
     st.runTrackPlays = new Map(g.runTrackPlays); st.runSeed = rint(1e9);
     LAMP.charged = opt.lantern === 'true'; LAMP.points = 0;
     first = st.node;
@@ -842,7 +845,7 @@ function runOnce(p: Policy, S: Stats): void {
         spellsNow.forEach((id) => { S.spellAtLich.get(id)!.wins++; });
       }
       if (LAMP.on && !LAMP.charged) {
-        LAMP.points += def.boss ? PROGRESS.lantern.boss : PROGRESS.lantern.mob;
+        LAMP.points += (def.boss ? PROGRESS.lantern.boss : PROGRESS.lantern.mob) + roadSum(st.spells, 'lanternOil');
         if (LAMP.points >= PROGRESS.lantern.need) { LAMP.points = 0; LAMP.charged = true; }
       }
       const b = out.b;
@@ -893,11 +896,11 @@ function runOnce(p: Policy, S: Stats): void {
       noteSpells();
       if (st.hp <= 0) { deathAt = `${layer}:event:${ev.id}`; S.eventDeaths++; break; }
     } else {
-      if (p.campfire(st) === 'rest') st.heal(Math.round((st.maxHp * ROUTE_CFG.campfire.healPercent) / 100));
+      if (p.campfire(st) === 'rest') st.heal(st.restHp(ROUTE_CFG.campfire.healPercent));
       else {
         const ar = attackRunes(st).filter((x) => !st.atPowerCap(x));
         const c = ar.length ? ar.reduce((a, b) => (b.power < a.power ? b : a)) : st.deck[0];
-        st.temperCard(c.uid, ROUTE_CFG.campfire.upgradeAmount);
+        st.temperCard(c.uid, st.temperPower(ROUTE_CFG.campfire.upgradeAmount));
       }
     }
     if (!st.isLastNode) st.advance();
@@ -1151,7 +1154,8 @@ if (opt['build-power']) {
 /** --joker-power N: сила каждого джокера — тот же набор забегов, джокер в слоте с начала. «—» — без джокера. */
 if (opt['joker-power']) {
   const n = Number(opt['joker-power']);
-  const list = [null, ...SPELLS].filter((_, i) => opt.part === undefined || i % 4 === Number(opt.part));
+  const only = opt.jokers?.split(',');
+  const list = (only ? [...only.map((id) => SPELLS.find((s) => s.id === id) ?? null)] : [null, ...SPELLS]).filter((_, i) => opt.part === undefined || i % 4 === Number(opt.part));
   for (const sp of list) {
     FORCE_SPELL = sp;
     const S = newStats(sp?.id ?? '—');

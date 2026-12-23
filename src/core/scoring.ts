@@ -122,6 +122,11 @@ export interface ScoreCtx {
   missingHp: number;
   /** Вылечено HP за бой. */
   healed: number;
+  /** Враг в этот ход не ударит; у врага есть Щит; диковинок в запасе. */
+  foeCalm: boolean;
+  foeShield: boolean;
+  foeStrong: boolean;
+  curios: number;
   gold: number;
   turn: number;
   enemyHpRatio: number;
@@ -235,6 +240,8 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     reactions: hit.second ? [reaction.id, hit.second.reaction.id] : [reaction.id],
     runes: physical, enemy: ctx.enemy, sameReaction, heroHpRatio: ctx.heroHpRatio, ...elem,
     prevReaction: ctx.lastReaction, prevElems: ctx.prevElems, hurt: ctx.hurt, gold: ctx.gold, enemyHpRatio: ctx.enemyHpRatio,
+    heroFull: ctx.missingHp <= 0, foeCalm: ctx.foeCalm, foeShield: ctx.foeShield, foeStrong: ctx.foeStrong,
+    powers: live.map((c) => c.power), energyLeft: ctx.energyLeft, turn: ctx.turn,
   };
 
   // Уровень: мастерство + заклинания onReaction (без реакции — 1)
@@ -284,7 +291,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   const own = played.map((c) => {
     const cursed = ctx.cursed(c);
     const ratio = runeRatio(c, phase, ctx.mastery, rules.affinityAll);
-    const resisted = !cursed && c.element === ctx.resist;
+    const resisted = !cursed && c.element === ctx.resist && !rules.resistFlip;
     const contrib = cursed ? Math.floor(c.power * rules.cursedPowerRatio) : Math.floor(c.power * ratio);
     return { cursed, ratio, resisted, contrib: resisted ? Math.floor(contrib * RESIST.powerMult) : contrib };
   });
@@ -304,6 +311,11 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     track.power += contrib;
     runes.push({ card: c, contrib, ratio, cursed });
     push({ kind: 'card', card: c, cursed, contrib, ratio, element: c.element, resisted, foe: by });
+    const key = rules.resistFlip;
+    if (key && !cursed && c.element === ctx.resist && contrib > 0) {
+      track.power += contrib;
+      push({ kind: 'spell', slot: key.slot, spell: key.spell, text: fmt(STR.v2.fxPower, { v: contrib }), popup: spellPopup(key.spell), repeat: false });
+    }
     for (const f of pairFx) {
       if (f.uids[1] !== c.uid) continue;
       if (f.type === 'power') track.power += f.value;
@@ -327,7 +339,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
       runesPlayed: physical, energyLeft: ctx.energyLeft, spellsRight: Math.max(0, ctx.spells.length - 1 - ref.slot),
       enemy: ctx.enemy, cursedInHand: ctx.cursedInHand, stored: ctx.stored[ref.spell.id] ?? 0,
       elems: elem.elems, spellCount: ctx.spells.length, stacks: ctx.stacks[ref.spell.id] ?? 0,
-      handLeft: ctx.handLeft, plays: ctx.plays, seen, turn: ctx.turn, missingHp: ctx.missingHp, healed: ctx.healed, memory: ctx.memory[ref.spell.id] ?? 0,
+      handLeft: ctx.handLeft, plays: ctx.plays, seen, turn: ctx.turn, missingHp: ctx.missingHp, healed: ctx.healed, curios: ctx.curios, tempered: live.filter((c) => (c.tempered ?? 0) > 0).length, memory: ctx.memory[ref.spell.id] ?? 0,
     };
     for (const a of ref.rule.do) {
       let text = '';

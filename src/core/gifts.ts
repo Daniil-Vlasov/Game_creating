@@ -9,11 +9,11 @@ export const GIFTS = PROGRESS.gifts;
 /** Открытые артефакты, которые круг может отдать: до редких включительно, по редкости. */
 export function giftChoices(opened: readonly string[]): SpellDef[] {
   const order = GIFTS.artifact.rarities;
-  return SPELLS.filter((s) => order.includes(s.rarity) && opened.includes(s.id)).sort((a, b) => order.indexOf(a.rarity) - order.indexOf(b.rarity));
+  return SPELLS.filter((s) => order.includes(s.rarity) && !s.where && opened.includes(s.id)).sort((a, b) => order.indexOf(a.rarity) - order.indexOf(b.rarity));
 }
 
 /** Сколько всего артефактов круг сможет отдать, когда все открыты. */
-export const giftTotal = (): number => SPELLS.filter((s) => GIFTS.artifact.rarities.includes(s.rarity)).length;
+export const giftTotal = (): number => SPELLS.filter((s) => GIFTS.artifact.rarities.includes(s.rarity) && !s.where).length;
 
 /** Пак даётся один раз за забег; карты сразу ложатся в сохранение. */
 export function givePack(st: GameState, rnd: () => number = Math.random): PackOffer | null {

@@ -3,6 +3,7 @@ import { game, type GameState } from './GameState';
 import type { Battle, BattleSnap, BEvent } from './battle';
 import { PROGRESS, packById, SPELLS } from './data';
 import { bumpUid } from './deck';
+import { roadSum } from './spells';
 import { bump, newTally, type Counts, type Tally } from './tally';
 import { earnedRecords } from './dossier';
 import { pickSong, type SongDef, type SongMood } from './songs';
@@ -221,7 +222,7 @@ export function tickRun(ms: number): void {
 export function chargeLantern(boss: boolean): boolean {
   const l = profile.lantern;
   if (l.charged) return false;
-  l.points += boss ? PROGRESS.lantern.boss : PROGRESS.lantern.mob;
+  l.points += (boss ? PROGRESS.lantern.boss : PROGRESS.lantern.mob) + roadSum(game.spells, 'lanternOil');
   if (l.points >= PROGRESS.lantern.need) { l.points = 0; l.charged = true; }
   saveProfile();
   return l.charged;

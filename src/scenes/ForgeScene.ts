@@ -128,17 +128,16 @@ export class ForgeScene extends Phaser.Scene {
     game.shelf.forEach((id, i) => {
       const x = MASTER.shelfX + (i - 1) * 52, y = MASTER.shelfY - 22;
       if (!id) return;
-      const c = curioById(id);
       this.goods.add(curioSlot(this, x, y, id, 42, () => { if (!this.busy) this.openGood(i); }, 50));
-      const p = txt(this, x - 5, MASTER.shelfY + 24, String(c.price), FS.title, game.gold >= c.price ? GLOW.gold : GLOW.red).setStroke('#0a0608', 3);
+      const p = txt(this, x - 5, MASTER.shelfY + 24, String(game.curioPrice(id)), FS.title, game.gold >= game.curioPrice(id) ? GLOW.gold : GLOW.red).setStroke('#0a0608', 3);
       this.goods.add([p, this.add.image(x - 5 + p.width / 2 + 8, MASTER.shelfY + 24, 'icon-coin').setScale(1.5)]);
     });
   }
 
   private openGood(i: number): void {
     const c = curioById(game.shelf[i]!);
-    const why = game.curios.length >= CURIO_SLOTS ? F.full : game.gold < c.price ? F.poorShort : undefined;
-    openCurio(this, c, { label: fmt(F.buy, { n: c.price }), why, fn: () => { if (game.buyCurio(i)) { Sound.coin(); this.changed(fmt(F.bought, { name: c.name })); } } });
+    const why = game.curios.length >= CURIO_SLOTS ? F.full : game.gold < game.curioPrice(c.id) ? F.poorShort : undefined;
+    openCurio(this, c, { label: fmt(F.buy, { n: game.curioPrice(c.id) }), why, fn: () => { if (game.buyCurio(i)) { Sound.coin(); this.changed(fmt(F.bought, { name: c.name })); } } });
   }
 
   // ---------------------------------------------------------------- работы
@@ -158,9 +157,10 @@ export class ForgeScene extends Phaser.Scene {
   }
 
   private pickTemper(): void {
-    openDeckPicker(this, fmt(F.pickTemper, { n: FORGE.temper.amount }), (c) => {
+    const amt = game.temperPower(FORGE.temper.amount);
+    openDeckPicker(this, fmt(F.pickTemper, { n: amt }), (c) => {
       const from = { ...c };
-      this.confirm('temper', [from], [{ ...c, power: Math.min(RULES.maxRunePower, c.power + FORGE.temper.amount) }], () => (game.forgeTemper(c.uid) ? c : null));
+      this.confirm('temper', [from], [{ ...c, power: Math.min(RULES.maxRunePower, c.power + amt) }], () => (game.forgeTemper(c.uid) ? c : null));
     }, { skipCapped: true });
   }
 

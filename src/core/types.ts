@@ -138,7 +138,7 @@ export interface MasteryTrack { id: string }
 export type SpellHook =
   | 'passive' | 'onBattleStart' | 'onTurnStart' | 'onReforge' | 'onEnergySpent' | 'onReaction' | 'onRunePlayed'
   | 'onScore' | 'onStatusApplied' | 'onEnemyHit' | 'onEnemyMiss' | 'onThorns' | 'onBurnTick' | 'onEnemyTurnEnd'
-  | 'onEnemyAct' | 'onPhaseEnd' | 'onTurnEnd' | 'onVictory' | 'onBattleEnd';
+  | 'onEnemyAct' | 'onCurio' | 'onPhaseEnd' | 'onTurnEnd' | 'onVictory' | 'onBattleEnd';
 
 export interface SpellCond {
   reaction?: string[];
@@ -163,6 +163,24 @@ export interface SpellCond {
   cursedHand?: number;
   /** Герой терял HP после прошлой Атаки. */
   hurt?: boolean;
+  /** HP полное. */
+  heroFull?: boolean;
+  /** Враг в этот ход не ударит. */
+  foeCalm?: boolean;
+  /** У врага есть Щит. */
+  foeShield?: boolean;
+  /** Враг - элита или босс. */
+  foeStrong?: boolean;
+  /** Рун стихий в фазе от 2, и ни одна стихия не повторяется. */
+  elemUnique?: boolean;
+  /** Не меньше n рун, и Сила на них растет слева направо. */
+  rising?: number;
+  /** Энергия фазы потрачена вся. */
+  energyAll?: boolean;
+  /** Ход боя: не позже max, каждый every-й, нечетный / четный. */
+  turn?: { max?: number; every?: number; odd?: boolean };
+  /** Рун стихии в фазе нет. */
+  elemLacks?: string;
   /** Золота не меньше. */
   goldMin?: number;
   /** Золота меньше. */
@@ -236,6 +254,8 @@ export interface SpellDef {
   slotHint?: string;
   effect: SpellRule[];
   penalty?: SpellRule[];
+  /** Встречается только в подземелье. */
+  where?: 'deep';
   /** v0.7: стихийная пассивка (значок стихии на иконке). */
   element?: ElementId | 'circle';
   /** v0.7: mult (×Множ.) или rule (ломка правил). */

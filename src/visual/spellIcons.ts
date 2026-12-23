@@ -1,5 +1,6 @@
 import { Raster } from './spriteKit';
 import { lerpColor, shade } from './palette';
+import { ICONS13 } from './spellIcons13';
 import spellsJson from '../data/spells.json';
 
 /**
@@ -74,6 +75,7 @@ const CONTOUR = 0x0e070a;
 
 /** Рисунки 16×16. Ключи — `iconNew ?? icon` из spells.json (v0.10.3: wisp … fang). */
 export const ICON16: Record<string, string[]> = {
+  ...ICONS13,
   wisp: ['................', '.......l........', '......EElEl.....', '....lEllllE.....', '....EllyyllE....', '....ElyhhylE....', '....ElyyyylE....', '....EllyyllE....', '.....EllllE.E...', '...E..EEEE..E...', '...E........E...', '.TTET....TTTET..', '..tEttttttttEt..', '....TTTTTTTTT...', '................', '................'],
   poison: ['................', '..........l.....', '.....l..........', '......llll......', '...l.llllll.l...', '....llhhhhll....', '..l.llhhhhllEl..', '...ElhkhhkhlEE..', '..EEElkhhklEEEE.', '..EEEEhhhhEEEEE.', '..EEEEhkhkEEEEE.', '...EEEEEEEEEEE..', '....EEEEEEEEE...', '.....EEEEEE.....', '................', '................'],
   bag: ['................', '......bbbb......', '......b...b.....', '....ppp..cc.....', '....ppp..cc.....', '..WWWWWWWWWWWW..', '..WWWWWWWWWWWW..', '..WWWWWWWWWWWW..', '..WWWWWYGWWWWW..', '..wbbbbGGbbbbw..', '..wwwwwGGwwwww..', '..wwbbwwwwbbww..', '..wwbbwwwwbbww..', '..wwwwwwwwwwww..', '...bbbbbbbbbb...', '................'],

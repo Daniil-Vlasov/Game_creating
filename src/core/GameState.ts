@@ -6,7 +6,7 @@ import { createDeck, nextUid } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
 import { dealTableOpponents, mulberry32, type Visit } from './holdem';
-import { handSizeOf } from './spells';
+import { handSizeOf, roadSum } from './spells';
 import { bump, newTally, type Tally } from './tally';
 import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
@@ -181,7 +181,22 @@ export class GameState {
   restAtGates(): number {
     if (this.eventDone) return 0;
     this.eventDone = true;
-    return this.heal(Math.round((this.maxHp * HALT.healPercent) / 100));
+    return this.heal(this.restHp(HALT.healPercent));
+  }
+
+  /** Сколько HP дает отдых у костра: доля от полных и прибавка артефактов. */
+  restHp(percent: number): number {
+    return Math.round((this.maxHp * percent * (roadSum(this.spells, 'restHalf') ? 0.5 : 1)) / 100) + roadSum(this.spells, 'restBonus');
+  }
+
+  /** Сколько Силы дает закалка (костер, кузница) с прибавкой артефактов. */
+  temperPower(base: number): number {
+    return base + roadSum(this.spells, 'temperBonus');
+  }
+
+  /** Герой в подземелье: здесь встречаются и его собственные артефакты. */
+  get isDeep(): boolean {
+    return locationOf(this.node).id === 'depth';
   }
 
   /** 0 = лайт-фэнтези, 1 = дарк-фэнтези; плавно растёт с глубиной маршрута (можно дробный индекс слоя). */
@@ -272,7 +287,7 @@ export class GameState {
     const lines = victoryGoldLines(this.gold, this.enemy.reward, this.spells, s);
     // находка в подземелье: диковинка, а в полные слоты - золото
     let curio: string | undefined;
-    if (locationOf(this.node).id === 'depth' && !this.enemy.boss && rnd() * 100 < (this.enemy.elite ? CURIO_DROP.elite : CURIO_DROP.foe)) {
+    if (this.isDeep && !this.enemy.boss && rnd() * 100 < (roadSum(this.spells, 'curioAlways') ? 100 : this.enemy.elite ? CURIO_DROP.elite : CURIO_DROP.foe)) {
       if (this.curios.length < CURIO_SLOTS) this.curios.push(curio = rollCurios(1, this.curios, rnd)[0]);
       else lines.push({ key: 'curio', gold: CURIO_DROP.fullGold });
     }
@@ -296,7 +311,7 @@ export class GameState {
 
   randomSpell(rarity?: Rarity, rnd: () => number = Math.random): SpellDef | null {
     const owned = new Set(this.spells.map((s) => s.id));
-    const pool = SPELLS.filter((s) => !owned.has(s.id) && (!rarity || s.rarity === rarity));
+    const pool = SPELLS.filter((s) => !owned.has(s.id) && (this.isDeep || !s.where) && (!rarity || s.rarity === rarity));
     return this.weightedPick(pool, rnd);
   }
 
@@ -316,7 +331,7 @@ export class GameState {
   }
 
   get rerollCost(): number {
-    return rerollCostOf(this.rerolls);
+    return this.rerolls < roadSum(this.spells, 'freeReroll') ? 0 : rerollCostOf(this.rerolls);
   }
 
   /** «Обновить паки»: списать цену и выставить три новых пака, даже если старые скуплены. */
@@ -331,7 +346,8 @@ export class GameState {
   /** Цена пака с учётом джокеров: Тёплый очаг — первый купленный в лавке вдвое дешевле. */
   packPrice(p: PackDef): number {
     const half = !this.packBought && this.spells.some((s) => s.effect.some((r) => r.trigger === 'passive' && r.do.some((a) => a.type === 'halfPack')));
-    return half ? Math.ceil(p.price / 2) : p.price;
+    const price = Math.max(1, p.price - (p.id === 'mastery' ? roadSum(this.spells, 'masteryCheaper') : 0));
+    return half ? Math.ceil(price / 2) : price;
   }
 
   /** Пак в слоте i можно купить (не продан и пул не пуст). */
@@ -389,7 +405,7 @@ export class GameState {
   }
 
   sellPrice(s: SpellDef): number {
-    return Math.max(1, Math.floor(s.price * SHOP.sellRatio));
+    return Math.max(1, Math.floor(s.price * SHOP.sellRatio)) + roadSum(this.spells, 'sellBonus');
   }
 
   /**
@@ -436,7 +452,7 @@ export class GameState {
   // ---------------------------------------------------------------- кузница и диковинки (v0.13.2)
 
   forgePrice(w: ForgeWork): number {
-    return FORGE[w].base + FORGE[w].step * this.forged[w];
+    return Math.max(1, FORGE[w].base + FORGE[w].step * this.forged[w] - roadSum(this.spells, 'forgeCheaper'));
   }
 
   /** Выложить полку при входе в кузницу. */
@@ -446,11 +462,16 @@ export class GameState {
     this.shelfNode = this.node;
   }
 
+  /** Цена диковинки на полке кузницы. */
+  curioPrice(id: string): number {
+    return Math.ceil(curioById(id).price / (roadSum(this.spells, 'curioHalf') ? 2 : 1));
+  }
+
   /** Купить диковинку с полки; false - нет денег или свободного слота. */
   buyCurio(i: number): boolean {
     const id = this.shelf[i];
-    if (!id || this.curios.length >= CURIO_SLOTS || this.gold < curioById(id).price) return false;
-    this.gold -= curioById(id).price;
+    if (!id || this.curios.length >= CURIO_SLOTS || this.gold < this.curioPrice(id)) return false;
+    this.gold -= this.curioPrice(id);
     this.curios.push(id);
     this.shelf[i] = null;
     return true;
@@ -468,7 +489,7 @@ export class GameState {
   mergeResult(a: Card, b: Card, el: ElementId): Card {
     const top = b.rank > a.rank ? b : a, rare = RARITY_ORDER.indexOf(b.rarity ?? 'common') > RARITY_ORDER.indexOf(a.rarity ?? 'common') ? b : a;
     const tempered = Math.min(3, (a.tempered ?? 0) + (b.tempered ?? 0));
-    return { uid: 0, element: el, rank: top.rank, power: Math.min(RULES.maxRunePower, a.power + b.power), ...(rare.rarity ? { rarity: rare.rarity } : {}), ...(tempered ? { tempered } : {}) };
+    return { uid: 0, element: el, rank: top.rank, power: Math.min(RULES.maxRunePower, a.power + b.power + roadSum(this.spells, 'mergeBonus')), ...(rare.rarity ? { rarity: rare.rarity } : {}), ...(tempered ? { tempered } : {}) };
   }
 
   /** Из колоды можно убрать руну: на полную руку должно хватить. */
@@ -497,7 +518,7 @@ export class GameState {
   forgeTemper(uid: number): boolean {
     const c = this.deck.find((x) => x.uid === uid);
     if (!c || this.atPowerCap(c) || !this.payForge('temper')) return false;
-    this.upgradeCard(uid, FORGE.temper.amount);
+    this.upgradeCard(uid, this.temperPower(FORGE.temper.amount));
     return true;
   }
 
@@ -515,6 +536,7 @@ export class GameState {
       if (!card || (c.do === 'temper' && this.atPowerCap(card)) || (c.do === 'remove' && !this.canThin)) return null;
     }
     this.curios.splice(slot, 1);
+    this.gold += roadSum(this.spells, 'curioGold');
     if (c.do === 'heal') this.heal(c.value);
     if (c.do === 'temper') this.upgradeCard(card!.uid, c.value);
     if (c.do === 'remove') this.removeCard(card!.uid);
@@ -527,9 +549,28 @@ export class GameState {
     this.deck = this.deck.filter((c) => c.uid !== uid);
   }
 
+  /** Золото сверх выигрыша, если герой встал из-за покерного стола в плюсе. */
+  tableBonus(total: number): number {
+    const g = total > 0 ? roadSum(this.spells, 'tableGold') : 0;
+    this.gold += g;
+    return g;
+  }
+
+  /** Золото за любую встречу от артефактов. */
+  get meetGold(): number {
+    return roadSum(this.spells, 'meetGold');
+  }
+
   /** Применяет исход события, возвращает список изменений для показа. */
   applyOutcome(o: EventOutcome, rnd: () => number = Math.random): string[] {
     const log: string[] = [];
+    const meet = this.meetGold;
+    this.applyResult(o, log, rnd);
+    if (meet) { this.gold += meet; log.push(fmt(STR.economy.meetGold, { n: meet })); }
+    return log;
+  }
+
+  private applyResult(o: EventOutcome, log: string[], rnd: () => number): string[] {
     // HP — первым. Предохранитель Тумана (events-fog-v0.9.md §1.7): исход события не опускает HP ниже 1.
     if (o.hp) {
       const d = this.heal(Math.max(o.hp, Math.min(0, 1 - this.hp)));

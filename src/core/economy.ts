@@ -1,4 +1,4 @@
-import { ECONOMY, ELEMENTS, ELEMENT_ORDER, MASTERY, REACTIONS, RULES, RUNES, SPELLS, STR, actOf, masteryTrack, packById, runeByRank } from './data';
+import { ECONOMY, ELEMENTS, ELEMENT_ORDER, MASTERY, REACTIONS, RULES, RUNES, SPELLS, STR, actOf, locationOf, masteryTrack, packById, runeByRank } from './data';
 import { fmt } from './format';
 import { nextUid } from './deck';
 import { battleEndGold } from './spells';
@@ -192,7 +192,8 @@ export const rerollCostOf = (rerolls: number) => ECONOMY.shop.rerollBase + ECONO
 
 function spellPool(h: EconHero, pack: PackDef): SpellDef[] {
   const owned = new Set(h.spells.map((s) => s.id));
-  return SPELLS.filter((s) => !owned.has(s.id) && (pack.rarityWeights?.[s.rarity] ?? 0) > 0);
+  const deep = locationOf(h.node).id === 'depth';
+  return SPELLS.filter((s) => !owned.has(s.id) && (deep || !s.where) && (pack.rarityWeights?.[s.rarity] ?? 0) > 0);
 }
 
 /** Есть ли из чего собрать пак (пустой пул — пак не продаётся). */

@@ -1,6 +1,6 @@
 import { SONGS, pickSong } from '../src/core/songs';
 import { bars, compileSong, stepsPerBar } from '../src/audio/bard';
-import { giftChoices, giveArtifact, givePack } from '../src/core/gifts';
+import { giftChoices, giftTotal, giveArtifact, givePack } from '../src/core/gifts';
 import { SURPRISES, resolveSurprise, surpriseNodes, surpriseNow } from '../src/core/surprise';
 import * as H from '../src/core/holdem';
 /**
@@ -16,7 +16,7 @@ import { CURIOS, FORGE, curioById } from '../src/core/curios';
 import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
-import { ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, stepIn, traitById } from '../src/core/data';
+import { ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
 import { rollOption } from '../src/core/dice';
 import { masteryCardInfo } from '../src/core/economy';
 import { createDeck, deckRows } from '../src/core/deck';
@@ -144,7 +144,7 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
     b.hand = runes('wf');
     const f = b.preview(b.hand.map((c) => c.uid))!.score.fx[0];
     ok(f.type === 'dodge' && f.value >= 30 && f.value <= 40, `Туман ур.${lvl} + ${s.id}: ${f.value} %`);
-    if (s.id !== 'hollowCrown') eq(f.value, val('steam', 'def', lvl), `Туман ур.${lvl} + ${s.id}`);
+    if (s.id !== 'hollowCrown' && s.id !== 'starMap') eq(f.value, val('steam', 'def', lvl), `Туман ур.${lvl} + ${s.id}`);
   }
   // Магма в Атаке: горит ровно 3 хода
   b = battle('atk', []);
@@ -453,6 +453,69 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   J('wolfFang', kMult('atk', 'ff', 'wolfFang', (b) => { b.enemy.hp = 49000; }) === 2 && kMult('atk', 'ff', 'wolfFang') === 1);
   J('debtNote', battleEndGold(SPELLS.filter((s) => s.id === 'debtNote'), true, 4) === -5 && battle('atk', [], { spells: ['debtNote'] }).handSize === PHASES.handSize + 2);
   for (const [gold, lost] of [[0, 15], [9, 0]]) { const h = runes('ff'); const b = battle('atk', h, { spells: ['debtNote'] }); b.hero.gold = gold; b.hero.hp = 50; b.enemy.hp = 1; b.commit(h.map((c) => c.uid)); J('debtNote', b.won && b.hero.hp === 50 - lost, `золото ${gold}`); }
+  // 0.13.5, первая партия
+  { const id = 'tinder', v = num(id, 'value'); J(id, dMult('atk', 'af', id) === v && dMult('def', 'wf', id) === v && dMult('atk', 'fa', id) === 0); }
+  J('cornerstone', dPower('atk', 'ef', 'cornerstone') === num('cornerstone', 'value') && dPower('def', 'we', 'cornerstone') === 0);
+  { const id = 'weathervane'; const got = ['fa', 'af'].map((x) => { const b = battle('atk', [], { spells: [id] }); b.deck.discard(runes('ffff')); return play(b, x, 1).events.some((e) => e.k === 'draw' && e.count === 1); }); J(id, got.join() === 'true,false', got.join()); }
+  J('chainLinks', kMult('def', 'eeww', 'chainLinks') === num('chainLinks', 'value') && kMult('def', 'eew', 'chainLinks') === 1);
+  J('loneBoot', dPower('atk', 'f', 'loneBoot') === 12 && dPower('atk', 'ff', 'loneBoot') === 0);
+  J('insideOut', dPower('atk', 'ewf', 'insideOut') === 12 && dPower('def', 'fae', 'insideOut') === 12 && dPower('atk', 'fa', 'insideOut') === 0);
+  J('longKnife', kMult('atk', 'ff', 'longKnife', (b) => b.enemy.setSt('weak', 20)) === num('longKnife', 'value') && kMult('atk', 'ff', 'longKnife') === 1 && kMult('def', 'ff', 'longKnife', (b) => b.enemy.setSt('weak', 20)) === 1);
+  for (const [shield, add] of [[9999, 3], [0, 0]]) { const b = battle('def', [], { spells: ['dryBoots'] }); b.skip(); b.heroShield = shield; b.energy = 0; fin(b); J('dryBoots', b.energy === b.actEnergy + add, `щит ${shield}`); }
+  J('shackles', kMult('def', 'ee', 'shackles') === 2 && kMult('atk', 'ff', 'shackles') === 0.75);
+  J('fullBelly', dMult('atk', 'ff', 'fullBelly', (b) => { b.hero.hp = b.hero.maxHp; }) === num('fullBelly', 'value') && dMult('atk', 'ff', 'fullBelly', (b) => { b.hero.hp = b.hero.maxHp - 1; }) === 0);
+  for (const [type, k] of [['block', 2.5], ['attack', 1]] as const) { const b = battle('atk', [], { spells: ['softSoles'], ...LIST(type) }); const s1 = play(b, 'ff').score!; J('softSoles', s1.track.mult === s1.base[1] * k, type); }
+  { const id = 'lockpick'; const set = (b: Battle) => { Object.defineProperty(b.enemy, 'resist', { get: () => 'fire' }); }; const r = two('atk', 'ffa', id, set), free = two('atk', 'ffa', id); J(id, r.off.s.track.power - r.off.s.base[0] === 8 && r.on.s.track.power - r.on.s.base[0] === 20 && free.on.s.total === free.off.s.total, `${r.on.s.track.power}`); }
+  { const b = battle('atk', [], { spells: ['whiteHeat'] }); b.enemy.addBurn(50, 3); b.thorns = 30; b.skip(); b.skip(); const ev = fin(b); J('whiteHeat', dmg(ev, 'burn') === 100 && dmg(ev, 'thorns') === 60); const c = go('def', 'ee', ['mirrorAegis', 'whiteHeat']); J('whiteHeat', dmg(fin(c.b), 'reflect') === 200 * num('mirrorAegis', 'ratio'), 'отражение'); }
+  {
+    const G = (id: string, node = 0) => { const g = new GameState(); g.node = node; g.gold = 100; g.spells = id ? [spell(id)] : []; return g; };
+    J('firewood', G('firewood').restHp(40) === G('').restHp(40) + num('firewood', 'value'));
+    { const g = G('smithApron', 19), c = g.deck.find((x) => x.power < 5)!, p0 = c.power; g.forgeTemper(c.uid); J('smithApron', c.power === p0 + FORGE.temper.amount + 2 && g.temperPower(3) === 5); }
+    { const g = G('oldFriend'); g.enterShop(() => 0.3); const c0 = g.rerollCost; g.rerollPacks(() => 0.3); J('oldFriend', c0 === 0 && g.gold === 100 && g.rerollCost > 0 && G('').rerollCost > 0); }
+    J('honestScales', G('honestScales').sellPrice(SPELLS[0]) === G('').sellPrice(SPELLS[0]) + num('honestScales', 'value'));
+    { const g = G('roadBook'); const log = g.applyOutcome({ gold: -10 }); J('roadBook', g.gold === 94 && log.length === 2 && G('').applyOutcome({ gold: -10 }).length === 1); }
+    J('workMitten', G('workMitten', 19).forgePrice('merge') === FORGE.merge.base - num('workMitten', 'value') && G('workMitten', 19).forgePrice('temper') >= 1);
+    { const g = G('sieve', 16), h = G('', 16), s1 = { rageStacks: 0, damageTaken: 0, enemyMaxHp: 1, overkill: 0, distinctReactions: 0, turns: 1, trackPlays: new Map() } as unknown as Parameters<GameState['applyVictory']>[0]; g.applyVictory(s1, () => 0.99); h.applyVictory(s1, () => 0.99); J('sieve', g.enemy.boss || (g.curios.length === 1 && h.curios.length === 0)); }
+    // только в подземелье: наверху такие артефакты не выпадают ни из пака, ни из исхода, ни в дар
+    const deepIds = SPELLS.filter((s) => s.where === 'deep').map((s) => s.id), up = new Set<string>(), down = new Set<string>();
+    for (let i = 0; i < 3000; i++) { const a = G('').randomSpell(), c = G('', 20).randomSpell(); if (a) up.add(a.id); if (c) down.add(c.id); }
+    ok(deepIds.length > 0 && deepIds.every((id) => !up.has(id) && down.has(id)), 'артефакты глубины - только внизу');
+    ok(giftChoices(SPELLS.map((s) => s.id)).every((s) => !s.where) && giftChoices(SPELLS.map((s) => s.id)).length === giftTotal(), 'дар круга - без артефактов глубины');
+  }
+  { const c = (n: number) => (b: Battle) => { b.hero.curios = Array(n).fill('oil'); }; J('curioBelt', dMult('atk', 'ff', 'curioBelt', c(2)) === 2 * num('curioBelt', 'value') && dMult('def', 'ff', 'curioBelt', c(0)) === 0); }
+  { const b = battle('atk', [], { spells: ['oilRag'] }); b.hero.curios = ['slab']; b.useCurio(0); J('oilRag', b.nextAtk === num('oilRag', 'value')); }
+  { const b = battle('def', [], { spells: ['keystone'] }); b.skip(); b.heroShield = 300; fin(b); J('keystone', b.heroShield === 66, `${b.heroShield}`); }
+  J('pickaxe', kMult('atk', 'ff', 'pickaxe', (b) => { b.enemy.shield = 5; }) === num('pickaxe', 'value') && kMult('atk', 'ff', 'pickaxe') === 1);
+  J('dryPowder', dMult('atk', 'fa', 'dryPowder') === num('dryPowder', 'value') && dMult('def', 'ew', 'dryPowder') === 0);
+  // 0.13.5, вторая партия
+  { const id = 'motley', v = num(id, 'value'); J(id, dMult('atk', 'fw', id) === v && dMult('def', 'fwae', id) === v && dMult('atk', 'ffw', id) === 0 && dMult('atk', 'f', id) === 0); }
+  { const sum = (p: number[]) => { const b = battle('atk', [], { spells: ['ladder'] }); const s1 = play(b, p.map((x) => rune('fire', x))).score!; return s1.track.mult / s1.base[1]; }; J('ladder', sum([1, 2, 5]) === 1.75 && sum([1, 2, 2]) === 1 && sum([1, 5]) === 1, `${sum([1, 2, 5])}`); }
+  { const b = battle('atk', [], { spells: ['bootNail'] }); const hp = b.hero.hp; b.start(); J('bootNail', b.hero.hp === hp - 5 && dMult('def', 'ff', 'bootNail') === num('bootNail', 'value')); }
+  J('holedPocket', dMult('atk', 'ff', 'holedPocket', (b) => { b.hero.gold = 4; }) === num('holedPocket', 'value') && dMult('atk', 'ff', 'holedPocket', (b) => { b.hero.gold = 5; }) === 0);
+  for (const [o, k] of [[{ enemy: { elite: true } }, 1.5], [{}, 1]] as const) { const b = battle('atk', [], { spells: ['boarSpear'], ...o }); const s1 = play(b, 'ff').score!; J('boarSpear', s1.track.mult === s1.base[1] * k, `${k}`); }
+  { const b = battle('atk', [], { spells: ['scarHide'] }); b.skip(); b.skip(); fin(b); const s1 = play(b, 'ff').score!; J('scarHide', s1.track.mult === s1.base[1] + 4 && b.counter(b.spells[0]) === '+4'); b.heroShield = 9999; b.skip(); b.heroShield = 9999; fin(b); J('scarHide', b.counter(b.spells[0]) === '+4', 'Щит удержал'); }
+  for (const [left, add] of [[0, 8], [1, 0]]) { const h = runes('ff', 1), b = battle('atk', h, { spells: ['measure'] }); b.energy = 2 * h.length; const cost = b.preview(h.map((c) => c.uid))!.cost; b.energy = cost + left; const s1 = b.commit(h.map((c) => c.uid)).score!; J('measure', s1.track.mult === s1.base[1] + add, `остаток ${left}`); }
+  { const h = runes('ff'), b = battle('atk', h, { spells: ['slagLadle'] }); b.deck.discard(runes('ffff')); b.reforge([h[0].uid]); J('slagLadle', b.nextAtk === num('slagLadle', 'value')); }
+  J('mustard', go('atk', 'ff', ['mustard']).b.enemy.st('weak') === num('mustard', 'amount') && go('atk', 'fw', ['mustard']).b.enemy.st('weak') === 0 && go('atk', 'f', ['mustard']).b.enemy.st('weak') === 0);
+  { const b = battle('atk', [], { spells: ['stoppedClock'] }); b.start(); const got: number[] = []; for (let i = 0; i < 6; i++) { b.skip(); b.skip(); fin(b); got.push(1000 - b.hero.hp); } J('stoppedClock', got.map((x) => (x > 0 ? 1 : 0)).join() === '1,1,0,1,1,0', got.join()); }
+  J('starMap', two('atk', 'fw', 'starMap').on.s.level === 2 && two('atk', 'f', 'starMap').on.s.total === two('atk', 'f', 'starMap').off.s.total);
+  J('doorBolt', kMult('def', 'ee', 'doorBolt') === 2 && kMult('def', 'ee', 'doorBolt', (b) => { b.turn = 2; }) === 1 && kMult('atk', 'ff', 'doorBolt') === 1);
+  for (const [hp, add] of [[40, 12], [50, 0]]) { const b = battle('atk', [], { spells: ['crust'], hp }); b.hero.maxHp = 100; b.start(); J('crust', b.hero.hp === hp + add, `${hp}`); }
+  {
+    const G = (id: string, node = 19) => { const g = new GameState(); g.node = node; g.gold = 100; g.spells = id ? [spell(id)] : []; return g; };
+    { const l = save.profile.lantern; l.points = 0; l.charged = false; game.reset(); game.spells = [spell('longWick')]; save.chargeLantern(false); J('longWick', l.points === PROGRESS.lantern.mob + 1); l.points = 0; game.reset(); }
+    { const g = G('copybook'), h = G(''); const [m1, o1] = [packById('mastery'), packById('spell')]; J('copybook', h.packPrice(m1) - g.packPrice(m1) === num('copybook', 'value') && h.packPrice(o1) === g.packPrice(o1)); }
+    { const g = G('sleeveAce'); J('sleeveAce', g.tableBonus(5) === 10 && g.gold === 110 && g.tableBonus(0) === 0 && g.tableBonus(-5) === 0 && G('').tableBonus(5) === 0); }
+    J('goldTooth', battleEndGold([spell('goldTooth')], true, 4) === num('goldTooth', 'value') && G('goldTooth').restHp(40) === G('').restHp(40) / 2);
+    { const g = G('emptyVials'); g.hp = 10; g.curios = ['bandage']; g.useCurio(0); const b = battle('atk', [], { spells: ['emptyVials'] }); b.hero.curios = ['slab']; const g0 = b.hero.gold; b.useCurio(0); J('emptyVials', g.gold === 104 && b.hero.gold === g0 + 4); }
+    { const g = G('dwarfTag'); g.enterForge(() => 0.2); const id = g.shelf[0]!, p = Math.ceil(curioById(id).price / 2); J('dwarfTag', g.curioPrice(id) === p && g.buyCurio(0) && g.gold === 100 - p); }
+    { const g = G('heavyAnvil'), [a, c] = [rune('fire', 3), rune('fire', 4)]; J('heavyAnvil', g.mergeResult(a, c, 'fire').power === 11 && g.mergeResult(rune('fire', 10), rune('fire', 9), 'fire').power === RULES.maxRunePower); }
+  }
+  { const run = (spells: string[]) => { const h = runes('ff'), b = battle('atk', h, { spells }); b.enemy.shield = 1e9; const pv = b.preview(h.map((c) => c.uid))!; const hp = b.enemy.hp; const s1 = b.commit(h.map((c) => c.uid)).score!; return { hit: hp - b.enemy.hp, total: s1.total, pv }; }; const on = run(['drill']); J('drill', on.hit === on.total && run([]).hit === 0); }
+  { const h = [{ ...rune('fire', 4), tempered: 1 }, rune('fire', 4)]; const b = battle('atk', [], { spells: ['makerMark'] }); const s1 = play(b, h).score!; J('makerMark', s1.track.power === s1.base[0] + 8 + num('makerMark', 'value')); }
+  { const id = 'counterweight', at = (ph: Phase, turn: number) => kMult(ph, 'ff', id, (b) => { b.turn = turn; }); J(id, [at('atk', 1), at('def', 1), at('atk', 2), at('def', 2)].join() === '1.5,1,1,1.5'); }
+  J('golemHeart', go('def', 'eeww', ['golemHeart']).b.enemy.st('weak') === 50 && go('def', 'eew', ['golemHeart']).b.enemy.st('weak') === 0);
+  { const b = battle('atk', [], { spells: ['memorySlate'] }); b.hero.curios = ['slab', 'slab']; b.useCurio(0); b.useCurio(0); const s1 = play(b, 'ff').score!; J('memorySlate', s1.track.mult === s1.base[1] + 6 && b.hero.memory!.memorySlate === 2); }
   for (const s of SPELLS) ok(tested.has(s.id), `у джокера ${s.id} нет проверки`);
   // Смеси: части работают друг на друга
   { const b = battle('atk', [], { spells: ['madTorch', 'ashUrn'] }); b.enemy.addBurn(100, 3); b.skip(); b.skip(); fin(b); eq(b.enemy.st('burn'), 150, 'Факел растит Горение'); }

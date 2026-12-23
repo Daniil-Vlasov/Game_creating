@@ -69,7 +69,7 @@ export class ShopScene extends Phaser.Scene {
     [this.rerollBtn, this.leaveBtn].forEach((b) => b.setAlpha(this.dim));
     this.renderOffers();
     this.renderOwned();
-    this.rerollBtn.setLabel(fmt(STR.economy.packRerollV2, { c: game.rerollCost }));
+    this.rerollBtn.setLabel(game.rerollCost ? fmt(STR.economy.packRerollV2, { c: game.rerollCost }) : STR.economy.packRerollFree);
     this.refreshBar();
     touchRun();
   }

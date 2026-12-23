@@ -78,11 +78,12 @@ export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: numb
   // лечить нечего - доброта не пропадает: четверть лечения уходит в Силу руны
   const full = (r.result.hp ?? 0) > 0 && st.hp >= st.maxHp;
   if (full) r.result = { ...r.result, hp: undefined, upgradeRandom: Math.max(2, Math.round(r.result.hp! / 4)) };
+  const meet = st.meetGold;
   const log = st.applyOutcome(r.result, rnd).map((l) => (l === '0 золота' ? STR.surprise.empty : l));
   if (full) log.unshift(STR.surprise.full);
   st.surprised.push(s.def.id);
   st.surpriseNode = st.node;
   st.tally.events++;
-  const text = fmt(r.template, { item: item?.name ?? '', hp: Math.abs(st.hp - hp), gold: Math.abs(r.result.gold ? st.gold - gold : 0), rune: Math.abs(r.result.upgradeRandom ?? 0) });
+  const text = fmt(r.template, { item: item?.name ?? '', hp: Math.abs(st.hp - hp), gold: Math.abs(r.result.gold ? st.gold - gold - meet : 0), rune: Math.abs(r.result.upgradeRandom ?? 0) });
   return { text, log, lost, gained: st.spells.find((x) => !had.has(x)), curio: st.curios.length > things ? st.curios[st.curios.length - 1] : undefined, worse: (r.result.swap ?? 0) < 0 };
 }

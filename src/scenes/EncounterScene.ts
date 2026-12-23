@@ -330,6 +330,7 @@ export class EncounterScene extends Phaser.Scene {
       curios: game.curios.length,
       mastery: { ...game.mastery },
     };
+    const meet = game.meetGold; // прибавка артефакта за встречу - отдельной строкой, в текст исхода не входит
     const log = game.applyOutcome(res);
     game.tally.events++;
     this.settled();
@@ -343,13 +344,13 @@ export class EncounterScene extends Phaser.Scene {
     const track = Object.keys(game.mastery).find((t) => masteryLevel(game.mastery, t) > masteryLevel(before.mastery, t));
     const actual: EventOutcome = { ...res };
     if (res.hp) actual.hp = game.hp - before.hp; // и лечение: у полного здоровья «+14 HP» было бы неправдой
-    if ((res.gold ?? 0) < 0) actual.gold = game.gold - before.gold;
+    if ((res.gold ?? 0) < 0) actual.gold = game.gold - before.gold - meet;
     if (res.upgradeRandom) actual.upgradeRandom = rune ? rune.power - (before.power.get(rune.uid) ?? rune.power) : 0;
     const text = fillOutcome(r.template, actual);
     const g: Gains = {
       rune: rune ? { card: rune, before: before.power.get(rune.uid) ?? rune.power } : undefined,
       spell,
-      spellGold: !!res.spell && !spell && game.gold - before.gold !== (res.gold ?? 0),
+      spellGold: !!res.spell && !spell && game.gold - before.gold - meet !== (res.gold ?? 0),
       mastery: track ? { track, from: masteryLevel(before.mastery, track), to: masteryLevel(game.mastery, track) } : undefined,
       curio: game.curios.length > before.curios ? game.curios[game.curios.length - 1] : undefined,
     };
@@ -366,6 +367,7 @@ export class EncounterScene extends Phaser.Scene {
     if (res.gold && i < log.length) k[i++] = 'gold';
     if (res.upgradeRandom && i < log.length) k[i++] = res.upgradeRandom > 0 && !g.rune ? 'gold' : 'rune';
     let end = log.length;
+    if (end > i && log[end - 1] === fmt(STR.economy.meetGold, { n: game.meetGold })) k[--end] = 'gold';
     if (res.curio && end > i) k[--end] = g.curio ? 'curio' : 'gold';
     if (res.spell && end > i && (g.spell || g.spellGold)) k[--end] = g.spell ? 'spell' : 'gold';
     for (; i < end; i++) k[i] = 'mastery';
@@ -426,9 +428,10 @@ export class EncounterScene extends Phaser.Scene {
     const P = STR.minigames.poker;
     const opt = eventById(eventId).options[p.optionIndex];
     game.tally.events++;
-    this.settled();
     const sum = p.total > 0 ? fmt(P.summaryWin, { v: p.total }) : p.total < 0 ? fmt(P.summaryLose, { v: -p.total }) : P.summaryEven;
-    this.done(P.title, opt?.outcome ?? '', [sum]);
+    const extra = game.tableBonus(p.total);
+    this.settled();
+    this.done(P.title, opt?.outcome ?? '', extra ? [sum, fmt(STR.economy.tableGold, { n: extra })] : [sum]);
   }
 
   // ------------------------------------------------------------------ костёр (арт v2)
@@ -451,8 +454,8 @@ export class EncounterScene extends Phaser.Scene {
   /** Надпись и выбор: «Отдохнуть» / «Закалить руну» внизу, огонь не перекрыт. */
   private campMenu(): void {
     this.layer.removeAll(true);
-    const heal = Math.round((game.maxHp * ROUTE_CFG.campfire.healPercent) / 100);
-    const amt = ROUTE_CFG.campfire.upgradeAmount;
+    const heal = game.restHp(ROUTE_CFG.campfire.healPercent);
+    const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount);
     this.layer.add(txt(this, W / 2, 40, STR.campfireText, FS.body, '#f4dcb0').setWordWrapWidth(520).setStroke('#120a08', 2));
     // здоровому отдых не нужен; но если и закалять нечего, костер остается открытым, иначе от него не уйти
     const healthy = game.hp >= game.maxHp && game.canTemper;
@@ -489,7 +492,7 @@ export class EncounterScene extends Phaser.Scene {
     const card = game.deck.find((c) => c.uid === uid);
     if (!card || !this.fire || game.atPowerCap(card)) return;
     this.layer.removeAll(true);
-    const amt = ROUTE_CFG.campfire.upgradeAmount;
+    const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount);
     const before = card.power;
     const level = game.temperCard(uid, amt);
     game.tally.camp.temper++;

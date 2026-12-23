@@ -396,7 +396,7 @@ export class Battle {
   start(): BEvent[] {
     const ev: BEvent[] = [];
     this.drawCards(this.handSize, ev, false);
-    this.fire('onBattleStart', ev, {});
+    this.fire('onBattleStart', ev, { cond: { heroHpRatio: this.hpRatio } });
     this.startTurn(ev);
     return ev;
   }
@@ -414,7 +414,7 @@ export class Battle {
     this.shiftMute(ev);
     this.syncBoost();
     ev.push({ k: 'turnStart', turn: this.turn, energy: this.energy });
-    this.fire('onTurnStart', ev, { cond: { enemy: this.enemy.status } });
+    this.fire('onTurnStart', ev, { cond: { enemy: this.enemy.status, turn: this.turn } });
     this.checkEnd(ev, 'start');
   }
 
@@ -489,6 +489,7 @@ export class Battle {
         break;
       }
     }
+    if (!en.isDead) this.fire('onCurio', ev, { cond: { enemy: en.status } });
     this.syncBoost();
     this.checkEnd(ev, phase);
     return ev;
@@ -522,6 +523,10 @@ export class Battle {
       missingHp: Math.max(0, this.hero.maxHp - this.hero.hp),
       healed: this.healed,
       gold: this.hero.gold,
+      foeCalm: !isDamaging(this.enemy.intent),
+      foeShield: this.enemy.shield > 0,
+      foeStrong: this.foeStrong,
+      curios: this.hero.curios?.length ?? 0,
       memory: this.hero.memory ?? {},
       foe: this.enemy.rules,
       lastAtk: this.lastAtk,
@@ -549,6 +554,7 @@ export class Battle {
     return { reactions: score.fx.length ? score.fx.map((f) => f.reaction.id) : [score.reaction.id], runes: score.physical, enemy: this.enemy.snapshot(),
       sameReaction: score.sameReaction, plays, heroHpRatio: this.hpRatio, ...score.elem, prevReaction: this.lastReaction, prevElems: this.lastElems,
       streak, cursedPlayed: score.runes.filter((r) => r.cursed).length, gold: this.hero.gold,
+      heroFull: this.hero.hp >= this.hero.maxHp, foeCalm: !isDamaging(this.enemy.intent), foeShield: this.enemy.shield > 0, foeStrong: this.foeStrong, turn: this.turn, energyLeft: this.energy,
       attackNo: score.phase === 'atk' ? this.attacks : 0, stronger: score.phase === 'atk' && prevAttack > 0 && score.total > prevAttack };
   }
 
@@ -572,7 +578,7 @@ export class Battle {
     let dodge = 0;
     const sum = (...types: string[]) => score.fx.filter((f) => types.includes(f.type)).reduce((s, f) => s + f.n, 0);
     if (phase === 'atk') {
-      const en = this.enemy, full = Math.max(0, score.total - en.shield), hit = Math.min(full, en.hitCap), dealt = hit + sum('bolt');
+      const en = this.enemy, full = Math.max(0, score.total - (this.rules.pierce ? 0 : en.shield)), hit = Math.min(full, en.hitCap), dealt = hit + sum('bolt');
       const down = dealt >= en.hp, rises = !!en.rules.undying && !en.risen;
       lethal = down && !rises;
       if (hit < full) notes.push({ text: fmt(STR.foe.capped, { name: en.rules.capHit!.name, v: hit }), bad: true });
@@ -688,7 +694,8 @@ export class Battle {
       this.rollDouble(score, ev);
       this.nextAtk = 0;
       const hpBefore = this.enemy.hp;
-      const r = this.enemy.takeAttack(score.total);
+      const r = this.enemy.takeAttack(score.total, !!this.rules.pierce);
+      if (this.rules.pierce && this.enemy.shield > 0) { const p = this.rules.pierce, t = spellPopup(p.spell); ev.push({ k: 'spell', slot: p.slot, text: t, popup: t }); }
       this.lastAttack = score.total;
       if (this.enemy.isDead) this.overkill = Math.max(0, score.total - r.absorbed - hpBefore);
       ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, hp: this.enemy.hp });
@@ -795,6 +802,10 @@ export class Battle {
   }
 
   /** Доля HP для условия heroHpBelow; после спасения фонарём, пока герой не подлечится, — как здоровый. */
+  private get foeStrong(): boolean {
+    return !!this.enemy.def.elite || !!this.enemy.def.boss;
+  }
+
   private get hpRatio(): number {
     return this.hero.rescued ? 1 : this.hero.hp / Math.max(1, this.hero.maxHp);
   }
@@ -993,7 +1004,7 @@ export class Battle {
   }
 
   private enemyDeed(ev: BEvent[]): void {
-    const en = this.enemy;
+    const en = this.enemy, lost = this.damageTaken;
     for (const e of en.beginAct()) ev.push({ k: 'enemy', ev: e });
     const a: EnemyAction = en.intent;
     if (a.type === 'crush') en.release();
@@ -1017,7 +1028,7 @@ export class Battle {
         if (taken > 0) { this.hero.heal(-taken); this.damageTaken += taken; this.hurt = true; }
         ev.push({ k: 'hit', index: i, hits, damage: d, blocked, taken, shieldLeft: this.heroShield });
         if (this.thorns > 0) {
-          const t = en.damageDirect(this.thorns);
+          const t = this.direct(this.thorns, ev);
           ev.push({ k: 'enemyDamage', amount: t, hp: en.hp, source: 'thorns' });
           this.fire('onThorns', ev, { cond: { enemy: en.status } });
           if (this.rules.thornsBurn && !en.isDead) this.applyStatus('burn', this.thorns, ev);
@@ -1054,14 +1065,21 @@ export class Battle {
     }
     const dues = Math.min(this.hero.gold, en.rules.tribute?.v.gold ?? 0);
     if (dues > 0 && en.rules.tribute && this.hero.gold >= en.rules.tribute.v.gold) { this.hero.gold -= dues; ev.push({ k: 'steal', gold: dues, by: en.rules.tribute.name }); }
-    this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status }, heroShieldLeft: this.heroShield });
+    this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status, hurt: this.damageTaken > lost }, heroShieldLeft: this.heroShield });
+  }
+
+  /** Горение, Шипы и отраженный удар: урон мимо Щита с учетом «Белого жара». */
+  private direct(n: number, ev: BEvent[]): number {
+    const b = this.rules.direct;
+    if (b && n > 0) ev.push({ k: 'spell', slot: b.src.slot, text: spellPopup(b.src.spell), popup: spellPopup(b.src.spell) });
+    return this.enemy.damageDirect(b ? n * b.mult : n);
   }
 
   private ticks(ev: BEvent[]): void {
     const en = this.enemy;
     const n = en.st('burn');
     if (n > 0) {
-      const d = en.damageDirect(n);
+      const d = this.direct(n, ev);
       ev.push({ k: 'enemyDamage', amount: d, hp: en.hp, source: 'burn' });
       this.fire('onBurnTick', ev, { cond: { enemy: en.status } });
       if (en.isDead) return;
@@ -1201,7 +1219,7 @@ export class Battle {
       case 'burnTick': {
         const n = this.enemy.st('burn');
         if (n <= 0 || this.enemy.isDead) break;
-        const d = this.enemy.damageDirect(n);
+        const d = this.direct(n, ev);
         say(fmt(STR.v2.fxTick, { v: d }));
         ev.push({ k: 'enemyDamage', amount: d, hp: this.enemy.hp, source: 'burn' });
         this.fire('onBurnTick', ev, { cond: { enemy: this.enemy.status } });
@@ -1223,7 +1241,7 @@ export class Battle {
         const v = Math.floor(src(a.from) * (a.ratio ?? 0));
         if (this.enemy.isDead) break;
         if (v <= 0) break;
-        const d = this.enemy.damageDirect(v);
+        const d = a.from === 'result' ? this.enemy.damageDirect(v) : this.direct(v, ev);
         say(fmt(STR.v2.fxReflect, { v: d }));
         ev.push({ k: 'enemyDamage', amount: d, hp: this.enemy.hp, source: 'reflect' });
         break;
@@ -1232,6 +1250,20 @@ export class Battle {
         const v = Math.min(a.max ?? Infinity, Math.floor((o.heroShieldLeft ?? 0) * (a.ratio ?? 0)));
         this.stored[ref.spell.id] = Math.max(0, v);
         if (v > 0) say(fmt(STR.v2.spellStored, { v }));
+        break;
+      }
+      case 'jam':
+        this.enemy.jam();
+        this.refreshRules();
+        say(spellPopup(ref.spell));
+        ev.push({ k: 'snap' });
+        break;
+      case 'keepShield': {
+        const v = Math.floor((o.heroShieldLeft ?? 0) * (a.ratio ?? 0));
+        if (v <= 0) break;
+        this.frozen += v;
+        say(fmt(STR.v2.fxFrozen, { v }));
+        ev.push({ k: 'frozen', amount: v, total: this.frozen });
         break;
       }
       case 'clearStored':

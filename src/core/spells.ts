@@ -45,6 +45,12 @@ export interface BattleRules {
   healBonus: { value: number; src: ModSrc } | null;
   /** echoReaction: эффект реакции прошлой фазы — ещё раз, вместе с новой (Око бури). */
   echo: ModSrc | null;
+  /** resistFlip: руны, которым враг сопротивляется, считаются дважды вместо половины (Отмычка). */
+  resistFlip: ModSrc | null;
+  /** pierce: Щит врага не мешает Атаке (Бурав). */
+  pierce: ModSrc | null;
+  /** directBoost: Горение, Шипы и отраженные удары сильнее во столько раз (Белый жар). */
+  direct: { mult: number; src: ModSrc } | null;
   /** Усиления эффектов реакций, слева направо. Шанс Тумана (dodge) они не меняют — решение владельца. */
   pairMods: PairMod[];
 }
@@ -52,7 +58,7 @@ export interface BattleRules {
 export function buildRules(spells: readonly SpellDef[]): BattleRules {
   const r: BattleRules = {
     statusBonus: {}, burnTurns: 0, burnForever: false, thornsBurn: false, cursedPowerRatio: 0, handSizeDelta: 0,
-    thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, burnGrow: 1, overheal: null, healStrike: null, healBonus: null, echo: null, pairMods: [],
+    thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, burnGrow: 1, overheal: null, healStrike: null, healBonus: null, echo: null, resistFlip: null, pierce: null, direct: null, pairMods: [],
   };
   for (const ref of rulesFor(spells, 'passive')) {
     const src: ModSrc = { slot: ref.slot, spell: ref.spell };
@@ -89,6 +95,15 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
         case 'echoReaction':
           r.echo = src;
           break;
+        case 'resistFlip':
+          r.resistFlip ??= src;
+          break;
+        case 'pierce':
+          r.pierce ??= src;
+          break;
+        case 'directBoost':
+          r.direct = { mult: a.value ?? 1, src };
+          break;
         case 'thornsBurn':
           r.thornsBurn = true;
           break;
@@ -111,6 +126,11 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
     }
   }
   return r;
+}
+
+/** Сумма пассивных чисел вида type - для правил тропы: лавка, костер, кузница, встречи (GameState). */
+export function roadSum(spells: readonly SpellDef[], type: string): number {
+  return rulesFor(spells, 'passive').reduce((n, r) => n + r.rule.do.reduce((m, a) => m + (a.type === type ? a.value ?? 1 : 0), 0), 0);
 }
 
 /** Размер руки с учётом правил handSize (не меньше 3). */
@@ -178,6 +198,14 @@ export interface CondCtx {
   cursedPlayed?: number;
   cursedHand?: number;
   hurt?: boolean;
+  heroFull?: boolean;
+  foeCalm?: boolean;
+  foeStrong?: boolean;
+  /** Силы рун фазы слева направо. */
+  powers?: readonly number[];
+  energyLeft?: number;
+  turn?: number;
+  foeShield?: boolean;
   gold?: number;
   enemyHpRatio?: number;
   /** Номер Атаки боя, считая эту. */
@@ -230,6 +258,26 @@ export function condOk(c: SpellCond | undefined, ctx: CondCtx): boolean {
   if (c.cursedMin !== undefined && (ctx.cursedPlayed ?? 0) < c.cursedMin) return false;
   if (c.cursedHand !== undefined && (ctx.cursedHand ?? 0) < c.cursedHand) return false;
   if (c.hurt !== undefined && !!ctx.hurt !== c.hurt) return false;
+  if (c.heroFull !== undefined && !!ctx.heroFull !== c.heroFull) return false;
+  if (c.foeCalm !== undefined && !!ctx.foeCalm !== c.foeCalm) return false;
+  if (c.foeShield !== undefined && !!ctx.foeShield !== c.foeShield) return false;
+  if (c.foeStrong !== undefined && !!ctx.foeStrong !== c.foeStrong) return false;
+  if (c.elemUnique) {
+    const n = Object.values(ctx.elems ?? {});
+    if (n.some((x) => x > 1) || n.filter((x) => x === 1).length < 2) return false;
+  }
+  if (c.rising !== undefined) {
+    const p = ctx.powers ?? [];
+    if (p.length < c.rising || p.some((v, i) => i > 0 && v <= p[i - 1])) return false;
+  }
+  if (c.energyAll && (ctx.energyLeft ?? 1) > 0) return false;
+  if (c.turn) {
+    const t = ctx.turn ?? 1;
+    if (c.turn.max !== undefined && t > c.turn.max) return false;
+    if (c.turn.every !== undefined && t % c.turn.every !== 0) return false;
+    if (c.turn.odd !== undefined && (t % 2 === 1) !== c.turn.odd) return false;
+  }
+  if (c.elemLacks !== undefined && (ctx.elems?.[c.elemLacks] ?? 0) > 0) return false;
   if (c.goldMin !== undefined && (ctx.gold ?? 0) < c.goldMin) return false;
   if (c.goldBelow !== undefined && (ctx.gold ?? 0) >= c.goldBelow) return false;
   if (c.everyAttack !== undefined && !(ctx.attackNo && ctx.attackNo % c.everyAttack === 0)) return false;
@@ -277,6 +325,10 @@ export interface PerCtx {
   pairs?: number;
   /** Пар стихий за бой, включая эту фазу. */
   battlePairs?: number;
+  /** Диковинок в запасе. */
+  curios?: number;
+  /** Рун фазы, закаленных у костра. */
+  tempered?: number;
 }
 
 /** Сырой счётчик per (без div/value/max). */
@@ -298,6 +350,8 @@ export function perCount(per: string, ctx: PerCtx): number {
   if (per === 'memory') return ctx.memory ?? 0;
   if (per.startsWith('plays.')) return ctx.plays?.get(per.slice(6)) ?? 0;
   if (per === 'pairs') return ctx.pairs ?? 0;
+  if (per === 'tempered') return ctx.tempered ?? 0;
+  if (per === 'curios') return ctx.curios ?? 0;
   if (per === 'battlePairs') return ctx.battlePairs ?? 0;
   return 0;
 }

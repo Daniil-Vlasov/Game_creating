@@ -1,5 +1,5 @@
 {
-  "_doc": "Джокеры v0.10.3 (docs/design/jokers-v0.10.3.md): 70 штук. Сборок в игре нет: сочетания находит игрок, ни экран, ни пак их не подсказывают. Файл — единственный источник цифр и описаний. full — правило целиком, со всеми пределами и условиями (проклятие после «Проклятие:»); примеров нет (владелец, 2026-12-23).",
+  "_doc": "Джокеры v0.10.3 (docs/design/jokers-v0.10.3.md): 70 штук, с v0.13.5 больше; where: deep - только в подземелье (пул паков и исходов). Сборок в игре нет: сочетания находит игрок, ни экран, ни пак их не подсказывают. Файл — единственный источник цифр и описаний. full — правило целиком, со всеми пределами и условиями (проклятие после «Проклятие:»); примеров нет (владелец, 2026-12-23).",
   "_effect": "effect и penalty — массивы правил { trigger, phase?, if?, do[], limit? }: trigger — крючок core (types.ts → SpellHook), phase — atk | def | both, if — все условия должны выполниться (reaction — id реакций; sameReaction — та же, что в прошлой фазе; everyPlay — каждый n-й розыгрыш реакции за бой; elem / elemMin / first / last — руны фазы), do — действия по порядку, limit — раз за ход / бой. pairMult / pairMin — умножить / поднять число эффекта реакции id; шанс Тумана они не меняют никогда. v0.10.3, условия: otherReaction — реакция не та, что в прошлой фазе; prev — реакция прошлой фазы; prevElem — стихия была в прошлой фазе; streak — каждая n-я одинаковая реакция подряд; cursedMin — сыграно проклятых рун; cursedHand — проклятая в руке; hurt — терял HP после прошлой Атаки; goldMin; action — действие врага. Счётчики per: handLeft, plays.<реакция>, seen (разных реакций за бой), memory (копится весь забег).",
   "rarities": {
     "common": {
@@ -1905,6 +1905,1222 @@
         }
       ],
       "popup": "×2"
+    },
+    {
+      "id": "tinder",
+      "name": "Огниво",
+      "rarity": "common",
+      "price": 4,
+      "icon": "tinder",
+      "full": "Последняя руна фазы - Огонь: +6 Множ.",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "last": "fire"
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 6
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "cornerstone",
+      "name": "Краеугольный камень",
+      "rarity": "common",
+      "price": 4,
+      "icon": "cornerstone",
+      "full": "Первая руна фазы - Земля: +14 Силы",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "first": "earth"
+          },
+          "do": [
+            {
+              "type": "addPower",
+              "value": 14
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
+    },
+    {
+      "id": "weathervane",
+      "name": "Флюгер",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "weathervane",
+      "full": "Последняя руна фазы - Воздух: добери 1 руну",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "if": {
+            "last": "air"
+          },
+          "do": [
+            {
+              "type": "draw",
+              "count": 1
+            }
+          ]
+        }
+      ],
+      "popup": "+руна"
+    },
+    {
+      "id": "chainLinks",
+      "name": "Звенья цепи",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "chainLinks",
+      "full": "Сыграно 4 руны или больше: фаза сильнее в 1,4 раза",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "runes": {
+              "min": 4
+            }
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.4
+            }
+          ]
+        }
+      ],
+      "popup": "×1.4"
+    },
+    {
+      "id": "loneBoot",
+      "name": "Стоптанный сапог",
+      "rarity": "common",
+      "price": 4,
+      "icon": "loneBoot",
+      "full": "Сыграна одна руна: она считается 4 раза",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "runes": {
+              "min": 1,
+              "max": 1
+            }
+          },
+          "do": [
+            {
+              "type": "repeatSlot",
+              "slot": 0,
+              "count": 3
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
+    },
+    {
+      "id": "insideOut",
+      "name": "Вывернутая перчатка",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "insideOut",
+      "full": "Земля и Вода в Атаке, Огонь и Воздух в Защите: каждая такая руна дает еще +6 Силы",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "do": [
+            {
+              "type": "addPower",
+              "value": 6,
+              "per": "elem.earth"
+            },
+            {
+              "type": "addPower",
+              "value": 6,
+              "per": "elem.water"
+            }
+          ]
+        },
+        {
+          "trigger": "onScore",
+          "phase": "def",
+          "do": [
+            {
+              "type": "addPower",
+              "value": 6,
+              "per": "elem.fire"
+            },
+            {
+              "type": "addPower",
+              "value": 6,
+              "per": "elem.air"
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
+    },
+    {
+      "id": "longKnife",
+      "name": "Длинный нож",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "longKnife",
+      "full": "На враге Слабость или Яд: Атака сильнее в 1,75 раза",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "enemyAny": [
+              "weak",
+              "poison"
+            ]
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.75
+            }
+          ]
+        }
+      ],
+      "popup": "×1.75"
+    },
+    {
+      "id": "dryBoots",
+      "name": "Сухие сапоги",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "dryBoots",
+      "full": "Враг за свой ход не снял тебе HP: +3 энергии на следующий ход",
+      "effect": [
+        {
+          "trigger": "onEnemyTurnEnd",
+          "if": {
+            "hurt": false
+          },
+          "do": [
+            {
+              "type": "energyNext",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "popup": "+эн."
+    },
+    {
+      "id": "shackles",
+      "name": "Кандалы",
+      "rarity": "cursed",
+      "price": 7,
+      "icon": "shackles",
+      "full": "Щит вдвое больше. Проклятие: Атака слабее на 25 %",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "def",
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "penalty": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 0.75
+            }
+          ]
+        }
+      ],
+      "popup": "×N"
+    },
+    {
+      "id": "fullBelly",
+      "name": "Сытный завтрак",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "fullBelly",
+      "full": "HP полное: +7 Множ.",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "heroFull": true
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 7
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "softSoles",
+      "name": "Мягкие подошвы",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "softSoles",
+      "full": "Враг в этот ход не бьет: Атака сильнее в 2,5 раза",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "foeCalm": true
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 2.5
+            }
+          ]
+        }
+      ],
+      "popup": "×2.5"
+    },
+    {
+      "id": "lockpick",
+      "name": "Отмычка",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "lockpick",
+      "full": "Руны, которым враг сопротивляется, считаются дважды, а не наполовину",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "resistFlip"
+            }
+          ]
+        }
+      ],
+      "popup": "×2"
+    },
+    {
+      "id": "whiteHeat",
+      "name": "Белый жар",
+      "rarity": "legendary",
+      "price": 12,
+      "icon": "whiteHeat",
+      "full": "Горение, Шипы и отраженные удары ранят врага вдвое сильнее",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "directBoost",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "popup": "×2"
+    },
+    {
+      "id": "firewood",
+      "name": "Вязанка дров",
+      "rarity": "common",
+      "price": 4,
+      "icon": "firewood",
+      "full": "Отдых у костра: еще +25 HP",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "restBonus",
+              "value": 25
+            }
+          ]
+        }
+      ],
+      "popup": "+HP"
+    },
+    {
+      "id": "smithApron",
+      "name": "Кожаный фартук",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "smithApron",
+      "full": "Закалка руны у костра и в кузнице: еще +2 Силы",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "temperBonus",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
+    },
+    {
+      "id": "oldFriend",
+      "name": "Знакомый лавочник",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "oldFriend",
+      "full": "В каждой лавке паки можно один раз обновить бесплатно",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "freeReroll",
+              "value": 1
+            }
+          ]
+        }
+      ],
+      "popup": "Даром"
+    },
+    {
+      "id": "honestScales",
+      "name": "Честные весы",
+      "rarity": "common",
+      "price": 4,
+      "icon": "honestScales",
+      "full": "Продажа любого артефакта: еще +3 золота",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "sellBonus",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "popup": "+зол."
+    },
+    {
+      "id": "roadBook",
+      "name": "Путевая книга",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "roadBook",
+      "full": "Любая встреча в пути, кроме таверн: +4 золота",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "meetGold",
+              "value": 4
+            }
+          ]
+        }
+      ],
+      "popup": "+зол."
+    },
+    {
+      "id": "curioBelt",
+      "name": "Звенящий пояс",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "curioBelt",
+      "full": "Каждая диковинка в запасе: +3 Множ.",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "do": [
+            {
+              "type": "addMult",
+              "value": 3,
+              "per": "curios"
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "oilRag",
+      "name": "Промасленная ветошь",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "oilRag",
+      "full": "Диковинка применена в бою: ближайшая Атака вдвое сильнее",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "onCurio",
+          "do": [
+            {
+              "type": "nextAtk",
+              "value": 100
+            }
+          ]
+        }
+      ],
+      "popup": "×2"
+    },
+    {
+      "id": "keystone",
+      "name": "Замковый камень",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "keystone",
+      "full": "Треть уцелевшего Щита остается на следующий ход",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "onEnemyTurnEnd",
+          "do": [
+            {
+              "type": "keepShield",
+              "ratio": 0.3334
+            }
+          ]
+        }
+      ],
+      "popup": "Держит"
+    },
+    {
+      "id": "pickaxe",
+      "name": "Кирка",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "pickaxe",
+      "full": "У врага есть Щит: Атака сильнее в 1,5 раза",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "foeShield": true
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.5
+            }
+          ]
+        }
+      ],
+      "popup": "×1.5"
+    },
+    {
+      "id": "dryPowder",
+      "name": "Сухой порох",
+      "rarity": "common",
+      "price": 4,
+      "icon": "dryPowder",
+      "full": "В фазе нет Воды: +5 Множ.",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "elemLacks": "water"
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 5
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "workMitten",
+      "name": "Рабочая рукавица",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "workMitten",
+      "full": "Каждая работа в кузнице дешевле на 3 золота",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "forgeCheaper",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "popup": "Дешевле"
+    },
+    {
+      "id": "sieve",
+      "name": "Сито старателя",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "sieve",
+      "full": "Каждая победа в подземелье приносит диковинку, а в полные слоты - 5 золота",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "curioAlways",
+              "value": 1
+            }
+          ]
+        }
+      ],
+      "popup": "Находка"
+    },
+    {
+      "id": "motley",
+      "name": "Лоскутный платок",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "motley",
+      "full": "В фазе от 2 рун, и стихии не повторяются: +6 Множ.",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "elemUnique": true
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 6
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "ladder",
+      "name": "Веревочная лестница",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "ladder",
+      "full": "В фазе от 3 рун, и каждая сильнее той, что слева: фаза сильнее в 1,75 раза",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "rising": 3
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.75
+            }
+          ]
+        }
+      ],
+      "popup": "×1.75"
+    },
+    {
+      "id": "bootNail",
+      "name": "Гвоздь в сапоге",
+      "rarity": "cursed",
+      "price": 7,
+      "icon": "bootNail",
+      "full": "И в Атаке, и в Защите: +9 Множ. Проклятие: каждый ход −5 HP",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "do": [
+            {
+              "type": "addMult",
+              "value": 9
+            }
+          ]
+        }
+      ],
+      "penalty": [
+        {
+          "trigger": "onTurnStart",
+          "do": [
+            {
+              "type": "loseHp",
+              "value": 5
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "holedPocket",
+      "name": "Дырявый карман",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "holedPocket",
+      "full": "Золота меньше 5: +8 Множ.",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "goldBelow": 5
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 8
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "boarSpear",
+      "name": "Рогатина",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "boarSpear",
+      "full": "Против элиты и боссов Атака сильнее в 1,5 раза",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "foeStrong": true
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.5
+            }
+          ]
+        }
+      ],
+      "popup": "×1.5"
+    },
+    {
+      "id": "scarHide",
+      "name": "Дубленая шкура",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "scarHide",
+      "full": "Враг за свой ход снял тебе HP: +4 Множ. до конца боя, всего до +20",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "do": [
+            {
+              "type": "addMult",
+              "value": 4,
+              "per": "stacks",
+              "max": 20
+            }
+          ]
+        },
+        {
+          "trigger": "onEnemyTurnEnd",
+          "if": {
+            "hurt": true
+          },
+          "do": [
+            {
+              "type": "addStack",
+              "count": 1
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "measure",
+      "name": "Мерный стакан",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "measure",
+      "full": "Вся энергия фазы потрачена: +8 Множ.",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "if": {
+            "energyAll": true
+          },
+          "do": [
+            {
+              "type": "addMult",
+              "value": 8
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "slagLadle",
+      "name": "Плавильный ковш",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "slagLadle",
+      "full": "Переплавил руны: ближайшая Атака сильнее на 50 %",
+      "effect": [
+        {
+          "trigger": "onReforge",
+          "do": [
+            {
+              "type": "nextAtk",
+              "value": 50
+            }
+          ]
+        }
+      ],
+      "popup": "+50 %"
+    },
+    {
+      "id": "mustard",
+      "name": "Щепоть горчицы",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "mustard",
+      "full": "Все руны фазы одной стихии, от 2 рун: следующий удар врага слабее на 20 %",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "if": {
+            "reaction": [
+              "pure"
+            ]
+          },
+          "do": [
+            {
+              "type": "applyStatus",
+              "status": "weak",
+              "amount": 20
+            }
+          ]
+        }
+      ],
+      "popup": "Жжет"
+    },
+    {
+      "id": "stoppedClock",
+      "name": "Сломанные часы",
+      "rarity": "legendary",
+      "price": 12,
+      "icon": "stoppedClock",
+      "full": "Каждый третий ход боя враг пропускает: не бьет, не защищается и теряет подготовку",
+      "effect": [
+        {
+          "trigger": "onTurnStart",
+          "if": {
+            "turn": {
+              "every": 3
+            }
+          },
+          "do": [
+            {
+              "type": "jam"
+            }
+          ]
+        }
+      ],
+      "popup": "Стоп"
+    },
+    {
+      "id": "starMap",
+      "name": "Звездная карта",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "starMap",
+      "full": "Все реакции сильнее на 1 уровень",
+      "effect": [
+        {
+          "trigger": "onReaction",
+          "do": [
+            {
+              "type": "levelBonus",
+              "value": 1
+            }
+          ]
+        }
+      ],
+      "popup": "+1 ур."
+    },
+    {
+      "id": "doorBolt",
+      "name": "Дверной засов",
+      "rarity": "common",
+      "price": 4,
+      "icon": "doorBolt",
+      "full": "В первый ход боя Защита вдвое сильнее",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "def",
+          "if": {
+            "turn": {
+              "max": 1
+            }
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "popup": "×2"
+    },
+    {
+      "id": "crust",
+      "name": "Сухарь в узелке",
+      "rarity": "common",
+      "price": 4,
+      "icon": "crust",
+      "full": "Бой начался, а HP меньше половины: +12 HP",
+      "effect": [
+        {
+          "trigger": "onBattleStart",
+          "if": {
+            "heroHpBelow": 0.5
+          },
+          "do": [
+            {
+              "type": "heal",
+              "value": 12
+            }
+          ]
+        }
+      ],
+      "popup": "+HP"
+    },
+    {
+      "id": "longWick",
+      "name": "Длинный фитиль",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "longWick",
+      "full": "Каждая победа заряжает фонарь еще на 1",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "lanternOil",
+              "value": 1
+            }
+          ]
+        }
+      ],
+      "popup": "+Свет"
+    },
+    {
+      "id": "copybook",
+      "name": "Ученическая тетрадь",
+      "rarity": "common",
+      "price": 4,
+      "icon": "copybook",
+      "full": "Паки мастерства дешевле на 3 золота",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "masteryCheaper",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "popup": "Скидка"
+    },
+    {
+      "id": "sleeveAce",
+      "name": "Козырь в рукаве",
+      "rarity": "common",
+      "price": 4,
+      "icon": "sleeveAce",
+      "full": "Ушел из-за стола в таверне с выигрышем: еще +10 золота",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "tableGold",
+              "value": 10
+            }
+          ]
+        }
+      ],
+      "popup": "+зол."
+    },
+    {
+      "id": "goldTooth",
+      "name": "Золотой зуб",
+      "rarity": "cursed",
+      "price": 7,
+      "icon": "goldTooth",
+      "full": "Каждая победа: +16 золота. Проклятие: отдых у костра лечит вдвое меньше",
+      "effect": [
+        {
+          "trigger": "onBattleEnd",
+          "if": {
+            "win": true
+          },
+          "do": [
+            {
+              "type": "gold",
+              "value": 16
+            }
+          ]
+        }
+      ],
+      "penalty": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "restHalf"
+            }
+          ]
+        }
+      ],
+      "popup": "+зол."
+    },
+    {
+      "id": "drill",
+      "name": "Бурав",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "drill",
+      "full": "Щит врага не защищает его от Атаки",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "pierce"
+            }
+          ]
+        }
+      ],
+      "popup": "Насквозь"
+    },
+    {
+      "id": "makerMark",
+      "name": "Клеймо мастера",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "makerMark",
+      "full": "Каждая руна, закаленная у костра: еще +8 Силы",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "do": [
+            {
+              "type": "addPower",
+              "value": 8,
+              "per": "tempered"
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
+    },
+    {
+      "id": "counterweight",
+      "name": "Противовес",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "counterweight",
+      "full": "В нечетный ход Атака сильнее в 1,5 раза, в четный - Защита",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "phase": "atk",
+          "if": {
+            "turn": {
+              "odd": true
+            }
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.5
+            }
+          ]
+        },
+        {
+          "trigger": "onScore",
+          "phase": "def",
+          "if": {
+            "turn": {
+              "odd": false
+            }
+          },
+          "do": [
+            {
+              "type": "mulMult",
+              "value": 1.5
+            }
+          ]
+        }
+      ],
+      "popup": "×1.5"
+    },
+    {
+      "id": "golemHeart",
+      "name": "Сердце голема",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "golemHeart",
+      "full": "Защита из 4 рун или больше: следующий удар врага вдвое слабее",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "onPhaseEnd",
+          "phase": "def",
+          "if": {
+            "runes": {
+              "min": 4
+            }
+          },
+          "do": [
+            {
+              "type": "applyStatus",
+              "status": "weak",
+              "amount": 50
+            }
+          ]
+        }
+      ],
+      "popup": "Камень"
+    },
+    {
+      "id": "memorySlate",
+      "name": "Памятная доска",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "memorySlate",
+      "full": "Диковинка применена в бою: +3 Множ. до конца забега, всего до +15",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "onScore",
+          "do": [
+            {
+              "type": "addMult",
+              "value": 3,
+              "per": "memory",
+              "max": 15
+            }
+          ]
+        },
+        {
+          "trigger": "onCurio",
+          "do": [
+            {
+              "type": "addMemory",
+              "count": 1
+            }
+          ]
+        }
+      ],
+      "popup": "+Множ"
+    },
+    {
+      "id": "emptyVials",
+      "name": "Пустые склянки",
+      "rarity": "common",
+      "price": 4,
+      "icon": "emptyVials",
+      "full": "Диковинка применена: +4 золота",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "curioGold",
+              "value": 4
+            }
+          ]
+        },
+        {
+          "trigger": "onCurio",
+          "do": [
+            {
+              "type": "gold",
+              "value": 4
+            }
+          ]
+        }
+      ],
+      "popup": "+зол."
+    },
+    {
+      "id": "dwarfTag",
+      "name": "Гномья бирка",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "dwarfTag",
+      "full": "Диковинки в кузнице вдвое дешевле",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "curioHalf"
+            }
+          ]
+        }
+      ],
+      "popup": "Скидка"
+    },
+    {
+      "id": "heavyAnvil",
+      "name": "Тяжелая наковальня",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "heavyAnvil",
+      "full": "Слитая в кузнице руна получает еще +4 Силы",
+      "where": "deep",
+      "effect": [
+        {
+          "trigger": "passive",
+          "do": [
+            {
+              "type": "mergeBonus",
+              "value": 4
+            }
+          ]
+        }
+      ],
+      "popup": "+Сила"
     }
   ]
 }
