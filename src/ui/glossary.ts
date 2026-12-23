@@ -3,8 +3,9 @@ import { termLines } from './spellText';
 import { Sound } from '../audio/SoundEngine';
 import { PROGRESS, RARITIES, REACTIONS, SPELLS, STATUSES, STR, TRAITS, elementById } from '../core/data';
 import { reactionDesc } from '../core/economy';
+import { CURIOS, curioText } from '../core/curios';
 import { fmt } from '../core/format';
-import { profile, traitSeen } from '../core/save';
+import { profile, curioSeen, traitSeen } from '../core/save';
 import type { Phase, Rarity, ReactionDef, SpellDef } from '../core/types';
 import { registerMenuArt } from '../visual/menuArt';
 import { icon16KeyOf, icon16Raster } from '../visual/spellIcons';
@@ -22,6 +23,7 @@ const ARTS = [...SPELLS].sort((a, b) => ORDER.indexOf(a.rarity) - ORDER.indexOf(
 const TRAITS_PER = 8, BOSS_TIER = 4;
 /** Намерения с объяснением; «Сбит» понятен сам. */
 const INTENTS = Object.entries(STR.intents).filter(([id]) => id !== 'stagger'), INTENTS_PER = 6, INTENT_PAGES = Math.ceil(INTENTS.length / INTENTS_PER);
+const CURIOS_PER = 6;
 const COLS = 6, ROWS = 6, CELL = 44, PER = COLS * ROWS;
 
 /** Значки состояний, у которых в наборе 9×9 своего имени нет. */
@@ -133,6 +135,21 @@ export function openGlossary(scene: Phaser.Scene): void {
     });
   };
 
+  /** Диковинки: по три на лист, незнакомые скрыты. */
+  const curios = (p: number, add: Add): void => {
+    let y: number = PAGE.y;
+    CURIOS.slice(p * CURIOS_PER, (p + 1) * CURIOS_PER).forEach((c, i) => {
+      if (i === CURIOS_PER / 2) y = PAGE.y;
+      const x = i < CURIOS_PER / 2 ? PAGE.lx : PAGE.rx, known = profile.seen.includes(curioSeen(c.id));
+      const im = add(scene.add.image(x + 22, y + 26, `curio-${c.id}`).setScale(2));
+      if (!known) im.setTintFill(0x7a5a3a).setAlpha(0.45);
+      let y1 = para(add, x + 52, y, known ? c.name : G.unknown, INK.red, PAGE.w - 52);
+      y1 = para(add, x + 52, y1, known ? STR.curio.where[c.where] : G.unknownCurio, INK.dim, PAGE.w - 52);
+      if (known) y1 = para(add, x + 52, y1 + 2, curioText(c), INK.main, PAGE.w - 52);
+      y = Math.max(y1, y + 52) + 16;
+    });
+  };
+
   let picked = '';
   const artifacts = (p: number, add: Add, refresh: () => void): void => {
     const list = ARTS.slice(p * PER, (p + 1) * PER);
@@ -169,5 +186,6 @@ export function openGlossary(scene: Phaser.Scene): void {
     { label: G.tabs.reactions, pages: () => 1, render: reactions },
     { label: G.tabs.statuses, pages: () => 1 + INTENT_PAGES + Math.ceil(TRAITS.length / TRAITS_PER), render: (p, add) => (p === 0 ? statuses(p, add) : p <= INTENT_PAGES ? intents(p - 1, add) : traits(p - 1 - INTENT_PAGES, add)) },
     { label: G.tabs.artifacts, pages: () => Math.ceil(ARTS.length / PER), render: artifacts },
+    { label: STR.curio.title, pages: () => Math.ceil(CURIOS.length / CURIOS_PER), render: curios },
   ]);
 }

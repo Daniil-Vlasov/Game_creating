@@ -413,6 +413,7 @@ export class WalkScene extends Phaser.Scene {
     this.time.delayedCall(250, () => {
       if (node.type === 'enemy') fadeTo(this, 'Battle');
       else if (node.type === 'gates') fadeTo(this, 'Gates');
+      else if (node.type === 'forge') fadeTo(this, 'Forge');
       else fadeTo(this, 'Encounter');
     });
   }

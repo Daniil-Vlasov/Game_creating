@@ -28,6 +28,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   await page.goto(`${base}?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(900); await shot('title');
   await press('Новый забег'); await scene('Beta'); await sleep(500);
   await tapAt(61, 86); await tapAt(104, 86); await shot('arts');
+  await press('Диковинки'); await tapAt(65, 86); await tapAt(127, 86); await shot('curios');
   await press('Мастерство'); await press('+'); await press('Все на максимум'); await shot('mastery');
   await press('Руны'); await press('+'); await shot('runes');
   await press('Старт'); await press('Готовый набор'); await shot('start');

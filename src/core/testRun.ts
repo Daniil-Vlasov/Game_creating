@@ -1,5 +1,6 @@
 import testJson from '../data/testRuns.json';
 import type { GameState } from './GameState';
+import { CURIOS, CURIO_SLOTS } from './curios';
 import { ELEMENTS, MASTERY, ROUTE_LAYERS, RULES, SPELLS } from './data';
 import { nextUid } from './deck';
 import { masteryMax } from './economy';
@@ -19,6 +20,7 @@ export interface BetaSetup {
   /** Слой, с которого начать. */
   node: number;
   gold: number;
+  curios: string[];
   immortal: boolean;
 }
 
@@ -29,15 +31,15 @@ export const betaMode = (): boolean => {
 };
 const gatesNode = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
 /** Точки, с которых можно начать: названия - strings.json → beta.places, в том же порядке. */
-export const BETA_NODES = [gatesNode, 18, 20, 24, ROUTE_LAYERS.length - 1];
+export const BETA_NODES = [gatesNode, 18, 19, 20, 24, ROUTE_LAYERS.length - 1];
 
-export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, immortal: true });
+export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], immortal: true });
 
 function load(): BetaSetup {
   try {
     const d = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null') as Partial<BetaSetup> | null;
     const s = { ...freshSetup(), ...d };
-    return { ...s, spells: s.spells.filter((id) => SPELLS.some((x) => x.id === id)), node: BETA_NODES.includes(s.node) ? s.node : gatesNode };
+    return { ...s, spells: s.spells.filter((id) => SPELLS.some((x) => x.id === id)), curios: s.curios.filter((id) => CURIOS.some((x) => x.id === id)).slice(0, CURIO_SLOTS), node: BETA_NODES.includes(s.node) ? s.node : gatesNode };
   } catch { return freshSetup(); }
 }
 export let beta: BetaSetup = load();
@@ -72,4 +74,5 @@ export function startBeta(st: GameState): void {
   st.spells = beta.spells.map((id) => SPELLS.find((s) => s.id === id)!).slice(0, RULES.maxSpellSlots);
   st.mastery = Object.fromEntries(Object.entries(beta.mastery).map(([k, v]) => [k, Math.min(masteryMax(k), v)]));
   st.gold = beta.gold;
+  st.curios = [...beta.curios];
 }

@@ -52,7 +52,7 @@
     [{"type": "enemy", "id": "wraith", "next": [0, 1]}, {"type": "enemy", "id": "drowned", "next": [1, 2]}],
     [{"type": "campfire", "next": [0]}, {"type": "enemy", "id": "robber", "next": [0, 1]}, {"type": "event", "id": "altar", "next": [0]}],
     [{"type": "enemy", "id": "wraith", "next": [0]}, {"type": "enemy", "id": "drowned", "elite": true, "next": [0]}],
-    [{"type": "campfire", "next": [0, 1]}],
+    [{"type": "forge", "next": [0, 1]}],
     [{"type": "enemy", "id": "toad", "next": [0, 1]}, {"type": "enemy", "id": "wraith", "next": [1, 2]}],
     [{"type": "campfire", "next": [0]}, {"type": "event", "id": "idol", "next": [0]}, {"type": "enemy", "id": "robber", "next": [0, 1]}],
     [{"type": "enemy", "id": "wraith", "next": [0]}, {"type": "enemy", "id": "toad", "elite": true, "next": [0]}],
@@ -62,6 +62,7 @@
     [{"type": "enemy", "id": "snuffer", "next": []}]
   ],
   "poi": {
+    "forge": {"name": "Кузница гномов", "sprite": "poi-fire"},
     "gates": {"name": "Подвал башни", "sprite": "poi-sign"},
     "event": {"name": "Событие", "sprite": "poi-sign"},
     "campfire": {"name": "Костер", "sprite": "poi-fire"},

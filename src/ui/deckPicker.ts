@@ -7,13 +7,14 @@ import { miniCardView } from './views';
 import { FS, H, W, button, panel, txt } from './widgets';
 import { MINI_H, MINI_W } from '../visual/textures';
 import { uiPalette } from '../visual/palette';
+import { fixToScreen } from './itemWindow';
 import { fullRect } from './viewport';
 
 /**
  * Оверлей выбора руны из колоды (для улучшения/удаления). Сетка мини-рун 40×52 в масштабе ×1 (чёткий текст).
  * skipCapped — руны на пределе Силы затемнены, подписаны «Предел» и не выбираются (улучшение сгорело бы впустую).
  */
-export function openDeckPicker(scene: Phaser.Scene, title: string, onPick: (card: Card) => void, opts: { skipCapped?: boolean } = {}): void {
+export function openDeckPicker(scene: Phaser.Scene, title: string, onPick: (card: Card) => void, opts: { skipCapped?: boolean; exclude?: number } = {}): void {
   const ui = uiPalette(game.darkness);
   const layer = scene.add.container(0, 0).setDepth(940);
   const close = () => layer.destroy();
@@ -32,9 +33,10 @@ export function openDeckPicker(scene: Phaser.Scene, title: string, onPick: (card
   const dy = Math.min(MINI_H + 4, Math.floor(272 / Math.max(1, rows)));
   cards.forEach((c, i) => {
     const v = miniCardView(scene, Math.round(W / 2 - ((cols - 1) * dx) / 2 + (i % cols) * dx), 92 + Math.floor(i / cols) * dy, c);
-    if (opts.skipCapped && game.atPowerCap(c)) {
+    const taken = c.uid === opts.exclude;
+    if (taken || (opts.skipCapped && game.atPowerCap(c))) {
       v.add(scene.add.rectangle(0, 0, MINI_W, MINI_H, 0x0a0610, 0.62));
-      v.add(txt(scene, 0, MINI_H / 2 - 9, STR.runeCapped, FS.body, '#f0e4cc').setStroke('#0a0610', 2));
+      v.add(txt(scene, 0, MINI_H / 2 - 9, taken ? STR.forge.taken : STR.runeCapped, FS.body, '#f0e4cc').setStroke('#0a0610', 2));
       layer.add(v);
       return;
     }
@@ -50,4 +52,5 @@ export function openDeckPicker(scene: Phaser.Scene, title: string, onPick: (card
     layer.add(v);
   });
   layer.add(button(scene, W / 2, 362, 150, 28, STR.cancel, close));
+  fixToScreen(layer); // на тропе камера прокручена
 }

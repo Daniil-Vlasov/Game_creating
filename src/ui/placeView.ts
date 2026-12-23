@@ -5,6 +5,7 @@ import { placeGains, type Gain } from '../core/gains';
 import { game } from '../core/GameState';
 import type { RouteNode } from '../core/types';
 import { RIVERSIDE, placeArts, riverRaster, type PlaceFx } from '../visual/placeArt';
+import { registerCurioIcons } from '../visual/curioIcons';
 import { depthVista } from '../visual/depthScenery';
 import { depthOf, placeDarkness, placePalette } from '../visual/places';
 import { lerpColor } from '../visual/palette';
@@ -13,13 +14,14 @@ import { ambientTint } from '../visual/scenery';
 import { GLOW } from './scorched';
 import { FS, txt } from './widgets';
 
-const GAIN_ICON: Record<Gain, string> = { heal: 'icon-heart', gold: 'icon-coin', rune: 'icon-flame', spell: 'icon-bag', mastery: 'icon-reactions', cards: 'icon-deck' };
+const GAIN_ICON: Record<Gain, string> = { heal: 'icon-heart', gold: 'icon-coin', rune: 'icon-flame', spell: 'icon-bag', mastery: 'icon-reactions', cards: 'icon-deck', curio: 'curio-barrel' };
 
 /** Живые детали картинок по id места (заполняется при регистрации текстур). */
 const FX = new Map<string, PlaceFx[]>();
 
 /** Текстуры картинок мест: place-<id>. Вызывается один раз при загрузке. */
 export function registerPlaces(scene: Phaser.Scene): void {
+  registerCurioIcons(scene);
   for (const a of placeArts()) {
     FX.set(a.id, a.fx);
     const key = `place-${a.id}`;
@@ -46,7 +48,7 @@ export const isElite = (n: RouteNode): boolean => n.type === 'enemy' && !!n.elit
 /** Ключ картинки точки: враг стоит сам, у события и таверны - своя сцена. */
 export function placeId(n: RouteNode): string {
   if (n.type === 'enemy') return `enemy-${game.enemyOf(n).sprite}`;
-  const id = n.type === 'event' ? n.id : n.type === 'gates' ? 'cellar' : 'campfire';
+  const id = n.type === 'event' ? n.id : n.type === 'gates' ? 'cellar' : n.type === 'forge' ? 'forge' : 'campfire';
   return FX.has(id) ? `place-${id}` : eventById(id)?.kind === 'tavern' ? 'place-tavern' : 'place-sign';
 }
 

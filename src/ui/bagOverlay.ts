@@ -6,6 +6,7 @@ import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
 import { SLOT } from '../visual/textures';
 import { SpellRow, fixToScreen } from './itemWindow';
+import { curioRow, openMyCurio } from './curioView';
 import { fullRect, pin } from './viewport';
 import { FS, W, button, panel, txt } from './widgets';
 
@@ -19,7 +20,7 @@ import { FS, W, button, panel, txt } from './widgets';
 /** Глубина: ниже верхней полосы (900), выше мира прогулки и развилки (500). */
 const DEPTH = 800;
 const WIN_W = 360;
-const WIN_H = 176;
+const WIN_H = 236;
 const WIN_Y = 204;
 
 export interface BagHandle {
@@ -36,12 +37,13 @@ export interface BagOpts {
 export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
   const ui = uiPalette(game.darkness);
   const layer = scene.add.container(0, 0).setDepth(DEPTH);
-  let row: SpellRow | undefined;
+  let row: SpellRow | undefined, curios: ReturnType<typeof curioRow> | undefined;
   let isOpen = true;
   const close = (): void => {
     if (!isOpen) return;
     isOpen = false;
     row?.container.destroy();
+    curios?.box.destroy();
     layer.destroy();
     opts.onClose?.();
   };
@@ -64,9 +66,14 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
   const rowY = top + 50 + SLOT / 2 + 8;
   layer.add(button(scene, W / 2, top + WIN_H - 24, 140, 28, STR.bag.close, close));
 
+  // диковинки: свой ряд под артефактами, касание открывает окно
+  layer.add(txt(scene, W / 2, rowY + 42, STR.curio.title, FS.body, ui.textDim));
+  curios = curioRow(scene, W / 2, rowY + 74, { size: 42, gap: 8, depth: DEPTH + 10, can: () => isOpen, onTap: (i) => openMyCurio(scene, i, (s) => { curios!.refresh(); fixToScreen(curios!.box); hint.setText(s); opts.onGold?.(); }) });
+  fixToScreen(curios.box);
+
   let lastGold = game.gold;
   const refresh = (): void => {
-    hint.setText(game.spells.length ? STR.bag.hint : STR.bag.empty);
+    hint.setText(game.spells.length ? STR.bag.hint : game.curios.length ? '' : STR.bag.empty);
     const d = game.gold - lastGold;
     lastGold = game.gold;
     if (d > 0) {
@@ -87,7 +94,8 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
 
   layer.setAlpha(0);
   row.container.setAlpha(0);
-  scene.tweens.add({ targets: [layer, row.container], alpha: 1, duration: 140 });
+  curios.box.setAlpha(0);
+  scene.tweens.add({ targets: [layer, row.container, curios.box], alpha: 1, duration: 140 });
   return {
     close,
     get open() { return isOpen; },

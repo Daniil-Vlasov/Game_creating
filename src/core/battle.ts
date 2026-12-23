@@ -1,4 +1,5 @@
 import { BURN_TURNS, ENERGY, MASTERY, PHASES, REFORGE, STR, actOf, statusById, traitById } from './data';
+import { curioById, type CurioDef } from './curios';
 import { BattleDeck } from './deck';
 import { EnemyState, hitsOf, isDamaging, pickCurseTargets, type EnemyEvent, type PhaseEvent } from './enemyAI';
 import { fmt } from './format';
@@ -29,6 +30,8 @@ export interface HeroLike {
   memory?: Record<string, number>;
   /** Герой только что спасён фонарём и ещё не подлечился (условие heroHpBelow не срабатывает). */
   rescued?: boolean;
+  /** Диковинки в слотах. */
+  curios?: string[];
   heal(n: number): number;
 }
 
@@ -38,7 +41,7 @@ export type BEvent =
   | { k: 'energy'; amount: number; next: boolean }
   | { k: 'heroHp'; delta: number }
   | { k: 'strike'; attack: number; absorbed: number; damage: number; broke: boolean; hp: number }
-  | { k: 'enemyDamage'; amount: number; hp: number; source: 'bolt' | 'thorns' | 'reflect' | 'burn' }
+  | { k: 'enemyDamage'; amount: number; hp: number; source: 'bolt' | 'thorns' | 'reflect' | 'burn' | 'blast' }
   | { k: 'status'; target: 'enemy' | 'hero'; id: string; amount: number; total: number }
   | { k: 'statusFail'; id: string; reason: 'immune' }
   | { k: 'statusRemoved'; id: string }
@@ -66,6 +69,7 @@ export type BEvent =
   | { k: 'mute'; slot: number }
   | { k: 'phaseChange'; ev: PhaseEvent }
   | { k: 'gold'; amount: number }
+  | { k: 'curio'; id: string }
   | { k: 'resist'; element: ElementId | null; prev: ElementId | null }
   | { k: 'victory' }
   | { k: 'defeat' };
@@ -432,6 +436,61 @@ export class Battle {
     this.deck.discard(cards);
     this.drawCards(cards.length, ev, false);
     this.fire('onReforge', ev, {});
+    return ev;
+  }
+
+  // ---------------------------------------------------------------- диковинки
+
+  /** Есть ли сейчас толк от диковинки: вещь не пропадет зря. */
+  curioOk(c: CurioDef): boolean {
+    if ((this.phase !== 'atk' && this.phase !== 'def') || c.where === 'road') return false;
+    const en = this.enemy;
+    switch (c.do) {
+      case 'heal': return this.hero.hp < this.hero.maxHp;
+      case 'charge': return this.nextAtk < c.value;
+      case 'skip': return en.intent.type !== 'stagger';
+      case 'calm': return en.rage + en.buff + en.stoke + en.grudge > 0;
+      case 'hush': return en.traits.length > 0;
+      case 'bare': return en.resist !== null;
+      default: return true;
+    }
+  }
+
+  /** Применить диковинку из слота: ход и энергия не тратятся. Пусто - нельзя. */
+  useCurio(slot: number): BEvent[] {
+    const ev: BEvent[] = [], id = this.hero.curios?.[slot], c = id ? curioById(id) : null;
+    if (!c || !this.curioOk(c)) return ev;
+    const en = this.enemy, phase = this.phase as Phase;
+    this.hero.curios!.splice(slot, 1);
+    ev.push({ k: 'curio', id: c.id });
+    switch (c.do) {
+      case 'blast': {
+        const d = en.damageDirect(Math.round((en.maxHp * c.value) / 100));
+        ev.push({ k: 'enemyDamage', amount: d, hp: en.hp, source: 'blast' });
+        break;
+      }
+      case 'charge': this.chargeAttack(c.value, ev); break;
+      case 'shield': this.heroShield += c.value; ev.push({ k: 'heroShield', amount: c.value, total: this.heroShield }); break;
+      case 'heal': this.healHero(c.value, ev); break;
+      case 'skip': en.jam(); ev.push({ k: 'snap' }); this.refreshRules(); break;
+      case 'calm': en.calm(); break;
+      case 'hush': {
+        const was = this.mutedId;
+        en.hushed = true;
+        this.mutedId = null;
+        this.refreshRules();
+        if (was !== null) ev.push({ k: 'mute', slot: -1 });
+        break;
+      }
+      case 'bare': {
+        const prev = en.resist;
+        en.bareUntil = en.resistTurn + c.value;
+        ev.push({ k: 'resist', element: null, prev });
+        break;
+      }
+    }
+    this.syncBoost();
+    this.checkEnd(ev, phase);
     return ev;
   }
 
@@ -1031,6 +1090,7 @@ export class Battle {
       this.curseRunes(this.pendingCurse, this.turn + 1, ev);
       this.pendingCurse = 0;
     }
+    this.enemy.hushed = false;
     const prevResist = this.enemy.resist;
     const ph = this.enemy.endTurn();
     if (ph) ev.push({ k: 'phaseChange', ev: ph });

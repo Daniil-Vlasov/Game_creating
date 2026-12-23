@@ -37,6 +37,7 @@ import routeJson from '../src/data/route.json';
 import spellsJson from '../src/data/spells.json';
 import statusesJson from '../src/data/statuses.json';
 import economyJson from '../src/data/economy.json';
+import { curioById } from '../src/core/curios';
 import { Battle } from '../src/core/battle';
 import type { BEvent, Preview } from '../src/core/battle';
 import { isDamaging } from '../src/core/enemyAI';
@@ -261,7 +262,7 @@ interface Policy {
   shop(st: GameState, S: Stats): void;
 }
 
-const nodeKey = (n: RouteNode) => (n.type === 'campfire' ? 'campfire' : `${n.type}:${n.id}`);
+const nodeKey = (n: RouteNode) => (n.type === 'campfire' || n.type === 'gates' || n.type === 'forge' ? n.type : `${n.type}:${n.id}`);
 
 /** Наивный игрок: случайные развилки и варианты событий, у костра отдых, в лавке берёт первое, что по карману. */
 const naiveRun = {
@@ -706,6 +707,12 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
   for (let guard = 0; guard < 400 && (!b.over || lampRevive(st, b)); guard++) {
     if (b.phase === 'atk' || b.phase === 'def') {
       if (b.phase === 'atk' && p.battle !== 'random') maybeReforge(b, S);
+      // диковинки: в бою с элитой и боссом - сразу, лечение - когда ранен
+      if (p.battle !== 'random') for (let i = st.curios.length - 1; i >= 0; i--) {
+        const c = curioById(st.curios[i]);
+        if (c.do === 'heal' ? st.hp <= st.maxHp - c.value : b.enemy.def.boss || b.enemy.def.elite) src(b.useCurio(i));
+      }
+      if (b.over) continue;
       const mv = p.battle === 'random' ? randomMove(b) : bestMove(b, st, p.battle === 'smart');
       const phase = b.phase;
       if (mv.skip) {
@@ -857,6 +864,15 @@ function runOnce(p: Policy, S: Stats): void {
       st.enterShop();
       p.shop(st, S);
       noteSpells();
+    } else if (node.type === 'forge') {
+      // кузница: диковинка для боя, остальное золото - в Силу самой слабой руны Атаки
+      st.enterForge();
+      const buy = st.shelf.findIndex((id) => id !== null && curioById(id).where !== 'road');
+      if (buy >= 0) st.buyCurio(buy);
+      for (let k = 0; k < 4; k++) {
+        const ar = attackRunes(st).filter((x) => !st.atPowerCap(x));
+        if (!ar.length || !st.forgeTemper(ar.reduce((a, b) => (b.power < a.power ? b : a)).uid)) break;
+      }
     } else if (node.type === 'event') {
       const ev = eventById(node.id);
       const o = ev.options[p.event(st, ev)];

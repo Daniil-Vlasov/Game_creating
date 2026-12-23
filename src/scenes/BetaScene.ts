@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { ELEMENTS, RARITIES, RULES, SPELLS, STR } from '../core/data';
+import { CURIOS, CURIO_SLOTS, curioText } from '../core/curios';
 import { masteryLevel, masteryMax, trackTitle } from '../core/economy';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { profile, saveProfile, saveRun } from '../core/save';
 import { BETA, BETA_NODES, beta, betaTracks, deckSize, randomSetup, resetSetup, saveBeta, startBeta } from '../core/testRun';
 import type { Rarity } from '../core/types';
+import { curioSlot } from '../ui/curioView';
 import { INK, PAGE, openSpread, pageHead } from '../ui/spread';
 import { spellView } from '../ui/views';
 import { fullRect } from '../ui/viewport';
@@ -28,7 +30,7 @@ export class BetaScene extends Phaser.Scene {
     fullRect(this, 0x0c0a14);
     pinBuildLabel(this);
     this.cameras.main.fadeIn(200);
-    let picked = beta.spells[0] ?? '';
+    let picked = beta.spells[0] ?? '', thing = beta.curios[0] ?? '';
     const para = (add: Add, x: number, y: number, s: string, color: string = INK.dim, w: number = PAGE.w): number => {
       const t = add(txt(this, x, y, s, FS.body, color, [0, 0]).setWordWrapWidth(w).setAlign('left'));
       return y + Math.ceil(t.height);
@@ -72,6 +74,26 @@ export class BetaScene extends Phaser.Scene {
       para(add, PAGE.rx, PAGE.bottom - 30, beta.spells.length >= RULES.maxSpellSlots && s && !beta.spells.includes(s.id) ? B.full : B.hint);
     };
 
+    const curios = (_p: number, add: Add, refresh: () => void): void => {
+      const toggle = (id: string): void => {
+        const at = beta.curios.indexOf(id);
+        if (at >= 0) beta.curios.splice(at, 1); else if (beta.curios.length < CURIO_SLOTS) beta.curios.push(id); else Sound.resistThud();
+        thing = id; saveBeta(); refresh();
+      };
+      CURIOS.forEach((c, i) => {
+        const v = add(curioSlot(this, PAGE.lx + 34 + (i % 4) * 62, PAGE.y + 30 + Math.floor(i / 4) * 62, c.id, 48, () => toggle(c.id)));
+        if (beta.curios.includes(c.id)) v.add(this.add.rectangle(0, 0, 48, 48).setStrokeStyle(3, 0x2a9a3a));
+      });
+      let y = pageHead(this, add, PAGE.rx, PAGE.y, fmt(B.taken, { n: beta.curios.length, m: CURIO_SLOTS }));
+      const c = CURIOS.find((x) => x.id === thing);
+      if (c) {
+        add(txt(this, PAGE.rx, y + 8, c.name, FS.title, INK.main, [0, 0.5]));
+        y = para(add, PAGE.rx, y + 24, STR.curio.where[c.where]);
+        para(add, PAGE.rx, y + 6, curioText(c), INK.main);
+      }
+      para(add, PAGE.rx, PAGE.bottom - 30, B.curioHint);
+    };
+
     const mastery = (_p: number, add: Add, refresh: () => void): void => {
       const all = betaTracks(), set = (id: string, v: number): void => { beta.mastery[id] = v; refresh(); };
       const row = (id: string, x: number, y: number): void => {
@@ -102,7 +124,7 @@ export class BetaScene extends Phaser.Scene {
 
     const start = (_p: number, add: Add, refresh: () => void): void => {
       let y = pageHead(this, add, PAGE.lx, PAGE.y, B.place);
-      BETA_NODES.forEach((n, i) => add(button(this, PAGE.lx + PAGE.w / 2, y + 14 + i * 36, 210, 28, B.places[i], () => { beta.node = n; saveBeta(); refresh(); }, beta.node === n ? 0x2a7a3a : undefined)));
+      BETA_NODES.forEach((n, i) => add(button(this, PAGE.lx + PAGE.w / 2, y + 14 + i * 32, 210, 28, B.places[i], () => { beta.node = n; saveBeta(); refresh(); }, beta.node === n ? 0x2a7a3a : undefined)));
       y = pageHead(this, add, PAGE.rx, PAGE.y, B.immortal);
       btn(add, PAGE.rx + PAGE.w / 2, y + 14, 160, beta.immortal ? B.on : B.off, () => { beta.immortal = !beta.immortal; refresh(); });
       y = para(add, PAGE.rx, y + 34, B.immortalHint) + 14;
@@ -113,7 +135,7 @@ export class BetaScene extends Phaser.Scene {
       para(add, PAGE.rx, y + 34, B.randomHint);
     };
 
-    const render = [arts, mastery, runes, start];
+    const render = [arts, curios, mastery, runes, start];
     openSpread(this, B.title, B.tabs.map((label, i) => ({ label, pages: () => (i ? 1 : Math.ceil(ARTS.length / PER)), render: render[i] })), () => {
       saveBeta();
       startBeta(game);

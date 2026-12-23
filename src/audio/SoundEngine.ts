@@ -1270,6 +1270,15 @@ class SoundEngineImpl {
     this.voice(NOTE(m + 12), 0.7, 'triangle', 0.014, { attack: 0.002, when: 0.02 });
   }
 
+  /** Удар молота по наковальне: лязг с долгим звоном, k 0..2 - чем дальше, тем звонче. */
+  anvil(k: number): void {
+    if (!this.ctx || !this.gate('anvil', 0.08)) return;
+    const f = 1180 + k * 130;
+    this.noise(0.05, 0.16, 3200, 0, 'highpass', 5200, 0.001, 0.8);
+    this.voice(150, 0.22, 'sine', 0.2, { slideTo: 62, attack: 0.002 });
+    [[1, 0.05, 1.3], [1.51, 0.035, 0.9], [2.76, 0.022, 0.6], [4.07, 0.012, 0.35]].forEach(([r, v, d]) => this.voice(f * r, d + k * 0.25, 'sine', v, { attack: 0.001 }));
+  }
+
   /** Створки ворот расходятся: камень по камню, низкий гул и удар в конце. */
   gateOpen(): void {
     if (!this.ctx || !this.gate('gateOpen', 2)) return;

@@ -227,6 +227,16 @@ export function chargeLantern(boss: boolean): boolean {
   return l.charged;
 }
 
+/** Масло из фляги: заряд фонаря растет на n. Возвращает true, если фонарь зажегся. */
+export function oilLantern(n: number): boolean {
+  const l = profile.lantern;
+  if (l.charged) return false;
+  l.points += n;
+  if (l.points >= PROGRESS.lantern.need) { l.points = 0; l.charged = true; }
+  saveProfile();
+  return l.charged;
+}
+
 /** Смертельный удар: заряженный фонарь тратит заряд и уносит героя с боя. false — фонарь пуст, забег окончен. */
 export function useLantern(st: GameState = game): boolean {
   if (!profile.lantern.charged) return false;
@@ -288,7 +298,7 @@ export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
 
 // ---------------------------------------------------------------- незаконченный забег
 
-export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker' | 'Prepare' | 'Gates';
+export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker' | 'Prepare' | 'Gates' | 'Forge';
 
 interface RunSave {
   v: number;
@@ -307,10 +317,15 @@ let screen: RunScreen | null = null;
 type SavedCard = { kind: 'spell'; id: string } | Exclude<PackCard, { kind: 'spell' }>;
 
 /** Артефакты в руках героя открыты для круга перед дорогой. */
+/** Запись в profile.seen о диковинке. */
+export const curioSeen = (id: string): string => `curio:${id}`;
+
 function noteArts(): void {
   const fresh = game.spells.map((s) => s.id).filter((id) => !profile.arts.includes(id));
-  if (!fresh.length) return;
+  const things = [...game.curios, ...game.shelf].filter((id): id is string => id !== null).map(curioSeen).filter((id) => !profile.seen.includes(id));
+  if (!fresh.length && !things.length) return;
   profile.arts.push(...fresh);
+  profile.seen.push(...new Set(things));
   saveProfile();
 }
 

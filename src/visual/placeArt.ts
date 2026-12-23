@@ -410,6 +410,23 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
     r.rect(56, 44, 8, 3, 0x7a3a4a); r.rect(58, 44, 1, 3, 0xd8c890); r.rect(62, 44, 1, 3, 0xd8c890);
     return { r, fx: [{ k: 'glow', x: 38, y: 42, r: 2, c: 0xff9a40 }, { k: 'sparks', x: 38, y: 36, c: 0xffb040 }, { k: 'smoke', x: 38, y: 26 }] };
   },
+  /** Кузница гномов: каменный портал в скале, внутри горн, снаружи наковальня. */
+  forge: () => {
+    const r = new Raster(PLACE_W, PLACE_H), ROCK = P(0x6c6e7a);
+    ground(r, 1, 70, STONE);
+    r.poly([[4, 51], [8, 22], [20, 8], [38, 3], [54, 9], [64, 24], [68, 51]], ROCK, { round: 0.7 });
+    for (const [x0, y0, x1, y1] of [[14, 20, 22, 30], [56, 16, 60, 28], [10, 36, 16, 42], [30, 6, 36, 12]] as const) r.line(x0, y0, x1, y1, ROCK[1]);
+    // портал: колонны, балка с кованой полосой
+    r.rect(20, 18, 34, 33, STONE[1]); r.rect(23, 23, 28, 28, 0x2a0c0a);
+    for (const x of [19, 50]) { r.rect(x, 19, 5, 32, STONE[2]); r.rect(x, 19, 1, 32, STONE[4]); r.rect(x + 4, 19, 1, 32, STONE[0]); for (const y of [24, 36]) r.rect(x, y, 5, 2, GOLD[2]); }
+    r.rect(16, 14, 42, 6, STONE[2]); r.rect(16, 14, 42, 1, STONE[4]); r.rect(16, 19, 42, 1, STONE[0]); for (let x = 20; x < 56; x += 7) r.rect(x, 16, 3, 2, GOLD[3]);
+    // горн
+    r.ellipse(37, 44, 11, 8, 0x8a2a12); r.ellipse(37, 46, 8, 5.5, 0xe0601c); flame(r, 37, 50, 17);
+    // наковальня и молот у входа
+    r.rect(6, 42, 13, 3, IRON[3]); r.rect(3, 43, 4, 1, IRON[2]); r.rect(10, 45, 5, 3, IRON[1]); r.rect(8, 48, 9, 3, IRON[2]);
+    r.line(58, 50, 64, 38, WOOD[2]); r.line(59, 50, 65, 38, WOOD[1]); r.rect(60, 35, 9, 5, IRON[2]); r.rect(60, 35, 9, 1, IRON[4]);
+    return { r, fx: [{ k: 'glow', x: 37, y: 42, r: 2.4, c: 0xff8a30 }, { k: 'sparks', x: 37, y: 36, c: 0xffb040 }, { k: 'smoke', x: 40, y: 4 }] };
+  },
   /** Развилка: резной столб с тремя стрелками и фонарём. */
   sign: () => {
     const r = new Raster(PLACE_W, PLACE_H);

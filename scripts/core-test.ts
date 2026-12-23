@@ -12,6 +12,7 @@ import * as H from '../src/core/holdem';
  */
 import { Battle, BattleRng, type BEvent, type HeroLike } from '../src/core/battle';
 import { battleEndGold } from '../src/core/spells';
+import { CURIOS, FORGE, curioById } from '../src/core/curios';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
 import { ELITE, ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, stepIn, traitById } from '../src/core/data';
@@ -699,9 +700,55 @@ for (let i = 0; i < 6000; i++) {
   game.reset(); save.clearRun();
 }
 
+// Кузница и диковинки (v0.13.2)
+{
+  const hero = (): HeroLike => ({ hp: 100, maxHp: 100, gold: 0, memory: {}, node: 1, deck: createDeck(), spells: [], mastery: {}, heal(n) { const was = this.hp; this.hp = Math.min(this.maxHp, this.hp + n); return this.hp - was; } });
+  game.reset(); game.qaStartAt(19); game.choose(game.options[0]);
+  ok(game.current.type === 'forge', 'на слое 19 кузница');
+  game.gold = 100; game.enterForge(() => 0.3); const shelf = [...game.shelf];
+  ok(new Set(shelf).size === 3, 'полка из трех разных'); game.enterForge(() => 0.9); eq(game.shelf.join(), shelf.join(), 'полка не меняется при повторном входе');
+  const price = curioById(shelf[0]!).price; ok(game.buyCurio(0) && game.gold === 100 - price && game.curios[0] === shelf[0] && game.shelf[0] === null && !game.buyCurio(0), 'покупка');
+  save.saveRun('Forge'); const was = JSON.stringify([game.curios, game.shelf, game.forged]); game.reset(); eq(game.curios.length + game.shelf.length, 0, 'новый забег без диковинок');
+  eq(save.loadRun(), 'Forge', 'продолжить в кузнице'); eq(JSON.stringify([game.curios, game.shelf, game.forged]), was, 'диковинки и полка в сохранении');
+  ok(save.profile.seen.includes(save.curioSeen(shelf[1]!)), 'диковинка с полки записана в глоссарий');
+  // работы: сумма Сил до предела, стихия из двух, цена растет, колода короче
+  const [a, b] = game.deck, n = game.deck.length, sum = a.power + b.power; game.gold = 100;
+  ok(game.forgeMerge(a.uid, b.uid, 'fire' === a.element || 'fire' === b.element ? 'fire' : a.element)!.power === Math.min(RULES.maxRunePower, sum) && game.deck.length === n - 1, 'слияние');
+  eq(game.gold, 100 - FORGE.merge.base, 'цена слияния'); eq(game.forgePrice('merge'), FORGE.merge.base + FORGE.merge.step, 'цена выросла');
+  const c = game.deck[0]; ok(!game.forgeElement(c.uid, c.element) && game.forgeElement(c.uid, c.element === 'fire' ? 'water' : 'fire'), 'смена стихии');
+  const weak = game.deck.find((x) => x.power < 5)!, p0 = weak.power; ok(game.forgeTemper(weak.uid) && weak.power === p0 + FORGE.temper.amount, 'Сила'); game.gold = 0; ok(!game.forgeTemper(weak.uid), 'без золота нельзя');
+  while (game.canThin) game.removeCard(game.deck[0].uid); game.gold = 999; ok(game.forgeMerge(game.deck[0].uid, game.deck[1].uid, game.deck[0].element) === null, 'колода не меньше руки');
+  // тропа
+  game.reset(); const road = (id: string, uid?: number) => { game.curios = [id]; const r = game.useCurio(0, uid); return r; }, u = game.deck.find((x) => x.power < 5)!, p1 = u.power, len = game.deck.length;
+  game.curios = ['bandage']; ok(!game.curioOnRoad(0, false), 'здоровому бинты не нужны'); game.hp = 10; road('bandage'); eq(game.hp, 10 + curioById('bandage').value, 'бинты');
+  road('brazier', u.uid); eq(u.power, p1 + curioById('brazier').value, 'горн'); const twin = road('copper', u.uid)!; ok(twin.uid !== u.uid && twin.power === u.power && game.deck.length === len + 1, 'копия');
+  road('pliers', u.uid); ok(game.deck.length === len && !game.deck.includes(u), 'клещи'); eq(game.curios.length, 0, 'все разовые');
+  save.profile.lantern.charged = false; save.profile.lantern.points = PROGRESS.lantern.need - 1; ok(save.oilLantern(5) && save.profile.lantern.charged, 'масло зажгло фонарь');
+  // бой: каждая боевая диковинка срабатывает один раз и ход не тратит
+  for (const d of CURIOS.filter((x) => x.where !== 'road')) {
+    const h: HeroLike = { ...hero(), curios: [d.id] }, bt = new Battle(h, { ...ENEMIES.find((e) => e.id === 'lich')! }, new BattleRng(5)); bt.start(); h.hp = 40; bt.enemy.rage = 50;
+    const hp = bt.enemy.hp, en = bt.energy, sh = bt.heroShield, ev = bt.useCurio(0);
+    ok(ev.length > 0 && h.curios!.length === 0 && bt.energy === en && bt.phase === 'atk', `${d.name}: сработала`);
+    if (d.do === 'blast') eq(hp - bt.enemy.hp, Math.round((bt.enemy.maxHp * d.value) / 100), 'порох');
+    if (d.do === 'shield') eq(bt.heroShield - sh, d.value, 'складной щит'); if (d.do === 'heal') eq(h.hp, 40 + d.value, 'бинты в бою');
+    if (d.do === 'skip') { const was2 = h.hp; bt.skip(); bt.skip(); bt.finishTurn(); eq(h.hp, was2, 'клин: удара нет'); }
+    if (d.do === 'calm') eq(bt.enemy.rage, 0, 'соль'); if (d.do === 'hush') eq(bt.enemy.traits.length, 0, 'пломба');
+    if (d.do === 'bare') eq(bt.enemy.resist, null, 'стекло');
+    if (d.do === 'charge') { const b0 = new Battle(hero(), bt.enemy.def, new BattleRng(5)); b0.start(); const id = [bt.hand[0].uid]; const x = bt.preview(id)!.score.total, y = b0.preview([b0.hand[0].uid])!.score.total; ok(x > y * 1.3, `точило: ${y} > ${x}`); }
+  }
+  const lb = new Battle({ ...hero(), curios: ['brazier'] }, ENEMIES[0], new BattleRng(1)); lb.start(); eq(lb.useCurio(0).length, 0, 'горн в бою не работает');
+  // находки: только в подземелье, элита - всегда, полные слоты - золото
+  const win = () => game.applyVictory({ turns: 4, damageTaken: 0, rageStacks: 0, overkill: 0, enemyMaxHp: 100, distinctReactions: 1, trackPlays: new Map() }, () => 0.01);
+  const at = (layer: number, elite: boolean) => { game.reset(); game.node = layer; const n = game.layer.findIndex((x) => x.type === 'enemy' && !!x.elite === elite); game.choice = Math.max(0, n); return n >= 0; };
+  let top = 0, deep = 0;
+  for (let l = 0; l < 27; l++) for (const e of [true, false]) if (at(l, e) && !game.enemy.boss) { const r = win(); if (l < 15) top += r.curio ? 1 : 0; else { deep++; ok(!!r.curio && game.curios[0] === r.curio, `находка на слое ${l}`); game.curios = ['oil', 'oil', 'oil']; ok(win().lines.some((x) => x.key === 'curio' && x.gold > 0), 'полные слоты - золото'); } }
+  ok(top === 0 && deep > 3, `находки только в подземелье: наверху ${top}, внизу ${deep}`);
+  save.resetProgress(); game.reset(); save.clearRun();
+}
+
 // Бета-тест для разраба: любая настройка дает целый забег, готовые наборы - живые артефакты
 for (let i = 0; i < 16; i++) {
-  test.randomSetup(() => (i + 0.5) / 16); test.beta.node = test.BETA_NODES[i % 5]; test.startBeta(game);
+  test.randomSetup(() => (i + 0.5) / 16); test.beta.node = test.BETA_NODES[i % 6]; test.startBeta(game);
   ok(game.spells.length === 5 && game.deck.length === test.deckSize() && new Set(game.deck.map((c) => c.uid)).size === game.deck.length && game.deck.every((c) => c.power > 0), 'набор для беты');
   game.choose(game.options[0]); if (game.current.type === 'gates') { game.advance(); game.choose(game.options[0]); }
   const foe = game.current.type === 'enemy' ? game.enemy : ENEMIES[0], b = new Battle(game, foe, new BattleRng(i)); b.start(); ok(b.hand.length > 0, 'бой начинается');

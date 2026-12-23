@@ -119,6 +119,10 @@ export class EnemyState {
   stoke = 0;
   /** Что случилось от последнего урона: Battle забирает и показывает. */
   news: ('rise' | 'snap')[] = [];
+  /** Свинцовая пломба: пассивки молчат до конца хода. */
+  hushed = false;
+  /** Закопченное стекло: до этого хода резиста сопротивления нет. */
+  bareUntil = 0;
   intent!: EnemyAction;
   intentIndex = -1;
   private cursor = 0;
@@ -160,6 +164,11 @@ export class EnemyState {
 
   /** Черты врага: у фазы босса со своими traits — они, иначе черты врага. */
   get traits(): string[] {
+    return this.hushed ? [] : this.ownTraits;
+  }
+
+  /** Все пассивки, даже если сейчас они молчат. */
+  private get ownTraits(): string[] {
     const p = this.def.phases?.[this.phase];
     return [...(p?.traits ?? this.def.traits ?? []), ...this.rolled.slice(0, this.phase + 1)].filter((t) => !!traitById(t));
   }
@@ -187,6 +196,7 @@ export class EnemyState {
 
   /** v0.8: резист на ходу t цикла (null — у врага нет resists). */
   resistAt(t: number): ElementId | null {
+    if (t < this.bareUntil) return null;
     const list = this.def.resists ?? [];
     if (!list.length) return null;
     return list[Math.floor((t - 1) / Math.max(1, RESIST.every)) % list.length];
@@ -208,7 +218,7 @@ export class EnemyState {
 
   /** Сколько в стае живых (0 - враг один). */
   get packLeft(): number {
-    const p = this.rules.pack?.v;
+    const p = foeRules(this.ownTraits).pack?.v;
     return p ? Math.max(this.hp > 0 ? 1 : 0, Math.ceil((this.hp / this.maxHp) * p.n - 1e-9)) : 0;
   }
 
@@ -252,6 +262,17 @@ export class EnemyState {
       }
     }
     if (this.intent.pack) this.intent = { ...this.intent, hits: this.packLeft };
+  }
+
+  /** Железный клин: ход пропущен, подготовка сорвана. */
+  jam(): void {
+    this.release();
+    this.intent = { type: 'stagger' };
+  }
+
+  /** Ледяная соль: ярость и прибавка к ударам пропадают. */
+  calm(): void {
+    this.rage = this.buff = this.stoke = this.grudge = 0;
   }
 
   /** Удар уже летит: сорвать его нельзя. */

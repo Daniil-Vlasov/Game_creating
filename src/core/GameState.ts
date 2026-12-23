@@ -1,12 +1,13 @@
 import type { BattleSnap } from './battle';
 import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, locationOf, packById, traitById } from './data';
-import { createDeck } from './deck';
+import { CURIO_DROP, CURIO_SLOTS, FORGE, curioById, rollCurios, type ForgeWork } from './curios';
+import { createDeck, nextUid } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
 import { dealTableOpponents, mulberry32, type Visit } from './holdem';
 import { handSizeOf } from './spells';
 import { bump, newTally, type Tally } from './tally';
-import type { BattleStats, Card, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
+import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
 /** Покер в сохранении. brawl — место того, кто полез в драку (кубик еще не брошен); paid — золото уже выдано, left — неоткрытые трофеи. */
 export interface PokerSave {
@@ -74,6 +75,12 @@ export class GameState {
   /** Неожиданные события (core/surprise.ts): какие уже были и слой, где последнее случилось. */
   surprised: string[] = [];
   surpriseNode = -1;
+  /** Диковинки: разовые вещи, до трех (curios.json). */
+  curios: string[] = [];
+  /** Полка кузницы этого слоя (null - продано) и сколько работ каждого вида сделано за забег. */
+  shelf: (string | null)[] = [];
+  shelfNode = -1;
+  forged: Record<ForgeWork, number> = { merge: 0, element: 0, temper: 0 };
 
   reset(): void {
     Object.assign(this, new GameState());
@@ -256,6 +263,12 @@ export class GameState {
   applyVictory(s: BattleStats, rnd: () => number = Math.random): VictoryResult {
     this.wonHere = true;
     const lines = victoryGoldLines(this.gold, this.enemy.reward, this.spells, s);
+    // находка в подземелье: диковинка, а в полные слоты - золото
+    let curio: string | undefined;
+    if (locationOf(this.node).id === 'depth' && !this.enemy.boss && rnd() * 100 < (this.enemy.elite ? CURIO_DROP.elite : CURIO_DROP.foe)) {
+      if (this.curios.length < CURIO_SLOTS) this.curios.push(curio = rollCurios(1, this.curios, rnd)[0]);
+      else lines.push({ key: 'curio', gold: CURIO_DROP.fullGold });
+    }
     const gold = lines.reduce((a, l) => a + l.gold, 0);
     this.gold = Math.max(0, this.gold + gold);
     this.tally.gold += Math.max(0, gold);
@@ -271,7 +284,7 @@ export class GameState {
     }
     const practice = practiceTrack(this.mastery, s);
     if (practice) this.mastery[practice.track] = practice.level;
-    return { lines, gold, practice };
+    return { lines, gold, practice, curio };
   }
 
   randomSpell(rarity?: Rarity, rnd: () => number = Math.random): SpellDef | null {
@@ -413,6 +426,95 @@ export class GameState {
     return c.tempered;
   }
 
+  // ---------------------------------------------------------------- кузница и диковинки (v0.13.2)
+
+  forgePrice(w: ForgeWork): number {
+    return FORGE[w].base + FORGE[w].step * this.forged[w];
+  }
+
+  /** Выложить полку при входе в кузницу. */
+  enterForge(rnd: () => number = Math.random): void {
+    if (this.shelfNode === this.node) return;
+    this.shelf = rollCurios(FORGE.shelf, this.curios, rnd);
+    this.shelfNode = this.node;
+  }
+
+  /** Купить диковинку с полки; false - нет денег или свободного слота. */
+  buyCurio(i: number): boolean {
+    const id = this.shelf[i];
+    if (!id || this.curios.length >= CURIO_SLOTS || this.gold < curioById(id).price) return false;
+    this.gold -= curioById(id).price;
+    this.curios.push(id);
+    this.shelf[i] = null;
+    return true;
+  }
+
+  private payForge(w: ForgeWork): boolean {
+    const p = this.forgePrice(w);
+    if (this.gold < p) return false;
+    this.gold -= p;
+    this.forged[w]++;
+    return true;
+  }
+
+  /** Какой станет руна, слитая из двух: Силы складываются до предела, цена и вид - от старшей, стихия el. */
+  mergeResult(a: Card, b: Card, el: ElementId): Card {
+    const top = b.rank > a.rank ? b : a, rare = RARITY_ORDER.indexOf(b.rarity ?? 'common') > RARITY_ORDER.indexOf(a.rarity ?? 'common') ? b : a;
+    const tempered = Math.min(3, (a.tempered ?? 0) + (b.tempered ?? 0));
+    return { uid: 0, element: el, rank: top.rank, power: Math.min(RULES.maxRunePower, a.power + b.power), ...(rare.rarity ? { rarity: rare.rarity } : {}), ...(tempered ? { tempered } : {}) };
+  }
+
+  /** Из колоды можно убрать руну: на полную руку должно хватить. */
+  get canThin(): boolean {
+    return this.deck.length > RULES.handSize;
+  }
+
+  /** Слить две руны колоды в одну. */
+  forgeMerge(aUid: number, bUid: number, el: ElementId): Card | null {
+    const a = this.deck.find((c) => c.uid === aUid), b = this.deck.find((c) => c.uid === bUid);
+    if (!a || !b || a === b || !this.canThin || (el !== a.element && el !== b.element) || !this.payForge('merge')) return null;
+    const c = { ...this.mergeResult(a, b, el), uid: nextUid() };
+    this.deck = this.deck.filter((x) => x !== a && x !== b);
+    this.deck.push(c);
+    return c;
+  }
+
+  /** Сменить стихию руны. */
+  forgeElement(uid: number, el: ElementId): boolean {
+    const c = this.deck.find((x) => x.uid === uid);
+    if (!c || c.element === el || !this.payForge('element')) return false;
+    c.element = el;
+    return true;
+  }
+
+  forgeTemper(uid: number): boolean {
+    const c = this.deck.find((x) => x.uid === uid);
+    if (!c || this.atPowerCap(c) || !this.payForge('temper')) return false;
+    this.upgradeCard(uid, FORGE.temper.amount);
+    return true;
+  }
+
+  /** Есть ли толк от диковинки на тропе. charged - фонарь уже горит. */
+  curioOnRoad(slot: number, charged: boolean): boolean {
+    const id = this.curios[slot], c = id ? curioById(id) : null;
+    if (!c || c.where === 'fight') return false;
+    return c.do === 'heal' ? this.hp < this.maxHp : c.do === 'oil' ? !charged : c.do === 'temper' ? this.canTemper : c.do === 'remove' ? this.canThin : true;
+  }
+
+  /** Применить диковинку на тропе (масло фонаря доливает save.ts → oilLantern). Возвращает руну, которую она изменила. */
+  useCurio(slot: number, uid?: number): Card | null {
+    const c = curioById(this.curios[slot]), card = this.deck.find((x) => x.uid === uid) ?? null;
+    if (c.do === 'temper' || c.do === 'copy' || c.do === 'remove') {
+      if (!card || (c.do === 'temper' && this.atPowerCap(card)) || (c.do === 'remove' && !this.canThin)) return null;
+    }
+    this.curios.splice(slot, 1);
+    if (c.do === 'heal') this.heal(c.value);
+    if (c.do === 'temper') this.upgradeCard(card!.uid, c.value);
+    if (c.do === 'remove') this.removeCard(card!.uid);
+    if (c.do === 'copy') { const made = { ...card!, uid: nextUid() }; this.deck.push(made); return made; }
+    return card;
+  }
+
   removeCard(uid: number): void {
     if (this.deck.length <= RULES.handSize) return; // не даём выродить колоду
     this.deck = this.deck.filter((c) => c.uid !== uid);
@@ -479,6 +581,7 @@ export class GameState {
   }
 }
 
+const RARITY_ORDER = Object.keys(RARITIES) as Rarity[];
 const foes: { seed: unknown; rows: (string | undefined)[][] } = { seed: undefined, rows: [] };
 
 /** Враг на слое node: числа домашнего слоя, помноженные на рост пути (enemies.json → growth). */

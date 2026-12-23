@@ -324,7 +324,9 @@ export type RouteNodeBase =
   | { type: 'event'; id: string }
   | { type: 'campfire' }
   /** Ворота подземелья (v0.13): привал перед спуском. */
-  | { type: 'gates' };
+  | { type: 'gates' }
+  /** Кузница гномов (v0.13.2): перековка рун и полка диковинок. */
+  | { type: 'forge' };
 
 /** Точка маршрута-графа: next — индексы точек следующего слоя, куда можно пойти. */
 export type RouteNode = RouteNodeBase & { next?: number[] };
@@ -448,7 +450,7 @@ export interface BattleStats {
   trackLast?: Map<string, number>;
 }
 
-export type GoldLineKey = 'reward' | 'tempo' | 'unhurt' | 'overkill' | 'variety' | 'spells' | 'interest';
+export type GoldLineKey = 'reward' | 'tempo' | 'unhurt' | 'overkill' | 'variety' | 'spells' | 'interest' | 'curio';
 
 export interface GoldLine {
   key: GoldLineKey;
@@ -460,4 +462,6 @@ export interface VictoryResult {
   lines: GoldLine[];
   gold: number;
   practice?: { track: string; level: number };
+  /** Найденная диковинка. */
+  curio?: string;
 }
