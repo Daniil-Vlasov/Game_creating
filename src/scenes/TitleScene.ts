@@ -11,7 +11,7 @@ import { openGlossary } from '../ui/glossary';
 import { openLantern } from '../ui/lantern';
 import { menuButton } from '../ui/menuButton';
 import { nightCamp, type NightCamp } from '../ui/nightCamp';
-import { pin, vp } from '../ui/viewport';
+import { fullRect, pin, vp } from '../ui/viewport';
 import { FS, W, fadeTo, pinBuildLabel, setMusicOn, setSoundOn, txt } from '../ui/widgets';
 import { MENU } from '../visual/menuArt';
 
@@ -26,6 +26,8 @@ export class TitleScene extends Phaser.Scene {
   private menu!: Phaser.GameObjects.Container;
   private toast?: Phaser.GameObjects.Text;
   private leaving = false;
+  /** Все надписи и кнопки: гаснут, когда герой встает. */
+  private ui: Phaser.GameObjects.GameObject[] = [];
 
   constructor() {
     super('Title');
@@ -47,6 +49,7 @@ export class TitleScene extends Phaser.Scene {
     pin(this, this.menu, 'left', COL_X);
     this.renderMenu();
 
+    this.ui = [title, sub, this.menu];
     // фонарь у ног героя: касание — правило и счёт
     const lampHit = this.add.rectangle(MENU.lampX, MENU.lampY - 20, 44, 52, 0x000000, 0.001).setDepth(D).setInteractive({ useHandCursor: true });
     lampHit.on('pointerup', () => { this.wake(); Sound.click(); openLantern(this); });
@@ -64,6 +67,7 @@ export class TitleScene extends Phaser.Scene {
         else openDialog(this, { title: STR.installTitle, lines: [isIOS() ? STR.screen.iosInstallText : STR.installText], buttons: [{ label: STR.close }] });
       }).setDepth(D);
       pin(this, install, 'left', COL_X);
+      this.ui.push(install);
     };
     refreshInstall();
     // iPhone (и iPad без Fullscreen API): странице нельзя на весь экран — только «На экран Домой»
@@ -139,8 +143,24 @@ export class TitleScene extends Phaser.Scene {
     game.reset();
     // QA: ?node=N — начать забег с N-й точки маршрута (проверка тёмных этапов на планшете)
     const n = Number(new URLSearchParams(location.search).get('node'));
-    if (Number.isInteger(n) && n > 0) game.qaStartAt(n);
-    this.go('Walk');
+    if (Number.isInteger(n) && n > 0) { game.qaStartAt(n); return this.go('Walk'); }
+    this.depart();
+  }
+
+  /** К кругу перед дорогой: меню гаснет, герой встает, камера уезжает; касание пропускает. */
+  private depart(): void {
+    this.leaving = true;
+    let left = false;
+    const leave = (skip: boolean): void => {
+      if (left) return;
+      left = true;
+      Sound.forestStop();
+      Sound.campfireStop();
+      this.scene.start('Prepare', { skip });
+    };
+    this.tweens.add({ targets: this.ui, alpha: 0, duration: 220 });
+    fullRect(this, 0, 0.001).setScrollFactor(0).setDepth(1999).setInteractive().on('pointerdown', () => leave(true));
+    this.camp.depart(() => leave(false));
   }
 
   private go(scene: string): void {

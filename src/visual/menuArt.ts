@@ -12,11 +12,11 @@ import { Raster, ramp } from './spriteKit';
  */
 export const MENU_SCALE = 2;
 const S = MENU_SCALE;
-const TW = Math.ceil((BLEED.right - BLEED.left) / S);
-const TH = Math.ceil((BLEED.bottom - BLEED.top) / S);
+export const TW = Math.ceil((BLEED.right - BLEED.left) / S);
+export const TH = Math.ceil((BLEED.bottom - BLEED.top) / S);
 /** Экранные координаты → пиксели арта. */
-const ax = (x: number): number => Math.round((x - BLEED.left) / S);
-const ay = (y: number): number => Math.round((y - BLEED.top) / S);
+export const ax = (x: number): number => Math.round((x - BLEED.left) / S);
+export const ay = (y: number): number => Math.round((y - BLEED.top) / S);
 
 /** Точки сцены (640×400): костёр, герой, луна, линия поляны. */
 export const MENU = { fireX: 492, ground: 356, heroX: 372, heroY: 360, moonX: 528, moonY: 78, horizon: 286, lampX: 302, lampY: 362 } as const;
@@ -24,10 +24,10 @@ export const MENU = { fireX: 492, ground: 356, heroX: 372, heroY: 360, moonX: 52
 const NIGHT = [0x070a20, 0x0c1233, 0x141b46, 0x1f2757, 0x2f3566, 0x44426f, 0x5c4f74];
 
 /** Небо: ступени ночи с дизерингом, Млечный Путь наискось, неподвижные звёзды, луна. */
-function paintSky(p: Pix): void {
-  const r = rng(4107);
-  const bottom = ay(MENU.horizon) + 6;
-  const mx = ax(MENU.moonX), my = ay(MENU.moonY);
+export function paintSky(p: Pix, moon = true, horizon: number = MENU.horizon): void {
+  const r = rng(moon ? 4107 : 77);
+  const bottom = ay(horizon) + 6;
+  const mx = ax(MENU.moonX) - (moon ? 0 : 9999), my = ay(MENU.moonY);
   // мягкий шум для Млечного Пути
   const N = 40;
   const grid = Array.from({ length: N * N }, () => r());
@@ -46,8 +46,8 @@ function paintSky(p: Pix): void {
     const md = Math.hypot(x - mx, y - my);
     let lv = (y / bottom) ** 1.35 * (NIGHT.length - 1) + Math.max(0, 1 - md / 95) * 1.5;
     // Млечный Путь: полоса из левого верха к правому низу
-    const band = (y - 18) - (x - ax(60)) * 0.42;
-    const w = Math.exp(-((band / 30) ** 2)) * (1 - y / bottom);
+    const band = moon ? (y - 18) - (x - ax(60)) * 0.42 : ((x - ax(330)) - (bottom - y) * 0.75) * 0.8;
+    const w = Math.exp(-((band / 30) ** 2)) * (moon ? 1 - y / bottom : 1.15 - (y / bottom) * 0.5);
     const n = noise(x / 13, y / 9) * 0.65 + noise(x / 5 + 7, y / 4) * 0.35;
     const milk = w * Math.max(0, n - 0.28) * 3.4;
     lv = Math.min(NIGHT.length - 1.01, lv);
@@ -58,14 +58,15 @@ function paintSky(p: Pix): void {
     p.px(x, y, c);
   }
   // звёзды: мелкие по всему небу, гуще в полосе; у горизонта реже
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < (moon ? 1500 : 2600); i++) {
     const x = Math.floor(r() * TW), y = Math.floor(r() ** 1.3 * (bottom - 16));
-    const band = Math.abs((y - 18) - (x - ax(60)) * 0.42);
+    const band = Math.abs(moon ? (y - 18) - (x - ax(60)) * 0.42 : ((x - ax(330)) - (bottom - y) * 0.75) * 0.8);
     if (r() > (band < 30 ? 1 : 0.42) || Math.hypot(x - mx, y - my) < 24) continue;
     const b = r();
     p.px(x, y, b > 0.9 ? 0xffffff : b > 0.8 ? 0xffe6c0 : b > 0.6 ? 0xc8d4ff : 0x7c88c0, b > 0.6 ? 1 : 0.75);
     if (b > 0.985) { p.px(x - 1, y, 0x8c98d8); p.px(x + 1, y, 0x8c98d8); p.px(x, y - 1, 0x8c98d8); p.px(x, y + 1, 0x8c98d8); }
   }
+  if (!moon) return;
   // луна: диск с тенью слева снизу, моря и кратеры
   const R = 15;
   for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
@@ -81,7 +82,7 @@ function paintSky(p: Pix): void {
 }
 
 /** Ель-силуэт с рваными лапами: x — ствол, base — низ, h — высота. rim — кромка лунного света справа. */
-function pine(p: Pix, x: number, base: number, h: number, body: number, rim: number, r: () => number): void {
+export function pine(p: Pix, x: number, base: number, h: number, body: number, rim: number, r: () => number): void {
   const half = h * 0.24;
   for (let y = 0; y < h; y++) {
     const t = y / h;
@@ -307,7 +308,7 @@ function lampRaster(lit: boolean): Raster {
   return r.outlined();
 }
 
-function rasterTexture(scene: Phaser.Scene, key: string, r: Raster): void {
+export function rasterTexture(scene: Phaser.Scene, key: string, r: Raster): void {
   const tex = scene.textures.createCanvas(key, r.w, r.h)!;
   r.drawTo(tex.getContext());
   tex.refresh();
@@ -346,4 +347,16 @@ export function registerMenuArt(scene: Phaser.Scene): void {
 /** Полотно слоя на сцене (левый верх — угол BLEED). */
 export function menuLayer(scene: Phaser.Scene, key: string, depth: number): Phaser.GameObjects.Image {
   return scene.add.image(BLEED.left, BLEED.top, key).setOrigin(0).setScale(S).setDepth(depth);
+}
+
+/** Рваный край коры для перехода к кругу (правая сторона ствола). */
+export function registerTrunk(scene: Phaser.Scene): void {
+  if (scene.textures.exists('menu-bark')) return;
+  canvasTexture(scene, 'menu-bark', 16, TH, (p) => {
+    const r = rng(6);
+    for (let y = 0; y < TH; y++) {
+      const w = 8 + Math.sin(y * 0.06) * 3 + Math.sin(y * 0.4) * 1.4 + r() * 1.6;
+      for (let x = 0; x < w; x++) p.px(x, y, x > w - 2 && r() < 0.6 ? 0x1e2036 : 0x04060e);
+    }
+  });
 }

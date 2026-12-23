@@ -63,8 +63,8 @@ export function livePlace(scene: Phaser.Scene, x: number, ground: number, key: s
   const tweens: Phaser.Tweens.Tween[] = [];
   const at = (px: number, py: number): [number, number] => [(px - img.width / 2 + 0.5) * s, (py - img.height + 0.5) * s];
   const tw = (c: Phaser.Types.Tweens.TweenBuilderConfig): void => { tweens.push(scene.tweens.add(c)); };
-  if (key.startsWith('enemy-')) {
-    // враг дышит
+  if (key.startsWith('enemy-') || key.startsWith('guest-')) {
+    // живой: дышит
     tw({ targets: img, scaleY: s * 1.025, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
   for (const f of FX.get(key.replace('place-', '')) ?? []) {

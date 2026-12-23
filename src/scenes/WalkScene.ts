@@ -16,6 +16,8 @@ import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { openDeck } from '../ui/deckOverlay';
 import { gainRow, isElite, livePlace, placeFrame, placeId, roadPlace } from '../ui/placeView';
 import { GLOW, bold, scorched } from '../ui/scorched';
+import { afterTavern, surpriseNow } from '../core/surprise';
+import { guestTexture, openSurprise } from '../ui/surpriseView';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 
 /** Крупные карточки развилки (правка владельца): ширина по числу путей, почти вся карточка - картинка места. */
@@ -70,6 +72,11 @@ export class WalkScene extends Phaser.Scene {
   /** Предзагрузка фона боя по кадрам (null — точка не бой или ещё не выбрана): finish() догенерирует остаток. */
   private battlePreload: (() => void) | null = null;
   private camMaxX = 0;
+  /** Неожиданный гость на этом отрезке и где он врывается. */
+  private surprise: ReturnType<typeof surpriseNow> = null;
+  private surpriseX = 0;
+  private guest: Phaser.GameObjects.Image | null = null;
+  private refreshBar!: () => void;
   /** Открытое окно верхней полосы (сумка или колода) и значок, который его открыл. */
   private overlay: BagHandle | null = null;
   private overlayKey = '';
@@ -85,6 +92,8 @@ export class WalkScene extends Phaser.Scene {
     this.overlay = null;
     this.walkTime = 0;
     this.walking = false;
+    this.surprise = surpriseNow(game);
+    this.guest = null;
     saveRun('Walk');
     this.cameras.main.fadeIn(300);
     this.dStart = game.darknessAt(game.node - 1);
@@ -105,6 +114,8 @@ export class WalkScene extends Phaser.Scene {
     this.caption = null;
     this.poiX = ROUTE_CFG.segmentLength;
     this.stopX = this.poiX - (fork || game.current.type !== 'enemy' ? 112 : 84);
+    // после таверны гость догоняет сразу, на тропе - на полдороге
+    this.surpriseX = afterTavern(game) ? 120 : 60 + (this.stopX - 60) * 0.42;
     const worldW = this.poiX + AFTER_PLACE;
 
     const groundY = 300;
@@ -139,6 +150,7 @@ export class WalkScene extends Phaser.Scene {
 
     const depth = fmt(STR.routeDepth, { n: game.node + 1, t: game.routeLength });
     const refreshBar = topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
+    this.refreshBar = refreshBar;
     this.barButtons(refreshBar);
     this.hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
     if (newPlace) {
@@ -200,7 +212,7 @@ export class WalkScene extends Phaser.Scene {
     z.on('pointerup', () => {
       if (!down) return;
       down = false;
-      if (this.arrived || this.forkOpen || this.overlay?.open || dialogOpen()) return;
+      if (this.arrived || this.forkOpen || this.guest || this.overlay?.open || dialogOpen()) return;
       if (this.hero.x < this.stopX - 1) {
         if (this.walking) return;
         this.walking = true;
@@ -236,6 +248,7 @@ export class WalkScene extends Phaser.Scene {
     this.progressFill.width = Math.max(1, 298 * frac);
     this.shade.fillAlpha = Math.max(0, (this.dEnd - this.dStart) * 0.5 * frac);
 
+    if (this.walking && this.surprise && this.hero.x >= this.surpriseX) this.burstIn();
     if (this.walking && this.hero.x >= this.stopX - 1) {
       this.walking = false;
       this.mark.setVisible(true);
@@ -354,6 +367,40 @@ export class WalkScene extends Phaser.Scene {
     touchRun();
     layer.destroy();
     this.arrive(); // выбор сделан — место загружается сразу
+  }
+
+  /** Неожиданное событие: герой замирает, гость влетает в кадр и встает перед ним, открывается окно. */
+  private burstIn(): void {
+    const now = this.surprise!;
+    this.surprise = null;
+    this.walking = false;
+    this.overlay?.close();
+    const s = 1.5, fly = !!now.def.fly, x1 = this.hero.x + 98, x0 = this.cameras.main.scrollX + vp().right + 80, ground = 353;
+    const g = this.guest = this.add.image(x0, ground, guestTexture(this, now.def.id)).setOrigin(0.5, 1).setScale(s).setDepth(30).setTint(ambientTint(this.tEnd * 0.4));
+    const bang = txt(this, this.hero.x + 2, this.hero.y - 62, '!', FS.huge, '#ffd040').setStroke('#5a0a10', 6).setDepth(31).setScale(0);
+    this.tweens.add({ targets: bang, scale: 1, duration: 160, ease: 'Back.easeOut', hold: 620, yoyo: true, onComplete: () => bang.destroy() });
+    Sound.enemyIntent('heavy');
+    const hop = (from: number, to: number, ms: number, delay: number, done: () => void): void => {
+      const o = { t: 0 };
+      let step = 0;
+      this.tweens.add({
+        targets: o, t: 1, duration: ms, delay, ease: 'Linear', onComplete: done,
+        onUpdate: () => {
+          const k = o.t * 5, near = to === x1 ? 1 - o.t : o.t;
+          g.setPosition(from + (to - from) * o.t, fly ? ground - 26 - 150 * near * near : ground - Math.abs(Math.sin(k * Math.PI)) * 13);
+          g.setAngle(fly ? near * 14 : Math.sin(k * Math.PI * 2) * 5);
+          if (!fly && Math.floor(k) !== step) { step = Math.floor(k); Sound.footstep(); }
+        },
+      });
+    };
+    hop(x0, x1, 620, 180, () => {
+      g.setAngle(0);
+      this.time.delayedCall(260, () => openSurprise(this, now, () => this.refreshBar(), () => {
+        g.setFlipX(true);
+        hop(x1, x0 + 40, 700, 0, () => { g.destroy(); this.guest = null; });
+        this.walking = true;
+      }));
+    });
   }
 
   private arrive(): void {

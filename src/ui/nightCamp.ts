@@ -1,14 +1,34 @@
 import Phaser from 'phaser';
 import { profile } from '../core/save';
 import { addCampFire, registerCampArt } from '../visual/campArt';
-import { MENU, MENU_SCALE, menuLayer, registerMenuArt } from '../visual/menuArt';
+import { MENU, MENU_SCALE, menuLayer, registerMenuArt, registerTrunk } from '../visual/menuArt';
 import { VIEW_MAX, vp } from './viewport';
 
 export interface NightCamp {
   /** Фонарь у ног героя: горит или тлеет — перечитать из профиля. */
   refreshLantern(): void;
+  /** Герой встает и берет фонарь, камера уезжает от костра влево, пока экран не закроет темный ствол (около 1.3 с). */
+  depart(done: () => void): void;
   /** Глубина, выше которой кладётся интерфейс экрана. */
   readonly top: number;
+}
+
+/**
+ * Черный ствол у самого глаза проходит слева направо: им закрывается переход от костра к кругу.
+ * phase 0 - наползает (t 0..1), phase 1 - уходит за правый край.
+ */
+export function trunkWipe(scene: Phaser.Scene, phase: 0 | 1): (t: number) => void {
+  registerTrunk(scene);
+  const v = vp(), w = v.width + 80;
+  const body = scene.add.rectangle(0, VIEW_MAX.top, w, VIEW_MAX.bottom - VIEW_MAX.top, 0x04060e).setOrigin(0).setScrollFactor(0).setDepth(2000);
+  const r = scene.add.image(0, VIEW_MAX.top, 'menu-bark').setOrigin(0).setScale(MENU_SCALE).setScrollFactor(0).setDepth(2000);
+  const l = scene.add.image(0, VIEW_MAX.top, 'menu-bark').setOrigin(1, 0).setScale(-MENU_SCALE, MENU_SCALE).setOrigin(0).setScrollFactor(0).setDepth(2000);
+  const at = (t: number): void => {
+    const x = Math.round(phase ? v.left - 40 + (w + 40) * t : v.left - w - 40 + w * t);
+    body.x = x; r.x = x + w - 2; l.x = x + 2;
+  };
+  at(0);
+  return at;
 }
 
 const even = (v: number): number => Math.round(v / 2) * 2;
@@ -22,7 +42,7 @@ export function nightCamp(scene: Phaser.Scene): NightCamp {
   registerMenuArt(scene);
   const S = MENU_SCALE;
   const rnd = Phaser.Math.Between;
-  menuLayer(scene, 'menu-sky', 0);
+  const sky = menuLayer(scene, 'menu-sky', 0);
   const ADD = Phaser.BlendModes.ADD;
 
   // мерцающие звёзды: каждая живёт в своём ритме
@@ -52,8 +72,7 @@ export function nightCamp(scene: Phaser.Scene): NightCamp {
   };
   scene.time.delayedCall(rnd(1500, 3500), meteor);
 
-  menuLayer(scene, 'menu-far', 3);
-  menuLayer(scene, 'menu-near', 4);
+  const far = menuLayer(scene, 'menu-far', 3), near = menuLayer(scene, 'menu-near', 4);
 
   // глаза между деревьями: открываются, моргают, гаснут
   const eyes = (): void => {
@@ -110,6 +129,19 @@ export function nightCamp(scene: Phaser.Scene): NightCamp {
   };
   refreshLantern();
 
-  menuLayer(scene, 'menu-front', 30);
-  return { refreshLantern, top: 40 };
+  const front = menuLayer(scene, 'menu-front', 30);
+
+  const depart = (done: () => void): void => {
+    const cam = scene.cameras.main, x0 = cam.scrollX;
+    const stand = scene.add.image(MENU.heroX - 10, MENU.heroY + 14, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(3).setDepth(19).setTint(0x9aa0c8).setAlpha(0);
+    scene.tweens.add({ targets: hero, alpha: 0, y: hero.y - 14, duration: 260 });
+    scene.tweens.add({ targets: stand, alpha: 1, y: MENU.heroY + 4, duration: 380, ease: 'Sine.easeOut' });
+    scene.tweens.add({ targets: [lamp, lampGlow], alpha: 0, duration: 200, delay: 160 });
+    // параллакс: дальнее едет медленнее, ветви у самого глаза - быстрее
+    sky.setScrollFactor(0.25, 1); far.setScrollFactor(0.45, 1); near.setScrollFactor(0.7, 1); front.setScrollFactor(1.5, 1);
+    const wipe = trunkWipe(scene, 0);
+    const o = { t: 0 };
+    scene.tweens.add({ targets: o, t: 1, delay: 380, duration: 900, ease: 'Sine.easeIn', onUpdate: () => { cam.scrollX = x0 - Math.round(110 * o.t); wipe(Math.max(0, (o.t - 0.25) / 0.75)); }, onComplete: done });
+  };
+  return { refreshLantern, depart, top: 40 };
 }
