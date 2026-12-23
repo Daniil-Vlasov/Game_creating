@@ -36,7 +36,9 @@ export function packKindOf(icon: string): PackKind {
 /** Игрок смотрит сквозь открытый пак: сцена показывает всё, но ничего не меняет. Говорит об этом игроку. */
 export function peeking(scene: Phaser.Scene): boolean {
   if (!scene.data.get('peek')) return false;
-  floatText(scene, W / 2, 200, E.packLookBusy, '#ffe0a0', FS.body);
+  const t = txt(scene, 0, 0, E.packLookBusy, FS.body, '#ffe0a0');
+  const note = scene.add.container(W / 2, 252, [scene.add.rectangle(0, 0, t.width + 22, 22, 0x120a0e, 0.94).setStrokeStyle(1, 0xb8642a), t]).setDepth(DEPTH + 7);
+  scene.tweens.add({ targets: note, alpha: 0, delay: 1300, duration: 300, onComplete: () => note.destroy() });
   return true;
 }
 
