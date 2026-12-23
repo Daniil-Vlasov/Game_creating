@@ -145,7 +145,7 @@ function auditFn() {
   };
   const shop = async () => {
     await sleep(900); let r = await run(); const u = `s${r.node}`;
-    if (r.offer) { ok(r.offer === 'spellRare', `лавка ${r.node}: открыт пак элиты «${r.offer}», золото ${r.gold}`); await pack(`elita-${r.node}`); ok((await run()).gold === r.gold, 'пак элиты бесплатный'); }
+    if (r.offer) { ok(r.offer === 'spellRare', `лавка ${r.node}: открыт пак элиты «${r.offer}», золото ${r.gold}`); await pack(`elita-${r.node}`); ok((await run()).gold >= r.gold, 'пак элиты бесплатный (замена артефакта продает старый)'); }
     await sleep(400); await shot(`lavka-${r.node}`);
     if (late(8000)) await pause('время');
     if (!st.done[u]) { st.done[u] = 1; const slot = r.node % 3; await page.evaluate(() => { window.__run.gold = Math.max(window.__run.gold, 30); window.__game.scene.getScene('Shop').renderAll(); }); const g0 = (await run()).gold; await tap(112 + slot * 208, 214, 300);

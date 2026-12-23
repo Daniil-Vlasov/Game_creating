@@ -54,7 +54,7 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
   }
   if (has('blood')) {
     await battle(0, 0); await ready(); await sleep(300); const at = await B('[s.hand[0].x, s.hand[0].y, s.confirmBtn.x, s.confirmBtn.y]'); await tap(at[0], at[1], 400); await tap(at[2], at[3], 0);
-    const seen = await wait(() => { const s = window.__game.scene.getScene('Battle'); const t = s.children.list.find((o) => o.type === 'Text' && o.depth === 200 && o.alpha > 0.9); return t && t.text; }).then((h) => h.jsonValue()).catch(() => null); await sleep(120); await shot('49-krov-lipkiy'); ok(seen === 'Липкий', `кровавое имя пассивки: ${seen}`);
+    const seen = await wait(() => { const s = window.__game.scene.getScene('Battle'); const t = s.children.list.find((o) => o.type === 'Text' && o.depth === 200 && o.alpha > 0.9); if (t) { s.time.paused = true; s.tweens.pauseAll(); } return t && t.text; }).then((h) => h.jsonValue()).catch(() => null); await shot('49-krov-lipkiy'); await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.time.paused = false; s.tweens.resumeAll(); }); ok(seen === 'Липкий', `кровавое имя пассивки: ${seen}`);
     await ready(); ok(true, 'фаза доиграна');
   }
   if (has('win')) for (const [l, c, n] of [[2, 1, 'pobeda'], [10, 3, 'pobeda-elita']]) {
