@@ -9,7 +9,7 @@ import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../co
 import { openDeckPicker } from '../ui/deckPicker';
 import { ensureMinigameTextures } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
-import { livePlace, placeId } from '../ui/placeView';
+import { roadPlace, placeId } from '../ui/placeView';
 import { FS, W, button, fadeTo, topBar, txt, type PixText } from '../ui/widgets';
 import { VIEW_MAX, fullRect, vp } from '../ui/viewport';
 import { EventPanel, flyIcon, lineHeight, popIn, screenFlash, tintFlash, wrapLines } from '../ui/eventFx';
@@ -96,7 +96,7 @@ export class EncounterScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { Sound.campfireStop(); this.fire?.destroy(); this.fire = undefined; });
       return;
     }
-    livePlace(this, vp().right - 112, 356, placeId(node), { scale: 2.9, tint: ambientTint(placeDarkness(game.place, d) * 0.4) });
+    roadPlace(this, vp().right - 112, 354, placeId(node), { scale: 2.9, tint: ambientTint(placeDarkness(game.place, d) * 0.4) });
     this.add.image(W / 2 - 230, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(placeDarkness(game.place, d)));
     this.refreshBar = topBar(this, eventById((node as { id: string }).id).title);
     this.layer = this.add.container(0, 0).setDepth(21);

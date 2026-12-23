@@ -40,9 +40,6 @@ export function registerPlaces(scene: Phaser.Scene): void {
   }
 }
 
-/** Стоит ли место у воды: тогда оно на обочине за дорогой, а не на самой дороге. */
-export const riverside = (key: string): boolean => key.replace('place-', '') in RIVERSIDE;
-
 export const isElite = (n: RouteNode): boolean => n.type === 'enemy' && !!n.elite;
 
 /** Ключ картинки точки: враг стоит сам, у события и таверны - своя сцена. */
@@ -121,6 +118,26 @@ export function livePlace(scene: Phaser.Scene, x: number, ground: number, key: s
   if (o.scrollFactor !== undefined) box.setScrollFactor(o.scrollFactor, o.scrollFactor, true);
   box.once(Phaser.GameObjects.Events.DESTROY, () => { tweens.forEach((t) => t.remove()); });
   return box;
+}
+
+/** Нижний край коричневой обочины за дорогой. */
+const VERGE_Y = 329;
+
+/**
+ * Место на тропе (прогулка, событие). Обычное стоит на дороге, на линии ground; место у воды - на обочине за дорогой,
+ * и река тянется вдоль обочины. Возвращает линию земли места.
+ */
+export function roadPlace(scene: Phaser.Scene, x: number, ground: number, key: string, o: LiveOpts): number {
+  const id = key.replace('place-', '');
+  if (!(id in RIVERSIDE)) { livePlace(scene, x, ground + 2, key, o); return ground; }
+  const water = (): Phaser.GameObjects.Image => scene.add.image(x, VERGE_Y + 2, `river-${id}`).setOrigin(0.5, 1).setScale(o.scale).setTint(o.tint ?? 0xffffff);
+  water();
+  livePlace(scene, x, VERGE_Y + 2, key, o);
+  // концы реки поверх края картинки: вода места переходит в реку без шва
+  const half = scene.textures.get(key).getSourceImage().width / 2 - 1, r = water(), l = water();
+  r.setCrop(r.width / 2 + half, 0, r.width, r.height);
+  l.setCrop(0, 0, l.width / 2 - half, l.height);
+  return VERGE_Y;
 }
 
 /** Вид места за картинкой: небо, горы, лес и земля в палитре тропы. w×h - в px раскладки, линия земли - на groundFrac высоты. */
