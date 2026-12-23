@@ -269,6 +269,7 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
     gold.setText(`${game.gold}`);
     lamp.setTexture(lanternIcon());
   };
+  label.setX(Math.max(W / 2, lamp.x + 18 + label.width / 2)); // длинный заголовок на планшете не заходит под фонарь
   refresh();
   return refresh;
 }

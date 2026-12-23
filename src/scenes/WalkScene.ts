@@ -14,7 +14,7 @@ import { openReactionsOverlay } from '../ui/reactionsOverlay';
 import { fullRect, pinCorner, vp } from '../ui/viewport';
 import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { openDeck } from '../ui/deckOverlay';
-import { gainRow, isElite, livePlace, placeFrame, placeId, roadPlace } from '../ui/placeView';
+import { HERO_SCALE, gainRow, isElite, livePlace, placeFrame, placeId, roadPlace } from '../ui/placeView';
 import { GLOW, bold, scorched } from '../ui/scorched';
 import { afterTavern, surpriseNow } from '../core/surprise';
 import { guestTexture, openSurprise } from '../ui/surpriseView';
@@ -144,7 +144,7 @@ export class WalkScene extends Phaser.Scene {
     } else this.buildPoi(game.current);
 
     this.lantern = lanternGlow(this, 60, 330, 1.6, 0.35 + this.dStart * 0.4);
-    this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(2).setTint(ambientTint(this.tStart));
+    this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(this.tStart));
     // Камера за героем — вручную (follow/setBounds Phaser не совместимы с зумом viewport.ts): герой на x≈240 зоны
     this.camMaxX = worldW - W;
     this.followHero(true);
@@ -244,7 +244,7 @@ export class WalkScene extends Phaser.Scene {
     this.followHero(false);
     this.layers.update(this.cameras.main.scrollX, this.time.now);
     this.oldLayers?.update(this.cameras.main.scrollX, this.time.now);
-    this.lantern.setPosition(this.hero.x + (this.hero.flipX ? -14 : 14), this.hero.y - 16);
+    this.lantern.setPosition(this.hero.x + (this.hero.flipX ? -17 : 17), this.hero.y - 20);
     const frac = this.hero.x / this.stopX;
     this.progressFill.width = Math.max(1, 298 * frac);
     this.shade.fillAlpha = Math.max(0, (this.dEnd - this.dStart) * 0.5 * frac);
@@ -378,7 +378,7 @@ export class WalkScene extends Phaser.Scene {
     this.overlay?.close();
     const s = 1.5, fly = !!now.def.fly, x1 = this.hero.x + 98, x0 = this.cameras.main.scrollX + vp().right + 80, ground = 353;
     const g = this.guest = this.add.image(x0, ground, guestTexture(this, now.def.id)).setOrigin(0.5, 1).setScale(s).setDepth(30).setTint(ambientTint(this.tEnd * 0.4));
-    const bang = txt(this, this.hero.x + 2, this.hero.y - 62, '!', FS.huge, '#ffd040').setStroke('#5a0a10', 6).setDepth(31).setScale(0);
+    const bang = txt(this, this.hero.x + 2, this.hero.y - 73, '!', FS.huge, '#ffd040').setStroke('#5a0a10', 6).setDepth(31).setScale(0);
     this.tweens.add({ targets: bang, scale: 1, duration: 160, ease: 'Back.easeOut', hold: 620, yoyo: true, onComplete: () => bang.destroy() });
     Sound.enemyIntent('heavy');
     const hop = (from: number, to: number, ms: number, delay: number, done: () => void): void => {

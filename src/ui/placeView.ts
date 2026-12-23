@@ -19,6 +19,9 @@ const GAIN_ICON: Record<Gain, string> = { heal: 'icon-heart', gold: 'icon-coin',
 /** Живые детали картинок по id места (заполняется при регистрации текстур). */
 const FX = new Map<string, PlaceFx[]>();
 
+/** Герой рядом с врагами и местами: чуть ниже врага, а не вдвое. */
+export const HERO_SCALE = 2.5;
+
 /** Текстуры картинок мест: place-<id>. Вызывается один раз при загрузке. */
 export function registerPlaces(scene: Phaser.Scene): void {
   registerCurioIcons(scene);

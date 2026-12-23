@@ -185,6 +185,7 @@ export class Battle {
   /** Сыграно Атак за бой. */
   attacks = 0;
   /** Вылечено HP за бой. */
+  /** Сколько HP пытались вылечить за бой, вместе с лишним. */
   healed = 0;
   /** Кто из джокеров создал то, чем пользуются другие (Горение, Яд, рана, проклятие…): что → id. */
   private readonly made = new Map<string, Set<string>>();
@@ -946,7 +947,7 @@ export class Battle {
     if (n <= 0) return;
     const d = this.hero.heal(n);
     this.syncBoost();
-    this.healed += Math.max(0, d);
+    this.healed += n; // считается и лечение сверх полного HP (Живая вода)
     if (d !== 0) ev.push({ k: 'heroHp', delta: d });
     const { healStrike, overheal } = this.rules;
     if (healStrike && d > 0 && !this.enemy.isDead) {

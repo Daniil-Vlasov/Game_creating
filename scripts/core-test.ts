@@ -435,7 +435,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   J('bloodSnow', dMult('atk', 'ff', 'bloodSnow', (b) => { b.hero.hp = b.hero.maxHp - 35; }) === 3 && dMult('def', 'ff', 'bloodSnow', (b) => { b.hero.hp = b.hero.maxHp; }) === 0);
   { const b = battle('atk', [], { spells: ['bloodPact', 'bloodSnow'] }); play(b, 'ff'); b.phase = 'atk'; b.energy = 99; const ev = play(b, 'ff').events; J('bloodSnow', ev.some((e) => e.k === 'chain' && e.slots.join() === '0,1'), 'пакт ранит — снег растёт: отклик'); }
   J('lastBreath', kMult('atk', 'ff', 'lastBreath', (b) => { b.hero.hp = 24; }) === 2 && kMult('atk', 'ff', 'lastBreath', (b) => { b.hero.hp = 25; }) === 1 && kMult('def', 'ff', 'lastBreath', (b) => { b.hero.hp = 24; }) === 1); { const b = battle('atk', [], { spells: ['lastBreath'], hp: 5 }); b.skip(); b.skip(); b.finishTurn(); J('lastBreath', b.lost, 'от смерти не спасает'); }
-  { const b = battle('def', [], { spells: ['livingWater'], hp: 20 }); play(b, 'ew'); b.phase = 'atk'; b.energy = 99; const s1 = play(b, 'ff').score!; J('livingWater', s1.track.mult - s1.base[1] === Math.floor(val('spring', 'def') / num('livingWater', 'div'))); }
+  { const b = battle('def', [], { spells: ['livingWater'], hp: 20 }); play(b, 'ew'); b.phase = 'atk'; b.energy = 99; const s1 = play(b, 'ff').score!; J('livingWater', s1.track.mult - s1.base[1] === Math.floor(val('spring', 'def') / num('livingWater', 'div')) * num('livingWater', 'value')); }
   // 10. Золотая тропа
   J('pilgrimPurse', battleEndGold(SPELLS.filter((s) => s.id === 'pilgrimPurse'), true, 4) === 10);
   J('goldVein', two('atk', 'ff', 'goldVein').on.b.hero.gold - two('atk', 'ff', 'goldVein').off.b.hero.gold === 1 && two('atk', 'fw', 'goldVein').on.b.hero.gold === two('atk', 'fw', 'goldVein').off.b.hero.gold);
@@ -519,7 +519,8 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   for (const s of SPELLS) ok(tested.has(s.id), `у джокера ${s.id} нет проверки`);
   // Смеси: части работают друг на друга
   { const b = battle('atk', [], { spells: ['madTorch', 'ashUrn'] }); b.enemy.addBurn(100, 3); b.skip(); b.skip(); fin(b); eq(b.enemy.st('burn'), 150, 'Факел растит Горение'); }
-  { const h = runes('ew'); const b = battle('def', h, { spells: ['livingWater', 'fullCup', 'dewLeaf'] }); b.hero.hp = b.hero.maxHp - 10; const r = b.commit(h.map((c) => c.uid)); eq(b.healed, 10, 'Живая вода считает вылеченное'); eq(b.heroShield, r.score!.total + (val('spring', 'def') + num('dewLeaf', 'value') - 10) * 20, 'Чаша + Роса: Щит за лишнее'); }
+  { const h = runes('ew'); const b = battle('def', h, { spells: ['livingWater', 'fullCup', 'dewLeaf'] }); b.hero.hp = b.hero.maxHp - 10; const r = b.commit(h.map((c) => c.uid)); eq(b.healed, val('spring', 'def') + num('dewLeaf', 'value'), 'Живая вода считает и лишнее лечение'); eq(b.heroShield, r.score!.total + (val('spring', 'def') + num('dewLeaf', 'value') - 10) * 20, 'Чаша + Роса: Щит за лишнее'); }
+  { const h = runes('ew'); const b = battle('def', h, { spells: ['livingWater'] }); b.hero.hp = b.hero.maxHp; b.commit(h.map((c) => c.uid)); ok(b.healed >= 8, 'Живая вода копит при полном HP'); eq(b.counter(b.hero.spells[0]), `+${Math.floor(b.healed / 8) * 4}`, 'Живая вода: +4 Множ. за каждые 8 HP'); }
   { const b = battle('atk', [], { spells: ['ambush', 'millstone', 'shieldToBlade'] }); b.skip(); play(b, 'eeee'); fin(b); const s1 = play(b, 'ff').score!; ok(s1.total > 4 * go('atk', 'ff', []).s.total, `Засада: ${s1.total}`); }
 }
 

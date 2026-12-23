@@ -66,7 +66,7 @@ export function openDeck(scene: Phaser.Scene): BagHandle {
     const step = Math.min(MINI_W + 6, (ROW_W - MINI_W) / Math.max(1, row.stacks.length - 1));
     row.stacks.forEach((s, i) => {
       const v = miniCardView(scene, Math.round(ROW_X + MINI_W / 2 + i * step), y, s.card);
-      if (s.n > 1) v.add(txt(scene, -MINI_W / 2 + 3, MINI_H / 2 - 8, fmt(STR.deckView.stack, { n: s.n }), FS.body, '#ffe9a0', [0, 0.5]).setStroke('#0a0610', 3));
+      if (s.n > 1) v.add(txt(scene, -MINI_W / 2 + 18, MINI_H / 2 - 8, fmt(STR.deckView.stack, { n: s.n }), FS.body, '#ffe9a0', [0, 0.5]).setStroke('#0a0610', 3));
       v.setInteractive({ useHandCursor: true });
       let down = false;
       v.on('pointerdown', () => (down = true));

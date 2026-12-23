@@ -14,7 +14,7 @@ import { spellView } from './views';
 import { FS, txt } from './widgets';
 
 const D = STR.diary;
-const RUNS_PER = 5; // на странице
+const RUNS_PER = 4, RUN_H = 67; // забегов на странице, высота записи
 type Add = <T extends Phaser.GameObjects.GameObject>(o: T) => T;
 
 const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -182,16 +182,16 @@ export function openDiary(scene: Phaser.Scene): void {
     const list = profile.runHistory.slice(p * RUNS_PER * 2, (p + 1) * RUNS_PER * 2);
     if (!list.length) { empty(add, PAGE.lx, 170, D.empty); return; }
     list.forEach((r: RunRecord, i) => {
-      const x = i < RUNS_PER ? PAGE.lx : PAGE.rx, y = PAGE.y + (i % RUNS_PER) * 54;
-      if (i % RUNS_PER) add(scene.add.rectangle(x, y - 3, PAGE.w, 1, 0x3a2414, 0.3).setOrigin(0, 0));
-      if (r.killer) { const img = add(enemyIcon(scene, r.killer, x + 20, y + 44)); img.setScale(Math.min(1, 38 / img.width, 42 / img.height)); }
-      else add(scene.add.image(x + 20, y + 24, r.end === 'win' ? 'icon-crown' : 'poi-sign').setScale(r.end === 'win' ? 3 : 1.5));
+      const x = i < RUNS_PER ? PAGE.lx : PAGE.rx, y = PAGE.y + (i % RUNS_PER) * RUN_H;
+      if (i % RUNS_PER) add(scene.add.rectangle(x, y - 4, PAGE.w, 1, 0x3a2414, 0.3).setOrigin(0, 0));
+      if (r.killer) { const img = add(enemyIcon(scene, r.killer, x + 20, y + 50)); img.setScale(Math.min(1, 38 / img.width, 42 / img.height)); }
+      else add(scene.add.image(x + 20, y + 30, r.end === 'win' ? 'icon-crown' : 'poi-sign').setScale(r.end === 'win' ? 3 : 1.5));
       add(txt(scene, x + 46, y, r.end === 'win' ? D.endWin : r.end === 'quit' ? D.endQuit : enemyName(r.killer), FS.body, r.end === 'win' ? INK.green : INK.main, [0, 0]));
       add(txt(scene, x + PAGE.w, y, date(r.at), FS.body, INK.dim, [1, 0]));
       add(txt(scene, x + 46, y + 17, fmt(D.farVal, stepArgs(r.node)), FS.body, INK.red, [0, 0]));
-      if (r.ms) add(txt(scene, x + 46, y + 32, clock(r.ms), FS.body, INK.dim, [0, 0]));
-      if (r.lantern) add(scene.add.image(x + 104, y + 29, 'icon-lantern').setScale(1.5));
-      r.artifacts.forEach((id, k) => { const s = SPELLS.find((v) => v.id === id); if (s) add(spellView(scene, x + PAGE.w - 13 - (r.artifacts.length - 1 - k) * 28, y + 32, s).setScale(0.65)); });
+      if (r.ms) add(txt(scene, x + PAGE.w, y + 17, clock(r.ms), FS.body, INK.dim, [1, 0]));
+      if (r.lantern) add(scene.add.image(x + 54, y + 48, 'icon-lantern').setScale(1.5));
+      r.artifacts.forEach((id, k) => { const s = SPELLS.find((v) => v.id === id); if (s) add(spellView(scene, x + PAGE.w - 13 - (r.artifacts.length - 1 - k) * 28, y + 48, s).setScale(0.65)); });
     });
   };
 

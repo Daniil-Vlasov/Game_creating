@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { RARITIES, STR, elementById, isAttackElement } from '../core/data';
+import { runeCost } from '../core/scoring';
 import type { Card, ElementId, Rarity, ReactionDef, SpellDef } from '../core/types';
 import { canvasTexture, Pix } from '../visual/pixelArt';
 import { envPalette, shade } from '../visual/palette';
@@ -120,6 +121,10 @@ export function miniCardView(scene: Phaser.Scene, x: number, y: number, card: Ca
   if (scene.textures.exists(trimKey)) c.add(scene.add.image(0, 0, trimKey));
   if ((card.tempered ?? 0) > 0) c.add(scene.add.image(0, 0, temperTexture(scene, card.tempered ?? 0, true)));
   c.add(txt(scene, 0, -MINI_H / 2 + 14, String(card.power), FS.title, '#fff6dc').setStroke('#1a0e0a', 2));
+  // цена в энергии: левый нижний угол - виден и у рун, лежащих внахлест
+  const cost = txt(scene, -MINI_W / 2 + 8.5, MINI_H / 2 - 7.5, String(runeCost(card)), FS.body, '#ffffff').setStroke('#06102a', 2);
+  cost.setFontSize(`${COST_DIGIT_PX}px`);
+  c.add([scene.add.image(-MINI_W / 2 + 8, MINI_H / 2 - 8, 'card-cost-gem'), scene.add.circle(-MINI_W / 2 + 8, MINI_H / 2 - 8, 5.2, 0x153a80, 1), cost]);
   c.setSize(MINI_W, MINI_H);
   return c;
 }
