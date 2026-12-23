@@ -1,4 +1,4 @@
-import { ECONOMY, ELEMENTS, ELEMENT_ORDER, MASTERY, RARITIES, REACTIONS, RULES, RUNES, SPELLS, STR, actOf, masteryTrack, packById, runeByRank } from './data';
+import { ECONOMY, ELEMENTS, ELEMENT_ORDER, MASTERY, REACTIONS, RULES, RUNES, SPELLS, STR, actOf, masteryTrack, packById, runeByRank } from './data';
 import { fmt } from './format';
 import { nextUid } from './deck';
 import { battleEndGold } from './spells';
@@ -192,7 +192,7 @@ export const rerollCostOf = (rerolls: number) => ECONOMY.shop.rerollBase + ECONO
 
 function spellPool(h: EconHero, pack: PackDef): SpellDef[] {
   const owned = new Set(h.spells.map((s) => s.id));
-  return SPELLS.filter((s) => !owned.has(s.id) && (!pack.rarities || pack.rarities.includes(s.rarity)));
+  return SPELLS.filter((s) => !owned.has(s.id) && (pack.rarityWeights?.[s.rarity] ?? 0) > 0);
 }
 
 /** Есть ли из чего собрать пак (пустой пул — пак не продаётся). */
@@ -208,20 +208,16 @@ export function packAvailable(h: EconHero, pack: PackDef): boolean {
 export function openPackCards(h: EconHero, pack: PackDef, rnd: Rnd): PackCard[] {
   if (pack.id === 'spell' || pack.id === 'spellRare') {
     const pool = spellPool(h, pack);
-    // v0.10.3: только редкость — пак не подсказывает и не подгоняет сочетания, их находит игрок
-    const w = (s: SpellDef) => RARITIES[s.rarity].weight;
+    // v0.11.2: сначала редкость по весам пака, потом артефакт поровну внутри нее: шанс не зависит от того, сколько
+    // артефактов этой редкости есть в игре. Пак не подсказывает и не подгоняет сочетания, их находит игрок.
+    const w = pack.rarityWeights!;
     const out: PackCard[] = [];
     for (let i = 0; i < pack.show && pool.length > 0; i++) {
-      const s = pickWeighted(pool, w, rnd)!;
+      const left = [...new Set(pool.map((s) => s.rarity))];
+      const rarity = pickWeighted(left, (r) => w[r] ?? 0, rnd)!;
+      const s = pickWeighted(pool.filter((x) => x.rarity === rarity), () => 1, rnd)!;
       out.push({ kind: 'spell', spell: s });
       pool.splice(pool.indexOf(s), 1);
-    }
-    // Гарантия редкого пака (economy.json → packs.spellRare.guarantee): хотя бы одна карта эпик+ без проклятия.
-    const g = pack.guarantee;
-    if (g?.length && out.length && !out.some((c) => c.kind === 'spell' && g.includes(c.spell.rarity))) {
-      const gp = pool.filter((s) => g.includes(s.rarity));
-      const s = pickWeighted(gp, w, rnd);
-      if (s) out[out.length - 1] = { kind: 'spell', spell: s };
     }
     return out;
   }
@@ -245,7 +241,7 @@ export function makePackRune(pack: PackDef, rnd: Rnd): Card {
   const rw = pack.rankWeights ?? RUNES.map(() => 1);
   const base = runeByRank((pickWeighted([...rw.keys()], (i) => rw[i], rnd) ?? 0) + 1);
   const rws = pack.rarityWeights ?? ({ common: 1 } as Record<Rarity, number>);
-  const rarity = (pickWeighted(Object.keys(rws) as Rarity[], (k) => rws[k], rnd) ?? 'common') as Rarity;
+  const rarity = (pickWeighted(Object.keys(rws) as Rarity[], (k) => rws[k] ?? 0, rnd) ?? 'common') as Rarity;
   const power = Math.min(RULES.maxRunePower, base.power + (pack.rarityPower?.[rarity] ?? 0));
   return { uid: nextUid(), element, power, rank: base.rank, rarity };
 }

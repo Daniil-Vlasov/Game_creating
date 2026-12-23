@@ -1,5 +1,5 @@
 import type { BattleSnap } from './battle';
-import { ECONOMY, ELITE, ENEMIES, EVENTS, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById, packById, traitById } from './data';
+import { ECONOMY, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById, packById, traitById } from './data';
 import { createDeck } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
@@ -102,11 +102,35 @@ export class GameState {
    * Таверны (kind: tavern) в подмене не участвуют: вторая таверна не возникнет вместо другого события.
    */
   resolve(n: RouteNode, slot: number): RouteNode {
+    if (n.type === 'enemy') { const id = this.rolledFoes[this.node]?.[slot]; return id ? { ...n, id } : n; }
     if (n.type !== 'event' || !this.visitedEvents.includes(n.id)) return n;
     const fresh = EVENTS.filter((e) => e.kind !== 'tavern' && !this.visitedEvents.includes(e.id));
     if (fresh.length === 0) return { type: 'campfire', next: n.next };
     const h = hashStr(`${this.runSeed}:${this.node}:${slot}:${this.visitedEvents.join(',')}`);
     return { type: 'event', id: fresh[h % fresh.length].id, next: n.next };
+  }
+
+  /** Враги всего маршрута на этот забег (зависят только от его сида): в слое без повторов и по возможности не как слоем раньше. */
+  private get rolledFoes(): (string | undefined)[][] {
+    if (foes.seed === this.runSeed) return foes.rows;
+    let before: string[] = [];
+    foes.rows = ROUTE_LAYERS.map((layer, node) => {
+      const pool = ENEMY_POOLS.find((p) => node >= p.from && node <= p.to)?.ids;
+      const used: string[] = [];
+      const row = layer.map((n, slot) => {
+        if (n.type !== 'enemy' || !pool || enemyById(n.id).boss) return undefined;
+        const free = pool.filter((id) => !used.includes(id));
+        const fresh = free.filter((id) => !before.includes(id));
+        const from = fresh.length ? fresh : free.length ? free : pool;
+        const id = from[hashStr(`foe:${this.runSeed}:${node}:${slot}`) % from.length];
+        used.push(id);
+        return id;
+      });
+      if (used.length) before = used;
+      return row;
+    });
+    foes.seed = this.runSeed;
+    return foes.rows;
   }
 
   /** Нужно ли выбирать путь на развилке перед текущим слоем. */
@@ -138,12 +162,12 @@ export class GameState {
 
   enemyOf(n: RouteNode): EnemyDef {
     if (n.type !== 'enemy') return ENEMIES[0];
-    return n.elite ? this.eliteOf(n.id) : enemyById(n.id);
+    return n.elite ? this.eliteOf(n.id) : grown(enemyById(n.id), this.node);
   }
 
   /** Элитный враг слоя: крепче обычного, со второй пассивкой по силе слоя (от сида забега — на развилке и в бою одна). */
   private eliteOf(id: string): EnemyDef {
-    const def = enemyById(id);
+    const def = grown(enemyById(id), this.node);
     const own = def.traits ?? [];
     const tier = ELITE.tiers.reduce((t, [from, v]) => (this.node >= from ? v : t), 1);
     const pool = ELITE.extra.filter((t) => !own.includes(t) && traitById(t)!.tier <= tier && traitById(t)!.tier >= tier - 1);
@@ -426,6 +450,18 @@ export class GameState {
     }
     return pool[pool.length - 1];
   }
+}
+
+const foes: { seed: unknown; rows: (string | undefined)[][] } = { seed: undefined, rows: [] };
+
+/** Враг на слое node: числа домашнего слоя, помноженные на рост пути (enemies.json → growth). */
+export function grown(def: EnemyDef, node: number): EnemyDef {
+  const home = GROWTH.home[def.id];
+  if (home === undefined || home === node || !def.actions) return def;
+  const at = (row: number[]): number => row[Math.min(node, row.length - 1)] / row[home];
+  const hp = at(GROWTH.hp), hit = at(GROWTH.hit);
+  const list = def.actions.list.map((a) => (a.value ? { ...a, value: Math.round(a.value * (a.type === 'block' || a.type === 'heal' ? hp : hit)) } : a));
+  return { ...def, hp: Math.round(def.hp * hp), actions: { ...def.actions, list } };
 }
 
 /** FNV-1a: стабильный хэш строки (детерминированный выбор без побочного расхода ГПСЧ). */

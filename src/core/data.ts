@@ -46,9 +46,13 @@ export const ENEMIES = enemiesJson.enemies as unknown as EnemyDef[];
 export const RESIST = (enemiesJson as unknown as { resist: ResistDef }).resist;
 /** Элита (enemies.json → elite): множители, вторая пассивка и пак в награду. */
 export const ELITE = enemiesJson.elite as unknown as { hp: number; hit: number; reward: number; pack: PackId; tiers: [number, number][]; extra: string[] };
+/** Рост врагов по слоям пути (enemies.json → growth). */
+export const GROWTH = enemiesJson.growth as { home: Record<string, number>; hp: number[]; hit: number[] };
 export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageDef };
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */
 export const ROUTE_LAYERS = routeJson.layers as unknown as RouteNode[][];
+/** Кто встречается на какой части пути (route.json → pools). */
+export const ENEMY_POOLS = routeJson.pools.list;
 export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, poi: routeJson.poi, campfire: routeJson.campfire };
 /** Роуд-муви v0.8: места по слою (min/max) и черновые подписи. */
 export const ROUTE_PLACES = routeJson.places as { min: number[]; max: number[]; names: string[] };

@@ -363,10 +363,8 @@ export interface PackDef {
   show: number;
   pick: number;
   desc: string;
-  rarities?: Rarity[];
-  /** Редкий пак: хотя бы одна карта этих редкостей (v0.7). */
-  guarantee?: Rarity[];
-  rarityWeights?: Record<Rarity, number>;
+  /** Шансы редкостей: артефакты - вес всей редкости (v0.11.2), руны - прибавка к Силе. */
+  rarityWeights?: Partial<Record<Rarity, number>>;
   rankWeights?: number[];
   /** Пак рун: прибавка к Силе по редкости. */
   rarityPower?: Partial<Record<Rarity, number>>;

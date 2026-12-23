@@ -404,7 +404,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   // 9. Живая вода
   { const r = go('def', 'ew', ['dewLeaf'], (b) => { b.hero.hp = 20; }); J('dewLeaf', r.b.hero.hp === 20 + val('spring', 'def') + num('dewLeaf', 'value')); const c = go('def', 'ww', ['dewLeaf', 'pilgrimJug'], (b) => { b.hero.hp = 20; }); J('dewLeaf', c.b.hero.hp === 20 + 2 * num('pilgrimJug', 'value') + num('dewLeaf', 'value'), 'и от Кувшина'); }
   { const b = battle('atk', [], { spells: ['pilgrimJug'], hp: 50 }); play(b, 'wwf'); J('pilgrimJug', b.hero.hp === 50 + 2 * num('pilgrimJug', 'value')); play(b, 'ff'); J('pilgrimJug', b.hero.hp === 50 + 2 * num('pilgrimJug', 'value'), 'без Воды'); }
-  { const h = runes('ew'); const b = battle('def', h, { spells: ['fullCup'] }); b.hero.hp = b.hero.maxHp - 8; const r = b.commit(h.map((c) => c.uid)); J('fullCup', b.heroShield === r.score!.total + (val('spring', 'def') - 8) * 40); }
+  { const h = runes('ew'); const b = battle('def', h, { spells: ['fullCup'] }); b.hero.hp = b.hero.maxHp - 8; const r = b.commit(h.map((c) => c.uid)); J('fullCup', b.heroShield === r.score!.total + (val('spring', 'def') - 8) * 20); }
   J('bloodSnow', dMult('atk', 'ff', 'bloodSnow', (b) => { b.hero.hp = b.hero.maxHp - 35; }) === 3 && dMult('def', 'ff', 'bloodSnow', (b) => { b.hero.hp = b.hero.maxHp; }) === 0);
   { const b = battle('atk', [], { spells: ['bloodPact', 'bloodSnow'] }); play(b, 'ff'); b.phase = 'atk'; b.energy = 99; const ev = play(b, 'ff').events; J('bloodSnow', ev.some((e) => e.k === 'chain' && e.slots.join() === '0,1'), 'пакт ранит — снег растёт: отклик'); }
   J('lastBreath', kMult('atk', 'ff', 'lastBreath', (b) => { b.hero.hp = 24; }) === 2 && kMult('atk', 'ff', 'lastBreath', (b) => { b.hero.hp = 25; }) === 1 && kMult('def', 'ff', 'lastBreath', (b) => { b.hero.hp = 24; }) === 1); { const b = battle('atk', [], { spells: ['lastBreath'], hp: 5 }); b.skip(); b.skip(); b.finishTurn(); J('lastBreath', b.lost, 'от смерти не спасает'); }
@@ -429,7 +429,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   for (const s of SPELLS) ok(tested.has(s.id), `у джокера ${s.id} нет проверки`);
   // Смеси: части работают друг на друга
   { const b = battle('atk', [], { spells: ['madTorch', 'ashUrn'] }); b.enemy.addBurn(100, 3); b.skip(); b.skip(); fin(b); eq(b.enemy.st('burn'), 150, 'Факел растит Горение'); }
-  { const h = runes('ew'); const b = battle('def', h, { spells: ['livingWater', 'fullCup', 'dewLeaf'] }); b.hero.hp = b.hero.maxHp - 10; const r = b.commit(h.map((c) => c.uid)); eq(b.healed, 10, 'Живая вода считает вылеченное'); eq(b.heroShield, r.score!.total + (val('spring', 'def') + num('dewLeaf', 'value') - 10) * 40, 'Чаша + Роса: Щит за лишнее'); }
+  { const h = runes('ew'); const b = battle('def', h, { spells: ['livingWater', 'fullCup', 'dewLeaf'] }); b.hero.hp = b.hero.maxHp - 10; const r = b.commit(h.map((c) => c.uid)); eq(b.healed, 10, 'Живая вода считает вылеченное'); eq(b.heroShield, r.score!.total + (val('spring', 'def') + num('dewLeaf', 'value') - 10) * 20, 'Чаша + Роса: Щит за лишнее'); }
   { const b = battle('atk', [], { spells: ['ambush', 'millstone', 'shieldToBlade'] }); b.skip(); play(b, 'eeee'); fin(b); const s1 = play(b, 'ff').score!; ok(s1.total > 4 * go('atk', 'ff', []).s.total, `Засада: ${s1.total}`); }
 }
 
@@ -527,14 +527,14 @@ for (let i = 0; i < 6000; i++) {
   { game.reset(); const v = H.createVisit('wagoner', 60, () => 0.4); H.startHand(v, () => 0.37);
     game.poker = { eventId: 'tavern', optionIndex: 1, visit: v, buyInGold: 6, brawl: -1 }; save.saveRun('Poker'); const was = JSON.stringify(game.poker); game.reset();
     ok(game.poker === null && save.loadRun() === 'Poker' && JSON.stringify(game.poker) === was, 'стол и раздача восстановлены'); }
-  // Драка: нужен выбитый гость и второй не больше 40 % стека; шанс растет
+  // Драка: злится гость, которого выбил сам герой; первая раздача после этого 10 %, дальше +10 %
   { const v = H.createVisit('wagoner', 60, () => 0.4); v.stacks = [130, 32, 0];
     ok(H.rollBrawl(v, () => 0) === -1 && v.rage === 0, 'никого не выбил сам - драки нет'); v.trophies = [v.opps[1]];
-    v.stacks[1] = 33; ok(H.angrySeat(v) === -1, '41 % - спокоен'); v.stacks[1] = 32; ok(H.angrySeat(v) === 1, '40 % - злится');
-    const ch = [1, 2, 3, 9].map(H.brawlChance); eq(ch.join(), '20,35,50,80', 'шанс драки');
-    ok(H.rollBrawl(v, () => 0.3) === -1 && H.rollBrawl(v, () => 0.3) === 1, 'та же удача, вторая раздача - уже драка');
+    ok(H.angrySeat(v) === 2, 'злится выбитый');
+    eq([1, 2, 3, 4, 20].map(H.brawlChance).join(), '0,10,20,30,80', 'шанс драки');
+    ok(H.rollBrawl(v, () => 0) === -1 && H.rollBrawl(v, () => 0.15) === -1 && H.rollBrawl(v, () => 0.15) === 2, 'та же удача, вторая раздача - уже драка');
     v.ended = 'closed'; ok(H.rollBrawl(v, () => 0) === -1, 'стол закрылся - драки нет');
-    eq(JSON.stringify([5, 6, 4, 1].map((d) => H.brawlResult(d, 28, 10, 80, 100))), JSON.stringify([{ win: true, hp: 0, gold: 0 }, { win: true, hp: 0, gold: 0 }, { win: false, hp: 35, gold: 6 }, { win: false, hp: 35, gold: 6 }]), 'исход драки');
+    eq(JSON.stringify([5, 6, 4, 1].map((d) => H.brawlResult(d, 28, 10, 80, 100))), JSON.stringify([{ win: true, hp: 0, gold: 0 }, { win: true, hp: 0, gold: 0 }, { win: false, hp: 20, gold: 6 }, { win: false, hp: 20, gold: 6 }]), 'исход драки');
     ok(H.brawlResult(1, 5, 10, 20, 100).hp === 19 && H.brawlResult(1, 5, 10, 20, 100).gold === 0, 'в драке не умирают, без выигрыша нечего отнять'); }
   // Обновление лавки: всегда три пака, даже после скупки, набор другой, возможны три одинаковых
   { game.reset(); game.gold = 1e6; game.enterShop(); const seen = new Set<string>(); let same = 0;
