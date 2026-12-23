@@ -37,7 +37,7 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     await run(() => { window.__game.scene.getScene('Title').tweens.timeScale = 1; window.__game.scene.getScene('Prepare').events.once('create', () => { window.__game.scene.getScene('Prepare').tweens.timeScale = 0.1; }); });
     await scene('Prepare'); await sleep(2500); await shot('perehod-3'); await run(() => { window.__game.scene.getScene('Prepare').tweens.timeScale = 1; window.__game.scene.getScenes(true)[0].scene.start('Title'); }); await scene('Title'); await sleep(900);
     await press('Новый забег', 0); const t0 = Date.now(); await scene('Prepare'); await wait(() => !window.__game.scene.getScene('Prepare').busy); console.log(`     переход: ${Date.now() - t0} мс`);
-    await sleep(1200); await shot('krug-1');
+    await sleep(1200); await run(() => { const s = window.__game.scene.getScene('Prepare'), i = s.art.list[1].list[1]; s.tweens.killTweensOf(i); i.setScale(4); s.time.timeScale = 0; }); await shot('krug-1'); await run(() => { window.__game.scene.getScene('Prepare').time.timeScale = 1; });
     await run(() => window.__game.scene.getScenes(true)[0].scene.start('Title')); await scene('Title'); await sleep(700);
     await press('Новый забег', 250); await tap(420, 120, 0); const t1 = Date.now(); await scene('Prepare'); ok(true, `касание пропускает переход (${Date.now() - t1} мс)`);
     await sleep(700); await press('Пропустить', 0); await scene('Walk'); ok(await G('g.spells.length === 0 && !g.gifts.pack && g.node === 0'), 'пропустил - забег без даров');
