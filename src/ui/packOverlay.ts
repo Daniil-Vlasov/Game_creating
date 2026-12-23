@@ -54,7 +54,8 @@ function lookButtons(scene: Phaser.Scene, showBag = false): () => void {
     return { icon, hit };
   };
   const changed = (): void => { scene.events.emit('spells-changed'); };
-  const sell = (): BagHandle => openBag(scene, { onGold: changed, onClose: changed });
+  // открыли ради места: после продажи сумка сама закрывается, дальше - «К награде»
+  const sell = (): BagHandle => { const h: BagHandle = openBag(scene, { onGold: () => { changed(); if (showBag) scene.time.delayedCall(450, () => h.close()); }, onClose: changed }); return h; };
   const bag = make(48, 'icon-bag', sell), deck = make(77, 'icon-deck', () => openDeck(scene));
   pinCorner(scene, bag.icon, 'right', 48, 'top', null, { l: -9, r: 43, t: -9, b: 9 }, 'x', [{ obj: bag.hit, dx: 48 }, { obj: deck.icon, dx: 77 }, { obj: deck.hit, dx: 77 }]);
   if (showBag) win = sell();
@@ -65,7 +66,7 @@ function lookButtons(scene: Phaser.Scene, showBag = false): () => void {
 function sellHint(scene: Phaser.Scene, name: string): () => void {
   const t = txt(scene, 0, 0, '', FS.body, '#ffe9b8');
   const bg = scene.add.rectangle(0, 0, 10, 28, 0x120a0e, 0.96).setStrokeStyle(2, 0xffc860);
-  const c = scene.add.container(W / 2, 38, [bg, t]).setDepth(935);
+  const c = scene.add.container(W / 2, scene.scene.key === 'Shop' ? 250 : 38, [bg, t]).setDepth(935);
   const n = game.spells.length;
   const set = (s: string, line: number): void => { t.setText(s).setWordWrapWidth(560); bg.setSize(t.width + 26, t.height + 10).setStrokeStyle(2, line).setOrigin(0.5); };
   set(fmt(E.packSellAsk, { name }), 0xffc860);
@@ -188,6 +189,10 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
       unlook = () => { look(); ask?.(); };
     }
     [plate, backText].forEach((o) => o.setVisible(hide));
+    // спрятанный пак: кнопка уходит вправо, чтобы не закрывать слоты в лавке и карты за столом
+    const aside = ({ Shop: 294, Poker: 340 } as Record<string, number>)[scene.scene.key];
+    if (hide && aside) eye.setPosition(510, aside); else eye.setPosition(W / 2 - 46, 331);
+    eyeZone.setY(eye.y);
     eye.setAlpha(hide ? 1 : 0.65);
     if (hide) glint.resume(); else glint.pause();
     eyeZone.setSize(hide ? plate.width : 46, 34).setX(hide ? eye.x - 22 + plate.width / 2 : eye.x);

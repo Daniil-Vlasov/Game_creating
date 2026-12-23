@@ -64,7 +64,9 @@ export function faceButton(scene: Phaser.Scene): { icon: Phaser.GameObjects.Imag
     openDossier(scene, () => dot.setVisible(dossierNews()));
   });
   if (fresh) {
-    const t = txt(scene, vp().left + 16, 38, D.news, FS.body, GLOW.gold, [0, 0.5]).setStroke('#1a0c10', 3).setScrollFactor(0).setDepth(905).setAlpha(0);
+    // плашка с фоном: рядом с кнопкой «?» в бою, поверх подписей в других сценах
+    const x = vp().left + (scene.scene.key === 'Battle' ? 58 : 16), tx = txt(scene, 8, 0, D.news, FS.body, GLOW.gold, [0, 0.5]);
+    const t = scene.add.container(x, 38, [scene.add.rectangle(0, 0, tx.width + 16, 20, 0x1a0c10, 0.94).setStrokeStyle(1, 0xc89a50).setOrigin(0, 0.5), tx]).setScrollFactor(0).setDepth(905).setAlpha(0);
     scene.tweens.add({ targets: t, alpha: 1, y: 36, duration: 300, delay: 700, hold: 3200, yoyo: true, onComplete: () => t.destroy() });
   }
   return { icon, hit, dot };
