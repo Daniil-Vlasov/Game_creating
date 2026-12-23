@@ -10,7 +10,7 @@ import { lanternGlow, lanternIcon, playRescue } from '../ui/lantern';
 import { isDamaging } from '../core/enemyAI';
 import { type PhaseFx, type PhaseScore, type Track, fxText, runeCost } from '../core/scoring';
 import { trackTitle } from '../core/economy';
-import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef } from '../core/types';
+import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef, TraitDef } from '../core/types';
 import { PORTRAIT_W, type StatePortrait, type StateRow, type StateSection, openReactionsOverlay, openStateOverlay } from '../ui/reactionsOverlay';
 import { GLOW, bold, scorched, waxSeal } from '../ui/scorched';
 import { vsPoster } from '../ui/vsPoster';
@@ -622,7 +622,7 @@ export class BattleScene extends Phaser.Scene {
       const t = traitById(id);
       if (!t) continue;
       const mem = t.rule?.echoElement && last ? `. ${fmt(STR.foe.remembers, { el: elementById(last).name })}` : '';
-      traits.push({ plate: true, name: t.name, desc: t.desc + mem });
+      traits.push({ plate: true, name: t.name, desc: traitDesc(t, en) + mem });
     }
     const statuses: StateRow[] = ENEMY_STATUS_ORDER.filter((id) => en.st(id) > 0)
       .map((id) => ({ name: this.enemyStatusLabel(id), desc: statusDesc(id, en.st(id)) }));
@@ -945,6 +945,7 @@ export class BattleScene extends Phaser.Scene {
       this.setRowsVisible(false);
       this.setReaction(b.hand.length > 0 ? fmt(STR.v2.selectHintV2, { n: this.b.maxRunes }) : STR.v2.noRunesLeft);
       this.costLine.setText(b.carry > 0 ? fmt(STR.v2.carryNote, { v: b.carry }) : '');
+      if (phase === 'def' && this.calm) this.outcomeLine.setText(STR.v2.noHit).setColor('#c8b8a8');
       // первый ход: подсказка о перестановке, пока руны не выбраны
       if (b.turn === 1 && b.hand.length > 1) this.hintText.setText(STR.v2.dragHint);
       this.confirmBtn.setEnabled(false);
@@ -960,13 +961,14 @@ export class BattleScene extends Phaser.Scene {
     if (phase === 'atk') {
       if (p.lethal) this.outcomeLine.setText(STR.v2.lethal).setColor(GOOD_COLOR);
     } else {
-      const parts = [p.dodge > 0 && p.willTake > 0 ? fmt(STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(STR.v2.willTake, { v: p.willTake })];
+      const parts = [this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(STR.v2.willTake, { v: p.willTake })];
       if (p.heal > 0) parts.push(fmt(STR.v2.fxHeal, { v: p.heal }));
-      this.outcomeLine.setText(parts.join(' · ')).setColor(p.willTake >= b.hero.hp ? '#ff8a8a' : p.willTake > 0 ? '#ffd0a0' : GOOD_COLOR);
+      this.outcomeLine.setText(parts.join(' · ')).setColor(this.calm ? '#c8b8a8' : p.willTake >= b.hero.hp ? '#ff8a8a' : p.willTake > 0 ? '#ffd0a0' : GOOD_COLOR);
     }
     const good = p.notes.filter((n) => !n.bad).map((n) => n.text);
     const bad = p.notes.filter((n) => n.bad).map((n) => n.text);
     if (p.hpLoss > 0) bad.push(fmt(STR.v2.hpLoss, { v: p.hpLoss }));
+    if (sc.steps.some((s) => s.kind === 'card' && s.resisted)) bad.push(fmt(STR.resist.preview, { el: elementById(b.enemy.resist!).name }));
     if (sc.silenced) bad.push(STR.v2.silencedNote);
     if (p.selfLethal) bad.push(fmt(STR.v2.selfLethal, { v: p.hpLoss }));
     // одна строка эффекта на реакцию (у одной руны — почему эффекта нет)
@@ -978,8 +980,14 @@ export class BattleScene extends Phaser.Scene {
     this.hintText.setText(good.length ? good.join('\n') : sc.reaction.kind === 'none' && !sc.silenced ? sc.reaction[phase].live : '');
     // просвет между героем и врагом ~330 px: длинная подсказка сжимается, а не ложится на фигуры
     this.hintText.setScale(Math.min(1, 330 / Math.max(1, this.hintText.width)));
-    this.warnText.setText(bad.join(' · '));
+    // сразу под подсказкой: на прежнем месте строка ложилась на край стола
+    this.warnText.setText(bad.join(' · ')).setY(this.hintText.text ? Math.min(222, this.hintText.y + this.hintText.displayHeight) : this.hintText.y);
     this.confirmBtn.setEnabled(p.affordable);
+  }
+
+  /** В этот ход враг не бьет: щит можно не ставить. */
+  private get calm(): boolean {
+    return !isDamaging(this.b.enemy.intent);
   }
 
   /** «Туман ур.2»; у одной руны уровня нет. */
@@ -1357,6 +1365,7 @@ export class BattleScene extends Phaser.Scene {
     const tail = sp > 0 ? text.slice(sp + 1) : '';
     const mul = /^[x×]/.test(head);
     const parts: PixText[] = [];
+    slot.showNumber(false);
     const hy = tail ? slot.y - 8 : slot.y - 4;
     parts.push(this.texts.get(slot.x, hy, head, mul ? 15 : 11, mul ? '#ff9a3a' : '#ffe070', 3, 90));
     if (tail) parts.push(this.texts.get(slot.x, slot.y + 10, tail, FS.body, mul ? '#ffc070' : '#ffe070', 2, 90));
@@ -1366,7 +1375,7 @@ export class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: t, scale: fit, duration: 140, ease: 'Back.easeOut' });
       this.tweens.add({
         targets: t, y: t.y - 6, alpha: 0, delay: Math.max(120, ms * 0.8) + 120, duration: 220,
-        onComplete: () => this.texts.release(t),
+        onComplete: () => { this.texts.release(t); slot.showNumber(true); },
       });
     }
   }
@@ -1690,7 +1699,7 @@ export class BattleScene extends Phaser.Scene {
       await this.wait(130);
       this.slash(tier, 32);
     }
-    if (r.absorbed > 0) this.texts.float(this.enemy.x + 40, this.enemy.y - 88, `${STR.shield} -${r.absorbed}`, DEF_COLOR, 16);
+    if (r.absorbed > 0 && !r.broke) this.texts.float(this.enemy.x + 40, this.enemy.y - 88, `${STR.shield} -${r.absorbed}`, DEF_COLOR, 16);
     if (r.broke) {
       Sound.shieldBreak();
       this.texts.float(this.enemy.x, this.enemy.y - 104, STR.shieldBroken, '#d8ecff', 16);
@@ -1808,7 +1817,8 @@ export class BattleScene extends Phaser.Scene {
       targets: this.enemyPose, x: ENEMY_X + FIG.lungeX * side, y: ENEMY_Y + FIG.lungeY, s: ENEMY_SCALE * FIG.lungeScale,
       duration: multi ? 120 : 160, ease: 'Cubic.easeIn',
     });
-    if (ev.blocked > 0) {
+    // удар целиком в Щит - одна надпись «Заблокировано», без числа поверх нее
+    if (ev.blocked > 0 && (multi || ev.taken > 0)) {
       this.texts.float(this.hero.x + 34, this.hero.y - 92, `${STR.shield} −${ev.blocked}`, DEF_COLOR, 16); // выше и правее «−N»
     }
     const was = this.shownShield;
@@ -1822,7 +1832,7 @@ export class BattleScene extends Phaser.Scene {
       // удар целиком в щит: щит вспыхивает на герое, «Заблокировано»
       this.figureFlash('hero', 0x9ad0ff, 1.1);
       this.burst(this.hero.x + 24, this.hero.y - 60, 0x7ab8ff, 8, 30);
-      if (!multi) this.texts.float(this.hero.x + 30, this.hero.y - 88, STR.v2.blocked, DEF_COLOR, FS.body);
+      if (!multi) this.texts.float(this.hero.x - 4, this.hero.y - 60, STR.v2.blocked, DEF_COLOR, 16);
     }
     this.refreshBar();
     // Щит тает числом, а не меняется молча
@@ -1845,12 +1855,12 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Подпись серии на темной плашке по центру: держится всю серию, меняется с каждым ударом. */
-  private seriesCaption(text: string, color = '#ffffff'): void {
+  private seriesCaption(text: string, color = '#ffffff', size: number = FS.title): void {
     this.seriesBox?.destroy();
     this.seriesBox = undefined;
     if (!text) return;
-    const t = txt(this, 0, 0, text, FS.title, color).setStroke('#000000', 2);
-    const plate = this.add.rectangle(0, 0, t.width + 26, 28, 0x120a0e, 0.92).setStrokeStyle(1, 0xb8642a);
+    const t = txt(this, 0, 0, text, size, color).setStroke('#000000', 2);
+    const plate = this.add.rectangle(0, 0, t.width + 26, size > FS.title ? 38 : 28, 0x120a0e, 0.92).setStrokeStyle(1, 0xb8642a);
     this.seriesBox = this.add.container(W / 2, 172, [plate, t]).setDepth(120).setScale(1.15);
     this.tweens.add({ targets: this.seriesBox, scale: 1, duration: 140, ease: 'Quad.easeOut' });
   }
@@ -1939,7 +1949,7 @@ export class BattleScene extends Phaser.Scene {
     const it = this.b.enemy.describeIntent();
     this.intentIcon.setTexture(`icon-intent-${it.type}`);
     this.intentText.setText(it.label).setColor(INTENT_COLOR[it.type]);
-    this.intentHint.setText(it.hint);
+    this.intentHint.setText(it.brief ?? it.hint);
     this.updateFog(this.fogBox.visible ? this.fogChance() : 0);
     this.intentBox.setScale(1);
     if (announce) this.tweens.add({ targets: this.intentBox, scale: 1.25, duration: 120, yoyo: true });
@@ -1975,10 +1985,11 @@ export class BattleScene extends Phaser.Scene {
     Sound.enemyIntent('curse');
     this.enemy.setTintFill(0xa8e0ff);
     this.burst(this.enemy.x, this.enemy.y - 40, 0xa8e0ff, 18, 50);
-    this.texts.float(this.enemy.x, this.enemy.y - 110, STR.foe.rise, '#a8e0ff', 16);
+    this.seriesCaption(STR.foe.rise, '#a8e0ff', FS.big); // по центру: над врагом его закрывала колонка
     this.time.delayedCall(160, () => this.enemy.clearTint());
     this.updateEnemyUi(hp);
-    await this.wait(520);
+    await this.wait(1100);
+    this.seriesCaption('');
   }
 
   /** Пара «иконка + число» по центру колонки, правым краем не ближе 4 px к резисту; с Туманом — правее, чтобы «30 %» не лез под слоты. */
@@ -1994,8 +2005,9 @@ export class BattleScene extends Phaser.Scene {
     const f = this.b.enemy;
     const r = f.projectedRage;
     this.turnText.setText(`${STR.turn} ${f.turn + 1}`);
+    // до Ярости больше хода - строки нет: угол над врагом самый тесный на телефоне
     if (r > 0) this.rageText.setText(`${STR.rage} +${r}`).setColor('#ff6a4a');
-    else this.rageText.setText(fmt(STR.rageHint, { t: f.rageFrom, v: f.rageStep })).setColor('#c8b8a8');
+    else this.rageText.setText(f.turn + 2 === f.rageFrom ? fmt(STR.rageHint, { v: f.rageStep }) : '').setColor('#c8b8a8');
     this.layoutEnemyColumn();
   }
 
@@ -2010,7 +2022,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyShieldBar.setVisible(sh > 0).width = Math.max(4, BAR_W * Math.min(1, sh / f.maxHp));
     this.enemyShieldText.setText(sh > 0 ? `${STR.shield} ${sh}` : '');
     this.phaseText.setText(f.traits.length > 1 ? '' : f.phaseTitle ?? ''); // имена пассивок важнее, фаза есть в окне врага
-    const parts: string[] = f.traits.map((t) => traitById(t)?.name ?? t);
+    const parts: string[] = f.traits.map((t) => (f.risen && traitById(t)?.rule?.undying ? STR.foe.risen : traitById(t)?.name ?? t));
     for (const id of ENEMY_STATUS_ORDER) {
       const n = f.st(id);
       if (n <= 0) continue;
@@ -2118,7 +2130,7 @@ export class BattleScene extends Phaser.Scene {
     const found = ids.map((id) => traitById(id)).filter((t) => t !== undefined);
     noteSeen(found.map((t) => traitSeen(t.id)));
     // пассивки у Лича кончились (выпало две на три фазы) - полоса без новой: крупно сама фаза
-    const list: { name: string; desc: string }[] = found.length ? found : [{ name: head, desc: STR.foe.noNewTrait }];
+    const list: { name: string; desc: string; rule?: TraitDef['rule'] }[] = found.length ? found : [{ name: head, desc: STR.foe.noNewTrait }];
     const D = 150, left = VIEW_MAX.left, full = VIEW_MAX.right - VIEW_MAX.left;
     const h = 44 + Math.max(1, list.length) * 48, cy = 196, top = cy - h / 2;
     this.startPlay();
@@ -2136,7 +2148,7 @@ export class BattleScene extends Phaser.Scene {
     let y = top + 42;
     for (const t of list) {
       const name = bold(txt(this, W / 2, y, t.name, FS.big, '#ff5a48'), '#ff5a48').setShadow(0, 2, '#000000', 4).setDepth(D + 1).setAlpha(0).setScale(1.5);
-      const desc = txt(this, W / 2, y + 23, t.desc, FS.body, GLOW.main).setDepth(D + 1).setAlpha(0);
+      const desc = txt(this, W / 2, y + 23, traitDesc(t, this.b.enemy), FS.body, GLOW.main).setDepth(D + 1).setAlpha(0);
       if (desc.width > 600) desc.setScale(600 / desc.width);
       all.push(name, desc);
       await this.tweenP({ targets: name, alpha: 1, scale: 1, duration: 200, ease: 'Cubic.easeIn' });
@@ -2169,10 +2181,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 500 });
     const reward = winBattle(this.b);
     this.refreshBar();
-    if (reward.record) {
-      this.resultPanel(STR.runWon, fmt(STR.economy.goldTotal, { g: reward.gold }), STR.ok, () => fadeTo(this, 'Result', { record: reward.record }));
-      return;
-    }
+    if (reward.record) return void this.goldPanel(reward);
     // после Лича лавки нет: путь идет в подвал башни, привал у ворот впереди
     if (this.b.enemy.def.boss) { game.advance(); saveRun('Walk'); } else saveRun('Shop');
     void this.goldPanel(reward);
@@ -2199,7 +2208,7 @@ export class BattleScene extends Phaser.Scene {
       return t;
     };
     show(bold(txt(this, W / 2, top + 36, STR.victory, FS.big, GLOW.gold), GLOW.gold).setShadow(0, 2, '#000000', 4));
-    show(txt(this, W / 2, top + 60, e.elite ? `${STR.foe.elite} · ${e.name}` : e.name, FS.body, GLOW.dim));
+    show(txt(this, W / 2, top + 60, r.record ? STR.runWon : e.elite ? `${STR.foe.elite} · ${e.name}` : e.name, FS.body, GLOW.dim));
     const label = (l: GoldLine): string => {
       switch (l.key) {
         case 'reward': return E.goldReward;
@@ -2255,7 +2264,8 @@ export class BattleScene extends Phaser.Scene {
     this.add.image(Math.round(lamp.x - lamp.width / 2 - 12), ny - 16, lanternIcon()).setScale(1.5).setDepth(D + 1);
     if (r.lit) Sound.lanternLit();
     this.endPlay();
-    menuButton(this, W / 2, top + PH - 34, 176, 34, e.boss ? STR.toGates : STR.toShop, () => fadeTo(this, e.boss ? 'Walk' : 'Shop'), { hot: true }).setDepth(D + 1);
+    const go = r.record ? () => fadeTo(this, 'Result', { record: r.record }) : () => fadeTo(this, e.boss ? 'Walk' : 'Shop');
+    menuButton(this, W / 2, top + PH - 34, 176, 34, r.record ? STR.ok : e.boss ? STR.toGates : STR.toShop, go, { hot: true }).setDepth(D + 1);
   }
 
   /** Смертельный удар у Лича при горящем фонаре: герой оседает, вспышка, он встает, и бой идет дальше с того же места. */
@@ -2295,15 +2305,6 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.hero, y: this.hero.y + 40, angle: -6, alpha: 0.6, duration: 700, ease: 'Cubic.easeIn' });
     this.tweens.add({ targets: this.lantern, y: this.lantern.y + 40, alpha: 0.15, duration: 700, ease: 'Cubic.easeIn' });
     this.busy = true;
-  }
-
-  private resultPanel(title: string, sub: string, btn: string, onClick: () => void): void {
-    this.busy = true;
-    fullRect(this, 0x000000, 0.55).setDepth(200).setInteractive();
-    scorched(this, W / 2, H / 2, 460, 176).setDepth(201);
-    bold(txt(this, W / 2, H / 2 - 44, title, FS.big, GLOW.gold).setWordWrapWidth(400), GLOW.gold).setDepth(202);
-    txt(this, W / 2, H / 2 - 8, sub, FS.title, GLOW.main).setWordWrapWidth(380).setDepth(202);
-    menuButton(this, W / 2, H / 2 + 44, 168, 34, btn, onClick, { hot: true }).setDepth(202);
   }
 
   // ---------------- скорость анимации ----------------
@@ -2364,6 +2365,13 @@ export class BattleScene extends Phaser.Scene {
 }
 
 /** В-7 приёмки v0.9.1: «N» в описании статуса → текущее число стаков (в окне состояния — живые числа, не заглушка). */
+/** Описание пассивки с готовым числом: «не больше 25 % HP (4875)»; у вставшего врага подъем уже позади. */
+function traitDesc(t: { desc: string; rule?: TraitDef['rule'] }, en: EnemyState): string {
+  if (t.rule?.undying && en.risen) return STR.foe.risen;
+  const pct = t.rule?.capHit ?? t.rule?.undying;
+  return pct ? t.desc.replace(/% HP/, `% HP (${Math.round((en.maxHp * pct) / 100)})`) : t.desc;
+}
+
 function statusDesc(id: string, n: number): string | undefined {
   const d = statusById(id)?.desc;
   return d && n > 0 ? d.replace(/(^|[^A-Za-zА-Яа-я])N(?![A-Za-zА-Яа-я])/g, `$1${n}`) : d;

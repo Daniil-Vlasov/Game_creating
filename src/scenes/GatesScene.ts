@@ -10,11 +10,13 @@ import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 import { addCampFire, registerCampArt } from '../visual/campArt';
 import { GLYPH } from '../visual/depthScenery';
+import { LIFT, heroLift, liftLantern } from '../visual/heroLift';
+import { posterTex } from '../ui/vsPoster';
 import { GATE, GATE_SCALE, glyphSpots, registerGatesArt } from '../visual/gatesArt';
 
 const G = STR.gates;
 const ADD = Phaser.BlendModes.ADD;
-const HERO = { x: 320, y: 350, lx: 40, ly: -48 };
+const HERO = { x: 320, y: 350, lx: 24, ly: -32 };
 const BTN_Y = 376;
 
 /**
@@ -27,6 +29,7 @@ export class GatesScene extends Phaser.Scene {
   private plate!: Phaser.GameObjects.Rectangle;
   private hero!: Phaser.GameObjects.Image;
   private halo!: Phaser.GameObjects.Image;
+  private shade!: Phaser.GameObjects.Ellipse;
   private doors!: [Phaser.GameObjects.Container, Phaser.GameObjects.Container];
   private marks: { img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image }[] = [];
   private refreshBar!: () => void;
@@ -66,7 +69,7 @@ export class GatesScene extends Phaser.Scene {
     this.dust();
 
     const lit = profile.lantern.charged;
-    this.add.ellipse(HERO.x, HERO.y, 74, 10, 0x000000, 0.45).setDepth(19);
+    this.shade = this.add.ellipse(HERO.x, HERO.y, 74, 10, 0x000000, 0.45).setDepth(19);
     this.halo = this.add.image(HERO.x + HERO.lx, HERO.y + HERO.ly, 'glow').setBlendMode(ADD).setTint(lit ? 0xffb050 : 0xe07030).setScale(1.3).setAlpha(0.5).setDepth(21);
     this.hero = this.add.image(HERO.x, HERO.y, lit ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(2).setTint(0xd4d8ec).setDepth(20);
 
@@ -118,6 +121,23 @@ export class GatesScene extends Phaser.Scene {
     this.tweens.add({ targets: this.note, alpha: 1, duration: 260 });
   }
 
+  /** Герой сгибается, разгибает спину и выносит фонарь над головой; свет едет за фонарем. Возвращает, сколько мс это длится. */
+  private raise(): number {
+    const lit = profile.lantern.charged, sc = this.hero.scaleX;
+    const keys = LIFT.map((_, i) => posterTex(this, `hero-lift-${lit ? 1 : 0}-${i}`, () => heroLift(i, lit)));
+    let at = 0;
+    LIFT.forEach((p, i) => {
+      this.time.delayedCall(at, () => {
+        const l = liftLantern(i), top = i >= LIFT.length - 3;
+        this.hero.setTexture(keys[i]);
+        this.tweens.add({ targets: this.halo, x: HERO.x + l.x * sc, y: HERO.y + l.y * sc, scale: top ? 3.4 : 1.3, alpha: top ? 0.85 : 0.5, duration: top ? 260 : Math.max(60, p.ms) });
+        if (i === LIFT.length - 3) Sound.lanternLit();
+      });
+      at += p.ms;
+    });
+    return at;
+  }
+
   /** Фонарь вверх: знаки загораются, створки расходятся. Касание ускоряет. */
   private open(): void {
     this.busy = true;
@@ -126,10 +146,8 @@ export class GatesScene extends Phaser.Scene {
     const block = fullRect(this, 0, 0.001).setDepth(60).setInteractive();
     block.on('pointerdown', () => { this.time.timeScale = this.tweens.timeScale = 3; });
     const done = (): void => { this.time.timeScale = this.tweens.timeScale = 1; game.advance(); fadeTo(this, 'Walk'); };
-    this.tweens.add({ targets: this.hero, y: HERO.y - 3, duration: 380, ease: 'Sine.easeOut' });
-    this.tweens.add({ targets: this.halo, y: HERO.y - 96, scale: 3.4, alpha: 0.85, duration: 900, ease: 'Sine.easeInOut' });
-    Sound.lanternLit();
-    const step = 95, from = 700;
+    const raised = this.raise();
+    const step = 95, from = raised + 120;
     this.marks.forEach(({ img, glow }, i) => this.time.delayedCall(from + i * step, () => {
       img.setTint(0xe6f2ff).setAlpha(1);
       this.tweens.add({ targets: glow, alpha: { from: 1, to: 0.55 }, duration: 420 });
@@ -145,8 +163,9 @@ export class GatesScene extends Phaser.Scene {
         const p = this.add.image(GATE.x + (Math.random() - 0.5) * 230, GATE.ground - Math.random() * 14, 'puff').setTint(0x9aa4b4).setAlpha(0).setDepth(18);
         this.tweens.add({ targets: p, alpha: { from: 0.5, to: 0 }, y: p.y - 14 - Math.random() * 36, x: p.x + (p.x - GATE.x) * 0.35, scale: { from: 0.8, to: 2.6 }, delay: Math.random() * 1700, duration: 1500 });
       }
+      this.tweens.add({ targets: this.shade, y: GATE.ground + 14, scale: 0.68, delay: 1900, duration: 1700, ease: 'Sine.easeInOut' });
       this.tweens.add({ targets: this.hero, y: GATE.ground + 14, scale: 1.35, delay: 1900, duration: 1700, ease: 'Sine.easeInOut' });
-      this.tweens.add({ targets: this.halo, y: GATE.ground - 44, scale: 1.6, delay: 1900, duration: 1700, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: this.halo, y: GATE.ground + 14 + liftLantern(LIFT.length - 1).y * 1.35, x: HERO.x + liftLantern(LIFT.length - 1).x * 1.35, scale: 1.6, delay: 1900, duration: 1700, ease: 'Sine.easeInOut' });
       this.time.delayedCall(3300, done);
     });
   }

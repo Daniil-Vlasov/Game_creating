@@ -185,6 +185,9 @@ export class EncounterScene extends Phaser.Scene {
       const label = opt.cost ? fmt(STR.minigames.dice.optionCost, { label: opt.label, c: opt.cost }) : opt.label;
       const b = button(this, W / 2, y, 344, 30, label, () => this.choose(id, i));
       if (opt.cost && game.gold < opt.cost) b.setEnabled(false);
+      // платить за еду и ночлег здоровому незачем
+      const heals = !!opt.cost && !!opt.outcomes?.length && opt.outcomes.every((o) => Object.keys(o).every((k) => ['weight', 'outcome', 'hp'].includes(k)) && (o.hp?.[0] ?? 0) > 0);
+      if (heals && game.hp >= game.maxHp) b.setLabel(`${opt.label} · ${STR.healthy.toLowerCase()}`).setEnabled(false);
       if (opt.dice && EVENT_UI.dieIconBeforeChoice) b.add(this.add.image(-344 / 2 + 14, 0, 'icon-die'));
       this.layer.add(b);
       y += 38;
@@ -451,7 +454,11 @@ export class EncounterScene extends Phaser.Scene {
     const heal = Math.round((game.maxHp * ROUTE_CFG.campfire.healPercent) / 100);
     const amt = ROUTE_CFG.campfire.upgradeAmount;
     this.layer.add(txt(this, W / 2, 40, STR.campfireText, FS.body, '#f4dcb0').setWordWrapWidth(520).setStroke('#120a08', 2));
-    this.layer.add(button(this, W / 2 - 128, CAMP_BTN_Y, 236, 30, `${STR.rest} (+${heal} HP)`, () => this.campRest(heal)));
+    // здоровому отдых не нужен; но если и закалять нечего, костер остается открытым, иначе от него не уйти
+    const healthy = game.hp >= game.maxHp && game.canTemper;
+    const rest = button(this, W / 2 - 128, CAMP_BTN_Y, 236, 30, healthy ? STR.healthy : `${STR.rest} (+${heal} HP)`, () => this.campRest(heal));
+    if (healthy) rest.setEnabled(false);
+    this.layer.add(rest);
     const temper = button(this, W / 2 + 128, CAMP_BTN_Y, 236, 30, `${STR.temper} (+${amt})`, () => {
       openDeckPicker(this, `${STR.temper}: +${amt} ${STR.power}`, (c) => this.campTemper(c.uid), { skipCapped: true });
     });

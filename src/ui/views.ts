@@ -129,6 +129,8 @@ export interface SpellView extends Phaser.GameObjects.Container {
   index: number;
   /** Накопленное джокером («+6», «×1.6») в правом верхнем углу; пусто — скрыть. */
   setCounter(text: string): void;
+  /** Номер слота на время вспышки числа убрать: «1» и «+100» читались как «1+100». */
+  showNumber(on: boolean): void;
 }
 
 /** Метка редкости (буква) — из strings.json. */
@@ -161,9 +163,12 @@ export function spellView(scene: Phaser.Scene, x: number, y: number, spell: Spel
     c.add(txt(scene, h - 5, h - 5, rarityMark(spell.rarity), FS.body, spell.rarity === 'cursed' ? RARITIES.cursed.ink : '#120a0e'));
     if (spell.penalty) c.add(scene.add.image(h - 6, -h + 6, 'icon-skull'));
   }
+  const num: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text)[] = [];
+  c.showNumber = (on) => num.forEach((o) => o.setVisible(on));
   if (index >= 0) {
-    c.add(scene.add.rectangle(-h + 6, -h + 6, 12, 12, 0x120a0e, spell ? 1 : 0.7));
-    c.add(txt(scene, -h + 7, -h + 7, String(index + 1), FS.body, spell ? '#ffe8a0' : '#8a7a6a'));
+    num.push(scene.add.rectangle(-h + 6, -h + 6, 12, 12, 0x120a0e, spell ? 1 : 0.7));
+    num.push(txt(scene, -h + 7, -h + 7, String(index + 1), FS.body, spell ? '#ffe8a0' : '#8a7a6a'));
+    c.add(num);
   }
   // без подложки: картинка артефакта видна целиком, число держит темная обводка
   const count = txt(scene, h - 1, -h + 6, '', FS.body, '#ffe070', [1, 0.5]).setStroke('#120a0e', 4);

@@ -1,4 +1,4 @@
-import { Ink, tones, type Pt } from './inkKit';
+import { Ink, tones, type Mask, type Pt } from './inkKit';
 import { lerpColor } from './palette';
 import { rng } from './pixelArt';
 
@@ -8,9 +8,19 @@ export const INK = 0x08040c, FIRE = 0xff6a2a, BLOOD = 0xd02a24;
 export const BONE = tones(0xd8c8a4), STEEL = tones(0x8e98ac), TOOTH = tones(0xf0e6c8);
 
 export const canvas = (): Ink => new Ink(POSTER_W, POSTER_H);
+/** Поля широкого холста: стая не помещается в обычный, на телефоне ее срезал край рисунка. */
+const PAD = 44;
+/** Холст шире на PAD с каждой стороны; координаты те же, что у обычного. */
+class WideInk extends Ink {
+  constructor() { super(POSTER_W + PAD * 2, POSTER_H); }
+  private shift(p: readonly Pt[]): Pt[] { return p.map(([x, y, k]): Pt => [x + PAD, y, k]); }
+  override blob(p: readonly Pt[], col: number, within?: Mask): Mask { return super.blob(this.shift(p), col, within); }
+  override stroke(p: readonly Pt[], w0: number, col: number, w1 = 0.4, within?: Mask): void { super.stroke(this.shift(p), w0, col, w1, within); }
+}
+export const wideCanvas = (): Ink => new WideInk();
 /** Контровой свет от VS и дымный низ - одинаково у всех мобов. */
 export function lit(r: Ink, col = FIRE, n = 22): Ink {
-  const m = r.solid(), g = rng(9);
+  const m = r.solid(), g = rng(9), pad = (r.w - POSTER_W) / 2;
   // тень от света снизу слева: дальняя сторона уходит в темноту рваными ступенями, горящее (глаза, огонь) не гаснет
   for (let y = 0; y < r.h; y++) {
     const j = (g() - 0.5) * 0.07;
@@ -19,7 +29,7 @@ export function lit(r: Ink, col = FIRE, n = 22): Ink {
       if (c < 0) continue;
       const hi = Math.max(c >> 16, (c >> 8) & 255, c & 255), lo = Math.min(c >> 16, (c >> 8) & 255, c & 255);
       if (hi > 215 && hi - lo > 90) continue;
-      const k = (x - 60) / 150 + (74 - y) / 210 + j;
+      const k = (x - pad - 60) / 150 + (74 - y) / 210 + j;
       r.set(x, y, lerpColor(c, 0x0a0618, k > 0.62 ? 0.62 : k > 0.42 ? 0.46 : k > 0.2 ? 0.28 : k > 0.02 ? 0.12 : 0));
     }
   }

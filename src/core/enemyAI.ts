@@ -48,6 +48,8 @@ export interface IntentView {
   baseLabel: string;
   /** Подсказка из strings.json → intents.<type>.hint. */
   hint: string;
+  /** Строка в колонке над врагом, если полная подсказка повторяет число (пусто - строки нет). */
+  brief?: string;
   name: string;
   /** Урон одного удара с учётом buff, ярости и статусов (0 — не атакующее). */
   perHit: number;
@@ -375,7 +377,7 @@ export class EnemyState {
 
   describeIntent(): IntentView {
     const a = this.intent;
-    const s = (STR.intents as Record<string, { name: string; hint: string }>)[a.type] ?? { name: a.type, hint: '' };
+    const s = (STR.intents as Record<string, { name: string; hint: string; brief?: string }>)[a.type] ?? { name: a.type, hint: '' };
     const per = this.perHit(a);
     const raw = this.rawPerHit(a);
     const hits = hitsOf(a);
@@ -408,7 +410,7 @@ export class EnemyState {
     const v = a.type === 'charge' ? this.crushAt(a) : isDamaging(a) ? per : inst;
     const n = a.type === 'charge' ? a.turns ?? 1 : a.type === 'multi' ? hits : a.type === 'drain' ? a.energy ?? 0 : a.count ?? 0;
     const hint = fmt(s.hint, { v, n, g: a.gold ?? 0, d: this.windLeft, r: pluralRu(n, a.type === 'charge' ? STR.intents.charge.turnForms : STR.intents.curse.runeForms) });
-    return { type: a.type, label, baseLabel, hint, name: s.name, perHit: per, hits };
+    return { type: a.type, label, baseLabel, hint, brief: s.brief, name: s.name, perHit: per, hits };
   }
 
   /** Атака игрока: сначала Щит врага (если не pierce), остаток — по HP. capped - Каменное сердце не дало снять больше. */

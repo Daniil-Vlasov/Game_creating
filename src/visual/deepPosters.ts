@@ -1,7 +1,7 @@
 import { Ink, sym, tones, type Pt, type Tones } from './inkKit';
 import { lerpColor } from './palette';
 import { rng } from './pixelArt';
-import { BONE, INK, STEEL, TOOTH, canvas, eye, fang, lit } from './posterKit';
+import { BONE, INK, STEEL, TOOTH, canvas, eye, fang, lit, wideCanvas } from './posterKit';
 
 /** Постеры жителей глубины (v0.13.1): те же правила, что в posterArt.ts, свет от VS слева снизу. */
 
@@ -17,11 +17,16 @@ const rock = (r: Ink, p: readonly Pt[], t: Tones, sh: readonly [number, number] 
 
 /** Крысиная стая: одна морда вплотную, за ней десятки глаз. */
 function rats(): Ink {
-  const r = canvas(), fur = tones(0x5c5056, 0x08040c, 0xe0c8b0), skin = tones(0xc07a78, 0x2a0a18), g = rng(31);
+  const r = wideCanvas(), fur = tones(0x5c5056, 0x08040c, 0xe0c8b0), skin = tones(0xc07a78, 0x2a0a18), g = rng(31);
   // спины и глаза задних
-  for (const [x, y, s] of [[26, 58, 26], [138, 46, 26], [60, 34, 24], [104, 26, 24], [14, 96, 24], [150, 90, 24]] as const) {
-    r.part([[x - s, y + s * 1.4], [x - s, y - 4], [x - s * 0.7, y - s * 0.9, 1], [x - s * 0.2, y - s * 0.6], [x + s * 0.3, y - s * 0.6], [x + s * 0.75, y - s * 0.95, 1], [x + s, y - 2], [x + s, y + s * 1.4]], tones(0x352c3a, 0x05030a), { sh: [6, 6], hi: [-2, -2] });
+  for (const [x, y, s] of [[-14, 74, 24], [184, 40, 26], [192, 98, 26], [26, 58, 26], [138, 46, 26], [60, 34, 24], [104, 26, 24], [14, 96, 24], [150, 90, 24]] as const) {
+    r.part([[x - s, 150], [x - s, y - 4], [x - s * 0.98, y - s * 0.62], [x - s * 0.74, y - s * 1.02], [x - s * 0.4, y - s * 0.86], [x - s * 0.24, y - s * 0.56], [x + s * 0.24, y - s * 0.56], [x + s * 0.4, y - s * 0.86], [x + s * 0.74, y - s * 1.02], [x + s * 0.98, y - s * 0.62], [x + s, y - 2], [x + s, 150]], tones(0x352c3a, 0x05030a), { sh: [6, 6], hi: [-2, -2] });
     for (const d of [-0.36, 0.36]) r.blob([[x + d * s - 4, y - 2], [x + d * s, y - 6], [x + d * s + 4, y - 2], [x + d * s, y + 2]], 0xff4a28);
+    // розовое нутро уха, вытянутая морда и резцы
+    for (const d of [-0.72, 0.72]) r.blob([[x + d * s - 4, y - s * 0.62], [x + d * s, y - s * 0.86], [x + d * s + 4, y - s * 0.62], [x + d * s, y - s * 0.42]], 0x4c2c36);
+    r.part([[x - 6, y + 3], [x + 6, y + 3], [x + 9, y + 14], [x, y + 20], [x - 9, y + 14]], tones(0x463b48, 0x05030a), { sh: [3, 3], hi: [-1, -2] });
+    r.blob([[x - 3, y + 11], [x, y + 9], [x + 3, y + 11], [x, y + 14]], 0x7a4650);
+    for (const d of [-2, 2]) r.part([[x + d - 1.6, y + 18, 1], [x + d + 1.6, y + 18, 1], [x + d + 1.2, y + 25, 1], [x + d - 1.2, y + 25, 1]], tones(0xb8ae94), {});
   }
   // голова первой
   for (const s of [-1, 1]) { const X = (x: number): number => 80 + s * x; r.part([[X(24), 52], [X(30), 26], [X(48), 18], [X(62), 32], [X(58), 54], [X(42), 66]], fur, { sh: [6, 6], hi: [-2, -2] }); r.part([[X(31), 52], [X(36), 34], [X(48), 27], [X(55), 38], [X(50), 52], [X(40), 58]], skin, { sh: [5, 5], hi: [-2, -1] }); r.stroke([[X(40), 34], [X(44), 44], [X(40), 54]], 1.4, skin[0], 0.8); }
