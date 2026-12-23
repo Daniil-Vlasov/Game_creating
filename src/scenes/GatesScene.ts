@@ -10,18 +10,20 @@ import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 import { addCampFire, registerCampArt } from '../visual/campArt';
 import { GLYPH } from '../visual/depthScenery';
-import { LIFT, heroLift, liftLantern } from '../visual/heroLift';
+import { GRAB, LIFT, floorLamp, heroLift, liftLantern } from '../visual/heroLift';
 import { posterTex } from '../ui/vsPoster';
-import { GATE, GATE_SCALE, glyphSpots, registerGatesArt } from '../visual/gatesArt';
+import { GATE, GATE_SCALE, glyphSpots, registerGatesArt, swingDoors } from '../visual/gatesArt';
 
 const G = STR.gates;
 const ADD = Phaser.BlendModes.ADD;
-const HERO = { x: 320, y: 350, lx: 24, ly: -32 };
+const HERO = { x: 320, y: 350, lx: liftLantern(GRAB).x * 2, ly: liftLantern(GRAB).y * 2 };
 const BTN_Y = 376;
+/** Створки: сколько открываются, до какого угла, когда герой трогается с места. */
+const OPEN = { ms: 5600, angle: 1.36, walk: 4700 };
 
 /**
  * Привал у ворот подземелья (v0.13): костер возвращает половину HP, рядом лавка. Ворота открывает свет фонаря:
- * знаки загораются один за другим, створки расходятся, герой идет вниз.
+ * знаки загораются один за другим, створки медленно уходят внутрь, герой идет вниз.
  */
 export class GatesScene extends Phaser.Scene {
   private ui!: Phaser.GameObjects.Container;
@@ -29,6 +31,8 @@ export class GatesScene extends Phaser.Scene {
   private plate!: Phaser.GameObjects.Rectangle;
   private hero!: Phaser.GameObjects.Image;
   private halo!: Phaser.GameObjects.Image;
+  /** Фонарь, пока он стоит на полу. */
+  private lamp!: Phaser.GameObjects.Image;
   private shade!: Phaser.GameObjects.Ellipse;
   private doors!: [Phaser.GameObjects.Container, Phaser.GameObjects.Container];
   private marks: { img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image }[] = [];
@@ -71,11 +75,12 @@ export class GatesScene extends Phaser.Scene {
     const lit = profile.lantern.charged;
     this.shade = this.add.ellipse(HERO.x, HERO.y, 74, 10, 0x000000, 0.45).setDepth(19);
     this.halo = this.add.image(HERO.x + HERO.lx, HERO.y + HERO.ly, 'glow').setBlendMode(ADD).setTint(lit ? 0xffb050 : 0xe07030).setScale(1.3).setAlpha(0.5).setDepth(21);
-    this.hero = this.add.image(HERO.x, HERO.y, lit ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(2).setTint(0xd4d8ec).setDepth(20);
+    this.hero = this.add.image(HERO.x, HERO.y, posterTex(this, `hero-lift-${lit ? 1 : 0}-idle`, () => heroLift(-1, lit))).setOrigin(0.5, 1).setScale(2).setTint(0xd4d8ec).setDepth(20);
+    this.lamp = this.add.image(HERO.x, HERO.y, posterTex(this, `floor-lamp-${lit ? 1 : 0}`, () => floorLamp(lit))).setOrigin(0.5, 1).setScale(2).setDepth(20);
 
     this.refreshBar = topBar(this, G.title);
-    this.plate = this.add.rectangle(W / 2, 46, 10, 10, 0x05070c, 0.72).setDepth(39);
-    this.note = txt(this, W / 2, 46, G.text, FS.body, '#e6eefa').setStroke('#05070c', 4).setWordWrapWidth(560).setDepth(40);
+    this.plate = this.add.rectangle(W / 2, 55, 10, 10, 0x05070c, 0.72).setDepth(39);
+    this.note = txt(this, W / 2, 55, G.text, FS.body, '#e6eefa').setStroke('#05070c', 4).setWordWrapWidth(560).setDepth(40);
     this.fitPlate();
     this.ui = this.add.container(0, 0).setDepth(40);
     this.renderUi();
@@ -121,7 +126,7 @@ export class GatesScene extends Phaser.Scene {
     this.tweens.add({ targets: this.note, alpha: 1, duration: 260 });
   }
 
-  /** Герой сгибается, разгибает спину и выносит фонарь над головой; свет едет за фонарем. Возвращает, сколько мс это длится. */
+  /** Герой сгибается, берет фонарь с пола, разгибает спину и выносит фонарь над головой; свет едет за фонарем. Возвращает, сколько мс это длится. */
   private raise(): number {
     const lit = profile.lantern.charged, sc = this.hero.scaleX;
     const keys = LIFT.map((_, i) => posterTex(this, `hero-lift-${lit ? 1 : 0}-${i}`, () => heroLift(i, lit)));
@@ -130,6 +135,7 @@ export class GatesScene extends Phaser.Scene {
       this.time.delayedCall(at, () => {
         const l = liftLantern(i), top = i >= LIFT.length - 3;
         this.hero.setTexture(keys[i]);
+        if (i === GRAB) this.lamp.setVisible(false);
         this.tweens.add({ targets: this.halo, x: HERO.x + l.x * sc, y: HERO.y + l.y * sc, scale: top ? 3.4 : 1.3, alpha: top ? 0.85 : 0.5, duration: top ? 260 : Math.max(60, p.ms) });
         if (i === LIFT.length - 3) Sound.lanternLit();
       });
@@ -138,7 +144,7 @@ export class GatesScene extends Phaser.Scene {
     return at;
   }
 
-  /** Фонарь вверх: знаки загораются, створки расходятся. Касание ускоряет. */
+  /** Фонарь вверх: знаки загораются, створки со скрипом уходят внутрь. Касание ускоряет. */
   private open(): void {
     this.busy = true;
     this.ui.setVisible(false);
@@ -155,18 +161,27 @@ export class GatesScene extends Phaser.Scene {
     }));
     this.time.delayedCall(from + this.marks.length * step + 350, () => {
       Sound.gateOpen();
-      const slide = GATE.half * 0.94;
-      this.doors.forEach((d, i) => this.tweens.add({ targets: d, x: i ? slide : -slide, duration: 2300, ease: 'Cubic.easeInOut' }));
-      const seam = this.add.image(GATE.x, 220, 'glow').setBlendMode(ADD).setTint(0x9cc4ec).setDepth(2).setScale(0.5, 5).setAlpha(0);
-      this.tweens.add({ targets: seam, alpha: 0.8, scaleX: 5, duration: 2300, ease: 'Cubic.easeInOut' });
+      const swing = swingDoors(this), doors = this.add.image(GATE.x, GATE.ground, swing.key).setOrigin(0.5, 1).setScale(GATE_SCALE).setDepth(1);
+      for (const d of this.doors) {
+        const [stone, ...rest] = d.list as Phaser.GameObjects.Image[];
+        stone.setVisible(false);
+        rest.forEach((o, n) => { if (n % 2) o.setVisible(false); else this.tweens.add({ targets: o, alpha: 0, duration: 700 }); });
+      }
+      // сначала створки срываются с места и вязнут, потом идут ровно и долго
+      const a = { v: 0 }, turn = (): void => { swing.draw(a.v); };
+      this.tweens.add({ targets: a, v: 0.07, duration: 420, ease: 'Quad.easeOut', onUpdate: turn });
+      this.tweens.add({ targets: a, v: OPEN.angle, delay: 800, duration: OPEN.ms - 800, ease: 'Sine.easeInOut', onUpdate: turn, onComplete: turn });
+      const seam = this.add.image(GATE.x, 220, 'glow').setBlendMode(ADD).setTint(0x9cc4ec).setDepth(2).setScale(0.3, 5).setAlpha(0);
+      this.tweens.add({ targets: seam, alpha: 0.8, scaleX: 5, duration: OPEN.ms, ease: 'Sine.easeInOut' });
+      doors.setData('swing', a);
       for (let i = 0; i < 34; i++) {
         const p = this.add.image(GATE.x + (Math.random() - 0.5) * 230, GATE.ground - Math.random() * 14, 'puff').setTint(0x9aa4b4).setAlpha(0).setDepth(18);
-        this.tweens.add({ targets: p, alpha: { from: 0.5, to: 0 }, y: p.y - 14 - Math.random() * 36, x: p.x + (p.x - GATE.x) * 0.35, scale: { from: 0.8, to: 2.6 }, delay: Math.random() * 1700, duration: 1500 });
+        this.tweens.add({ targets: p, alpha: { from: 0.5, to: 0 }, y: p.y - 14 - Math.random() * 36, x: p.x + (p.x - GATE.x) * 0.35, scale: { from: 0.8, to: 2.6 }, delay: Math.random() * (OPEN.ms - 800), duration: 1700 });
       }
-      this.tweens.add({ targets: this.shade, y: GATE.ground + 14, scale: 0.68, delay: 1900, duration: 1700, ease: 'Sine.easeInOut' });
-      this.tweens.add({ targets: this.hero, y: GATE.ground + 14, scale: 1.35, delay: 1900, duration: 1700, ease: 'Sine.easeInOut' });
-      this.tweens.add({ targets: this.halo, y: GATE.ground + 14 + liftLantern(LIFT.length - 1).y * 1.35, x: HERO.x + liftLantern(LIFT.length - 1).x * 1.35, scale: 1.6, delay: 1900, duration: 1700, ease: 'Sine.easeInOut' });
-      this.time.delayedCall(3300, done);
+      this.tweens.add({ targets: this.shade, y: GATE.ground + 14, scale: 0.68, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: this.hero, y: GATE.ground + 14, scale: 1.35, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: this.halo, y: GATE.ground + 14 + liftLantern(LIFT.length - 1).y * 1.35, x: HERO.x + liftLantern(LIFT.length - 1).x * 1.35, scale: 1.6, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
+      this.time.delayedCall(OPEN.walk + 1400, done);
     });
   }
 }

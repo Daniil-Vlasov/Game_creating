@@ -5,7 +5,7 @@ import { placePalette } from './places';
 import { BLEED } from './scenery';
 
 /**
- * Ворота подземелья (v0.13): гномья арка выше человека вчетверо, створки в эльфийских знаках, по сторонам каменные короли.
+ * Ворота подземелья (v0.13): гномья арка выше человека вчетверо, створки в знаках, которые среди людей понимает только герой, по сторонам каменные короли.
  * Один пиксель арта = 2 пикселя раскладки; холсты закрывают всю видимую область (BLEED).
  */
 export const GATE_SCALE = 2;
@@ -112,4 +112,47 @@ export function registerGatesArt(scene: Phaser.Scene): void {
     for (let i = 0; i < 26; i++) { const w = 3 + Math.floor(r() * 9), hh = 2 + Math.floor(r() * 6), x = CX + 150 + (r() - 0.5) * 60, y = G + 6 + r() * 8; p.rect(x, y - hh, w, hh, shade(c, -0.2 + r() * 0.15)); p.rect(x, y - hh, w, 1, lit); }
   });
   for (let n = 0; n < GLYPHS; n++) for (const size of [26, 18]) canvasTexture(scene, `glyph-${size}-${n}`, size / 2 + 4, size / 2 + 4, (p) => glyph(p, 2, 2, size / 2, n, 0xffffff));
+}
+
+
+/**
+ * Створки, которые открываются внутрь (v0.13.10): рисунок створок со знаками перекладывается по столбцам в перспективе.
+ * Петли на косяках, свободный край уходит вглубь и видна его толщина. draw(угол) - от 0 до PI/2.
+ */
+export function swingDoors(scene: Phaser.Scene): { key: string; draw: (angle: number) => void } {
+  const key = 'gates-swing', w = HW + 1, h = G - TOP + 1, D = 190, eye = h - 34;
+  const src = ([-1, 1] as const).map((side) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true })!; g.imageSmoothingEnabled = false;
+    g.drawImage(scene.textures.get(side < 0 ? 'gates-door-l' : 'gates-door-r').getSourceImage() as HTMLCanvasElement, 0, 0);
+    for (const s of glyphSpots()) if (s.side === side) { const t = scene.textures.get(`glyph-${s.size}-${s.n}`).getSourceImage() as HTMLCanvasElement; g.drawImage(t, Math.round((s.x - (side < 0 ? GATE.x - GATE.half : GATE.x)) / 2 - t.width / 2), Math.round(h - (GATE.ground - s.y) / 2 - t.height / 2)); }
+    return g.getImageData(0, 0, w, h).data;
+  });
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  const tex = scene.textures.createCanvas(key, w * 2, h)!, ctx = tex.getContext(), img = ctx.createImageData(w * 2, h), out = img.data;
+  const draw = (angle: number): void => {
+    out.fill(0);
+    const sn = Math.sin(angle), cs = Math.cos(angle), end = D / (D + (w - 1) * sn), tip = (-w + (w - 1) * cs) * end, thick = Math.round(5 * sn * end);
+    for (let i = 0; i < w; i++) {
+      const sx = i - w, u = (sx * D + w * D) / (D * cs - sx * sn), edge = sx > tip;
+      if (edge && sx > tip + thick) continue;
+      const uu = edge ? w - 1 : Math.max(0, Math.min(w - 1, u)), k = D / (D + uu * sn), dim = edge ? 0.8 : 1 - sn * (0.3 + 0.3 * (uu / w));
+      for (const side of [0, 1]) {
+        const data = src[side], ux = Math.round(side ? w - 1 - uu : uu), ox = side ? w * 2 - 1 - i : i;
+        for (let y = 0; y < h; y++) {
+          const sy = Math.round(eye + (y - eye) / k);
+          if (sy < 0 || sy >= h) continue;
+          const a = (sy * w + (edge ? (side ? 4 : w - 5) : ux)) * 4, o = (y * w * 2 + ox) * 4;
+          if (!data[a + 3]) continue;
+          // торец створки: камень с бронзовой кромкой, на него падает свет снизу
+          const m = edge ? (sx - tip < 1 ? 1.25 : 0.62) : dim;
+          out[o] = data[a] * m; out[o + 1] = data[a + 1] * m; out[o + 2] = data[a + 2] * m + (edge ? 14 : 0); out[o + 3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    tex.refresh();
+  };
+  draw(0);
+  return { key, draw };
 }

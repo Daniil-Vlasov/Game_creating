@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { betaOneHit } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
 import { PROGRESS, RARITIES, REFORGE, STR, elementById, statusById, traitById } from '../core/data';
@@ -308,6 +309,7 @@ export class BattleScene extends Phaser.Scene {
         this.resumed = true;
       } catch { /* снимок не читается — бой с начала */ }
     }
+    this.b.oneHit = betaOneHit();
 
     // v0.8: фон боя — текущее место прогулки (тот же кэш текстур, что и при предзагрузке в WalkScene)
     this.scenery = backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });

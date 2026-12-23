@@ -1319,15 +1319,24 @@ class SoundEngineImpl {
     [[1, 0.05, 1.3], [1.51, 0.035, 0.9], [2.76, 0.022, 0.6], [4.07, 0.012, 0.35]].forEach(([r, v, d]) => this.voice(f * r, d + k * 0.25, 'sine', v, { attack: 0.001 }));
   }
 
-  /** Створки ворот расходятся: камень по камню, низкий гул и удар в конце. */
+  /** Створки ворот уходят внутрь: рывок, долгий низкий гул, скрип петель и глухой удар в конце. */
   gateOpen(): void {
     if (!this.ctx || !this.gate('gateOpen', 2)) return;
-    this.noise(2.4, 0.2, 130, 0, 'lowpass', 240, 0.35, 0.8);
-    this.noise(2.2, 0.05, 700, 0.1, 'bandpass', 420, 0.4, 2);
-    this.voice(NOTE(26), 2.8, 'sawtooth', 0.07, { filter: 170, attack: 0.4 });
-    this.voice(62, 0.7, 'sine', 0.22, { when: 2.25, slideTo: 34, attack: 0.004 });
-    [50, 57, 62].forEach((m, i) => this.voice(NOTE(m), 3.2, 'sine', 0.05, { when: 0.5 + i * 0.35, attack: 0.7 }));
-    this.duck(0.35, 2.6);
+    this.voice(70, 0.5, 'sine', 0.2, { slideTo: 38, attack: 0.004 });
+    this.noise(0.5, 0.12, 420, 0, 'lowpass', 160, 0.01, 0.8);
+    this.noise(4.9, 0.22, 110, 0.7, 'lowpass', 210, 0.9, 0.8);
+    this.noise(4.6, 0.045, 520, 0.8, 'bandpass', 360, 0.8, 2);
+    this.voice(NOTE(24), 5, 'sawtooth', 0.075, { filter: 150, attack: 1, when: 0.6 });
+    this.voice(NOTE(24) * 1.012, 5, 'sawtooth', 0.05, { filter: 130, attack: 1.2, when: 0.6 });
+    // скрип петель: рваные пилы, каждая чуть ползет по высоте
+    [[0.05, 0.36, 118, 164], [0.95, 0.7, 92, 128], [1.75, 0.5, 134, 108], [2.4, 0.9, 98, 146], [3.45, 0.6, 150, 118], [4.2, 0.8, 104, 86]].forEach(([when, d, f, to], i) => {
+      this.voice(f, d, 'sawtooth', 0.035, { when, slideTo: to, filter: 1500, filterType: 'bandpass', attack: d * 0.3 });
+      this.voice(f * 1.49, d * 0.9, 'square', 0.012, { when: when + 0.02, slideTo: to * 1.52, filter: 2300 + i * 90, filterType: 'bandpass', attack: d * 0.35 });
+    });
+    this.voice(58, 0.9, 'sine', 0.24, { when: 5.45, slideTo: 30, attack: 0.004 });
+    this.noise(0.6, 0.1, 300, 5.45, 'lowpass', 120, 0.005, 0.8);
+    [50, 57, 62].forEach((m, i) => this.voice(NOTE(m), 3.6, 'sine', 0.045, { when: 2.4 + i * 0.5, attack: 1 }));
+    this.duck(0.35, 5.4);
   }
 
   /** Фонарь накопил заряд: огонёк занялся. */

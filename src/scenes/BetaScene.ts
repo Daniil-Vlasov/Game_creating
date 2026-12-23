@@ -127,7 +127,10 @@ export class BetaScene extends Phaser.Scene {
       BETA_NODES.forEach((n, i) => add(button(this, PAGE.lx + PAGE.w / 2, y + 14 + i * 32, 210, 28, B.places[i], () => { beta.node = n; saveBeta(); refresh(); }, beta.node === n ? 0x2a7a3a : undefined)));
       y = pageHead(this, add, PAGE.rx, PAGE.y, B.immortal);
       btn(add, PAGE.rx + PAGE.w / 2, y + 14, 160, beta.immortal ? B.on : B.off, () => { beta.immortal = !beta.immortal; refresh(); });
-      y = para(add, PAGE.rx, y + 34, B.immortalHint) + 14;
+      y = para(add, PAGE.rx, y + 34, B.immortalHint) + 8;
+      y = pageHead(this, add, PAGE.rx, y, B.oneHit);
+      btn(add, PAGE.rx + PAGE.w / 2, y + 14, 160, beta.oneHit ? B.on : B.off, () => { beta.oneHit = !beta.oneHit; refresh(); });
+      y = para(add, PAGE.rx, y + 34, B.oneHitHint) + 4;
       step(add, PAGE.rx, y + 12, B.gold, String(beta.gold), INK.main, beta.gold > 0 ? () => { beta.gold = Math.max(0, beta.gold - BETA.goldStep); refresh(); } : null, beta.gold < BETA.maxGold ? () => { beta.gold += BETA.goldStep; refresh(); } : null);
       y += 40;
       btn(add, PAGE.rx + 68, y + 14, 124, B.random, () => { randomSetup(); picked = beta.spells[0]; refresh(); });

@@ -10,12 +10,16 @@ const OX = 14, OY = 22, W = OX * 2 + 36, H = 46 + OY;
 /** bend - наклон спины (1 - согнут, меньше 0 - прогнулся назад), x и y - кисть в координатах hero-back, swing - качание фонаря, ms - сколько держать кадр. */
 interface Pose { bend: number; x: number; y: number; swing: number; ms: number }
 
+/** Стоит с пустой рукой, фонарь на полу справа. */
+const IDLE: Pose = { bend: 0, x: 30.5, y: 23.5, swing: 0, ms: 0 };
+/** Кадр, в котором рука взялась за кольцо: до него фонарь стоит на полу. */
+export const GRAB = 3;
 export const LIFT: readonly Pose[] = [
-  { bend: 0.22, x: 31, y: 26, swing: 0, ms: 90 },
-  { bend: 0.5, x: 31.5, y: 29, swing: 0, ms: 90 },
-  { bend: 0.8, x: 31, y: 32, swing: -1, ms: 100 },
-  { bend: 1, x: 30, y: 34, swing: -1, ms: 330 },
-  { bend: 0.86, x: 33, y: 32, swing: -1, ms: 90 },
+  { bend: 0.22, x: 32, y: 26, swing: 0, ms: 110 },
+  { bend: 0.5, x: 34, y: 29, swing: 0, ms: 110 },
+  { bend: 0.8, x: 36, y: 32, swing: 0, ms: 120 },
+  { bend: 1, x: 37, y: 34, swing: 0, ms: 360 },
+  { bend: 0.86, x: 37.5, y: 32, swing: -1, ms: 90 },
   { bend: 0.62, x: 37, y: 27, swing: -2, ms: 80 },
   { bend: 0.36, x: 40, y: 20, swing: -2, ms: 80 },
   { bend: 0.14, x: 40.5, y: 11, swing: -1, ms: 80 },
@@ -28,12 +32,12 @@ export const LIFT: readonly Pose[] = [
 /** Центр стекла фонаря от ног героя, в пикселях спрайта. */
 export const liftLantern = (i: number): { x: number; y: number } => ({ x: Math.round(LIFT[i].x) + LIFT[i].swing - 18, y: Math.round(LIFT[i].y) + 6 - 46 });
 
+/** Кадр подъема; i = -1 - герой стоит, фонарь на полу. */
 export function heroLift(i: number, lit = true): Raster {
-  const p = LIFT[i], b = p.bend, up = Math.max(0, Math.min(1, (24 - p.y) / 30));
+  const p = LIFT[i] ?? IDLE, bare = i < GRAB, b = p.bend, up = Math.max(0, Math.min(1, (24 - p.y) / 30));
   const r = new Raster(W, H);
   const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a), mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
   const scarf = ramp(0x2a3a92, 0x90a8f0, 0x0c0828), leather = ramp(0x6a4426), gold = ramp(0xd8a830);
-  const glass = lit ? [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] : [0xc84a20, 0x2a2230, 0x3a2c38, 0x4a3440];
   // наклон вперед: все выше пояса опускается, плечи становятся шире, голова уходит за них
   const Y = (y: number): number => OY + y + (y < 34 ? b * 13 * ((34 - y) / 34) : 0);
   const X = (x: number, y: number): number => OX + 16 + (x - 16) * (1 + (y < 34 ? Math.max(0, b) * 0.13 : 0));
@@ -92,14 +96,26 @@ export function heroLift(i: number, lit = true): Raster {
   r.poly([pt(10, 13), pt(14, 13), pt(13.5 + slip * 0.5, 19), pt(14.5 + slip + fly, 25), pt(12.5 + slip + fly, 27), pt(11 + slip + fly, 25), pt(9.5 + slip * 0.5, 19)], scarf, { round: 0.8, bias: 0.05 });
   for (let y = 15; y <= 24; y += 3) r.paint(...pt(12 + (slip + fly) * ((y - 13) / 12), y), scarf[1]);
   if (lit) {
-    const ly = Math.round(hy + 6);
+    const ly = Math.round(bare ? OY + 40 : hy + 6);
     rimRight(r, Math.max(0, ly - 9), Math.min(H - 1, ly + 12), 0xffb050, 0.5, OX + 10);
     rimRight(r, Math.min(H - 1, ly + 13), Math.min(H - 1, ly + 34), 0xffb050, 0.26, OX + 12);
   }
 
   // кисть и фонарь на кольце
   r.ellipse(hx + 0.3, hy, 2, 2, leather);
-  const lx = Math.round(hx) + p.swing - 2, ly = Math.round(hy) + 2;
+  if (!bare) lamp(r, Math.round(hx) + p.swing - 2, Math.round(hy) + 2, lit);
+  return r.outlined();
+}
+
+/** Фонарь на полу: холст и место те же, что у героя, ставить в ту же точку. */
+export function floorLamp(lit = true): Raster {
+  const r = new Raster(W, H), p = LIFT[GRAB];
+  lamp(r, OX + Math.round(p.x) + p.swing - 2, OY + p.y + 2, lit);
+  return r.outlined();
+}
+
+function lamp(r: Raster, lx: number, ly: number, lit: boolean): void {
+  const gold = ramp(0xd8a830), glass = lit ? [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] : [0xc84a20, 0x2a2230, 0x3a2c38, 0x4a3440];
   r.set(lx + 2, ly - 1, gold[1]); r.set(lx + 3, ly - 1, gold[2]);
   r.rect(lx + 1, ly, 3, 1, gold[3]); r.rect(lx, ly + 1, 5, 1, gold[2]); r.set(lx, ly + 1, gold[3]);
   for (let y = ly + 2; y <= ly + 6; y++) {
@@ -107,5 +123,4 @@ export function heroLift(i: number, lit = true): Raster {
     for (let x = lx + 1; x <= lx + 3; x++) r.set(x, y, y === ly + 2 || y === ly + 6 || x !== lx + 2 ? glass[1] : glass[y === ly + 4 ? 3 : 2]);
   }
   r.set(lx + 2, ly + 6, glass[0]); r.rect(lx, ly + 7, 5, 1, gold[2]); r.set(lx, ly + 7, gold[3]); r.rect(lx + 1, ly + 8, 3, 1, gold[0]);
-  return r.outlined();
 }

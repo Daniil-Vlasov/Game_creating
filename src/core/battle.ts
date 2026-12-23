@@ -185,6 +185,8 @@ export class Battle {
   /** Сыграно Атак за бой. */
   attacks = 0;
   /** Вылечено HP за бой. */
+  /** Проверка по ссылке беты: любая Атака убивает. */
+  oneHit = false;
   /** Сколько HP пытались вылечить за бой, вместе с лишним. */
   healed = 0;
   /** Кто из джокеров создал то, чем пользуются другие (Горение, Яд, рана, проклятие…): что → id. */
@@ -713,6 +715,7 @@ export class Battle {
       this.nextAtk = 0;
       const hpBefore = this.enemy.hp;
       const r = this.enemy.takeAttack(score.total, !!this.rules.pierce);
+      if (this.oneHit) { r.damage += this.enemy.hp; this.enemy.hp = 0; this.enemy.shield = 0; }
       if (this.rules.pierce && this.enemy.shield > 0) { const p = this.rules.pierce, t = spellPopup(p.spell); ev.push({ k: 'spell', slot: p.slot, text: t, popup: t }); }
       this.lastAttack = score.total;
       if (this.enemy.isDead) this.overkill = Math.max(0, score.total - r.absorbed - hpBefore);

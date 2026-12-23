@@ -22,6 +22,8 @@ export interface BetaSetup {
   gold: number;
   curios: string[];
   immortal: boolean;
+  /** Любая Атака убивает врага: чтобы гулять по локации. */
+  oneHit: boolean;
 }
 
 const KEY = 'rune-trail.test.setup';
@@ -33,7 +35,7 @@ const gatesNode = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
 /** Точки, с которых можно начать: названия - strings.json → beta.places, в том же порядке. */
 export const BETA_NODES = [gatesNode, 17, 19, 20, 23, 24, ROUTE_LAYERS.length - 1];
 
-export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], immortal: true });
+export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], immortal: true, oneHit: true });
 
 function load(): BetaSetup {
   try {
@@ -46,6 +48,8 @@ export let beta: BetaSetup = load();
 export function saveBeta(): void {
   try { globalThis.localStorage?.setItem(KEY, JSON.stringify(beta)); } catch { /* хранилища нет - живет до закрытия */ }
 }
+/** Убивать с одного удара - только по ссылке беты. */
+export const betaOneHit = (): boolean => betaMode() && beta.oneHit;
 /** Бессмертие работает только по ссылке беты. */
 export const betaImmortal = (): boolean => betaMode() && beta.immortal;
 
