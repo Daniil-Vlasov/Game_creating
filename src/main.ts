@@ -57,6 +57,9 @@ void loadFonts().then(() => {
     scene: [BootScene, SplashScene, TitleScene, WalkScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene],
   });
   g.events.once(Phaser.Core.Events.READY, () => installViewport(g));
+  // время забега - по часам: шаг движка сглажен и на медленном устройстве отстает
+  let last = performance.now();
+  g.events.on(Phaser.Core.Events.STEP, () => { const now = performance.now(); save.tickRun(now - last); last = now; });
   // QA (только dev-сервер): window.__game / window.__run для плейтеста
   if (import.meta.env.DEV) Object.assign(window, { __game: g, __run: runState, __save: save, __vp: vp });
 });

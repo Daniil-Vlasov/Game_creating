@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { RARITIES } from '../core/data';
 import { saveSettings, settings } from '../core/save';
+import { faceButton } from './dossierView';
 import { lanternIcon, openLantern } from './lantern';
 import { game } from '../core/GameState';
 import type { Rarity } from '../core/types';
@@ -235,20 +236,21 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
   bar.add(scene.add.rectangle(VIEW_MAX.left, 24, bw, 1, 0x5a4030, 0.9).setOrigin(0, 0.5));
   // v0.9.1 (RE-2): сердце и звук — с угловым отступом телефона (скругление 40 CSS-px), HP/золото и зона касания
   // звука сдвигаются вместе с ними; на планшете 16:10 — как в v0.9.0.
-  const heart = scene.add.image(13, 12, 'icon-heart').setScale(2);
-  const hp = txt(scene, 26, 12, '', FS.body, '#ff9a9a', [0, 0.5]);
-  const coin = scene.add.image(122, 12, 'icon-coin').setScale(2);
-  const gold = txt(scene, 135, 12, '', FS.body, '#ffd860', [0, 0.5]);
+  const heart = scene.add.image(39, 12, 'icon-heart').setScale(2);
+  const hp = txt(scene, 52, 12, '', FS.body, '#ff9a9a', [0, 0.5]);
+  const coin = scene.add.image(148, 12, 'icon-coin').setScale(2);
+  const gold = txt(scene, 161, 12, '', FS.body, '#ffd860', [0, 0.5]);
   // фонарь возрождения: горит или тлеет; касание — правило и счёт
-  const lamp = scene.add.image(192, 12, lanternIcon()).setScale(2);
-  const lampHit = scene.add.rectangle(192, 12, 40, 34, 0x000000, 0.001).setScrollFactor(0).setInteractive({ useHandCursor: true });
+  const lamp = scene.add.image(218, 12, lanternIcon()).setScale(2);
+  const lampHit = scene.add.rectangle(218, 12, 40, 34, 0x000000, 0.001).setScrollFactor(0).setInteractive({ useHandCursor: true });
   let lampDown = false;
   lampHit.on('pointerdown', () => { lampDown = true; });
   lampHit.on('pointerout', () => { lampDown = false; });
   lampHit.on('pointerup', () => { if (lampDown) { Sound.click(); openLantern(scene, true); } lampDown = false; });
   const half = (o: Phaser.GameObjects.Image) => ({ l: -o.displayWidth / 2, r: o.displayWidth / 2, t: -o.displayHeight / 2, b: o.displayHeight / 2 });
-  pinCorner(scene, heart, 'left', 13, 'top', null, half(heart), 'x', [{ obj: hp, dx: 26 }, { obj: coin, dx: 122 }, { obj: gold, dx: 135 }, { obj: lamp, dx: 192 }, { obj: lampHit, dx: 192 }]);
-  bar.add([heart, coin]);
+  const face = faceButton(scene);
+  pinCorner(scene, face.icon, 'left', 13, 'top', null, half(face.icon), 'x', [{ obj: face.hit, dx: 13 }, { obj: face.dot, dx: 21 }, { obj: heart, dx: 39 }, { obj: hp, dx: 52 }, { obj: coin, dx: 148 }, { obj: gold, dx: 161 }, { obj: lamp, dx: 218 }, { obj: lampHit, dx: 218 }]);
+  bar.add([heart, coin, face.icon, face.dot, face.hit]);
   const label = txt(scene, W / 2, 12, title, FS.body, '#f0e4cc');
   // Звук: иконка-нота в квадрате ≥ 24px (тач)
   // scrollFactor 0 и у самой зоны: проверка касания берёт scrollFactor объекта, а не контейнера —

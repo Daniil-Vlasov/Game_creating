@@ -19,10 +19,12 @@ export interface Tally {
   camp: { rest: number; temper: number };
   events: number;
   lantern: number;
+  /** Время в забеге, мс. */
+  ms: number;
 }
 
 export const newTally = (): Tally => ({
   best: 0, bestReaction: '', gold: 0, damageTaken: 0, healed: 0, turns: 0, kills: {}, elements: {}, reactions: {},
   poker: { visits: 0, hands: 0, won: 0, net: 0, best: 0, trophies: 0 }, dice: { rolls: 0, sum: 0, six: 0, one: 0 },
-  camp: { rest: 0, temper: 0 }, events: 0, lantern: 0,
+  camp: { rest: 0, temper: 0 }, events: 0, lantern: 0, ms: 0,
 });

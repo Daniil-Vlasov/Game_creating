@@ -13,6 +13,7 @@ import { trackTitle } from '../core/economy';
 import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef } from '../core/types';
 import { PORTRAIT_W, type StatePortrait, type StateRow, type StateSection, openReactionsOverlay, openStateOverlay } from '../ui/reactionsOverlay';
 import { GLOW, bold, scorched, waxSeal } from '../ui/scorched';
+import { vsPoster } from '../ui/vsPoster';
 import { menuButton } from '../ui/menuButton';
 import { placeFrame } from '../ui/placeView';
 import { type Plaque, ScoreRow, scoreTier } from '../ui/scoreBoard';
@@ -1993,11 +1994,14 @@ export class BattleScene extends Phaser.Scene {
     this.fitPlate(this.heroPlate, lines.length ? [this.heroStatusText] : []);
   }
 
-  /** Вступление боя (владелец, 0.11): крупно имя пассивки и одна строка о ней; касание ускоряет. */
+  /** Вступление боя: постер «Странник VS моб» и правило его пассивки; касание пропускает. */
   private async intro(): Promise<void> {
     if (this.resumed) return;
-    const e = this.b.enemy.def;
-    await this.traitBanner(this.b.enemy.traits, e.elite ? `${STR.foe.elite} · ${e.name}` : e.name);
+    const ids = this.b.enemy.traits;
+    noteSeen(ids.map(traitSeen));
+    await vsPoster(this, this.b.enemy.def, ids);
+    // эти действуют на героя сразу, а не с его первого хода рунами
+    for (const t of ids.map((id) => traitById(id))) if (t?.rule?.maxRunes || t?.rule?.mute) this.bleed(t.name);
   }
 
   /** Полоса обугленного свитка во весь экран: над именем - кто, ниже - сами пассивки. */

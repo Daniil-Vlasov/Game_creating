@@ -72,7 +72,7 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
     if (d > 0) {
       opts.onGold?.();
       // «+N зол.» всплывает у счётчика золота в верхней полосе (как у наград событий)
-      const t = pin(scene, txt(scene, 0, 34, fmt(STR.bag.sold, { g: d }), FS.body, '#ffd860').setStroke('#000000', 2), 'left', 150)
+      const t = pin(scene, txt(scene, 0, 34, fmt(STR.bag.sold, { g: d }), FS.body, '#ffd860').setStroke('#000000', 2), 'left', 176)
         .setScrollFactor(0).setDepth(DEPTH + 150);
       scene.tweens.add({ targets: t, y: 24, alpha: 0, delay: 500, duration: 700, onComplete: () => t.destroy() });
     }

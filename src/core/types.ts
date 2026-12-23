@@ -70,6 +70,8 @@ export interface TraitDef {
   immune: string[];
   /** Чем пассивка ломает привычную тактику героя (v0.11). */
   rule?: TraitRule;
+  /** Одна фраза о пассивке на постере боя, по-людски. */
+  poster: string;
   /** Ослабление статуса: при наложении amount = floor(amount × mult), не ниже 1 (Пепельный: burn 0.5). */
   statusMult?: Record<string, number>;
   desc: string;

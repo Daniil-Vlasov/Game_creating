@@ -568,6 +568,18 @@ for (let i = 0; i < 6000; i++) {
   for (let i = 0; i < 25; i++) save.endRun('quit');
   save.reloadProfile();
   ok(save.profile.runHistory.length === PROGRESS.history && save.profile.stats.runs === 26 && save.profile.stats.best === 77 && save.profile.stats.deaths[rec.killer!] === 1, 'история и счётчики');
+  // Досье: первая запись сразу, остальные за вехи и встречи; время забега
+  save.resetProgress(); game.reset();
+  eq(save.openRecords(game), 1, 'досье: одна запись с самого начала');
+  game.visitedEvents.push('hermit'); game.tally.kills = { slime: 5, wolf: 3 };
+  eq(save.openRecords(game), 2, 'досье: встреча со стариком и 8 побед в идущем забеге');
+  ok(save.dossierNews(), 'досье: есть непрочитанное');
+  game.tally.ms = 60000; save.endRun('win');
+  ok(save.profile.dossier.open.includes('ash') && save.profile.stats.places.hermit === 1, 'досье: Лич повержен, встреча в статистике');
+  ok(save.profile.stats.fastWin === 60000 && save.profile.stats.timed === 1 && save.profile.runHistory[0].ms === 60000, 'время забега в статистике');
+  game.reset(); for (let i = 0; i < 15; i++) save.endRun('quit');
+  save.reloadProfile();
+  ok(save.profile.dossier.open.includes('dawn') && new Set(save.profile.dossier.open).size === save.profile.dossier.open.length && save.profile.stats.timed === 1, 'досье: 15 забегов, без повторов, забеги без времени не в среднем');
   save.resetProgress(); game.reset();
 }
 

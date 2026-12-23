@@ -389,7 +389,7 @@ export class EncounterScene extends Phaser.Scene {
     if (kind === 'gold' && n > 0) {
       const k = Math.min(6, n);
       for (let i = 0; i < k; i++) {
-        flyIcon(this, 'icon-coin', ix, iy, 122, 12, {
+        flyIcon(this, 'icon-coin', ix, iy, 148, 12, {
           delay: i * 60, ms: 480,
           onArrive: () => { if (i === 0 || i === k - 1) Sound.coin(); if (i === k - 1) this.refreshBar(); },
         });
@@ -397,7 +397,7 @@ export class EncounterScene extends Phaser.Scene {
     } else if (kind === 'hp' && n > 0) {
       const k = Math.min(4, Math.max(2, Math.ceil(n / 5)));
       for (let i = 0; i < k; i++) {
-        flyIcon(this, 'icon-heart', ix, iy, 13, 12, { delay: i * 70, ms: 520, onArrive: () => { if (i === k - 1) this.refreshBar(); } });
+        flyIcon(this, 'icon-heart', ix, iy, 39, 12, { delay: i * 70, ms: 520, onArrive: () => { if (i === k - 1) this.refreshBar(); } });
       }
     } else if (kind === 'hp' && n < 0) {
       screenFlash(this, 0xc01818, 0.28);

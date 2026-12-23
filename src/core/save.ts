@@ -3,6 +3,7 @@ import type { Battle, BattleSnap, BEvent } from './battle';
 import { PROGRESS, packById, SPELLS } from './data';
 import { bumpUid } from './deck';
 import { bump, newTally, type Counts, type Tally } from './tally';
+import { earnedRecords } from './dossier';
 import type { PhaseScore } from './scoring';
 import type { Card, PackCard, PackDef, PackId, SpellDef, VictoryResult } from './types';
 
@@ -56,6 +57,11 @@ export interface Stats extends Tally {
   /** Артефакт → забегов с ним / побед с ним (по набору в конце забега). */
   artifactRuns: Counts;
   artifactWins: Counts;
+  /** Встречи на тропе: id события → раз. */
+  places: Counts;
+  /** Забегов с известным временем (до v0.11.3 его не считали) и самая быстрая победа, мс (0 - нет). */
+  timed: number;
+  fastWin: number;
 }
 
 export type RunEnd = 'win' | 'lose' | 'quit';
@@ -71,6 +77,8 @@ export interface RunRecord {
   best: number;
   artifacts: string[];
   lantern: boolean;
+  /** Время забега, мс (в старых записях нет). */
+  ms?: number;
 }
 
 export interface Profile {
@@ -80,11 +88,14 @@ export interface Profile {
   stats: Stats;
   /** Последние забеги, новый — первый. */
   runHistory: RunRecord[];
+  /** Досье: открытые записи по порядку и сколько из них игрок уже видел. */
+  dossier: { open: string[]; seen: number };
 }
 
 const newProfile = (): Profile => ({
   v: FORMAT, lantern: { points: 0, charged: false }, seen: [],
-  stats: { ...newTally(), runs: 0, wins: 0, quits: 0, far: 0, deaths: {}, artifactRuns: {}, artifactWins: {} }, runHistory: [],
+  stats: { ...newTally(), runs: 0, wins: 0, quits: 0, far: 0, deaths: {}, artifactRuns: {}, artifactWins: {}, places: {}, timed: 0, fastWin: 0 }, runHistory: [],
+  dossier: { open: [], seen: 0 },
 });
 
 /** Дополнить старое сохранение полями, которых в нём ещё не было. */
@@ -127,7 +138,7 @@ export function noteSeen(ids: readonly string[]): void {
 
 function addTally(to: Tally, t: Tally): void {
   if (t.best > to.best) { to.best = t.best; to.bestReaction = t.bestReaction; }
-  for (const k of ['gold', 'damageTaken', 'healed', 'turns', 'events', 'lantern'] as const) to[k] += t[k];
+  for (const k of ['gold', 'damageTaken', 'healed', 'turns', 'events', 'lantern', 'ms'] as const) to[k] += t[k];
   for (const k of ['kills', 'elements', 'reactions'] as const) for (const [id, n] of Object.entries(t[k])) bump(to[k], id, n);
   for (const k of ['visits', 'hands', 'won', 'net', 'trophies'] as const) to.poker[k] += t.poker[k];
   to.poker.best = Math.max(to.poker.best, t.poker.best);
@@ -142,11 +153,16 @@ export function endRun(end: RunEnd, st: GameState = game, now = Date.now()): Run
   const artifacts = st.spells.map((x) => x.id);
   const rec: RunRecord = {
     at: now, end, node: end === 'win' ? st.routeLength : st.node, place: st.place, killer: end === 'lose' ? st.enemy.id : null, best: st.tally.best, artifacts,
-    lantern: st.tally.lantern > 0,
+    lantern: st.tally.lantern > 0, ms: st.tally.ms,
   };
   addTally(s, st.tally);
   s.runs++;
   if (end === 'win') s.wins++;
+  for (const id of st.visitedEvents) bump(s.places, id);
+  if (st.tally.ms > 0) {
+    s.timed++;
+    if (end === 'win') s.fastWin = Math.min(s.fastWin || Infinity, st.tally.ms);
+  }
   if (end === 'quit') s.quits++;
   if (rec.killer) bump(s.deaths, rec.killer);
   s.far = Math.max(s.far, rec.node);
@@ -154,10 +170,28 @@ export function endRun(end: RunEnd, st: GameState = game, now = Date.now()): Run
     bump(s.artifactRuns, id);
     if (end === 'win') bump(s.artifactWins, id);
   }
+  openRecords();
   profile.runHistory = [rec, ...profile.runHistory].slice(0, PROGRESS.history);
   saveProfile();
   clearRun();
   return rec;
+}
+
+// ---------------------------------------------------------------- досье и время
+
+/** Открыть заслуженные записи досье; st - идущий забег. Возвращает число новых. */
+export function openRecords(st?: GameState): number {
+  const fresh = earnedRecords(profile.stats, st).filter((id) => !profile.dossier.open.includes(id));
+  if (fresh.length) { profile.dossier.open.push(...fresh); saveProfile(); }
+  return fresh.length;
+}
+
+/** Есть непрочитанные записи. */
+export const dossierNews = (): boolean => profile.dossier.open.length > profile.dossier.seen;
+
+/** Время забега идёт, пока открыт его экран (не главный). Длинный кадр - свёрнутая игра, её не считаем. */
+export function tickRun(ms: number): void {
+  if (screen && ms < 2000) game.tally.ms += ms;
 }
 
 // ---------------------------------------------------------------- фонарь возрождения
