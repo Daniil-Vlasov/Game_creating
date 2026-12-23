@@ -138,7 +138,7 @@ function auditFn() {
   const pack = async (n) => { // открытый пак: выбрать среднюю карту и взять
     for (let i = 0; i < 40 && !(await find('Взять')); i++) await tap(320, 12, 250);
     await sleep(500); await shot(`pak-${n}`);
-    if (!st.done.eye) { st.done.eye = 1; await tap(274, 338, 600); await shot('pak-glaz'); await tap(320, 12, 500); }
+    if (!st.done.eye) { st.done.eye = 1; await tap(274, 338, 600); await shot('pak-glaz'); await tap(274, 338, 500); }
     await tap((await page.evaluate(() => window.__run.offer.cards.length)) === 4 ? 246 : 320, 170, 350); await shot(`pak-${n}-vybran`); await press('Взять');
     for (let i = 0; i < 20 && await page.evaluate(() => !!window.__run.offer); i++) { await sleep(400); const sell = await find('Продать «'); if (sell) { await shot('sloty-polny'); await tap(...sell); } else await tap(320, 56, 200); }
     ok(!(await page.evaluate(() => !!window.__run.offer)), `пак ${n} разобран, артефактов ${(await run()).spells.length}`);
