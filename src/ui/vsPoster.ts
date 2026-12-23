@@ -67,7 +67,7 @@ function embers(scene: Phaser.Scene, root: Phaser.GameObjects.Container): void {
  */
 export function vsPoster(scene: Phaser.Scene, foe: EnemyDef, traits: readonly string[]): Promise<void> {
   const v = vp(), wide = Math.min(1, (v.right - v.left - W) / 200);
-  posterTex(scene, 'poster-hero', posterHero);
+  posterTex(scene, 'poster-hero', () => posterHero());
   posterTex(scene, `poster-${foe.sprite}`, () => posterMob(foe.sprite));
   if (!scene.textures.exists('vs-0')) vsFrames().forEach((r, i) => posterTex(scene, `vs-${i}`, () => r));
 

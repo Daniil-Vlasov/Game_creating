@@ -47,7 +47,8 @@ const eye = (r: Ink, p: readonly Pt[], col: number, px: number, py: number, slit
 
 // ------------------------------------------------------------------ Странник
 
-export function posterHero(face = false, look = 0): Ink {
+/** Странник. face - фото для досье: без руки с фонарем и с обычным лицом; на постере боя вместо лица два огонька в тени. */
+export function posterHero(face = false): Ink {
   const r = canvas();
   const cloak = tones(0x2c5464, 0x080612, 0x9ad8d8), mantle = tones(0x376878, 0x0a0816, 0xa8e4dc), inner = tones(0x18222e);
   const scarf = tones(0x2c3e9c, 0x0a0824, 0x98acf4), skin = tones(0xe0b08c, 0x3a1c28, 0xffe8c8), hair = tones(0x3a2a30, 0x0a0610, 0xb08a70);
@@ -74,7 +75,7 @@ export function posterHero(face = false, look = 0): Ink {
   r.stroke([[84, 10], [76, 22], [66, 32]], 2.4, mantle[0], 1, hood);
   // провал капюшона и лицо
   const hole = r.blob([[90, 22], [72, 30], [59, 48], [55, 70], [60, 90], [72, 102], [94, 102], [104, 88], [107, 66], [105, 44], [99, 28]], inner[0]);
-  heroFace(r, hole, look, skin, hair);
+  if (face) heroFace(r, hole, skin, hair); else heroEyes(r, hole);
   r.contour(hole, INK); r.stroke([[99, 28], [106, 46], [108, 68], [104, 88]], 2, mantle[3], 1);
   // шарф на шее
   const sc = r.part([[44, 96], [58, 100], [76, 104], [94, 101], [108, 90], [114, 100], [106, 114], [86, 122], [60, 120], [42, 110]], scarf, { sh: [-6, 7], hi: [2, -2] });
@@ -86,42 +87,26 @@ export function posterHero(face = false, look = 0): Ink {
   return r;
 }
 
-/** Лицо Странника, три подхода на выбор владельца: 0 - глаза в тени, 1 - шарф до носа, 2 - простое, как у маленького героя. */
-function heroFace(r: Ink, hole: Uint8Array, look: number, skin: readonly number[], hair: readonly number[]): void {
-  const mid = lerpColor(skin[1], skin[2], 0.5), warm = lerpColor(skin[2], 0xffd8a0, 0.45), WARM = 0xffc460;
-  const scarf = tones(0x2c3e9c, 0x0a0824, 0x98acf4);
-  /** Простой глаз: темный овал с одним бликом. */
-  const dot = (x: number, y: number, w: number, h: number, c = 0x2a1a20): void => { r.blob([[x - w, y], [x, y - h], [x + w, y], [x, y + h]], c, hole); r.rect(Math.round(x), Math.round(y - h * 0.5), 2, 2, 0xffe8b8); };
-  if (look === 0) {
-    // темнота капюшона, два теплых глаза и отсвет фонаря по краю щеки
-    r.stroke([[103, 62], [102, 76], [97, 87], [89, 94]], 2.2, 0x9a5a3a, 1, hole); r.stroke([[104, 64], [103, 77], [98, 87]], 1.2, 0xe09a58, 0.8, hole);
-    for (const [x, w] of [[78, 4.6], [96, 3.8]] as const) {
-      const g = r.blob([[x - w - 3, 65], [x, 58], [x + w + 3, 65], [x, 73]], 0x3a2a34, hole); void g;
-      r.blob([[x - w, 66], [x - w * 0.6, 62], [x, 60], [x + w * 0.7, 62], [x + w, 66], [x + w * 0.5, 68.5], [x - w * 0.5, 68.5]], 0xe88a30, hole);
-      r.blob([[x - w * 0.55, 66], [x, 62.5], [x + w * 0.65, 66], [x, 67.6]], WARM, hole); r.rect(Math.round(x), 64, 2, 2, 0xfff6d8);
-    }
-    return;
+/** Бой: лица в капюшоне не видно, только два теплых огонька и отсвет фонаря по щеке (выбор владельца 2026-12-23). */
+function heroEyes(r: Ink, hole: Uint8Array): void {
+  r.stroke([[104, 58], [104, 70], [101, 81]], 2, 0x9a5a3a, 0.6, hole);
+  for (const [x, w] of [[78, 4.6], [96, 3.8]] as const) {
+    r.blob([[x - w - 3, 65], [x, 58], [x + w + 3, 65], [x, 73]], 0x3a2a34, hole);
+    r.blob([[x - w, 66], [x - w * 0.6, 62], [x, 60], [x + w * 0.7, 62], [x + w, 66], [x + w * 0.5, 68.5], [x - w * 0.5, 68.5]], 0xe88a30, hole);
+    r.blob([[x - w * 0.55, 66], [x, 62.5], [x + w * 0.65, 66], [x, 67.6]], 0xffc460, hole); r.rect(Math.round(x), 64, 2, 2, 0xfff6d8);
   }
-  if (look === 1) {
-    // шарф натянут до носа: видны только спокойные глаза и челка
-    const f = r.blob([[84, 34], [100, 38], [103, 54], [103, 74], [84, 80], [67, 74], [64, 54], [70, 38]], skin[2], hole);
-    r.edge(f, -6, 0, mid); r.edge(f, 2, 0, warm);
-    r.blob([[62, 32, 1], [106, 32, 1], [105, 51], [88, 49], [74, 51], [62, 57]], mid, f);
-    dot(80, 62, 3.2, 4.4); dot(97, 62, 2.6, 4.2);
-    r.stroke([[75, 58], [80, 56.5], [85, 58]], 1.6, 0x2a1a20, 1, f); r.stroke([[94, 58], [98, 56.5], [102, 59]], 1.6, 0x2a1a20, 1, f);
-    const s = r.blob([[52, 80], [62, 73], [76, 71], [90, 68], [97, 67], [110, 72], [112, 104], [54, 108]], scarf[2], hole);
-    r.edge(s, 0, -2, scarf[3]); r.edge(s, -5, 4, scarf[1]);
-    for (const q of [[[58, 84], [78, 80], [104, 76]], [[58, 93], [80, 90], [106, 85]], [[62, 101], [84, 99], [104, 94]]] as const) r.stroke(q, 1.8, scarf[0], 1, s);
-  } else {
-    // простое лицо, как у маленького героя: два темных глаза, без век, носа почти нет
-    r.blob([[70, 84], [94, 88], [96, 108], [66, 108]], lerpColor(skin[0], skin[1], 0.6), hole);
-    const f = r.blob([[84, 34], [100, 38], [104, 54], [104, 72], [99, 86], [90, 92], [80, 90], [69, 82], [64, 68], [64, 52], [70, 38]], skin[2], hole);
-    r.edge(f, -6, 1, mid); r.edge(f, 2, 0, warm);
-    dot(80, 67, 3.4, 5); dot(98, 67, 2.8, 5);
-    for (const [x, y, w] of [[72, 76, 6], [97, 76, 5]] as const) r.blob([[x, y], [x + w / 2, y - 1.6], [x + w, y], [x + w / 2, y + 1.6]], lerpColor(skin[2], 0xf07858, 0.4), f);
-    r.rect(90, 74, 2, 1, mid); r.rect(87, 82, 6, 1, skin[1]);
-    r.stroke([[76, 58], [81, 57], [85, 57.5]], 1.8, hair[1], 1, f); r.stroke([[95, 57.5], [99, 57], [102, 59]], 1.6, hair[1], 1, f);
-  }
+}
+
+/** Вне боя: обычное простое лицо, как у маленького героя на тропе. */
+function heroFace(r: Ink, hole: Uint8Array, skin: readonly number[], hair: readonly number[]): void {
+  const mid = lerpColor(skin[1], skin[2], 0.5), warm = lerpColor(skin[2], 0xffd8a0, 0.45);
+  r.blob([[70, 84], [94, 88], [96, 108], [66, 108]], lerpColor(skin[0], skin[1], 0.6), hole);
+  const f = r.blob([[84, 34], [100, 38], [104, 54], [104, 72], [99, 86], [90, 92], [80, 90], [69, 82], [64, 68], [64, 52], [70, 38]], skin[2], hole);
+  r.edge(f, -6, 1, mid); r.edge(f, 2, 0, warm);
+  for (const [x, w] of [[80, 3.4], [98, 2.8]] as const) { r.blob([[x - w, 67], [x, 62], [x + w, 67], [x, 72]], 0x2a1a20, hole); r.rect(x, 65, 2, 2, 0xffe8b8); }
+  for (const [x, w] of [[72, 6], [97, 5]] as const) r.blob([[x, 76], [x + w / 2, 74.4], [x + w, 76], [x + w / 2, 77.6]], lerpColor(skin[2], 0xf07858, 0.4), f);
+  r.rect(90, 74, 2, 1, mid); r.rect(87, 82, 6, 1, skin[1]);
+  r.stroke([[76, 58], [81, 57], [85, 57.5]], 1.8, hair[1], 1, f); r.stroke([[95, 57.5], [99, 57], [102, 59]], 1.6, hair[1], 1, f);
   // челка крупными прядями
   const tuft = (q: readonly Pt[], c: number): void => { r.blob(q, c, hole); };
   tuft([[60, 28], [57, 60], [62, 76, 1], [67, 60], [70, 46], [84, 36], [104, 40], [106, 24]], hair[1]);
