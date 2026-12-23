@@ -1,5 +1,5 @@
 /* v0.12: круг перед дорогой, реклама-заглушка, выбор артефакта, неожиданные события.
- * NODE_PATH=$(npm root -g) node scripts/playtest/v012.cjs --only=915x412|1280x800 --part=depart,gifts,surprise [--dpr=1] [--ids=goose,...] */
+ * NODE_PATH=$(npm root -g) node scripts/playtest/v012.cjs --only=915x412|1280x800 --part=depart,gifts,surprise [--dpr=1] [--ids=goose,...] [--pick=1 - второй ответ] */
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -8,6 +8,7 @@ const OUT = path.resolve(__dirname, '../../docs/playtest/v0.12/raw');
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const id = opt('only', '915x412'), parts = opt('part', 'depart,gifts,surprise').split(','), ids = opt('ids', 'magpie,gnome,goose,raccoon,toll,wheel,wedding,chest').split(',');
+const pick = Number(opt('pick', 0));
 const [w, h] = id.split('x').map(Number);
 let bad = 0;
 const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${what}`); };
@@ -64,8 +65,8 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     await wait(() => window.__game.scene.getScene('Walk').guest); await sleep(350); if (e === 'goose' || e === 'magpie') await shot(`gost-${e}-0`);
     await wait(() => window.__game.scene.getScene('Walk').children.list.some((o) => o.depth === 700)); await sleep(900); await shot(`gost-${e}-1`);
     const before = await G('[g.hp, g.gold, g.spells.length]');
-    const label = await run(async (e) => { const m = await import('/src/core/surprise.ts'); return m.SURPRISES.find((d) => d.id === e).options[0].label; }, e);
-    await press(label, 900); await shot(`gost-${e}-2`);
+    const label = await run(async ([e, pick]) => { const m = await import('/src/core/surprise.ts'); return m.SURPRISES.find((d) => d.id === e).options[pick].label; }, [e, pick]);
+    await press(label, 900); await shot(`gost-${e}-2${pick ? `-otvet${pick + 1}` : ''}`);
     ok(await G(`g.surprised.includes('${e}') && g.surpriseNode === g.node`), `${e}: ${before} → ${await G('[g.hp, g.gold, g.spells.length]')}`);
     await press('Дальше', 300); await wait(() => window.__game.scene.getScene('Walk').walking); await wait(() => { const s = window.__game.scene.getScene('Walk'); return s.hero.x >= s.stopX - 1 && !s.guest; }); ok(true, `${e}: герой пошел дальше и дошел`);
   }

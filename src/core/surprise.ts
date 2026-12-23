@@ -1,5 +1,5 @@
 import json from '../data/surprises.json';
-import { ROUTE_LAYERS, eventById } from './data';
+import { ROUTE_LAYERS, eventById, STR } from './data';
 import { rollOption } from './dice';
 import { fmt } from './format';
 import type { GameState } from './GameState';
@@ -58,7 +58,7 @@ export function surpriseNow(st: GameState): { def: SurpriseDef; grab: number } |
   return { def, grab: def.need === 'spell' ? Math.floor(rnd() * st.spells.length) : -1 };
 }
 
-export interface SurpriseResult { text: string; log: string[]; lost?: SpellDef; gained?: SpellDef }
+export interface SurpriseResult { text: string; log: string[]; lost?: SpellDef; gained?: SpellDef; /** Стало хуже: подмена на слабую руну. */ worse?: boolean }
 
 /** Выбор сделан: плата, исход, запись «уже было». Исход зависит от сида, перезапуск игры его не меняет. */
 export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: number }, index: number, rnd: () => number = rndOf(st, 5000 + st.node * 10 + index)): SurpriseResult {
@@ -68,10 +68,14 @@ export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: numb
   const hp = st.hp, gold = st.gold, had = new Set(st.spells);
   const lost = r.result.lose && item ? item : undefined;
   if (lost) st.spells.splice(s.grab, 1);
-  const log = st.applyOutcome(r.result, rnd);
+  // лечить нечего - доброта не пропадает: четверть лечения уходит в Силу руны
+  const full = (r.result.hp ?? 0) > 0 && st.hp >= st.maxHp;
+  if (full) r.result = { ...r.result, hp: undefined, upgradeRandom: Math.max(2, Math.round(r.result.hp! / 4)) };
+  const log = st.applyOutcome(r.result, rnd).map((l) => (l === '0 золота' ? STR.surprise.empty : l));
+  if (full) log.unshift(STR.surprise.full);
   st.surprised.push(s.def.id);
   st.surpriseNode = st.node;
   st.tally.events++;
   const text = fmt(r.template, { item: item?.name ?? '', hp: Math.abs(st.hp - hp), gold: Math.abs(r.result.gold ? st.gold - gold : 0), rune: Math.abs(r.result.upgradeRandom ?? 0) });
-  return { text, log, lost, gained: st.spells.find((x) => !had.has(x)) };
+  return { text, log, lost, gained: st.spells.find((x) => !had.has(x)), worse: (r.result.swap ?? 0) < 0 };
 }

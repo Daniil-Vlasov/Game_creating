@@ -18,7 +18,7 @@ const edgeY = (x: number): number => ay(EDGE) + Math.round(3 * Math.sin(x * 0.03
 /** Середина тракта и его полуширина на высоте y арта: от края холма вьется к таверне и дальше к перевалу. */
 function road(y: number): [number, number] {
   const t = (y - ay(HORIZON)) / (ay(EDGE + 14) - ay(HORIZON)); // 0 - горизонт, 1 - у холма
-  return [ax(INN.x) + 30 * Math.sin(t * 5.6 + 2.6) * t ** 0.7 + 16 * (1 - t) ** 2 - 6, 0.8 + 7 * t * t];
+  return [ax(INN.x) + 30 * Math.sin(t * 5.6 + 2.6) * t ** 0.7 + 16 * (1 - t) ** 2 - 6, 1.5 + 8.5 * t ** 1.6];
 }
 
 function paintValley(p: Pix): void {
@@ -43,13 +43,18 @@ function paintValley(p: Pix): void {
   // тракт
   for (let y = top + 1; y < bot; y++) {
     const [cx, w] = road(y);
-    for (let x = Math.floor(cx - w); x <= cx + w; x++) p.px(x, y, lerpColor(0xa8a4c4, 0xd0bc9c, Math.min(1, (y - top) / 26)), Math.abs(x - cx) > w - 1 ? 0.6 : 0.9);
+    for (let x = Math.floor(cx - w); x <= cx + w; x++) p.px(x, y, lerpColor(0xa8a4c4, 0xd0bc9c, Math.min(1, (y - top) / 26)), Math.abs(x - cx) > w - 1 && w > 2 ? 0.7 : 0.95);
   }
   // перелески по сторонам дороги
   for (let i = 0; i < 150; i++) {
     const y = top + 3 + r() ** 0.8 * (bot - top - 2), x = r() * TW, [cx, w] = road(y), t = (y - top) / (bot - top);
     if (Math.abs(x - cx) < w + 6 + 22 * (1 - Math.abs(t - 0.35)) || Math.abs(x - ax(INN.x)) < 17 && t < 0.62) continue;
-    pine(p, Math.round(x), Math.round(y), 5 + t * 17 + r() * 4, lerpColor(0x232b56, 0x0e142c, t), 0x34406e, r);
+    const h = 5 + t * 17 + r() * 4;
+    // ель не заслоняет тракт: ни стволом, ни верхушкой
+    let hides = false;
+    for (let k = 0; k <= h && y - k > top; k += 2) { const [c, half] = road(y - k); if (Math.abs(x - c) < half + 3 + (h - k) * 0.34) hides = true; }
+    if (hides) continue;
+    pine(p, Math.round(x), Math.round(y), h, lerpColor(0x232b56, 0x0e142c, t), 0x34406e, r);
   }
   // таверна у дороги: два сруба, крутая крыша, четыре теплых окна
   const x0 = ax(INN.x), y0 = ay(INN.y);

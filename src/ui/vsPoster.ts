@@ -79,8 +79,13 @@ export function vsPoster(scene: Phaser.Scene, foe: EnemyDef, traits: readonly st
   g.fillStyle(0x0a2230, 0.5).fillPoints([{ x: L, y: T }, { x: 90, y: T }, { x: 550, y: B }, { x: L, y: B }].map((p) => new Phaser.Math.Vector2(p.x, p.y)), true);
   g.fillStyle(0x3a0610, 0.55).fillPoints([{ x: 90, y: T }, { x: R, y: T }, { x: R, y: B }, { x: 550, y: B }].map((p) => new Phaser.Math.Vector2(p.x, p.y)), true);
   root.add(g);
-  const slash = [[9, 0x8a1410, 0.6], [4, 0xff5a20, 0.9], [1.5, 0xffe0a0, 1]].map(([w, c, a]) => scene.add.line(0, 0, 90, T, 550, B, c, a).setOrigin(0).setLineWidth(w));
-  root.add(slash);
+  // ниже VS черта догорает: под именем и красными буквами ее нет
+  const slashX = (y: number): number => 90 + (460 * (y - T)) / (B - T), g2 = scene.add.graphics();
+  for (const [w, c, a] of [[9, 0x8a1410, 0.6], [4, 0xff5a20, 0.9], [1.5, 0xffe0a0, 1]]) {
+    g2.lineStyle(w, c, a).lineBetween(90, T, slashX(236), 236);
+    for (let k = 0; k < 9; k++) g2.lineStyle(w, c, a * (1 - (k + 1) / 10)).lineBetween(slashX(236 + k * 5), 236 + k * 5, slashX(241 + k * 5), 241 + k * 5);
+  }
+  root.add(g2);
   embers(scene, root);
 
   const heroX = 150 - 44 * (1 - wide), mobX = -158 + 30 * (1 - wide);
@@ -88,13 +93,13 @@ export function vsPoster(scene: Phaser.Scene, foe: EnemyDef, traits: readonly st
   const mob = scene.add.image(0, -6, `poster-${foe.sprite}`).setOrigin(0.5, 0).setScale(2);
   pin(scene, hero, 'left', heroX); pin(scene, mob, 'right', -mobX);
   const vs = scene.add.image(W / 2 + 4 + 12 * (1 - wide), 200, 'vs-0').setScale(4.5).setAlpha(0);
-  const glow = scene.add.image(W / 2, 206, 'glow').setTint(0xff3a14).setScale(6, 4.6).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+  const glow = scene.add.image(W / 2, 206, 'glow').setTint(0xff3a14).setScale(7.4, 5.6).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
   root.add([mob, hero, glow, vs]);
   const flame = scene.time.addEvent({ delay: 70, loop: true, callback: () => { vs.setTexture(`vs-${Math.floor(scene.time.now / 70) % VS_FRAMES}`); } });
 
   const label = bold(txt(scene, 0, 382, STR.foe.hero, FS.big, '#e8f4ff', [0, 0.5]).setStroke('#061018', 5), '#e8f4ff').setStroke('#061018', 5).setAlpha(0);
   pin(scene, label, 'left', 18);
-  const right = v.right - 18, name = txt(scene, right, 296, foe.elite ? `${STR.foe.elite} · ${foe.name}` : foe.name, FS.big, '#fff0d8', [1, 0.5]).setStroke('#1a0408', 5).setAlpha(0);
+  const right = v.right - 18, top = traits.length > 1 ? 268 : 296, name = txt(scene, right, top, foe.elite ? `${STR.foe.elite} · ${foe.name}` : foe.name, FS.big, '#fff0d8', [1, 0.5]).setStroke('#1a0408', 5).setAlpha(0);
   root.add([label, name]);
 
   return new Promise((done) => {
@@ -119,15 +124,15 @@ export function vsPoster(scene: Phaser.Scene, foe: EnemyDef, traits: readonly st
     at(330, () => {
       Sound.enemyIntent('curse');
       scene.tweens.add({ targets: vs, scale: 1.55, alpha: 1, duration: 170, ease: 'Cubic.easeIn' });
-      scene.tweens.add({ targets: glow, alpha: 0.6, duration: 300, delay: 150 });
+      scene.tweens.add({ targets: glow, alpha: 0.5, duration: 300, delay: 150 });
     });
     at(420, () => {
       scene.tweens.add({ targets: [label, name], alpha: 1, duration: 160 });
-      let y = 323;
+      let y = top + 27;
       for (const id of traits) y = liveLetters(scene, root, right, y, Math.min(330, v.right - 330), traitById(id)?.poster ?? '') + 3;
     });
     // медленный наезд, чтобы постер не стоял мертвым
-    at(520, () => { scene.tweens.add({ targets: hero, x: hx + 6, duration: HOLD + 400 }); scene.tweens.add({ targets: mob, x: mx - 6, duration: HOLD + 400 }); scene.tweens.add({ targets: glow, alpha: 0.4, duration: 240, yoyo: true, repeat: -1 }); });
+    at(520, () => { scene.tweens.add({ targets: hero, x: hx + 6, duration: HOLD + 400 }); scene.tweens.add({ targets: mob, x: mx - 6, duration: HOLD + 400 }); scene.tweens.add({ targets: glow, alpha: 0.34, duration: 240, yoyo: true, repeat: -1 }); });
     at(600 + HOLD + (traits.length - 1) * 700, finish);
     at(150, () => dim.on('pointerup', finish));
   });

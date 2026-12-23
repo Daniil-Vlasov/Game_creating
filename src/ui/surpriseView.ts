@@ -67,14 +67,14 @@ export function openSurprise(scene: Phaser.Scene, now: Now, onChange: () => void
   });
 
   const finish = (r: SurpriseResult): void => {
-    const hurt = r.log.some((l) => /^-/.test(l)) || !!r.lost;
+    const hurt = r.log.some((l) => /^-/.test(l)) || !!r.lost || !!r.worse;
     if (r.gained) { noteSeen([r.gained.id]); Sound.packRarity(r.gained.rarity); } else if (hurt) { Sound.hurt(); screenFlash(scene, 0xb02020, 0.26); } else Sound.coin();
     onChange();
     saveRun('Walk');
     body.removeAll(true);
     let y = para(r.text, top + 54, GLOW.main) + 12;
     if (r.lost) y = para(fmt(S.lost, { name: r.lost.name }), y, GLOW.red) + 4;
-    for (const l of r.log) if (!r.gained || !l.includes(r.gained.name)) y = para(l.replace(/^-/, '−'), y, /^-/.test(l) ? GLOW.red : GLOW.green) + 4;
+    for (const l of r.log) if (!r.gained || !l.includes(r.gained.name)) y = para(l.replace(/^-/, '−'), y, l === S.full || l === S.empty ? GLOW.dim : /^-/.test(l) || (r.worse && l.includes('→')) ? GLOW.red : GLOW.green) + 4;
     if (r.gained) {
       const v = spellView(scene, X + 22, y + 26, r.gained);
       body.add(v);

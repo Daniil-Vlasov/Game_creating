@@ -51,6 +51,8 @@ void loadFonts().then(() => {
     width: size.width,
     height: size.height,
     backgroundColor: '#120c18',
+  // без «разогрева» в 120 кадров: на слабом телефоне первые секунды шли бы вполовину медленнее
+  fps: { panicMax: 0 },
     pixelArt: true,
     roundPixels: true,
     scale: { mode: Phaser.Scale.NONE },
