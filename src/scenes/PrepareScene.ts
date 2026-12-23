@@ -127,7 +127,7 @@ export class PrepareScene extends Phaser.Scene {
 
   /** Рука героя с фонарем, как за покерным столом: рукав выходит из левого края экрана. */
   private drawHand(): void {
-    const s = 3, bottom = 460, lit = profile.lantern.charged, lx = (HAND_LAMP.x - HAND_EDGE) * s, ly = bottom - (HAND_H - HAND_LAMP.y) * s;
+    const s = 3, bottom = 424, lit = profile.lantern.charged, lx = (HAND_LAMP.x - HAND_EDGE) * s, ly = bottom - (HAND_H - HAND_LAMP.y) * s;
     const halo = this.add.image(lx, ly, 'glow').setBlendMode(ADD).setTint(lit ? 0xffa040 : 0xd0481c).setScale(lit ? 3 : 1.9).setAlpha(lit ? 0.4 : 0.42).setDepth(20);
     const hand = this.add.image(0, bottom, lit ? 'hero-hand-lantern' : 'hero-hand-lantern-off').setOrigin(HAND_EDGE / HAND_W, 1).setScale(s).setTint(lit ? 0xe6dcec : 0xe4e4ff).setDepth(21);
     pin(this, hand, 'left', -8);

@@ -189,7 +189,7 @@ export class PokerScene extends Phaser.Scene {
 
   /** Рука героя с фонарём (вид от первого лица) в левом нижнем углу, над рядом кнопок; ореол на сукне. */
   private drawHeroHand(d: number): void {
-    const bottom = 410, s = 3, lit = profile.lantern.charged;
+    const bottom = 416, s = 3, lit = profile.lantern.charged;
     const lx = (HAND_LAMP.x - HAND_EDGE) * s, ly = bottom - (HAND_H - HAND_LAMP.y) * s;
     const halo = this.add.image(lx, ly, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(lit ? 0xffa040 : 0xd0481c).setScale(lit ? 2.8 : 1.4, lit ? 2.2 : 1.1).setAlpha(lit ? 0.32 : 0.2).setDepth(5);
     const hand = this.add.image(0, bottom, lit ? 'hero-hand-lantern' : 'hero-hand-lantern-off').setOrigin(HAND_EDGE / HAND_W, 1).setScale(s).setTint(ambientTint(d * 0.4)).setDepth(6);

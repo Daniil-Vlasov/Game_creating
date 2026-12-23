@@ -1437,57 +1437,71 @@ function merchant(tell: boolean): Raster {
 /** Столбец растра руки, который встает на край безопасной зоны: все, что левее, уходит под вырез и за край экрана. */
 export const HAND_EDGE = 46;
 /** Размер растра руки с обводкой. */
-export const HAND_W = 106, HAND_H = 88;
+export const HAND_W = 98, HAND_H = 62;
 /** Середина стекла фонаря в растре руки (с обводкой): сюда сцены ставят свечение. */
-export const HAND_LAMP = { x: HAND_EDGE + 38, y: 42 };
+export const HAND_LAMP = { x: HAND_EDGE + 29, y: 29 };
 
 /**
- * Рука героя с фонарем - вид от первого лица, входит из левого нижнего угла (0.12.1: крупнее, рукав с плечом
- * начинается далеко за краем экрана, поэтому на телефоне с вырезом рука не «парит»). 106x88 с обводкой, в сцене x3.
+ * Рука героя с фонарем - вид от первого лица. Рисунок из v0.9, владелец 2026-12-23: «давай старую руку, только не отрубленную
+ * а идущую от грани экрана»: рукав продлен влево и вниз за край. 98x62 с обводкой, в сцене x3.
  * Кадры hero-hand-lantern / -1 / -2 - мерцание огня; hero-hand-lantern-off - фонарь пуст, тлеет уголек.
  */
 function heroHand(f: number, lit = true): Raster {
-  const r = new Raster(104, 86), E = HAND_EDGE - 1, X = HAND_LAMP.x - 1;
-  const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a), mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
-  const hand = [0x6e3e34, 0xb87e64, 0xe0b08c, 0xf0c8a0, 0xf6d8b4] as const, iron = P(0x3a3040), glass = [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] as const;
-  // плечо и рукав: от угла экрана к кулаку
-  r.poly([[0, 34], [E - 10, 28], [E + 6, 20], [E + 20, 9], [E + 27, 7], [E + 30, 14], [E + 28, 23], [E + 22, 38], [E + 16, 54], [E + 12, 70], [E + 12, 86], [0, 86]], cloak, { round: 0.85, bias: -0.08 });
-  for (const [x0, y0, x1, y1] of [[E - 8, 46, E + 21, 17], [E - 4, 74, E + 24, 27], [E + 8, 68, E + 22, 38], [E - 24, 52, E - 2, 40]] as const) { r.line(x0, y0, x1, y1, cloak[0]); r.line(x0 + 1, y0 + 1, x1 + 1, y1 + 1, cloak[1]); }
-  for (const [x0, y0, x1, y1] of [[E - 6, 28, E + 18, 12], [E + 2, 50, E + 20, 26]] as const) r.line(x0, y0, x1, y1, cloak[3]);
-  // отворот рукава
-  r.poly([[E + 19, 8], [E + 25, 4], [E + 32, 8], [E + 33, 16], [E + 29, 25], [E + 23, 21]], mantle, { round: 0.8 });
-  r.line(E + 20, 9, E + 24, 21, mantle[0]); r.line(E + 22, 8, E + 27, 23, mantle[3]);
-  // дужка фонаря: от ушек крышки вверх, в кулак
-  for (const k of [-1, 1]) { r.line(X + k * 8, 25, X + k * 8, 20, GOLD[k < 0 ? 2 : 1]); r.line(X + k * 8, 20, X + k * 5, 14, GOLD[k < 0 ? 3 : 1]); r.set(X + k * 8, 26, GOLD[0]); }
-  if (lit) glow(r, X, 40, 26, 0xffb050, 0.4);
-  // крышка в два яруса
-  r.poly([[X - 3, 22], [X + 3, 22], [X + 5, 26], [X - 5, 26]], iron, { round: 0.6 });
-  r.poly([[X - 6, 26], [X + 6, 26], [X + 10, 31], [X - 10, 31]], iron, { round: 0.6 });
-  r.rect(X - 10, 31, 21, 1, GOLD[2]); r.rect(X - 10, 32, 21, 1, GOLD[1]); r.set(X - 10, 31, GOLD[3]); r.set(X + 10, 31, GOLD[0]);
-  // кулак без перчатки, как на постере: запястье, большой палец сверху, четыре пальца сжаты на дужке
-  r.poly([[E + 25, 7], [E + 33, 4], [E + 40, 2], [E + 45, 4], [E + 47, 9], [E + 46, 16], [E + 41, 19], [E + 34, 19], [E + 28, 18]], hand, { round: 0.7, bias: 0.1 });
-  [3, 7, 11, 15].forEach((y, i) => {
-    const x0 = E + 35 - (i === 3 ? 0 : 1), x1 = E + 48 - (i === 0 ? 2 : i === 3 ? 3 : 0);
-    r.rect(x0, y, x1 - x0, 3, hand[2]); r.rect(x0 + 1, y, x1 - x0 - 2, 1, hand[3]); r.rect(x1 - 2, y + 1, 2, 2, hand[1]);
-    r.rect(x0 - 1, y + 3, x1 - x0, 1, hand[0]); r.set(x0 - 1, y + 1, hand[1]);
-  });
-  r.poly([[E + 27, 3], [E + 33, 0], [E + 39, 1], [E + 40, 4], [E + 34, 5], [E + 29, 7]], hand, { round: 0.8, bias: 0.2 });
-  r.line(E + 30, 8, E + 35, 6, hand[0]);
-  // стекла и стойки
+  const arm = new Raster(HAND_W - 2, HAND_H - 2), r = new Raster(52, HAND_H - 2), E = HAND_EDGE - 1;
+  const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a);
+  const mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
+  const glove = P(0x6a4426);
+  const iron = P(0x3a3040);
+  const glass = [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] as const;
+
+  // рукав плаща: у кулака прежний, дальше влево и вниз уходит за край экрана (0 рисунка = E растра)
+  arm.poly(([[-E, 34], [-22, 23], [0, 15], [10, 11], [21, 6.5], [25, 9], [24, 15], [14, 27], [8, 40], [5, arm.h], [-E, arm.h]] as [number, number][]).map(([x, y]) => [x + E, y]), cloak, { round: 0.9, bias: -0.1 });
+  for (const [x0, y0, x1, y1] of [[-14, 30, 16, 12], [-6, 40, 14, 19], [1, 48, 18, 18], [-30, 48, -8, 33]] as const) arm.line(x0 + E, y0, x1 + E, y1, cloak[0]);
+  arm.line(E - 14, 29, E + 15, 11, cloak[3]);
+  if (lit) glow(arm, E + 30, 27, 22, 0xffb050, 0.5);
+  // манжета-отворот (цвет пелерины)
+  r.poly([[17, 7.5], [22, 5.5], [26, 10], [24.5, 15.5], [20, 15]], mantle, { round: 0.8 });
+  r.line(18, 8, 21, 15, mantle[0]);
+  // кулак в перчатке, сжимающий кольцо фонаря
+  r.ellipse(28.5, 9.5, 4.6, 4, glove, { bias: 0.05 });
+  for (let y = 7; y <= 12; y += 2) r.paint(31, y, glove[0]);
+  r.line(26, 13, 31, 13, glove[0]);
+  r.set(32, 8, glove[3]); r.set(30, 6, glove[4]);
+  // тёплый отсвет фонаря на перчатке и рукаве
+  if (lit) glow(r, 30, 27, 22, 0xffb050, 0.5);
+
+  // кольцо и дужка
+  r.set(29, 14, GOLD[2]); r.set(29, 15, GOLD[1]); r.set(28, 16, GOLD[1]); r.set(30, 16, GOLD[0]);
+  // крышка-пирамидка
+  r.poly([[26.5, 17], [31.5, 17], [35, 21], [23, 21]], iron, { round: 0.6 });
+  r.rect(22, 21, 15, 1, GOLD[2]); r.set(22, 21, GOLD[3]); r.set(36, 21, GOLD[0]);
+  // корпус: стойки и стёкла
   const flick = [0, 1, -1][f];
-  for (let y = 33; y <= 50; y++) for (let x = -9; x <= 9; x++) {
-    if (Math.abs(x) === 9 || x === 0) { r.set(X + x, y, iron[x === -9 ? 3 : x === 9 ? 0 : 2]); continue; }
-    const d = Math.hypot(x, (y - 43) * 0.75);
-    r.set(X + x, y, lit ? (d < 3.6 + flick * 0.5 ? glass[2] : d < 6.6 ? glass[1] : glass[0]) : (x === -7 || x === 3) && y < 45 ? 0x4a4058 : 0x241c2c);
+  for (let y = 22; y <= 33; y++) {
+    for (let x = 23; x <= 35; x++) {
+      const post = x === 23 || x === 29 || x === 35;
+      if (post) { r.set(x, y, x === 35 ? iron[0] : iron[x === 23 ? 3 : 2]); continue; }
+      const d = Math.hypot(x - 29, (y - 28.5) * 0.8);
+      r.set(x, y, d < 2.5 + flick * 0.4 ? glass[2] : d < 4.5 ? glass[1] : glass[0]);
+    }
   }
-  if (lit) {
-    const tip = f === 1 ? 35 : f === 2 ? 38 : 36;
-    for (let y = tip; y <= 47; y++) { const w = y < tip + 3 ? 0 : y < 42 ? 1 : 2; for (let x = -w; x <= w; x++) r.set(X + x + (y < 41 ? flick : 0), y, glass[3]); }
-  } else { r.rect(X - 4, 50, 9, 1, 0x7a2a1c); r.rect(X - 2, 49, 5, 1, 0xc84a20); r.set(X, 48, 0xf08a40); }
+  r.rect(23, 26, 13, 1, iron[1]);
+  // огонёк: кадр мерцания
+  const fx = 29 + flick, tip = f === 1 ? 24 : f === 2 ? 26 : 25;
+  for (let y = tip; y <= 30; y++) r.set(y < 28 ? fx : 29, y, glass[3]);
+  r.set(28, 29, glass[3]); r.set(30, 29, glass[3]); r.set(fx, tip - 1, glass[2]);
+  if (!lit) {
+    // пусто: тёмные стёкла с холодным бликом и красный уголёк на дне
+    for (let y = 22; y <= 33; y++) for (let x = 24; x <= 34; x++) if (x !== 29 && y !== 26) r.set(x, y, (x === 25 || x === 31) && y < 30 ? 0x4a4058 : 0x241c2c);
+    for (let y = 22; y <= 33; y++) r.set(29, y, y === 26 ? iron[1] : iron[2]);
+    r.rect(27, 33, 5, 1, 0x7a2a1c); r.rect(28, 32, 3, 1, 0xc84a20); r.set(29, 32, 0xf08a40);
+  }
   // донце
-  r.rect(X - 10, 51, 21, 1, GOLD[2]); r.set(X - 10, 51, GOLD[3]); r.rect(X - 10, 52, 21, 1, GOLD[0]);
-  r.rect(X - 8, 53, 17, 2, iron[1]); r.rect(X - 6, 55, 13, 1, iron[0]);
-  return r;
+  r.rect(22, 34, 15, 1, GOLD[2]); r.set(22, 34, GOLD[3]);
+  r.rect(24, 35, 11, 1, GOLD[0]);
+  r.rect(26, 36, 7, 1, iron[0]);
+  for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (r.has(x, y)) arm.set(x + E, y, r.get(x, y));
+  return arm;
 }
 
 /** 17 завсегдатаев v0.9: id из poker.json → holdem.opponents, ключи npc-<id> / npc-<id>-1. */
@@ -1497,7 +1511,7 @@ const REGULARS: [string, (tell: boolean) => Raster][] = [
   ['prentice', prentice], ['crone', crone], ['burnt', burnt], ['knight', knight], ['merchant', merchant],
 ];
 
-/** Портреты соперников покера: npc-wagoner, npc-wagoner-1, npc-seer, npc-seer-1, npc-fisher, npc-fisher-1 (48×48 с обводкой); рука героя hero-hand-lantern(-1/-2) 106×88. */
+/** Портреты соперников покера: npc-wagoner, npc-wagoner-1, npc-seer, npc-seer-1, npc-fisher, npc-fisher-1 (48×48 с обводкой); рука героя hero-hand-lantern(-1/-2) 98×62. */
 export function pokerSprites(): SpriteArt[] {
   return [
     { key: 'hero-hand-lantern', raster: heroHand(0).outlined() },
