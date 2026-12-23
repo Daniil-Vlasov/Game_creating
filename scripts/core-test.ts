@@ -12,7 +12,7 @@ import * as H from '../src/core/holdem';
  */
 import { Battle, BattleRng, type BEvent, type HeroLike } from '../src/core/battle';
 import { battleEndGold } from '../src/core/spells';
-import { startAtGates } from '../src/core/testRun';
+import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
 import { ELITE, ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, stepIn, traitById } from '../src/core/data';
 import { masteryCardInfo } from '../src/core/economy';
@@ -699,12 +699,14 @@ for (let i = 0; i < 6000; i++) {
   game.reset(); save.clearRun();
 }
 
-// Проверочный вход у ворот: колода и артефакты целые, забег доходит до боя
+// Бета-тест для разраба: любая настройка дает целый забег, готовые наборы - живые артефакты
 for (let i = 0; i < 16; i++) {
-  startAtGates(game, () => (i + 0.5) / 16);
-  ok(game.options.length === 1 && game.current.type !== 'gates' || game.optionNode(0).type === 'gates', 'вход у ворот'); ok(game.spells.length === 5 && game.deck.length >= 30 && new Set(game.deck.map((c) => c.uid)).size === game.deck.length && game.deck.every((c) => c.power > 0 && c.element), 'колода для проверки');
-  game.choose(0); game.restAtGates(); ok(game.hp === game.maxHp, 'привал лечит'); game.advance(); game.choose(game.options[0]); const b = new Battle(game, game.enemy, new BattleRng(i)); b.start(); ok(b.hand.length > 0, 'бой начинается');
+  test.randomSetup(() => (i + 0.5) / 16); test.beta.node = test.BETA_NODES[i % 5]; test.startBeta(game);
+  ok(game.spells.length === 5 && game.deck.length === test.deckSize() && new Set(game.deck.map((c) => c.uid)).size === game.deck.length && game.deck.every((c) => c.power > 0), 'набор для беты');
+  game.choose(game.options[0]); if (game.current.type === 'gates') { game.advance(); game.choose(game.options[0]); }
+  const foe = game.current.type === 'enemy' ? game.enemy : ENEMIES[0], b = new Battle(game, foe, new BattleRng(i)); b.start(); ok(b.hand.length > 0, 'бой начинается');
 }
+ok(!test.betaImmortal(), 'бессмертие только по ссылке беты');
 game.reset();
 
 console.log(`core-test: ${checks} проверок, ошибок ${fails}`);

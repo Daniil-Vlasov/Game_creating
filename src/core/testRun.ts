@@ -1,27 +1,75 @@
 import testJson from '../data/testRuns.json';
 import type { GameState } from './GameState';
-import { ROUTE_LAYERS, SPELLS } from './data';
+import { ELEMENTS, MASTERY, ROUTE_LAYERS, RULES, SPELLS } from './data';
+import { nextUid } from './deck';
+import { masteryMax } from './economy';
 import type { Card, ElementId } from './types';
 
-/** Проверка второй локации (владелец 2026-12-23): забег сразу от ворот, с колодой того, кто победил Лича. Сохранения при этом отдельные (save.ts). */
-interface TestRun { gold: number; spells: string[]; mastery: Record<string, number>; plays: [string, number][]; deck: [ElementId, number][] }
+/**
+ * «Бета-тест для разраба» (владелец 2026-12-23): отдельная ссылка /beta/. Игрок сам собирает забег у ворот и проходит вторую фазу.
+ * Сохранения при этом отдельные (save.ts → BOX), настоящий прогресс не трогается.
+ */
+interface TestRun { gold: number; spells: string[]; mastery: Record<string, number>; plays: [string, number][]; deck: [ElementId, number, number][] }
+export interface BetaSetup {
+  spells: string[];
+  mastery: Record<string, number>;
+  /** Сколько рун каждой стихии и прибавка к Силе каждой. */
+  runes: Record<ElementId, number>;
+  power: number;
+  /** Слой, с которого начать. */
+  node: number;
+  gold: number;
+  immortal: boolean;
+}
 
-export const testMode = (): string | null => {
-  // отдельная страница для проверки (не основной сайт) ставит метку сама: адресных параметров у нее нет
-  const mark = (globalThis as { __test?: string }).__test;
-  if (mark) return mark;
-  try { return new URLSearchParams(globalThis.location?.search ?? '').get('test'); } catch { return null; }
+const KEY = 'rune-trail.test.setup';
+export const BETA = testJson.limits;
+export const betaMode = (): boolean => {
+  try { return new URLSearchParams(globalThis.location?.search ?? '').get('test') === 'gates'; } catch { return false; }
 };
+const gatesNode = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
+/** Точки, с которых можно начать: названия - strings.json → beta.places, в том же порядке. */
+export const BETA_NODES = [gatesNode, 18, 20, 24, ROUTE_LAYERS.length - 1];
 
-export function startAtGates(st: GameState, rnd: () => number = Math.random): void {
+export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, immortal: true });
+
+function load(): BetaSetup {
+  try {
+    const d = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null') as Partial<BetaSetup> | null;
+    const s = { ...freshSetup(), ...d };
+    return { ...s, spells: s.spells.filter((id) => SPELLS.some((x) => x.id === id)), node: BETA_NODES.includes(s.node) ? s.node : gatesNode };
+  } catch { return freshSetup(); }
+}
+export let beta: BetaSetup = load();
+export function saveBeta(): void {
+  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(beta)); } catch { /* хранилища нет - живет до закрытия */ }
+}
+/** Бессмертие работает только по ссылке беты. */
+export const betaImmortal = (): boolean => betaMode() && beta.immortal;
+
+/** Готовый набор: артефакты, мастерство и стихии одного из забегов, победивших Лича. */
+export function randomSetup(rnd: () => number = Math.random): void {
   const list = testJson.gates as unknown as TestRun[], t = list[Math.floor(rnd() * list.length)];
+  const runes = Object.fromEntries(ELEMENTS.map((e) => [e.id, Math.min(BETA.maxRunes, t.deck.filter((c) => c[0] === e.id).length)])) as Record<ElementId, number>;
+  beta = { ...beta, spells: [...t.spells], mastery: { ...t.mastery }, runes, power: 1 };
+}
+export function resetSetup(): void { beta = freshSetup(); }
+
+export const betaTracks = (): string[] => [...MASTERY.tracks.map((t) => t.id), ...MASTERY.affinity.tracks.map((t) => t.id)];
+export const deckSize = (): number => Object.values(beta.runes).reduce((a, b) => a + b, 0);
+
+/** Собрать забег по настройке. */
+export function startBeta(st: GameState): void {
   st.reset();
-  st.qaStartAt(ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates'));
-  const uid = Math.max(...st.deck.map((c) => c.uid)) + 1;
-  st.deck = t.deck.map(([element, power], i) => ({ ...st.deck[0], uid: uid + i, element, power }) as Card);
-  st.spells = t.spells.map((id) => SPELLS.find((s) => s.id === id)!).filter(Boolean);
-  st.mastery = { ...t.mastery };
-  st.runTrackPlays = new Map(t.plays);
-  st.gold = t.gold;
-  st.hp = Math.round(st.maxHp / 2);
+  st.qaStartAt(beta.node);
+  // цены рун - как в колоде у ворот: слабых почти нет, с третьей по десятую по кругу
+  const counts = { ...beta.runes };
+  for (let i = 0; Object.values(counts).reduce((a, b) => a + b, 0) < BETA.minDeck; i++) counts[ELEMENTS[i % ELEMENTS.length].id]++;
+  st.deck = ELEMENTS.flatMap((e) => Array.from({ length: counts[e.id] }, (_, i): Card => {
+    const rank = 10 - (i % 8);
+    return { uid: nextUid(), element: e.id, rank, power: Math.min(RULES.maxRunePower, rank + beta.power) };
+  }));
+  st.spells = beta.spells.map((id) => SPELLS.find((s) => s.id === id)!).slice(0, RULES.maxSpellSlots);
+  st.mastery = Object.fromEntries(Object.entries(beta.mastery).map(([k, v]) => [k, Math.min(masteryMax(k), v)]));
+  st.gold = beta.gold;
 }

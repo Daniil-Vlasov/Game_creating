@@ -1,4 +1,4 @@
-import { testMode } from './testRun';
+import { betaImmortal, betaMode } from './testRun';
 import { game, type GameState } from './GameState';
 import type { Battle, BattleSnap, BEvent } from './battle';
 import { PROGRESS, packById, SPELLS } from './data';
@@ -15,8 +15,8 @@ import type { Card, PackCard, PackDef, PackId, SpellDef, VictoryResult } from '.
  *   run     — незаконченный забег: состояние, экран и, если идёт бой, его точный снимок.
  * Хранилище — localStorage; где его нет или оно запрещено (Node, приватный режим), всё живёт в памяти до закрытия.
  */
-/** Проверочный вход (?test=...) живет в своих ящиках: настоящий прогресс не трогает. */
-const BOX = testMode() ? 'rune-trail.test' : 'rune-trail';
+/** «Бета-тест для разраба» (?test=gates) живет в своих ящиках: настоящий прогресс не трогает. */
+const BOX = betaMode() ? 'rune-trail.test' : 'rune-trail';
 const PROFILE_KEY = `${BOX}.profile`;
 const RUN_KEY = `${BOX}.run`;
 const FORMAT = 1;
@@ -271,7 +271,9 @@ export function winBattle(b: Battle, st: GameState = game): WonBattle {
 
 /** Герой пал в бою с боссом, фонарь горит: встает и дерется дальше. Возвращает события продолжения; null - фонарь пуст или враг не босс. */
 export function reviveInBattle(b: Battle, st: GameState = game): BEvent[] | null {
-  if (!st.atBoss || !b.lost || !useLantern(st)) return null;
+  if (!b.lost) return null;
+  if (betaImmortal()) { st.hp = st.maxHp; return b.revive(); }
+  if (!st.atBoss || !useLantern(st)) return null;
   return b.revive();
 }
 

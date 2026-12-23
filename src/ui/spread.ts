@@ -69,7 +69,7 @@ export function inkBar(scene: Phaser.Scene, x: number, y: number, w: number, fra
 export interface SpreadTab { label: string; pages: () => number; render: (page: number, add: <T extends Phaser.GameObjects.GameObject>(o: T) => T, refresh: () => void) => void }
 
 /** Книга на весь экран: закладки сверху, разворот, внизу листание и «Закрыть». */
-export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[], onClose?: () => void): void {
+export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[], onClose?: () => void, closeLabel: string = STR.itemClose): void {
   const layer = scene.add.container(0, 0).setDepth(920);
   const close = (): void => { layer.destroy(); onClose?.(); };
   layer.add(fullRect(scene, 0x05030a, 0.84).setInteractive());
@@ -93,7 +93,7 @@ export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[]
   const prev = button(scene, 92, 386, 120, 26, STR.diary.prev, () => { page--; Sound.pageTurn(); render(); });
   const next = button(scene, W - 92, 386, 120, 26, STR.diary.next, () => { page++; Sound.pageTurn(); render(); });
   const num = txt(scene, 186, 386, '', FS.body, '#e8d8b8');
-  layer.add([prev, next, num, button(scene, W / 2, 386, 140, 26, STR.itemClose, close)]);
+  layer.add([prev, next, num, button(scene, W / 2, 386, 140, 26, closeLabel, close)]);
   function render(): void {
     body.destroy();
     body = scene.add.container(0, 0);
