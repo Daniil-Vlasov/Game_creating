@@ -1,16 +1,17 @@
-/* v0.11: сквозной забег касаниями от заставки до итогов, кусками до ~55 с: каждый кусок перезагружает страницу и жмет «Продолжить».
- * NODE_PATH=$(npm root -g) node scripts/playtest/v011-run.cjs --only=915x412|1280x800 [--mode=run|lose|rescue|lich] [--fresh] [--budget=40] [--dpr=1]
+/* Сквозной забег касаниями от заставки до итогов, кусками до ~55 с: каждый кусок перезагружает страницу и жмет «Продолжить».
+ * NODE_PATH=$(npm root -g) node scripts/playtest/full-run.cjs --only=915x412|1280x800 [--mode=run|lose|rescue|lich] [--fresh] [--budget=40] [--dpr=1]
  * Сохранение между кусками - /tmp-файл (--state=путь). Повторять, пока не напечатает «ЗАБЕГ ОКОНЧЕН».
  * Подставлено: HP врага со 2-го хода (в первом бою - с 5-го), HP героя ниже 40 -> 100, Щит 5000 против Лича и смертельных ударов, золото перед покупками и покером.
- * Кадры - docs/playtest/v0.11/raw/run-<экран>-<NN>-<имя>.png */
+ * Телефон берет у круга оба дара, планшет пропускает; неожиданный гость: первый доступный ответ.
+ * Кадры - docs/playtest/v0.12/raw/run-<экран>-<NN>-<имя>.png */
 const { chromium } = require('playwright');
 const fs = require('fs'), os = require('os'), path = require('path');
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
-const OUT = path.resolve(__dirname, '../../docs/playtest/v0.11/raw'); fs.mkdirSync(OUT, { recursive: true });
+const OUT = path.resolve(__dirname, '../../docs/playtest/v0.12/raw'); fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const id = opt('only', '915x412'), mode = opt('mode', 'run'), [w, h] = id.split('x').map(Number);
-const STATE = opt('state', path.join(os.tmpdir(), `v011-${mode}-${id}.json`)), BUDGET = Number(opt('budget', 40)) * 1000;
+const STATE = opt('state', path.join(os.tmpdir(), `fullrun-${mode}-${id}.json`)), BUDGET = Number(opt('budget', 40)) * 1000;
 const T0 = Date.now(), late = (ms = 0) => Date.now() - T0 + ms > BUDGET;
 let st = { ls: {}, nn: 0, chunk: 0, seen: [], done: {}, mid: null };
 if (!argv.includes('--fresh') && fs.existsSync(STATE)) st = JSON.parse(fs.readFileSync(STATE, 'utf8'));
@@ -61,7 +62,15 @@ function auditFn() {
     if (!st.done.bar) { st.done.bar = 1; for (const k of ['icon-reactions', 'icon-deck', 'icon-bag']) { const at = await page.evaluate((k) => { const o = window.__game.scene.getScene('Walk').children.list.find((c) => c.texture && c.texture.key === k); return [o.x, o.y]; }, k); await tap(...at, 600); await shot(`polosa-${k}`); await tap(...at, 400); if (await page.evaluate(() => !!window.__game.scene.getScene('Walk').overlay?.open)) { await press('Закрыть'); } } }
     const W = (f) => page.evaluate(`(() => { const s = window.__game.scene.getScene('Walk'); return ${f}; })()`);
     await tap(await W('s.poiX - s.cameras.main.scrollX'), 300); ok(await W('s.walking || s.hero.x > 60'), `тропа ${r.node + 1}: герой пошел по касанию`);
-    await wait(() => { const s = window.__game.scene.getScene('Walk'); return s.hero.x >= s.stopX - 1 && !s.walking; }); await sleep(500);
+    for (;;) {
+      await wait(() => { const s = window.__game.scene.getScene('Walk'); return (s.hero.x >= s.stopX - 1 && !s.walking) || s.children.list.some((o) => o.depth === 700); });
+      if (!(await W('s.children.list.some((o) => o.depth === 700)'))) break;
+      const n0 = await run(), e = await page.evaluate(() => window.__game.scene.getScene('Walk').guest.texture.key.slice(6)); await sleep(500); await shot(`gost-${e}`);
+      const o = D.surprises.find((x) => x.id === e).options.find((x) => (x.cost || 0) <= n0.gold); await press(o.label, 700); await shot(`gost-${e}-itog`); const n1 = await run();
+      ok(await page.evaluate((e) => window.__run.surprised.includes(e), e), `гость ${e}: «${o.label}», HP ${n0.hp} -> ${n1.hp}, золото ${n0.gold} -> ${n1.gold}, артефактов ${n0.spells.length} -> ${n1.spells.length}`);
+      await press('Дальше', 200); await wait(() => !window.__game.scene.getScene('Walk').children.list.some((o) => o.depth === 700));
+    }
+    await sleep(500);
     if (r.node < 3 || r.node === 14) await shot(`doshel-${r.node + 1}`);
     await tap(await W('s.poiX - s.cameras.main.scrollX'), 300, 100);
     if (await W('s.fork')) {
@@ -154,6 +163,15 @@ function auditFn() {
     if (act) { st.done[act] = 1; await page.evaluate(() => { window.__run.gold = 40; window.__game.scene.getScene('Shop').renderAll(); }); const a = await run(); await tap({ reroll: 82, upgrade: 239, remove: 405 }[act], 370, 600); await shot(`lavka-${act}`); if (act !== 'reroll') await tap(...await rune(), 500); const b = await run(); ok(b.gold < a.gold && (act !== 'remove' || b.deck === a.deck - 1), `лавка: ${act}, золото ${a.gold} -> ${b.gold}, колода ${a.deck} -> ${b.deck}`); }
     await tap(563, 370, 300); await leave('Shop');
   };
+  const prepare = async () => { // круг перед дорогой
+    await wait(() => !window.__game.scene.getScene('Prepare').busy); await sleep(700); await shot('krug');
+    if (w < 1000 && mode === 'run') {
+      await press('Смотреть рекламу', 300); await wait(() => window.__run.offer); await sleep(500); await pack('krug'); await sleep(900);
+      for (let i = 1; i < 3; i++) { await press(`Реклама ${i} из 2`, 300); await wait((i) => window.__run.gifts.views === i, i); await sleep(500); }
+      await shot('krug-vybor'); await press('Взять', 1100); ok((await run()).spells.length === 2, 'оба дара взяты'); await shot('krug-posle'); await press('В дорогу');
+    } else await press('Пропустить');
+    await leave('Prepare');
+  };
   const lichBars = async () => { // полосы новых фаз: HP Лича опускается до порога, «Ударить» касанием
     await idle();
     for (let i = 0; i < 2; i++) {
@@ -179,7 +197,7 @@ function auditFn() {
   try {
     await page.goto(`http://localhost:5231/${mode === 'run' ? '' : mode === 'lich' ? '?node=14' : '?node=2'}`); await wait(() => window.__game && window.__game.scene.isActive('Splash')); await sleep(1100); if (!st.chunk) { await sleep(700); await shot('zastavka'); }
     await tap(320, 200, 300); await wait(() => window.__game.scene.isActive('Title')); await sleep(900);
-    Object.assign(D, await page.evaluate(async () => { const d = await import('/src/core/data.ts'); return { ok: d.STR.ok, events: d.EVENTS }; }));
+    Object.assign(D, await page.evaluate(async () => { const d = await import('/src/core/data.ts'), u = await import('/src/core/surprise.ts'); return { surprises: u.SURPRISES, ok: d.STR.ok, events: d.EVENTS }; }));
     if (!st.chunk++) { await shot('glavnyi'); await press('Новый забег'); } else { if (st.chunk === 2) await shot('glavnyi-prodolzhit'); await press('Продолжить'); }
     await leave('Title');
     for (;;) {
@@ -187,7 +205,7 @@ function auditFn() {
       if (mode !== 'run' && k === 'Battle') await (mode === 'lich' ? lichBars : special)();
       if (k === 'Result') { await sleep(1500); await shot('itogi'); const rec = await page.evaluate(() => ({ r: window.__save.profile.runHistory[0], has: window.__save.hasRun() })); ok(rec.r && rec.r.end === 'win' && !rec.has, `запись: ${JSON.stringify(rec)}`); await press('К костру'); await leave('Result'); await sleep(1200); await shot('glavnyi-posle'); await press('Статистика', 600); await shot('dnevnik'); await save(); console.log('ЗАБЕГ ОКОНЧЕН'); break; }
       if (late(k === 'Battle' ? 5000 : 10000)) await pause('время');
-      await ({ Walk: walk, Encounter: encounter, Battle: battle, Shop: shop, Poker: poker })[k](); await sleep(250);
+      await ({ Prepare: prepare, Walk: walk, Encounter: encounter, Battle: battle, Shop: shop, Poker: poker })[k](); await sleep(250);
     }
   } catch (e) { if (!(e instanceof Stop)) { ok(false, `СБОЙ ${e.message.split('\n')[0]} (${await key().catch(() => '')})`); await shot('SBOY').catch(() => 0); await save().catch(() => 0); } else console.log(`стоп: ${e.message}`); }
   await browser.close(); console.log(`кусок ${st.chunk}, ${Math.round((Date.now() - T0) / 1000)} с, проблем ${bad}`); process.exit(bad ? 1 : 0);

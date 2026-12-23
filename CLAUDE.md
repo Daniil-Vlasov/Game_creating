@@ -27,7 +27,7 @@ src/
   data/      JSON-контент (единственный источник цифр и текстов): cards, combinations, spells,
              enemies, route, events, strings
   core/      чистая логика без Phaser: типы, колода, комбинации, подсчёт, GameState
-  scenes/    Phaser-сцены: Boot → Splash («Коснись, чтобы зажечь») → Title → Walk → (Battle → Shop | Encounter) → Walk … → Result → Title
+  scenes/    Phaser-сцены: Boot → Splash («Коснись, чтобы зажечь») → Title → Prepare → Walk → (Battle → Shop | Encounter) → Walk … → Result → Title
   ui/        виджеты (кнопки, панели, верхняя полоса), визуал карт/слотов, фоны, оверлеи
   visual/    палитры (лайт→дарк), процедурный пиксель-арт
   audio/     SoundEngine.ts — Web Audio синтезатор (SFX + генеративная музыка)
@@ -54,6 +54,7 @@ src/
    Профиль, сохранение забега (бой — с того же хода, покер — с той же раздачи), статистика — `src/core/save.ts` + `tally.ts`; экраны: `TitleScene` (костёр), `ResultScene`, `ui/glossary.ts`, `ui/diary.ts`.
    **Сохранения, прогресс, история забегов (`runHistory`), бонусы и права (под будущую монетизацию)** — в отдельном модуле состояния, не в UI-компонентах. Реклама и платежи — только моки, пока владелец не решит иначе.
    **Общий вид окон (v0.11):** победа, состояние врага, развилка — тёмный подпалённый свиток (`src/ui/scorched.ts`: чернила `GLOW`, рамка, сургуч), кнопки — `menuButton`. Картинки мест — `src/visual/placeArt.ts` (растр + живые детали), на тропе, развилке и в событии одна и та же (`src/ui/placeView.ts`); польза места считается из исходов (`src/core/gains.ts`).
+   **Перед дорогой (v0.12):** `PrepareScene` - два дара за рекламу-заглушку (`ui/ads.ts`, награда только по обратному вызову), числа и стартовые артефакты - `progress.json` (`gifts`, `startArts`), логика - `core/gifts.ts`, открытые артефакты - `profile.arts`. **Неожиданные гости** - `surprises.json`, `core/surprise.ts`, `ui/surpriseView.ts`: 0-2 за забег, выбор от сида. **Постер VS** (`ui/vsPoster.ts`) и **досье героя** (`dossier.json`, `core/dossier.ts`) - с v0.11.3.
 10. **Сюжет:** главный герой нем до финальной сцены у могилы отца. Никаких реплик от лица героя — только монологи NPC и реакции на его действия; реплики NPC зависят от `runHistory`.
 
 ## Субагенты (`.claude/agents/`)
