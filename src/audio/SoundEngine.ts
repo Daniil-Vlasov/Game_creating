@@ -1262,6 +1262,25 @@ class SoundEngineImpl {
     this.duck(0.1, 2.2);
   }
 
+  /** Знак на воротах загорелся: стеклянная нота, чем дальше, тем выше. k 0..1. */
+  glyph(k: number): void {
+    if (!this.ctx || !this.gate('glyph', 0.05)) return;
+    const m = [74, 77, 79, 81, 84, 86, 89, 91][Math.min(7, Math.floor(k * 8))];
+    this.voice(NOTE(m), 1.5, 'sine', 0.05, { attack: 0.004 });
+    this.voice(NOTE(m + 12), 0.7, 'triangle', 0.014, { attack: 0.002, when: 0.02 });
+  }
+
+  /** Створки ворот расходятся: камень по камню, низкий гул и удар в конце. */
+  gateOpen(): void {
+    if (!this.ctx || !this.gate('gateOpen', 2)) return;
+    this.noise(2.4, 0.2, 130, 0, 'lowpass', 240, 0.35, 0.8);
+    this.noise(2.2, 0.05, 700, 0.1, 'bandpass', 420, 0.4, 2);
+    this.voice(NOTE(26), 2.8, 'sawtooth', 0.07, { filter: 170, attack: 0.4 });
+    this.voice(62, 0.7, 'sine', 0.22, { when: 2.25, slideTo: 34, attack: 0.004 });
+    [50, 57, 62].forEach((m, i) => this.voice(NOTE(m), 3.2, 'sine', 0.05, { when: 0.5 + i * 0.35, attack: 0.7 }));
+    this.duck(0.35, 2.6);
+  }
+
   /** Фонарь накопил заряд: огонёк занялся. */
   lanternLit(): void {
     if (!this.ctx || !this.gate('lanternLit', 0.6)) return;

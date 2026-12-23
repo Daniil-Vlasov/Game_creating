@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { ROUTE_CFG, ROUTE_PLACES, STR, eventById } from '../core/data';
+import { ROUTE_CFG, ROUTE_PLACES, STR, eventById, stepArgs } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { lanternGlow } from '../ui/lantern';
@@ -103,7 +103,7 @@ export class WalkScene extends Phaser.Scene {
     this.tStart = placeDarkness(this.place, this.dStart);
     this.tEnd = placeDarkness(this.place, this.dEnd);
     Sound.startMusic(this.dStart);
-    const placeDepth = this.place / Math.max(1, ROUTE_PLACES.names.length - 1);
+    const placeDepth = Math.min(1, this.place / 6); // к погосту (место 6) музыка уже глухая, под землей такая же
     const newPlace = game.node > 0 && game.prevPlace !== this.place;
     if (newPlace) Sound.placeArrive(placeDepth);
     else Sound.setPlaceTone(placeDepth);
@@ -148,7 +148,7 @@ export class WalkScene extends Phaser.Scene {
     this.camMaxX = worldW - W;
     this.followHero(true);
 
-    const depth = fmt(STR.routeDepth, { n: game.node + 1, t: game.routeLength });
+    const depth = fmt(STR.routeDepth, stepArgs(game.node + 1));
     const refreshBar = topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
     this.refreshBar = refreshBar;
     this.barButtons(refreshBar);
@@ -171,7 +171,7 @@ export class WalkScene extends Phaser.Scene {
   private nodeName(n: RouteNode): string {
     if (n.type === 'enemy') return game.enemyOf(n).name;
     if (n.type === 'event') return eventById(n.id).title;
-    return ROUTE_CFG.poi.campfire.name;
+    return ROUTE_CFG.poi[n.type].name;
   }
 
   /** Точка интереса в конце пути: живая картинка места или сам враг, над ней имя и польза. */
@@ -412,6 +412,7 @@ export class WalkScene extends Phaser.Scene {
     if (node.type === 'enemy') (this.battlePreload ??= preloadBattle(this, this.place, game.darkness))();
     this.time.delayedCall(250, () => {
       if (node.type === 'enemy') fadeTo(this, 'Battle');
+      else if (node.type === 'gates') fadeTo(this, 'Gates');
       else fadeTo(this, 'Encounter');
     });
   }

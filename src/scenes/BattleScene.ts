@@ -2071,7 +2071,8 @@ export class BattleScene extends Phaser.Scene {
       this.resultPanel(STR.runWon, fmt(STR.economy.goldTotal, { g: reward.gold }), STR.ok, () => fadeTo(this, 'Result', { record: reward.record }));
       return;
     }
-    saveRun('Shop');
+    // после Лича лавки нет: путь идет в подвал башни, привал у ворот впереди
+    if (this.b.enemy.def.boss) { game.advance(); saveRun('Walk'); } else saveRun('Shop');
     void this.goldPanel(reward);
   }
 
@@ -2145,7 +2146,7 @@ export class BattleScene extends Phaser.Scene {
     this.add.image(Math.round(lamp.x - lamp.width / 2 - 12), ny - 16, lanternIcon()).setScale(1.5).setDepth(D + 1);
     if (r.lit) Sound.lanternLit();
     this.endPlay();
-    menuButton(this, W / 2, top + PH - 34, 176, 34, STR.toShop, () => fadeTo(this, 'Shop'), { hot: true }).setDepth(D + 1);
+    menuButton(this, W / 2, top + PH - 34, 176, 34, e.boss ? STR.toGates : STR.toShop, () => fadeTo(this, e.boss ? 'Walk' : 'Shop'), { hot: true }).setDepth(D + 1);
   }
 
   /** Смертельный удар у Лича при горящем фонаре: герой оседает, вспышка, он встает, и бой идет дальше с того же места. */

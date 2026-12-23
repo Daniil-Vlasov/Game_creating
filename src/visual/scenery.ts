@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
-import { PERCH_AX, PERCH_AY, PERCH_FRAMES, PERCH_H, PERCH_W, PLACES, type PlaceRef, drawLandmark, landmarkPerches, marshPools, perchedCrow, placeDarkness, placeIndex, placePalette, riverBand } from './places';
+import { PERCH_AX, PERCH_AY, PERCH_FRAMES, PERCH_H, PERCH_W, PLACES, type PlaceRef, depthOf, drawLandmark, landmarkPerches, marshPools, perchedCrow, placeDarkness, placeIndex, placePalette, riverBand } from './places';
+import { depthFar, depthFront, depthGround, depthHaze, depthMid, depthNear, depthWall } from './depthScenery';
 import { battleTextureSteps, buildBattleBackdrop } from './battleScenery';
 
 /**
@@ -36,14 +37,20 @@ export function mirrorWings(scene: Phaser.Scene, key: string, y: number, originY
 }
 
 /** Небо по краям: тот же градиент и звёзды, без светила (иначе второе солнце у края). Ключ — `${skyKey}-edge`. */
-export function skyEdgeTexture(scene: Phaser.Scene, skyKey: string, pal: EnvPalette, d: number, G: number, seed: number): string {
+export function skyEdgeTexture(scene: Phaser.Scene, skyKey: string, pal: EnvPalette, d: number, G: number, seed: number, place = -1): string {
   const key = `${skyKey}-edge`;
+  const deep = depthOf(place);
+  if (deep) {
+    // под землей у левого и правого края - свои куски стены, без шва
+    for (const [k, x] of [[key, BLEED.left], [`${key}-r`, TW]] as const) if (!scene.textures.exists(k)) canvasTexture(scene, k, EDGE_W, G + 20, (p) => depthWall(p, pal, deep, G, x));
+    return key;
+  }
   if (!scene.textures.exists(key)) canvasTexture(scene, key, EDGE_W, G + 20, (p) => drawSky(p, pal, d, G, rng(seed + 977), null));
   return key;
 }
-export function skyEdges(scene: Phaser.Scene, skyKey: string, pal: EnvPalette, d: number, G: number, seed: number, scrollFactor = 1): void {
-  const key = skyEdgeTexture(scene, skyKey, pal, d, G, seed);
-  for (const x of [BLEED.left, TW]) scene.add.image(x, 0, key).setOrigin(0).setScrollFactor(scrollFactor);
+export function skyEdges(scene: Phaser.Scene, skyKey: string, pal: EnvPalette, d: number, G: number, seed: number, scrollFactor = 1, place = -1): void {
+  const key = skyEdgeTexture(scene, skyKey, pal, d, G, seed, place), deep = depthOf(place) !== null;
+  for (const x of [BLEED.left, TW]) scene.add.image(x, 0, deep && x > 0 ? `${key}-r` : key).setOrigin(0).setScrollFactor(scrollFactor);
   // выше неба (экраны 4:3) — цвет верха неба
   scene.add.rectangle(BLEED.left, BLEED.top, BLEED_W, -BLEED.top, pal.skyTop).setOrigin(0).setScrollFactor(scrollFactor);
 }
@@ -375,6 +382,7 @@ const NEAR_BY_PLACE: NearKind[][] = [
   ['dead', 'column', 'lamp', 'pine', 'column', 'lamp', 'dead'],
   ['dead', 'reeds', 'lamp', 'dead', 'reeds', 'lamp', 'dead'],
   ['dead', 'graves', 'lamp', 'dead', 'graves', 'lamp', 'dead'],
+  ['dead', 'column', 'lamp', 'dead', 'column', 'lamp', 'dead'],
 ];
 
 function drawColumnSide(p: Pix, pal: EnvPalette, x: number, base: number, h: number, broken: boolean): void {
@@ -567,10 +575,11 @@ export function generateSceneryTextures(scene: Phaser.Scene, o: SceneryOpts): Sc
   };
   const cached = hasPlace ? placeLampCache.get(pre) : undefined;
   if (cached && scene.textures.exists(keys.ground) && scene.textures.exists(keys.near)) return { keys, ...cached };
-  canvasTexture(scene, keys.sky, TW, G + 20, (p) => drawSky(p, pal, d, G, rng(pseed)));
-  canvasTexture(scene, keys.clouds, TW, Math.round(G * 0.55), (p) => drawClouds(p, pal, d, rng(pseed + 1)));
-  canvasTexture(scene, keys.mountains, TW, 130, (p) => drawMountains(p, pal, d, place));
-  canvasTexture(scene, keys.hills, TW, 90, (p) => void drawHills(p, pal, d, rng(pseed + 2), place));
+  const deep = depthOf(place);
+  canvasTexture(scene, keys.sky, TW, G + 20, (p) => (deep ? depthWall(p, pal, deep, G) : drawSky(p, pal, d, G, rng(pseed))));
+  canvasTexture(scene, keys.clouds, TW, Math.round(G * 0.55), (p) => (deep ? depthHaze(p, pal, rng(pseed + 1)) : drawClouds(p, pal, d, rng(pseed + 1))));
+  canvasTexture(scene, keys.mountains, TW, 130, (p) => (deep ? depthFar(p, pal, deep) : drawMountains(p, pal, d, place)));
+  canvasTexture(scene, keys.hills, TW, 90, (p) => (deep ? depthMid(p, pal, deep, rng(pseed + 2)) : void drawHills(p, pal, d, rng(pseed + 2), place)));
   let marks: [number, number][] = [];
   if (keys.landmark) {
     // Крупный объект места рисуется в 1× на холсте 320×LM_H и показывается ×2 (средний план, плотность пикселя как у героя).
@@ -585,13 +594,13 @@ export function generateSceneryTextures(scene: Phaser.Scene, o: SceneryOpts): Sc
     for (let f = 0; f < PERCH_FRAMES; f++) canvasTexture(scene, `${pre}perch-${f}`, PERCH_W, PERCH_H, (p) => perchedCrow(p, f, pal.silhouette));
   }
   let lamps: number[] = [];
-  canvasTexture(scene, keys.near, TW, 150, (p) => (lamps = drawNear(p, pal, d, rng(pseed + 3), place).lamps));
+  canvasTexture(scene, keys.near, TW, 150, (p) => (lamps = deep ? depthNear(p, pal, deep, rng(pseed + 3)) : drawNear(p, pal, d, rng(pseed + 3), place).lamps));
   const gh = bottom - G;
   const pathTop = Math.min(gh - 4, gh > 60 ? 30 : 14);
   const pathH = gh > 60 ? 34 : Math.max(0, gh - pathTop - 2);
-  canvasTexture(scene, keys.ground, TW, gh, (p) => drawGround(p, pal, d, rng(pseed + 4), pathTop, pathH, place));
+  canvasTexture(scene, keys.ground, TW, gh, (p) => (deep ? depthGround(p, pal, deep, rng(pseed + 4), pathTop, pathH) : drawGround(p, pal, d, rng(pseed + 4), pathTop, pathH, place)));
   canvasTexture(scene, keys.fog, TW, 60, (p) => drawFog(p, pal, rng(pseed + 5)));
-  if (o.foreground) canvasTexture(scene, keys.fg, TW, 50, (p) => drawForeground(p, pal, rng(pseed + 6)));
+  if (o.foreground) canvasTexture(scene, keys.fg, TW, 50, (p) => (deep ? depthFront(p, pal, rng(pseed + 6)) : drawForeground(p, pal, rng(pseed + 6))));
   if (hasPlace) placeLampCache.set(pre, { lamps, marks });
   return { keys, lamps, marks };
 }
@@ -627,6 +636,19 @@ export function preloadPlaces(scene: Phaser.Scene, places: { place: PlaceRef; da
   for (const f of placeSteps(scene, places, o)) f();
 }
 
+/** Пыль в свете жаровен; на дне - искры снизу. */
+export function depthMotes(scene: Phaser.Scene, id: string, G: number, bottom: number, k: number, scroll: number): void {
+  const L = BLEED.left, R = BLEED.right;
+  scene.add.particles(0, 0, 'px', {
+    x: { min: L, max: R }, y: { min: 30, max: bottom - 20 }, lifespan: 6000, speedX: { min: -5, max: 5 }, speedY: { min: -4, max: 5 },
+    scale: { min: 0.4, max: 0.9 }, alpha: { start: 0, end: 0, ease: (t: number) => Math.sin(t * Math.PI) * 0.8 }, tint: 0xa8bcd4, frequency: 260 * k,
+  }).setScrollFactor(scroll);
+  if (id === 'deep') scene.add.particles(0, 0, 'px', {
+    x: { min: L, max: R }, y: G + 20, lifespan: 5200, speedY: { min: -46, max: -16 }, speedX: { min: -8, max: 10 },
+    scale: { start: 1, end: 0.3 }, alpha: { start: 0.9, end: 0 }, tint: [0xff7030, 0xffb040, 0xd04020], blendMode: 'ADD', frequency: 170 * k,
+  }).setScrollFactor(scroll);
+}
+
 /** Создаёт слои сцены. Возвращает update(scrollX, time) для параллакса и анимации. */
 export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   const hasPlace = o.place !== undefined;
@@ -643,7 +665,7 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   // v0.9: слои-тайлы шириной BLEED (−280..920) со сдвигом тайла на BLEED.left — центр 0..640 пиксель в пиксель как раньше
   const L = BLEED.left;
   fix(scene.add.image(0, 0, keys.sky).setOrigin(0));
-  skyEdges(scene, keys.sky, pal, d, G, hasPlace ? 101 + place * 17 : (o.seed ?? 7), 0);
+  skyEdges(scene, keys.sky, pal, d, G, hasPlace ? 101 + place * 17 : (o.seed ?? 7), 0, place);
   const clouds = fix(scene.add.tileSprite(L, 4, BLEED_W, Math.round(G * 0.55), keys.clouds).setOrigin(0));
   const mountains = fix(scene.add.tileSprite(L, G - 20, BLEED_W, 130, keys.mountains).setOrigin(0, 1));
   const fogFar = fix(scene.add.tileSprite(L, G - 70, BLEED_W, 60, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.5 + d * 0.3 + fogK)));
@@ -675,7 +697,9 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   const k = TW / BLEED_W;
 
   // Частицы: светлячки (уют) → угли и пепел (мрак)
-  if (o.particles !== false) {
+  const under = depthOf(place);
+  if (under && o.particles !== false) depthMotes(scene, under, G, bottom, k, 0);
+  if (!under && o.particles !== false) {
     const fireflies = Math.round(14 * (1 - d));
     if (fireflies > 0) {
       scene.add.particles(0, 0, 'px', {
@@ -704,7 +728,7 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
 
   // Вороны — тень, пролетающая над уютом
   const crows: Phaser.GameObjects.Image[] = [];
-  const crowCount = 2 + Math.round(d * 4);
+  const crowCount = under ? 0 : 2 + Math.round(d * 4);
   for (let i = 0; i < crowCount; i++) {
     crows.push(fix(scene.add.image(-20, 30 + i * 13, 'crow-0').setScale(1).setAlpha(0.85)));
   }

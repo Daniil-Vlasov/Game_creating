@@ -1,0 +1,153 @@
+import Phaser from 'phaser';
+import { Sound } from '../audio/SoundEngine';
+import { STR } from '../core/data';
+import { fmt } from '../core/format';
+import { game } from '../core/GameState';
+import { profile, saveRun } from '../core/save';
+import { dialogOpen } from '../ui/dialog';
+import { menuButton } from '../ui/menuButton';
+import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
+import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
+import { addCampFire, registerCampArt } from '../visual/campArt';
+import { GLYPH } from '../visual/depthScenery';
+import { GATE, GATE_SCALE, glyphSpots, registerGatesArt } from '../visual/gatesArt';
+
+const G = STR.gates;
+const ADD = Phaser.BlendModes.ADD;
+const HERO = { x: 320, y: 350, lx: 40, ly: -48 };
+const BTN_Y = 376;
+
+/**
+ * Привал у ворот подземелья (v0.13): костер возвращает половину HP, рядом лавка. Ворота открывает свет фонаря:
+ * знаки загораются один за другим, створки расходятся, герой идет вниз.
+ */
+export class GatesScene extends Phaser.Scene {
+  private ui!: Phaser.GameObjects.Container;
+  private note!: Phaser.GameObjects.Text;
+  private plate!: Phaser.GameObjects.Rectangle;
+  private hero!: Phaser.GameObjects.Image;
+  private halo!: Phaser.GameObjects.Image;
+  private doors!: [Phaser.GameObjects.Container, Phaser.GameObjects.Container];
+  private marks: { img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image }[] = [];
+  private refreshBar!: () => void;
+  private busy = false;
+
+  constructor() {
+    super('Gates');
+  }
+
+  create(): void {
+    this.busy = false;
+    this.marks = [];
+    saveRun('Gates');
+    registerCampArt(this);
+    registerGatesArt(this);
+    this.cameras.main.fadeIn(500);
+    Sound.playTheme('dark', game.darkness);
+    Sound.campfireStart();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => Sound.campfireStop());
+
+    this.add.image(GATE.x, GATE.ground, 'gates-back').setOrigin(0.5, 1).setScale(GATE_SCALE).setDepth(0);
+    const door = (side: -1 | 1): Phaser.GameObjects.Container =>
+      this.add.container(0, 0, [this.add.image(side < 0 ? GATE.x - GATE.half : GATE.x, GATE.ground, side < 0 ? 'gates-door-l' : 'gates-door-r').setOrigin(0, 1).setScale(GATE_SCALE)]).setDepth(1);
+    this.doors = [door(-1), door(1)];
+    this.add.image(VIEW_MAX.left, VIEW_MAX.top, 'gates-wall').setOrigin(0).setScale(GATE_SCALE).setDepth(3);
+    for (const s of glyphSpots()) {
+      const glow = this.add.image(s.x, s.y, 'glow').setBlendMode(ADD).setTint(GLYPH).setScale(s.size / 30).setAlpha(0).setDepth(4);
+      const img = this.add.image(s.x, s.y, `glyph-${s.size}-${s.n}`).setScale(GATE_SCALE).setTint(0x93a8be).setAlpha(0.8).setDepth(4);
+      if (s.side) this.doors[s.side < 0 ? 0 : 1].add([glow, img]);
+      this.marks.push({ img, glow });
+    }
+    const torch = this.add.image(GATE.x + 156, GATE.ground - 36, 'glow').setBlendMode(ADD).setTint(0xff9a40).setScale(2.4).setAlpha(0.45).setDepth(5);
+    this.time.addEvent({ delay: 140, loop: true, callback: () => torch.setAlpha(0.38 + Math.random() * 0.14) });
+    addCampFire(this, 164, 352, 10);
+    const warm = this.add.image(164, 300, 'glow').setBlendMode(ADD).setTint(0xb04a14).setScale(5, 4).setAlpha(0.3).setDepth(9);
+    this.time.addEvent({ delay: 130, loop: true, callback: () => warm.setAlpha(0.24 + Math.random() * 0.1) });
+    this.dust();
+
+    const lit = profile.lantern.charged;
+    this.add.ellipse(HERO.x, HERO.y, 74, 10, 0x000000, 0.45).setDepth(19);
+    this.halo = this.add.image(HERO.x + HERO.lx, HERO.y + HERO.ly, 'glow').setBlendMode(ADD).setTint(lit ? 0xffb050 : 0xe07030).setScale(1.3).setAlpha(0.5).setDepth(21);
+    this.hero = this.add.image(HERO.x, HERO.y, lit ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(2).setTint(0xd4d8ec).setDepth(20);
+
+    this.refreshBar = topBar(this, G.title);
+    this.plate = this.add.rectangle(W / 2, 46, 10, 10, 0x05070c, 0.72).setDepth(39);
+    this.note = txt(this, W / 2, 46, G.text, FS.body, '#e6eefa').setStroke('#05070c', 4).setWordWrapWidth(560).setDepth(40);
+    this.fitPlate();
+    this.ui = this.add.container(0, 0).setDepth(40);
+    this.renderUi();
+  }
+
+  private dust(): void {
+    this.add.particles(0, 0, 'px', {
+      x: { min: VIEW_MAX.left, max: VIEW_MAX.right }, y: { min: 40, max: 330 }, lifespan: 7000, speedX: { min: -5, max: 5 }, speedY: { min: -3, max: 5 },
+      scale: { min: 0.5, max: 1 }, alpha: { start: 0, end: 0, ease: (t: number) => Math.sin(t * Math.PI) * 0.7 }, tint: 0xa8bcd4, frequency: 230,
+    }).setDepth(6);
+  }
+
+  private renderUi(): void {
+    this.ui.removeAll(true);
+    const free = (fn: () => void) => () => { if (!this.busy && !dialogOpen()) fn(); };
+    const rest = game.eventDone || game.hp >= game.maxHp;
+    const b = menuButton(this, 0, BTN_Y, 142, 34, game.eventDone ? G.rested : G.rest, free(() => this.rest()), { locked: rest });
+    pin(this, b, 'left', 84);
+    const shop = menuButton(this, 0, BTN_Y, 142, 34, G.shop, free(() => { this.busy = true; fadeTo(this, 'Shop'); }));
+    pin(this, shop, 'right', 84);
+    this.ui.add([b, shop, menuButton(this, W / 2, BTN_Y, 190, 36, G.lift, free(() => this.open()), { hot: true })]);
+  }
+
+  private rest(): void {
+    if (game.eventDone) return this.say(G.restedLong);
+    if (game.hp >= game.maxHp) return this.say(G.full);
+    const n = game.restAtGates();
+    saveRun('Gates');
+    Sound.lanternLit();
+    this.refreshBar();
+    this.say(fmt(G.healed, { n }));
+    this.renderUi();
+  }
+
+  private fitPlate(): void {
+    this.plate.setSize(this.note.width + 22, this.note.height + 8);
+  }
+
+  private say(s: string): void {
+    this.note.setText(s).setAlpha(0);
+    this.fitPlate();
+    this.tweens.killTweensOf(this.note);
+    this.tweens.add({ targets: this.note, alpha: 1, duration: 260 });
+  }
+
+  /** Фонарь вверх: знаки загораются, створки расходятся. Касание ускоряет. */
+  private open(): void {
+    this.busy = true;
+    this.ui.setVisible(false);
+    this.say(G.opening);
+    const block = fullRect(this, 0, 0.001).setDepth(60).setInteractive();
+    block.on('pointerdown', () => { this.time.timeScale = this.tweens.timeScale = 3; });
+    const done = (): void => { this.time.timeScale = this.tweens.timeScale = 1; game.advance(); fadeTo(this, 'Walk'); };
+    this.tweens.add({ targets: this.hero, y: HERO.y - 3, duration: 380, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: this.halo, y: HERO.y - 96, scale: 3.4, alpha: 0.85, duration: 900, ease: 'Sine.easeInOut' });
+    Sound.lanternLit();
+    const step = 95, from = 700;
+    this.marks.forEach(({ img, glow }, i) => this.time.delayedCall(from + i * step, () => {
+      img.setTint(0xe6f2ff).setAlpha(1);
+      this.tweens.add({ targets: glow, alpha: { from: 1, to: 0.55 }, duration: 420 });
+      if (i % 2 === 0) Sound.glyph(i / this.marks.length);
+    }));
+    this.time.delayedCall(from + this.marks.length * step + 350, () => {
+      Sound.gateOpen();
+      const slide = GATE.half * 0.94;
+      this.doors.forEach((d, i) => this.tweens.add({ targets: d, x: i ? slide : -slide, duration: 2300, ease: 'Cubic.easeInOut' }));
+      const seam = this.add.image(GATE.x, 220, 'glow').setBlendMode(ADD).setTint(0x9cc4ec).setDepth(2).setScale(0.5, 5).setAlpha(0);
+      this.tweens.add({ targets: seam, alpha: 0.8, scaleX: 5, duration: 2300, ease: 'Cubic.easeInOut' });
+      for (let i = 0; i < 34; i++) {
+        const p = this.add.image(GATE.x + (Math.random() - 0.5) * 230, GATE.ground - Math.random() * 14, 'puff').setTint(0x9aa4b4).setAlpha(0).setDepth(18);
+        this.tweens.add({ targets: p, alpha: { from: 0.5, to: 0 }, y: p.y - 14 - Math.random() * 36, x: p.x + (p.x - GATE.x) * 0.35, scale: { from: 0.8, to: 2.6 }, delay: Math.random() * 1700, duration: 1500 });
+      }
+      this.tweens.add({ targets: this.hero, y: GATE.ground + 14, scale: 1.35, delay: 1900, duration: 1700, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: this.halo, y: GATE.ground - 44, scale: 1.6, delay: 1900, duration: 1700, ease: 'Sine.easeInOut' });
+      this.time.delayedCall(3300, done);
+    });
+  }
+}

@@ -54,6 +54,7 @@ export class ShopScene extends Phaser.Scene {
     button(this, 405, 370, 168, 30, `${STR.remove} (${SHOP.removeCost})`, () => this.remove());
     this.leaveBtn = button(this, 563, 370, 140, 30, STR.continue, () => {
       if (peeking(this)) return;
+      if (game.current.type === 'gates') return fadeTo(this, 'Gates'); // лавка на привале: вернуться к воротам
       game.advance();
       fadeTo(this, 'Walk');
     }, uiPalette(game.darkness).good);

@@ -137,6 +137,26 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
     lamp(r, 27, 33);
     return { r, fx: [{ k: 'smoke', x: 50, y: 4 }, { k: 'glow', x: 22, y: 38, r: 1, c: 0xffb050 }, { k: 'glow', x: 48, y: 38, r: 0.9, c: 0xffb050 }, { k: 'glow', x: 28, y: 35, r: 0.7, c: 0xffd070 }] };
   },
+  /** Подвал Пепельной башни: стена в копоти, люк откинут, из него ступени и холодный свет. */
+  cellar: () => {
+    const r = new Raster(PLACE_W, PLACE_H);
+    const ash = P(0x6a6872), brick = P(0x5c5862), cold = [0x3a5068, 0x6c8cac, 0xb4d0e8] as const;
+    ground(r, 1, 70, P(0x56545c));
+    wall(r, 6, 14, 60, 38, brick, 'stone');
+    for (let x = 6; x < 66; x++) { const top = 14 + Math.round(Math.abs(Math.sin(x * 0.31)) * 5 + (x > 44 ? (x - 44) * 0.8 : 0) + (x < 14 ? (14 - x) : 0)); for (let y = 10; y < top; y++) r.clear(x, y); }
+    for (let i = 0; i < 90; i++) { const x = 8 + (i * 37) % 56, y = 16 + (i * 23) % 18; if (r.has(x, y)) r.set(x, y, 0x221e26); }
+    // арка входа с клиньями и ступени вниз
+    r.ellipse(35, 32, 17, 17, STONE); r.rect(18, 32, 35, 20, STONE[2]); r.rect(18, 32, 2, 20, STONE[3]); r.rect(51, 32, 2, 20, STONE[1]);
+    for (let a = 0; a <= 8; a++) { const t = Math.PI * (a / 8); r.line(35 - Math.cos(t) * 13, 32 - Math.sin(t) * 13, 35 - Math.cos(t) * 17, 32 - Math.sin(t) * 17, STONE[0]); }
+    r.ellipse(35, 32, 13, 13, 0x0c1018); r.rect(22, 32, 26, 20, 0x0c1018);
+    r.ellipse(35, 38, 8, 8, cold[0]); r.ellipse(35, 39, 5, 5, cold[1]); r.ellipse(35, 40, 2.5, 2.5, cold[2]);
+    for (let k = 0; k < 5; k++) { r.rect(30 - k * 2, 40 + k * 3, 11 + k * 4, 3, STONE[k < 2 ? 2 : 1]); r.rect(30 - k * 2, 40 + k * 3, 11 + k * 4, 1, k < 2 ? cold[2] : STONE[3]); }
+    // сорванная створка у стены
+    r.poly([[54, 51], [59, 26], [68, 28], [65, 51]], DARKWOOD); r.line(57, 40, 66, 41, IRON[2]); r.line(58, 33, 67, 34, IRON[2]);
+    // пепел и потухшие угли
+    r.ellipse(10, 52, 9, 4, ash); r.ellipse(62, 53, 8, 3, ash); r.set(7, 50, 0xff7030); r.set(12, 51, 0xc04018);
+    return { r, fx: [{ k: 'glow', x: 35, y: 39, r: 1.3, c: 0x8cb8e0 }, { k: 'smoke', x: 9, y: 48 }, { k: 'sparks', x: 8, y: 50, c: 0xff8040 }] };
+  },
   /** «Сухое весло»: корчма на сваях у воды, сети и лодка. */
   tavern_ferry: () => {
     const r = new Raster(PLACE_W, PLACE_H);

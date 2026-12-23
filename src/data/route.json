@@ -1,315 +1,171 @@
 {
-  "_doc": "Маршрут-граф забега. layers — слои по глубине (0 — старт, последний — босс). Каждая точка: { type: enemy|event|campfire, id?, next: [индексы точек СЛЕДУЮЩЕГО слоя] }. После точки игрок на развилке выбирает одну из next (если вариант один — развилки нет). Первый слой доступен целиком. darkness = индекс слоя / (число слоёв − 1): от лайт-фэнтези (тракты, таверны) к дарк-фэнтези. Победа над врагом ведёт в магазин. segmentLength - где на тропе стоит место (или указатель развилки): видно с первого кадра, герой идет к нему по касанию со скоростью 100 px/с от x=60, около 4 с (v0.11). QA ?node=N — начать со слоя N. ПРАВИЛО ГРАФА (проверять при любой правке связей): на любом пути в любых двух подряд идущих слоях, начиная со слоя 1, есть хотя бы один бой (= после любой точки-не-боя (событие/костёр) в слоях ≥ 1 next ведёт только к врагам); отсюда ≥ 1 боя на каждые 2 слоя и нет двух костров (и вообще двух не-боёв) подряд. Исключения — слой 0 (стартовая таверна) и слои-таверны (слой из одной таверны с покером; при проверке правила такой слой пропускается). Таверны — слои 0, 4, 8, 11: каждые 3–4 слоя, обойти нельзя. Каждая точка достижима; финал — Лич. Событие за забег — не чаще одного раза: повторное событие подменяется случайным непосещённым из events.json, а если все посещены — костром (GameState.resolve); на развилке показывается уже подменённая точка. Монет на тропе нет (v0.6): золото — только за победы (economy.json).",
+  "_doc": "Маршрут-граф забега. layers — слои по глубине (0 — старт, последний — босс). Каждая точка: { type: enemy|event|campfire, id?, next: [индексы точек СЛЕДУЮЩЕГО слоя] }. После точки игрок на развилке выбирает одну из next (если вариант один — развилки нет). Первый слой доступен целиком. darkness = индекс слоя / (число слоёв − 1): от лайт-фэнтези (тракты, таверны) к дарк-фэнтези. Победа над врагом ведёт в магазин. segmentLength - где на тропе стоит место (или указатель развилки): видно с первого кадра, герой идет к нему по касанию со скоростью 100 px/с от x=60, около 4 с (v0.11). QA ?node=N — начать со слоя N. ПРАВИЛО ГРАФА (проверять при любой правке связей): на любом пути в любых двух подряд идущих слоях, начиная со слоя 1, есть хотя бы один бой (= после любой точки-не-боя (событие/костёр) в слоях ≥ 1 next ведёт только к врагам); отсюда ≥ 1 боя на каждые 2 слоя и нет двух костров (и вообще двух не-боёв) подряд. Исключения — слой 0 (стартовая таверна) и слои-таверны (слой из одной таверны с покером; при проверке правила такой слой пропускается). Таверны — слои 0, 4, 8, 11: каждые 3–4 слоя, обойти нельзя. Каждая точка достижима; финал тракта — Лич (слой 14), дальше ворота и подземелье (v0.13, слои 15–26: locations), финал забега — босс глубины. Слои 19 и 23 — кузница и гномья игра (как таверны, правило их пропускает). Событие за забег — не чаще одного раза: повторное событие подменяется случайным непосещённым из events.json, а если все посещены — костром (GameState.resolve); на развилке показывается уже подменённая точка. Монет на тропе нет (v0.6): золото — только за победы (economy.json).",
   "pools": {
     "_doc": "v0.11.2: кто встречается на какой части пути (слои from..to). Враг точки берется из пула от сида забега: в одном слое без повторов и по возможности не тот, что слоем раньше; id в layers - только запасной. Босса пулы не касаются.",
     "list": [
-      { "from": 1, "to": 3, "ids": ["slime", "raven", "goblin", "boar", "wolf"] },
-      { "from": 4, "to": 9, "ids": ["wolf", "toad", "drowned", "robber"] },
-      { "from": 10, "to": 13, "ids": ["robber", "drowned", "wraith"] }
+      {
+        "from": 1,
+        "to": 3,
+        "ids": [
+          "slime",
+          "raven",
+          "goblin",
+          "boar",
+          "wolf"
+        ]
+      },
+      {
+        "from": 4,
+        "to": 9,
+        "ids": [
+          "wolf",
+          "toad",
+          "drowned",
+          "robber"
+        ]
+      },
+      {
+        "from": 10,
+        "to": 13,
+        "ids": [
+          "robber",
+          "drowned",
+          "wraith"
+        ]
+      },
+      {
+        "from": 16,
+        "to": 25,
+        "ids": [
+          "wraith",
+          "drowned",
+          "robber",
+          "toad"
+        ]
+      }
     ]
   },
   "segmentLength": 545,
   "layers": [
     [
-      {
-        "type": "event",
-        "id": "tavern",
-        "next": [
-          0,
-          1
-        ]
-      }
+      { "type": "event", "id": "tavern", "next": [0, 1] }
     ],
     [
-      {
-        "type": "enemy",
-        "id": "slime",
-        "next": [
-          0,
-          1
-        ]
-      },
-      {
-        "type": "event",
-        "id": "bard",
-        "next": [
-          1,
-          2
-        ]
-      }
+      { "type": "enemy", "id": "slime", "next": [0, 1] },
+      { "type": "event", "id": "bard", "next": [1, 2] }
     ],
     [
-      {
-        "type": "campfire",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "raven",
-        "next": [
-          1,
-          2,
-          3
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "goblin",
-        "next": [
-          1,
-          2,
-          3
-        ]
-      }
+      { "type": "campfire", "next": [0] },
+      { "type": "enemy", "id": "raven", "next": [1, 2, 3] },
+      { "type": "enemy", "id": "goblin", "next": [1, 2, 3] }
     ],
     [
-      {
-        "type": "enemy",
-        "id": "boar",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "event",
-        "id": "hermit",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "campfire",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "goblin",
-        "elite": true,
-        "next": [
-          0
-        ]
-      }
+      { "type": "enemy", "id": "boar", "next": [0] },
+      { "type": "event", "id": "hermit", "next": [0] },
+      { "type": "campfire", "next": [0] },
+      { "type": "enemy", "id": "goblin", "elite": true, "next": [0] }
     ],
     [
-      {
-        "type": "event",
-        "id": "tavern_ferry",
-        "next": [
-          0,
-          1
-        ]
-      }
+      { "type": "event", "id": "tavern_ferry", "next": [0, 1] }
     ],
     [
-      {
-        "type": "enemy",
-        "id": "wolf",
-        "next": [
-          0,
-          1
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "robber",
-        "next": [
-          1,
-          2
-        ]
-      }
+      { "type": "enemy", "id": "wolf", "next": [0, 1] },
+      { "type": "enemy", "id": "robber", "next": [1, 2] }
     ],
     [
-      {
-        "type": "campfire",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "wolf",
-        "next": [
-          1,
-          2,
-          3
-        ]
-      },
-      {
-        "type": "event",
-        "id": "ford",
-        "next": [
-          0
-        ]
-      }
+      { "type": "campfire", "next": [0] },
+      { "type": "enemy", "id": "wolf", "next": [1, 2, 3] },
+      { "type": "event", "id": "ford", "next": [0] }
     ],
     [
-      {
-        "type": "enemy",
-        "id": "drowned",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "event",
-        "id": "crows",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "campfire",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "robber",
-        "elite": true,
-        "next": [
-          0
-        ]
-      }
+      { "type": "enemy", "id": "drowned", "next": [0] },
+      { "type": "event", "id": "crows", "next": [0] },
+      { "type": "campfire", "next": [0] },
+      { "type": "enemy", "id": "robber", "elite": true, "next": [0] }
     ],
     [
-      {
-        "type": "event",
-        "id": "tavern_lantern",
-        "next": [
-          0,
-          1,
-          2
-        ]
-      }
+      { "type": "event", "id": "tavern_lantern", "next": [0, 1, 2] }
     ],
     [
-      {
-        "type": "enemy",
-        "id": "wraith",
-        "next": [
-          0,
-          1,
-          3
-        ]
-      },
-      {
-        "type": "campfire",
-        "next": [
-          1
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "toad",
-        "next": [
-          1,
-          2,
-          3
-        ]
-      }
+      { "type": "enemy", "id": "wraith", "next": [0, 1, 3] },
+      { "type": "campfire", "next": [1] },
+      { "type": "enemy", "id": "toad", "next": [1, 2, 3] }
     ],
     [
-      {
-        "type": "event",
-        "id": "idol",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "wraith",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "event",
-        "id": "altar",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "drowned",
-        "elite": true,
-        "next": [
-          0
-        ]
-      }
+      { "type": "event", "id": "idol", "next": [0] },
+      { "type": "enemy", "id": "wraith", "next": [0] },
+      { "type": "event", "id": "altar", "next": [0] },
+      { "type": "enemy", "id": "drowned", "elite": true, "next": [0] }
     ],
     [
-      {
-        "type": "event",
-        "id": "tavern_crypt",
-        "next": [
-          0,
-          1
-        ]
-      }
+      { "type": "event", "id": "tavern_crypt", "next": [0, 1] }
     ],
     [
-      {
-        "type": "enemy",
-        "id": "wraith",
-        "next": [
-          0,
-          1,
-          3
-        ]
-      },
-      {
-        "type": "campfire",
-        "next": [
-          2
-        ]
-      }
+      { "type": "enemy", "id": "wraith", "next": [0, 1, 3] },
+      { "type": "campfire", "next": [2] }
     ],
     [
-      {
-        "type": "campfire",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "event",
-        "id": "chapel",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "wraith",
-        "next": [
-          0
-        ]
-      },
-      {
-        "type": "enemy",
-        "id": "wraith",
-        "elite": true,
-        "next": [
-          0
-        ]
-      }
+      { "type": "campfire", "next": [0] },
+      { "type": "event", "id": "chapel", "next": [0] },
+      { "type": "enemy", "id": "wraith", "next": [0] },
+      { "type": "enemy", "id": "wraith", "elite": true, "next": [0] }
     ],
     [
-      {
-        "type": "enemy",
-        "id": "lich",
-        "next": []
-      }
+      { "type": "enemy", "id": "lich", "next": [0] }
+    ],
+    [
+      { "type": "gates", "next": [0, 1] }
+    ],
+    [
+      { "type": "enemy", "id": "wraith", "next": [0, 1] },
+      { "type": "enemy", "id": "drowned", "next": [1, 2] }
+    ],
+    [
+      { "type": "campfire", "next": [0] },
+      { "type": "enemy", "id": "robber", "next": [0, 1] },
+      { "type": "event", "id": "altar", "next": [0] }
+    ],
+    [
+      { "type": "enemy", "id": "wraith", "next": [0] },
+      { "type": "enemy", "id": "drowned", "elite": true, "next": [0] }
+    ],
+    [
+      { "type": "campfire", "next": [0, 1] }
+    ],
+    [
+      { "type": "enemy", "id": "toad", "next": [0, 1] },
+      { "type": "enemy", "id": "wraith", "next": [1, 2] }
+    ],
+    [
+      { "type": "campfire", "next": [0] },
+      { "type": "event", "id": "idol", "next": [0] },
+      { "type": "enemy", "id": "robber", "next": [0, 1] }
+    ],
+    [
+      { "type": "enemy", "id": "wraith", "next": [0] },
+      { "type": "enemy", "id": "toad", "elite": true, "next": [0] }
+    ],
+    [
+      { "type": "campfire", "next": [0, 1] }
+    ],
+    [
+      { "type": "enemy", "id": "wraith", "next": [0, 1] },
+      { "type": "enemy", "id": "drowned", "next": [1, 2] }
+    ],
+    [
+      { "type": "campfire", "next": [0] },
+      { "type": "enemy", "id": "wraith", "elite": true, "next": [0] },
+      { "type": "event", "id": "chapel", "next": [0] }
+    ],
+    [
+      { "type": "enemy", "id": "snuffer", "next": [] }
     ]
   ],
   "poi": {
+    "gates": {
+      "name": "Подвал башни",
+      "sprite": "poi-sign"
+    },
     "event": {
       "name": "Событие",
       "sprite": "poi-sign"
@@ -329,40 +185,8 @@
   },
   "places": {
     "_doc": "Роуд-муви v0.8 (docs/design/places-v0.8.md, ревью директора 2026-12-20). Индексы мест: 0 тракт, 1 мельница, 2 мост, 3 курганы, 4 руины, 5 топь, 6 погост. min/max — по слою маршрута (индекс = слой, к которому идёт прогулка). Правило: после победы place = min(place + 1, max[новый слой]); при входе на слой place = max(place, min[слой]). С 11-го слоя — погост. names — черновые подписи мест (lore-writer может переписать).",
-    "min": [
-      0,
-      0,
-      0,
-      1,
-      1,
-      2,
-      2,
-      3,
-      3,
-      4,
-      5,
-      6,
-      6,
-      6,
-      6
-    ],
-    "max": [
-      0,
-      0,
-      1,
-      2,
-      2,
-      3,
-      3,
-      4,
-      4,
-      4,
-      5,
-      6,
-      6,
-      6,
-      6
-    ],
+    "min": [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 6, 6, 6, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10],
+    "max": [0, 0, 1, 2, 2, 3, 3, 4, 4, 4, 5, 6, 6, 6, 6, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10],
     "names": [
       "Медовый тракт",
       "Скрипучая мельница",
@@ -370,11 +194,33 @@
       "Курганы в тумане",
       "Пепельные руины",
       "Шепчущая топь",
-      "Погост Лича"
+      "Погост Лича",
+      "Пепельная башня",
+      "Долгая лестница",
+      "Залы былой славы",
+      "Дно"
     ]
   },
   "campfire": {
     "healPercent": 30,
     "upgradeAmount": 3
+  },
+  "locations": [
+    {
+      "id": "road",
+      "name": "Тракт",
+      "from": 0,
+      "to": 14
+    },
+    {
+      "id": "depth",
+      "name": "Подземелье",
+      "from": 15,
+      "to": 26
+    }
+  ],
+  "halt": {
+    "_doc": "v0.13: привал у ворот подземелья - сколько HP (в процентах от полного) возвращает костер. Один раз за привал.",
+    "healPercent": 50
   }
 }

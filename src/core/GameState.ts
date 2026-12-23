@@ -1,5 +1,5 @@
 import type { BattleSnap } from './battle';
-import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, packById, traitById } from './data';
+import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, locationOf, packById, traitById } from './data';
 import { createDeck } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
@@ -156,9 +156,24 @@ export class GameState {
     return this.node >= ROUTE_LAYERS.length - 1;
   }
 
+  /** На этой точке босс (Лич или босс глубины): фонарь поднимает героя в том же бою, а не уносит с него. */
+  get atBoss(): boolean {
+    const n = this.current;
+    return n.type === 'enemy' && enemyById(n.id).boss;
+  }
+
+  /** Привал у ворот: костер лечит один раз. Возвращает, сколько HP вернулось. */
+  restAtGates(): number {
+    if (this.eventDone) return 0;
+    this.eventDone = true;
+    return this.heal(Math.round((this.maxHp * HALT.healPercent) / 100));
+  }
+
   /** 0 = лайт-фэнтези, 1 = дарк-фэнтези; плавно растёт с глубиной маршрута (можно дробный индекс слоя). */
   darknessAt(progress: number): number {
-    return Math.max(0, Math.min(1, progress / (ROUTE_LAYERS.length - 1)));
+    const L = locationOf(Math.max(0, progress)), t = Math.max(0, progress - L.from) / (L.to - L.from);
+    // подземелье начинается в темноте: ворота ночью, лестница чуть светлее, дно - черное
+    return Math.min(1, L.id === 'road' ? t : t === 0 ? 0.9 : 0.7 + 0.3 * t);
   }
 
   get darkness(): number {
@@ -222,12 +237,13 @@ export class GameState {
     return this.hp - before;
   }
 
-  /** Дух фонаря уносит с боя: награды нет, тропа идёт дальше; в последнем бою (Лич) герой встаёт на месте (save.ts → reviveInBattle). */
+  /** Дух фонаря уносит с боя: награды нет, тропа идёт дальше; в бою с боссом герой встаёт на месте (save.ts → reviveInBattle). */
   rescue(): void {
-    this.hp = this.isLastNode ? PROGRESS.lantern.hpBoss : PROGRESS.lantern.hp;
+    const boss = this.atBoss;
+    this.hp = boss ? PROGRESS.lantern.hpBoss : PROGRESS.lantern.hp;
     this.rescued = true;
     this.tally.lantern++;
-    if (!this.isLastNode) this.advance();
+    if (!boss) this.advance();
   }
 
   /**

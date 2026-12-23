@@ -300,7 +300,9 @@ export interface EnemyDef {
 export type RouteNodeBase =
   | { type: 'enemy'; id: string; elite?: boolean }
   | { type: 'event'; id: string }
-  | { type: 'campfire' };
+  | { type: 'campfire' }
+  /** Ворота подземелья (v0.13): привал перед спуском. */
+  | { type: 'gates' };
 
 /** Точка маршрута-графа: next — индексы точек следующего слоя, куда можно пойти. */
 export type RouteNode = RouteNodeBase & { next?: number[] };

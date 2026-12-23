@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
-import { BLEED, type Scenery, drawClouds, drawSky, mirrorWings, skyEdgeTexture, skyEdges } from './scenery';
-import { PLACES, drawLandmark, hazePalette, marshPools, placeIndex, placePalette, riverBand, waterColors } from './places';
+import { depthBattleFar, depthDais, depthFloor, depthHaze, depthProps, depthWall } from './depthScenery';
+import { BLEED, type Scenery, depthMotes, drawClouds, drawSky, mirrorWings, skyEdgeTexture, skyEdges } from './scenery';
+import { PLACES, depthOf, drawLandmark, hazePalette, marshPools, placeIndex, placePalette, riverBand, waterColors } from './places';
 
 /**
  * Фон боя «из-за спины героя»: поле и тропа уходят к горизонту (одна точка схода),
@@ -357,7 +358,7 @@ function fence(p: Pix, pal: EnvPalette, d: number, bottom: number, top: number):
 }
 
 /** Порода деревьев по месту: 0 дуб, 1 ель, 2 мёртвое; −1 — по darkness (старый фон). */
-const TREE_BY_PLACE = [0, 0, 0, 1, 2, 2, 2];
+const TREE_BY_PLACE = [0, 0, 0, 1, 2, 2, 2, 2];
 
 function drawProps(p: Pix, pal: EnvPalette, d: number, r: () => number, bottom: number, place = -1): number[][] {
   const lamps: number[][] = [];
@@ -437,6 +438,7 @@ function drawPlaceHill(p: Pix, pal: EnvPalette, d: number, place: number, r: () 
   const far = hazePalette(pal, 0.28);
   const id = PLACES[place].id;
   const hw = id === 'bridge' ? 200 : 180;
+  if (depthOf(place)) { depthDais(p, far, LANDMARK_X, LANDMARK_B, G); return drawLandmark(p, far, place, d, LANDMARK_X, LANDMARK_B, r); }
   // холм: вершина LANDMARK_B у объекта, склоны к горизонту
   for (let x = LANDMARK_X - hw; x <= LANDMARK_X + hw; x++) {
     const t = (x - LANDMARK_X) / hw;
@@ -502,19 +504,20 @@ function battleTextures(scene: Phaser.Scene, o: BattleBackdropOpts): { set: Batt
     set.marks = cache.marks;
     return { set, steps: [] };
   }
+  const deep = depthOf(place);
   const steps: (() => void)[] = [
-    () => canvasTexture(scene, keys.sky, TW, G + 20, (p) => drawSky(p, pal, d, G, rng(seed), { x: 150, y: Math.round(86 - d * 40) })),
-    () => skyEdgeTexture(scene, keys.sky, pal, d, G, seed),
-    () => canvasTexture(scene, keys.clouds, TW, 70, (p) => drawClouds(p, pal, d, rng(seed + 1))),
-    () => canvasTexture(scene, keys.far, TW, 50, (p) => drawFar(p, pal, d, rng(seed + 2), place)),
+    () => canvasTexture(scene, keys.sky, TW, G + 20, (p) => (deep ? depthWall(p, pal, deep, G) : drawSky(p, pal, d, G, rng(seed), { x: 150, y: Math.round(86 - d * 40) }))),
+    () => skyEdgeTexture(scene, keys.sky, pal, d, G, seed, place),
+    () => canvasTexture(scene, keys.clouds, TW, 70, (p) => (deep ? depthHaze(p, pal, rng(seed + 1)) : drawClouds(p, pal, d, rng(seed + 1)))),
+    () => canvasTexture(scene, keys.far, TW, 50, (p) => (deep ? depthBattleFar(p, pal, deep) : drawFar(p, pal, d, rng(seed + 2), place))),
     () => {
       if (!hasPlace) return;
       canvasTexture(scene, keys.hill, TW, G + 3, (p) => (set.marks = drawPlaceHill(p, pal, d, place, rng(seed + 6))));
     },
-    () => canvasTexture(scene, keys.ground, TW, bottom - fieldTop, (p) => drawField(p, pal, d, rng(seed + 3), bottom, place)),
+    () => canvasTexture(scene, keys.ground, TW, bottom - fieldTop, (p) => (deep ? depthFloor(p, pal, deep, rng(seed + 3), G, bottom, fieldTop) : drawField(p, pal, d, rng(seed + 3), bottom, place))),
     () => canvasTexture(scene, keys.fog, TW, 40, (p) => drawFog(p, pal, rng(seed + 5))),
     () => {
-      canvasTexture(scene, keys.props, TW, bottom + 1, (p) => (set.lamps = drawProps(p, pal, d, rng(seed + 4), bottom, place)));
+      canvasTexture(scene, keys.props, TW, bottom + 1, (p) => (set.lamps = deep ? depthProps(p, pal, deep, rng(seed + 4), G, bottom) : drawProps(p, pal, d, rng(seed + 4), bottom, place)));
       if (hasPlace) battleCache.set(pre, { lamps: set.lamps, marks: set.marks });
     },
   ];
@@ -537,7 +540,7 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
   const BW = BLEED.right - BLEED.left;
   const MIRROR = [(x: number) => x, (x: number) => -x, (x: number) => 2 * TW - x];
   scene.add.image(0, 0, keys.sky).setOrigin(0);
-  skyEdges(scene, keys.sky, pal, d, G, hasPlace ? 201 + place * 19 : o.seed ?? 7);
+  skyEdges(scene, keys.sky, pal, d, G, hasPlace ? 201 + place * 19 : o.seed ?? 7, 1, place);
   const clouds = scene.add.tileSprite(L, 18, BW, 70, keys.clouds).setOrigin(0).setAlpha(0.9);
   scene.add.image(0, G + 2, keys.far).setOrigin(0, 1);
   mirrorWings(scene, keys.far, G + 2, 1);
@@ -562,7 +565,9 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
   const k = TW / BW;
 
   // Частицы: светлячки над полем (уют) → искры и пепел (мрак)
-  const fireflies = Math.round(12 * (1 - d));
+  const under = depthOf(place);
+  if (under) depthMotes(scene, under, G, bottom, k, 1);
+  const fireflies = under ? 0 : Math.round(12 * (1 - d));
   if (fireflies > 0) {
     scene.add.particles(0, 0, 'px', {
       x: { min: L, max: BLEED.right }, y: { min: G - 10, max: bottom - 10 },
@@ -571,7 +576,7 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
       tint: 0xe8ff80, blendMode: 'ADD', frequency: (4000 / fireflies) * k, quantity: 1,
     });
   }
-  if (d > 0.35) {
+  if (!under && d > 0.35) {
     scene.add.particles(0, 0, 'px', {
       x: { min: L, max: BLEED.right }, y: bottom, lifespan: 5000,
       speedY: { min: -30, max: -12 }, speedX: { min: -6, max: 10 },
@@ -579,7 +584,7 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
       tint: [0xff7030, 0xffb040, 0xd04020], blendMode: 'ADD', frequency: (600 - d * 400) * k,
     });
   }
-  if (d > 0.65) {
+  if (!under && d > 0.65) {
     scene.add.particles(0, 0, 'px', {
       x: { min: L, max: BLEED.right + 100 }, y: 20, lifespan: 9000,
       speedY: { min: 10, max: 22 }, speedX: { min: -18, max: -6 },
@@ -589,7 +594,7 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
 
   // Вороны кружат над полем боя
   const crows: Phaser.GameObjects.Image[] = [];
-  for (let i = 0; i < 2 + Math.round(d * 3); i++) crows.push(scene.add.image(-20, 40, 'crow-0').setAlpha(0.85));
+  for (let i = 0; i < (under ? 0 : 2 + Math.round(d * 3)); i++) crows.push(scene.add.image(-20, 40, 'crow-0').setAlpha(0.85));
 
   return {
     lamps: [...lampGlows, ...markGlows],

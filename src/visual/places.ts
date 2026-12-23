@@ -1,4 +1,5 @@
 import { Pix } from './pixelArt';
+import { type DepthId, depthLandmark } from './depthScenery';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 
 /**
@@ -7,7 +8,7 @@ import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
  * Названия мест — в JSON (lore-writer), здесь только id. Таблица: docs/design/places-v0.8.md.
  */
 
-export type PlaceId = 'road' | 'mill' | 'bridge' | 'barrows' | 'ruins' | 'marsh' | 'graveyard';
+export type PlaceId = 'road' | 'mill' | 'bridge' | 'barrows' | 'ruins' | 'marsh' | 'graveyard' | 'tower' | DepthId;
 
 export interface PlaceDef {
   id: PlaceId;
@@ -28,7 +29,17 @@ export const PLACES: readonly PlaceDef[] = [
   { id: 'ruins', minLayer: 8, maxLayer: 9, dark: [0.54, 0.68], fog: 0.1 },
   { id: 'marsh', minLayer: 10, maxLayer: 10, dark: [0.68, 0.8], fog: 0.4 },
   { id: 'graveyard', minLayer: 11, maxLayer: 14, dark: [0.8, 1], fog: 0.15 },
+  { id: 'tower', minLayer: 15, maxLayer: 15, dark: [0.86, 0.92], fog: 0.1 },
+  { id: 'stairs', minLayer: 16, maxLayer: 18, dark: [0.7, 0.8], fog: 0.05 },
+  { id: 'halls', minLayer: 19, maxLayer: 22, dark: [0.78, 0.9], fog: 0.05 },
+  { id: 'deep', minLayer: 23, maxLayer: 26, dark: [0.9, 1], fog: 0.1 },
 ];
+
+/** Место под землей: вместо неба, гор и поля - слои depthScenery.ts. null - обычное место. */
+export function depthOf(place: number): DepthId | null {
+  const id = PLACES[place]?.id;
+  return id === 'stairs' || id === 'halls' || id === 'deep' ? id : null;
+}
 
 export type PlaceRef = number | PlaceId;
 
@@ -80,6 +91,34 @@ export function placePalette(place: PlaceRef, d: number): EnvPalette {
     case 'graveyard':
       mix('grassMid', 0x34302e, 0.45); mix('grassLight', 0x4e4846, 0.45); mix('grassDark', 0x1a1616, 0.3);
       mix('fog', 0x8a6a7a, 0.2);
+      break;
+    case 'tower':
+      // после Лича: зарева нет, холодная ночь и пепел на земле
+      Object.assign(pal, { skyTop: 0x070a14, skyMid: 0x141a2c, skyBottom: 0x2c3248, horizonGlow: 0x4a4c62, haze: 0x2a2e40, fog: 0x7a7e92 });
+      mix('grassLight', 0x6a6870, 0.75); mix('grassMid', 0x4a484e, 0.75); mix('grassDark', 0x2a282e, 0.7); mix('dirt', 0x302e34, 0.6);
+      mix('path', 0x5a585e, 0.6); mix('pathLight', 0x787680, 0.6); mix('hill', 0x20222e, 0.7); mix('cloudLight', 0x343a52, 0.8); mix('cloudShadow', 0x1a1e2e, 0.8);
+      mix('mountainLit', 0x2c3246, 0.7); mix('mountainShadow', 0x1a1e2c, 0.7);
+      break;
+    case 'stairs':
+      Object.assign(pal, {
+        skyTop: 0x05070c, skyMid: 0x141b28, skyBottom: 0x283648, horizonGlow: 0x5a7898, haze: 0x35465c, fog: 0x6c84a0,
+        mountainLit: 0x3c4c62, mountainShadow: 0x202a38, hill: 0x2a3546, stone: 0x7c8898, stoneDark: 0x444f60, path: 0x586474, pathDark: 0x36404e, pathLight: 0x8290a2,
+        grassLight: 0x5c6878, grassMid: 0x424c5a, grassDark: 0x28303c, silhouette: 0x04060a, lampGlow: 0xffb050,
+      });
+      break;
+    case 'halls':
+      Object.assign(pal, {
+        skyTop: 0x08070c, skyMid: 0x1c1a26, skyBottom: 0x383444, horizonGlow: 0x7a6c78, haze: 0x443e4e, fog: 0x80788e,
+        mountainLit: 0x524a5c, mountainShadow: 0x2a2632, hill: 0x36303c, stone: 0x8a8088, stoneDark: 0x504856, path: 0x6a5e60, pathDark: 0x443a40, pathLight: 0x948688,
+        grassLight: 0x6a6068, grassMid: 0x4c444e, grassDark: 0x2e2834, silhouette: 0x060408, lampGlow: 0xffae48,
+      });
+      break;
+    case 'deep':
+      Object.assign(pal, {
+        skyTop: 0x040204, skyMid: 0x140a0c, skyBottom: 0x34130e, horizonGlow: 0xb04418, haze: 0x3a1c18, fog: 0x6a3a34,
+        mountainLit: 0x4a2c28, mountainShadow: 0x1e1214, hill: 0x281a1c, stone: 0x6a5c5e, stoneDark: 0x3c3236, path: 0x4c4044, pathDark: 0x2c2428, pathLight: 0x6e5e60,
+        grassLight: 0x504246, grassMid: 0x382e32, grassDark: 0x20181c, silhouette: 0x040204, lampGlow: 0xff8a38,
+      });
       break;
   }
   return pal;
@@ -617,7 +656,44 @@ function graveyard(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r:
   return [[ox, B - 10], [tx + 14, B - 31]];
 }
 
-const LANDMARKS = [road, mill, bridge, barrows, ruins, marsh, graveyard];
+/** Пепельная башня: закопченный остов с угольями в щелях, лестница, горы пепла, пролом в подвал. ox−150 … ox+150. */
+function tower(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: () => number): LampPos[] {
+  const c = lerpColor(pal.stone, 0x3c3a44, 0.55), dk = shade(c, -0.35), H = 104, tx = ox - 14;
+  for (let k = 0; k < H; k++) {
+    const hw = Math.round(30 - k * 0.1 + (k > 84 ? 4 : 0)), jag = k > 90 ? Math.sin(k * 1.9) * 5 + (k - 90) * 1.8 : 0;
+    for (let i = -hw; i <= hw; i++) {
+      if (k > 90 && (i > hw - jag || (i < -6 && i > -16 && k > 97))) continue;
+      const row = Math.floor(k / 5), t = i / hw;
+      let q = t < -0.55 ? shade(c, 0.2) : t > 0.45 ? shade(c, -0.25) : c;
+      if (k % 5 === 0 || (i + (row % 2) * 5 + 60) % 11 === 0) q = shade(q, -0.35);
+      if (Pix.bayer(tx + i, B - k) < (k / H) * 0.5) q = lerpColor(q, 0x0c0a0e, 0.5); // копоть вверх по стене
+      p.px(tx + i, B - k, q);
+    }
+  }
+  p.rect(tx - 34, B - 86, 68, 3, shade(c, 0.12)); p.rect(tx - 34, B - 83, 68, 1, dk);
+  // окна-бойницы: внутри дотлевает
+  for (const [x, y, hot] of [[-14, 72, true], [10, 58, false], [-6, 44, true], [16, 30, true], [-20, 26, false]] as const) {
+    p.rect(tx + x - 1, B - y - 1, 6, 12, dk); p.rect(tx + x, B - y, 4, 10, 0x08060a);
+    if (hot) { p.rect(tx + x, B - y + 6, 4, 4, 0x8a2c14); p.rect(tx + x + 1, B - y + 7, 2, 3, 0xff8a34); }
+  }
+  // трещина с жаром
+  let cx = tx + 6, cy = B - 96;
+  for (let i = 0; i < 62; i++) { p.px(cx, cy, i % 5 === 0 ? 0xc8481c : 0x140c10); p.px(cx + 1, cy, 0x140c10); cy++; if (r() < 0.5) cx += r() < 0.55 ? 1 : -1; }
+  // обгоревшие балки
+  for (const [x0, y0, x1, y1] of [[24, 84, 46, 100], [26, 66, 44, 74], [-28, 80, -44, 88]] as const) { p.line(tx + x0, B - y0, tx + x1, B - y1, 0x1a1216); p.line(tx + x0, B - y0 + 1, tx + x1, B - y1 + 1, 0x2c2026); }
+  // рухнувшая стена и пролом
+  for (let x = 24; x < 118; x++) { const h = Math.round(32 * Math.pow(1 - (x - 24) / 96, 0.8) + 4 * Math.sin(x * 0.7)); for (let y = 0; y < h; y++) { const q = (y % 5 === 0 || (x + (Math.floor(y / 5) % 2) * 4) % 9 === 0) ? dk : c; p.px(ox + x, B - y, y === h - 1 ? shade(c, 0.2) : q); } }
+  // кучи пепла
+  for (const [x, w, h] of [[-104, 38, 13], [-62, 22, 8], [96, 40, 11], [140, 22, 8]] as const) for (let i = -w; i <= w; i++) { const hh = Math.round(h * Math.pow(1 - (i / w) * (i / w), 0.8)); for (let y = 0; y <= hh; y++) p.px(ox + x + i, B - y, y === hh ? 0x9a98a2 : Pix.bayer(ox + x + i, B - y) < 0.3 ? 0x5c5a64 : 0x74727c); }
+  // дверь башни: сорвана, за ней темно, у порога брошенный факел
+  p.rect(tx - 9, B - 24, 18, 25, dk); p.rect(tx - 7, B - 22, 14, 23, 0x060408); p.rect(tx - 9, B - 26, 18, 2, shade(c, 0.2));
+  p.line(tx + 14, B, tx + 24, B - 3, pal.barkDark); flame(p, tx + 25, B - 3, pal);
+  void d;
+  return [[tx + 25, B - 6], [tx + 17, B - 23]];
+}
+
+const depth = (id: DepthId) => (p: Pix, pal: EnvPalette, _d: number, ox: number, B: number, r: () => number): LampPos[] => depthLandmark(p, pal, id, ox, B, r);
+const LANDMARKS = [road, mill, bridge, barrows, ruins, marsh, graveyard, tower, depth('stairs'), depth('halls'), depth('deep')];
 
 /** Крупный объект места с основанием на линии B и центром ox. Возвращает позиции тёплых огней. */
 export function drawLandmark(p: Pix, pal: EnvPalette, place: PlaceRef, d: number, ox: number, B: number, r: () => number): LampPos[] {

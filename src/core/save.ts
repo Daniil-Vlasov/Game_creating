@@ -266,9 +266,9 @@ export function winBattle(b: Battle, st: GameState = game): WonBattle {
   return { ...r, lit, record: st.isLastNode ? endRun('win', st) : undefined };
 }
 
-/** Герой пал у Лича с горящим фонарем: встает и дерется дальше. Возвращает события продолжения; null - фонарь пуст или бой не последний. */
+/** Герой пал в бою с боссом, фонарь горит: встает и дерется дальше. Возвращает события продолжения; null - фонарь пуст или враг не босс. */
 export function reviveInBattle(b: Battle, st: GameState = game): BEvent[] | null {
-  if (!st.isLastNode || !b.lost || !useLantern(st)) return null;
+  if (!st.atBoss || !b.lost || !useLantern(st)) return null;
   return b.revive();
 }
 
@@ -283,7 +283,7 @@ export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
 
 // ---------------------------------------------------------------- незаконченный забег
 
-export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker' | 'Prepare';
+export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker' | 'Prepare' | 'Gates';
 
 interface RunSave {
   v: number;

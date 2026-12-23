@@ -12,7 +12,7 @@ import * as H from '../src/core/holdem';
  */
 import { Battle, BattleRng, type BEvent, type HeroLike } from '../src/core/battle';
 import { battleEndGold } from '../src/core/spells';
-import { ELITE, ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, traitById } from '../src/core/data';
+import { ELITE, ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, stepIn, traitById } from '../src/core/data';
 import { masteryCardInfo } from '../src/core/economy';
 import { createDeck, deckRows } from '../src/core/deck';
 import { GameState, game } from '../src/core/GameState';
@@ -576,19 +576,32 @@ for (let i = 0; i < 6000; i++) {
     ok(new Set(heard).size === 30 && heard.indexOf('kolybel') <= 2, 'за 30 встреч бард споет все песни без повторов, колыбельную - не позже третьей');
     ok(pickSong(heard, ['sad'], 31, () => 0.9).mood === 'sad', 'когда все спето, песня по настроению');
   }
-  // Лич: фонарь поднимает в том же бою, враг и ход остаются
-  game.node = game.routeLength - 1; save.profile.lantern.charged = true;
-  {
+  // Босс (Лич, затем босс глубины): фонарь поднимает в том же бою, враг и ход остаются
+  for (const at of [14, game.routeLength - 1]) {
+    game.node = at; game.choice = -1; game.hp = 50; save.profile.lantern.charged = true;
     const lich = new Battle(game, game.enemy, new BattleRng(5)); lich.start(); lich.enemy.hp = 777;
     let g = 0; while (!lich.lost && g++ < 20) { game.hp = 1; lich.skip(); lich.skip(); lich.finishTurn(); }
     const turn = lich.turn;
     ok(lich.lost && game.hp === 0, 'Лич: герой пал');
     const ev = save.reviveInBattle(lich);
-    ok(!!ev && !lich.over && lich.phase === 'atk' && lich.turn === turn + 1 && lich.enemy.hp >= 777 && lich.enemy.hp < lich.enemy.maxHp && game.hp === PROGRESS.lantern.hpBoss && game.isLastNode, 'фонарь: бой с Личом продолжается со следующего хода');
+    ok(!!ev && !lich.over && lich.phase === 'atk' && lich.turn === turn + 1 && lich.enemy.hp >= 777 && lich.enemy.hp < lich.enemy.maxHp && game.hp === PROGRESS.lantern.hpBoss && game.node === at, 'фонарь: бой с Личом продолжается со следующего хода');
     ok(!save.profile.lantern.charged && lich.hand.length > 0, 'фонарь: заряд потрачен, руна есть');
     save.saveRun('Battle', lich); ok(save.loadRun() === 'Battle' && game.resume !== null, 'фонарь: бой после спасения сохраняется'); game.resume = null;
     game.hp = 0; lich.lost = true; ok(save.reviveInBattle(lich) === null, 'фонарь: второй раз не поднимет');
   }
+  // Ворота: победа над Личом не кончает забег, костер лечит половину один раз
+  game.reset(); game.node = 14;
+  {
+    const lich = new Battle(game, game.enemy, new BattleRng(7)); lich.start(); lich.enemy.hp = 0; lich.won = true;
+    ok(save.winBattle(lich).record === undefined && save.profile.stats.wins === 0, 'Лич повержен: забег идет дальше');
+    game.advance(); ok(game.current.type === 'gates' && game.place === 7 && game.prevPlace <= 6, 'после Лича - башня и ворота');
+    game.hp = 20; eq(game.restAtGates(), 50, 'привал: половина HP'); game.hp = 20; eq(game.restAtGates(), 0, 'привал: один раз');
+    save.saveRun('Gates'); ok(save.loadRun() === 'Gates' && game.node === 15 && game.eventDone, 'ворота в сохранении');
+    game.advance(); ok(game.place === 8 && !game.eventDone, 'за воротами - лестница');
+    ok(stepIn(1).n === 1 && stepIn(15).loc.id === 'road' && stepIn(15).n === 15 && stepIn(17).loc.id === 'depth' && stepIn(17).n === 2, 'шаги по местам');
+    let up = true; for (let i = 0; i < 14; i++) up &&= game.darknessAt(i + 1) > game.darknessAt(i); ok(up && game.darknessAt(26) === 1, 'темнота растет');
+  }
+  game.reset(); game.node = 2;
   // Конец забега: история и статистика
   game.spells.push(SPELLS[0]); game.tally.best = 77; game.hp = 0;
   const rec = save.loseBattle(lost)!;
@@ -602,7 +615,7 @@ for (let i = 0; i < 6000; i++) {
   game.visitedEvents.push('hermit'); game.tally.kills = { slime: 5, wolf: 3 };
   eq(save.openRecords(game), 2, 'досье: встреча со стариком и 8 побед в идущем забеге');
   ok(save.dossierNews(), 'досье: есть непрочитанное');
-  game.tally.ms = 60000; save.endRun('win');
+  game.tally.kills.lich = 1; game.tally.ms = 60000; save.endRun('win');
   ok(save.profile.dossier.open.includes('ash') && save.profile.stats.places.hermit === 1, 'досье: Лич повержен, встреча в статистике');
   ok(save.profile.stats.fastWin === 60000 && save.profile.stats.timed === 1 && save.profile.runHistory[0].ms === 60000, 'время забега в статистике');
   game.reset(); for (let i = 0; i < 15; i++) save.endRun('quit');

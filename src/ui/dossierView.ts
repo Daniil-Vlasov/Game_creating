@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { ELEMENTS, MASTERY, REACTIONS, STR } from '../core/data';
+import { ELEMENTS, MASTERY, REACTIONS, STR, stepArgs } from '../core/data';
 import { DOSSIER } from '../core/dossier';
 import { masteryLevel } from '../core/economy';
 import { clock, fmt } from '../core/format';
@@ -137,7 +137,7 @@ export function openDossier(scene: Phaser.Scene, onSeen?: () => void): void {
   const timer = scene.time.addEvent({ delay: 500, loop: true, callback: () => time.setText(clock(game.tally.ms)) });
   layer.once(Phaser.GameObjects.Events.DESTROY, () => timer.remove());
   row(D.gold, String(game.tally.gold));
-  row(D.step, fmt(STR.diary.farVal, { n: game.node + 1, t: game.routeLength }));
+  row(D.step, fmt(STR.diary.farVal, stepArgs(game.node + 1)));
   row(D.kills, String(kills));
   y = scorchHead(scene, add, X, y + 6, w, D.mastery) + 4;
   for (const tr of MASTERY.tracks) {

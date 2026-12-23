@@ -51,6 +51,19 @@ export const GROWTH = enemiesJson.growth as { home: Record<string, number>; hp: 
 export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageDef };
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */
 export const ROUTE_LAYERS = routeJson.layers as unknown as RouteNode[][];
+/** Локации забега: отрезки слоев маршрута (v0.13 - тракт и подземелье). */
+export interface LocationDef { id: 'road' | 'depth'; name: string; from: number; to: number }
+export const LOCATIONS = routeJson.locations as LocationDef[];
+export const locationOf = (node: number): LocationDef => LOCATIONS.find((l) => node <= l.to) ?? LOCATIONS[LOCATIONS.length - 1];
+/** Сколько точек пройдено (done, с начала забега) - шаг внутри локации. */
+export function stepIn(done: number): { loc: LocationDef; n: number; t: number } {
+  const loc = locationOf(Math.max(0, done - 1));
+  return { loc, n: done - loc.from, t: loc.to - loc.from + 1 };
+}
+/** «Тракт, 7 из 15»: место и шаг в нем; done - сколько точек пройдено. */
+export const stepArgs = (done: number): { place: string; n: number; t: number } => { const { loc, n, t } = stepIn(done); return { place: loc.name, n, t }; };
+/** Привал у ворот подземелья: доля лечения. */
+export const HALT = routeJson.halt;
 /** Кто встречается на какой части пути (route.json → pools). */
 export const ENEMY_POOLS = routeJson.pools.list;
 export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, poi: routeJson.poi, campfire: routeJson.campfire };

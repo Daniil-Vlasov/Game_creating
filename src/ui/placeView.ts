@@ -5,7 +5,8 @@ import { placeGains, type Gain } from '../core/gains';
 import { game } from '../core/GameState';
 import type { RouteNode } from '../core/types';
 import { RIVERSIDE, placeArts, riverRaster, type PlaceFx } from '../visual/placeArt';
-import { placeDarkness, placePalette } from '../visual/places';
+import { depthVista } from '../visual/depthScenery';
+import { depthOf, placeDarkness, placePalette } from '../visual/places';
 import { lerpColor } from '../visual/palette';
 import { canvasTexture, rng } from '../visual/pixelArt';
 import { ambientTint } from '../visual/scenery';
@@ -45,7 +46,7 @@ export const isElite = (n: RouteNode): boolean => n.type === 'enemy' && !!n.elit
 /** Ключ картинки точки: враг стоит сам, у события и таверны - своя сцена. */
 export function placeId(n: RouteNode): string {
   if (n.type === 'enemy') return `enemy-${game.enemyOf(n).sprite}`;
-  const id = n.type === 'event' ? n.id : 'campfire';
+  const id = n.type === 'event' ? n.id : n.type === 'gates' ? 'cellar' : 'campfire';
   return FX.has(id) ? `place-${id}` : eventById(id)?.kind === 'tavern' ? 'place-tavern' : 'place-sign';
 }
 
@@ -148,7 +149,9 @@ export function vistaTexture(scene: Phaser.Scene, w: number, h: number, seed = 1
   const key = `vista-${aw}x${ah}-${game.place}-${Math.round(d * 100)}-${seed % 5}-${Math.round(groundFrac * 100)}-${moonX ?? ''}`;
   if (scene.textures.exists(key)) return key;
   const pal = placePalette(game.place, d);
+  const deep = depthOf(game.place);
   canvasTexture(scene, key, aw, ah, (p) => {
+    if (deep) return depthVista(p, pal, deep, Math.round(ah * groundFrac), seed);
     const r = rng(seed * 97 + aw), g = Math.round(ah * groundFrac);
     p.ditherV(0, 0, aw, Math.round(g * 0.6), pal.skyTop, pal.skyMid);
     p.ditherV(0, Math.round(g * 0.6), aw, g - Math.round(g * 0.6), pal.skyMid, pal.skyBottom);

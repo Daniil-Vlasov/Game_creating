@@ -684,7 +684,7 @@ interface BattleOut { won: boolean; turns: number; heroDmg: number; maxHit: numb
 
 /** Фонарь у Лича: герой встает, бой идет дальше. */
 function lampRevive(st: GameState, b: Battle): boolean {
-  if (!b.lost || !LAMP.charged || !st.isLastNode) return false;
+  if (!b.lost || !LAMP.charged || !st.atBoss) return false;
   LAMP.charged = false; LAMP.used++;
   st.rescue(); b.revive();
   return !b.over;
@@ -792,7 +792,8 @@ function runOnce(p: Policy, S: Stats): void {
       fights++;
       const def = enemyById(node.id);
       const hpBefore = st.hp;
-      if (def.boss) {
+      const isLich = def.id === 'lich';
+      if (isLich) {
         S.lichFights++;
         S.hpAtLich.push(st.hp);
         st.spells.forEach((s) => {
@@ -810,7 +811,7 @@ function runOnce(p: Policy, S: Stats): void {
         continue;
       }
       if (!out.won) { deathAt = `${layer}:${def.id}`; S.battleDeaths++; break; }
-      if (def.boss) {
+      if (isLich) {
         S.lichWins++;
         spellsNow.forEach((id) => { S.spellAtLich.get(id)!.wins++; });
       }
@@ -824,7 +825,7 @@ function runOnce(p: Policy, S: Stats): void {
         distinctReactions: b.reactionsPlayed.size, trackPlays: b.trackPlays, trackLast: b.trackLast,
       });
       if (vr.practice) S.practiceUp++;
-      if (!st.isLastNode) {
+      if (!st.isLastNode && !def.boss) {
         if (st.offer) { const o = st.offer; if (p.name.startsWith('smart')) smartPick(st, o, S); else if (!st.needsReplace(o, 0)) takeCard(st, o, 0, S); st.offer = null; }
         S.goldWin.push(vr.gold);
         S.goldWinsCounted++;
@@ -833,6 +834,11 @@ function runOnce(p: Policy, S: Stats): void {
         p.shop(st, S);
         noteSpells();
       }
+    } else if (node.type === 'gates') {
+      st.restAtGates();
+      st.enterShop();
+      p.shop(st, S);
+      noteSpells();
     } else if (node.type === 'event') {
       const ev = eventById(node.id);
       const o = ev.options[p.event(st, ev)];
@@ -882,7 +888,7 @@ function routeRuleViolations(): string[] {
     const n = L[li][ni].next?.filter((i) => i >= 0 && i < (L[li + 1]?.length ?? 0)) ?? [];
     return n.length || li === L.length - 1 ? n : L[li + 1].map((_, i) => i);
   };
-  const tavernLayer = (li: number): boolean => L[li].every((n) => n.type === 'event' && eventById(n.id).kind === 'tavern');
+  const tavernLayer = (li: number): boolean => L[li].every((n) => n.type === 'gates' || n.type === 'event' && eventById(n.id).kind === 'tavern');
   const reached = L.map((l) => l.map(() => false));
   const walk = (li: number, ni: number, path: number[]): void => {
     reached[li][ni] = true;

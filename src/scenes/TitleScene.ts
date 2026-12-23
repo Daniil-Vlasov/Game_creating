@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { STR } from '../core/data';
+import { STR, stepArgs } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { endRun, leaveRun, loadRun, resetProgress, savedNode, settings } from '../core/save';
@@ -133,7 +133,7 @@ export class TitleScene extends Phaser.Scene {
   private askNew(node: number | null): void {
     if (node === null) return this.startNew();
     openDialog(this, {
-      title: M.newTitle, lines: [fmt(M.newText, { where: fmt(M.where, { n: node + 1, t: game.routeLength }) })],
+      title: M.newTitle, lines: [fmt(M.newText, { where: fmt(M.where, stepArgs(node + 1)) })],
       buttons: [{ label: M.newNo }, { label: M.newYes, good: true, fn: () => { if (loadRun()) endRun('quit'); this.startNew(); } }],
     });
   }

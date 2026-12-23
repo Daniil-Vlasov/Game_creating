@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { ROUTE_PLACES, SPELLS, STR } from '../core/data';
+import { ROUTE_PLACES, SPELLS, STR, stepArgs } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { RunRecord } from '../core/save';
@@ -40,7 +40,7 @@ export class ResultScene extends Phaser.Scene {
     add(txt(this, W / 2, TOP + 30, r.end === 'win' ? R.win : r.end === 'quit' ? R.quit : R.lose, FS.big, r.end === 'win' ? INK.green : INK.red));
     let y = TOP + 56;
     add(txt(this, L, y, `${R.far}: ${ROUTE_PLACES.names[r.place] ?? ''}`, FS.body, INK.main, [0, 0]));
-    add(txt(this, X2, y, fmt(STR.diary.farVal, { n: r.node, t: game.routeLength }), FS.body, INK.red, [1, 0]));
+    add(txt(this, X2, y, fmt(STR.diary.farVal, stepArgs(r.node)), FS.body, INK.red, [1, 0]));
     trailMap(this, add, L + 8, y + 44, X2 - L - 22, r.node, game.routeLength);
     y += 74;
     const mid = W / 2 + 6;
