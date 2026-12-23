@@ -13,6 +13,7 @@ import * as H from '../src/core/holdem';
 import { Battle, BattleRng, type BEvent, type HeroLike } from '../src/core/battle';
 import { battleEndGold } from '../src/core/spells';
 import { CURIOS, FORGE, curioById } from '../src/core/curios';
+import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
 import { ELITE, ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, stepIn, traitById } from '../src/core/data';
@@ -746,9 +747,32 @@ for (let i = 0; i < 6000; i++) {
   save.resetProgress(); game.reset(); save.clearRun();
 }
 
+// Каменные кости (v0.13.3): счет, ход отстающего, ставки, золото сходится, приз
+{
+  eq(St.total([4, 4, 4, 2, 6]), 44, 'счет: 12+12+12+2+6'); eq(St.worth([4, 4, 1, 1, 1]).join(), '8,8,3,3,3', 'цена костей'); eq(St.total([6, 6, 6, 6, 6]), 150, 'пять шестерок');
+  ok(St.bestReroll([6, 6, 6, 1, 2], 60).idx.every((i) => i > 2), 'лучший бросок держит шестерки'); eq(St.bestReroll([1, 2, 3, 4, 5], 1).p, 1, 'шанс догнать пройденное');
+  const foes = new Set<string>(); let wins = 0;
+  for (let i = 0; i < 60; i++) {
+    game.reset(); game.gold = 40; if (i % 2) game.curios = ['oil', 'oil', 'oil']; const foe = St.stoneFoe(game); foes.add(foe.id);
+    const g = St.sitDown(game, 4)!; let sane = game.gold === 36;
+    for (let k = 0; k < 60 && g.phase !== 'end'; k++) {
+      if (g.phase === 'round') { if (!St.nextRound(game, g)) break; continue; }
+      const me = g.turn, a = St.total(g.dice[me]), b = St.total(g.dice[me ? 0 : 1]); if (a > b) sane = false;
+      const mv = me ? St.foeMove(game, g, foe) : g.dice[0].map((_, j) => j).filter((j) => St.worth(g.dice[0])[j] < 8);
+      if (mv?.length && St.canRoll(game, g)) St.reroll(game, g, mv); else St.fold(game, g);
+      if (g.phase === 'play' && game.gold !== 40 + g.net - g.bet) sane = false;
+    }
+    const won = g.wins[0] === St.STONES.rounds; if (won) wins++;
+    ok(sane && game.gold === 40 + g.net + (g.prizeGold ?? 0) && game.gold >= 0, `кости: золото сходится ${game.gold} ${g.net}`);
+    ok(won === !!(g.prize || g.prizeGold) && (!g.prize || game.curios.includes(g.prize)), 'приз только за победу');
+  }
+  ok(foes.size === 3 && wins > 10 && wins < 50, `соперники разные, побед ${wins} из 60`);
+  game.reset(); game.gold = 3; ok(!St.sitDown(game, 2) && game.gold === 3, 'без запаса золота за плиту не садятся'); game.reset(); save.clearRun();
+}
+
 // Бета-тест для разраба: любая настройка дает целый забег, готовые наборы - живые артефакты
 for (let i = 0; i < 16; i++) {
-  test.randomSetup(() => (i + 0.5) / 16); test.beta.node = test.BETA_NODES[i % 6]; test.startBeta(game);
+  test.randomSetup(() => (i + 0.5) / 16); test.beta.node = test.BETA_NODES[i % 7]; test.startBeta(game);
   ok(game.spells.length === 5 && game.deck.length === test.deckSize() && new Set(game.deck.map((c) => c.uid)).size === game.deck.length && game.deck.every((c) => c.power > 0), 'набор для беты');
   game.choose(game.options[0]); if (game.current.type === 'gates') { game.advance(); game.choose(game.options[0]); }
   const foe = game.current.type === 'enemy' ? game.enemy : ENEMIES[0], b = new Battle(game, foe, new BattleRng(i)); b.start(); ok(b.hand.length > 0, 'бой начинается');

@@ -1,6 +1,7 @@
 import type { BattleSnap } from './battle';
 import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, locationOf, packById, traitById } from './data';
 import { CURIO_DROP, CURIO_SLOTS, FORGE, curioById, rollCurios, type ForgeWork } from './curios';
+import type { StoneGame } from './stones';
 import { createDeck, nextUid } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
@@ -75,6 +76,8 @@ export class GameState {
   /** Неожиданные события (core/surprise.ts): какие уже были и слой, где последнее случилось. */
   surprised: string[] = [];
   surpriseNode = -1;
+  /** Партия в каменные кости (core/stones.ts), пока герой за плитой. */
+  stones: StoneGame | null = null;
   /** Диковинки: разовые вещи, до трех (curios.json). */
   curios: string[] = [];
   /** Полка кузницы этого слоя (null - продано) и сколько работ каждого вида сделано за забег. */

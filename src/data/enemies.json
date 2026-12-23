@@ -324,14 +324,14 @@
       "id": "ringer",
       "name": "Мертвый звонарь",
       "traits": ["toll"],
-      "hp": 19000,
+      "hp": 17000,
       "reward": 12,
       "sprite": "ringer",
       "boss": false,
       "rage": {"from": 5, "step": 10},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "attack", "value": 540}, {"type": "charge", "value": 980, "turns": 2, "break": 22}, {"type": "silence", "value": 340}]
+        "list": [{"type": "attack", "value": 460}, {"type": "charge", "value": 840, "turns": 2, "break": 18}, {"type": "silence", "value": 340}]
       },
       "resists": ["fire", "earth", "air", "water"]
     },

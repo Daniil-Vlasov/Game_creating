@@ -56,12 +56,13 @@
     [{"type": "enemy", "id": "toad", "next": [0, 1]}, {"type": "enemy", "id": "wraith", "next": [1, 2]}],
     [{"type": "campfire", "next": [0]}, {"type": "event", "id": "idol", "next": [0]}, {"type": "enemy", "id": "robber", "next": [0, 1]}],
     [{"type": "enemy", "id": "wraith", "next": [0]}, {"type": "enemy", "id": "toad", "elite": true, "next": [0]}],
-    [{"type": "campfire", "next": [0, 1]}],
+    [{"type": "stones", "next": [0, 1]}],
     [{"type": "enemy", "id": "wraith", "next": [0, 1]}, {"type": "enemy", "id": "drowned", "next": [1, 2]}],
     [{"type": "campfire", "next": [0]}, {"type": "enemy", "id": "wraith", "elite": true, "next": [0]}, {"type": "event", "id": "chapel", "next": [0]}],
     [{"type": "enemy", "id": "snuffer", "next": []}]
   ],
   "poi": {
+    "stones": {"name": "Каменные кости", "sprite": "poi-sign"},
     "forge": {"name": "Кузница гномов", "sprite": "poi-fire"},
     "gates": {"name": "Подвал башни", "sprite": "poi-sign"},
     "event": {"name": "Событие", "sprite": "poi-sign"},

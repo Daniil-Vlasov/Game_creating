@@ -37,6 +37,7 @@ import routeJson from '../src/data/route.json';
 import spellsJson from '../src/data/spells.json';
 import statusesJson from '../src/data/statuses.json';
 import economyJson from '../src/data/economy.json';
+import { STONES, foeMove, fold, nextRound, reroll, sitDown, stoneFoe } from '../src/core/stones';
 import { curioById } from '../src/core/curios';
 import { Battle } from '../src/core/battle';
 import type { BEvent, Preview } from '../src/core/battle';
@@ -262,7 +263,7 @@ interface Policy {
   shop(st: GameState, S: Stats): void;
 }
 
-const nodeKey = (n: RouteNode) => (n.type === 'campfire' || n.type === 'gates' || n.type === 'forge' ? n.type : `${n.type}:${n.id}`);
+const nodeKey = (n: RouteNode) => (n.type === 'campfire' || n.type === 'gates' || n.type === 'forge' || n.type === 'stones' ? n.type : `${n.type}:${n.id}`);
 
 /** Наивный игрок: случайные развилки и варианты событий, у костра отдых, в лавке берёт первое, что по карману. */
 const naiveRun = {
@@ -864,6 +865,15 @@ function runOnce(p: Policy, S: Stats): void {
       st.enterShop();
       p.shop(st, S);
       noteSpells();
+    } else if (node.type === 'stones') {
+      // гномья игра: обычная ставка, бот играет перебором
+      const foe = stoneFoe(st), g = sitDown(st, STONES.stakes[1]);
+      while (g && g.phase !== 'end') {
+        if (g.phase === 'round') { if (!nextRound(st, g)) break; continue; }
+        const mv = g.turn ? foeMove(st, g, foe) : foeMove(st, { ...g, dice: [g.dice[1], g.dice[0]], left: [g.left[1], g.left[0]], turn: 1 }, { ...foe, nerve: 0.25 });
+        if (mv) reroll(st, g, mv); else fold(st, g);
+      }
+      st.stones = null;
     } else if (node.type === 'forge') {
       // кузница: диковинка для боя, остальное золото - в Силу самой слабой руны Атаки
       st.enterForge();

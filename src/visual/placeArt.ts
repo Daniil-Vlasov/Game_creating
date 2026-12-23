@@ -410,6 +410,25 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
     r.rect(56, 44, 8, 3, 0x7a3a4a); r.rect(58, 44, 1, 3, 0xd8c890); r.rect(62, 44, 1, 3, 0xd8c890);
     return { r, fx: [{ k: 'glow', x: 38, y: 42, r: 2, c: 0xff9a40 }, { k: 'sparks', x: 38, y: 36, c: 0xffb040 }, { k: 'smoke', x: 38, y: 26 }] };
   },
+  /** Каменные кости: плита, две кости и кубок, над ними гномья арка и жаровня. */
+  stones: () => {
+    const r = new Raster(PLACE_W, PLACE_H), ROCK = P(0x6a7080);
+    ground(r, 1, 70, STONE);
+    // арка
+    for (const x of [6, 58]) { r.rect(x, 12, 8, 39, ROCK[2]); r.rect(x, 12, 2, 39, ROCK[4]); r.rect(x + 6, 12, 2, 39, ROCK[0]); for (const y of [18, 32, 45]) r.rect(x, y, 8, 2, GOLD[1]); }
+    r.poly([[3, 14], [36, 2], [69, 14], [69, 8], [36, -3], [3, 8]], ROCK, { round: 0.3 }); r.rect(3, 12, 66, 2, ROCK[1]); r.rect(3, 11, 66, 1, ROCK[4]);
+    r.ellipse(36, 9, 3, 3, 0x2a4a60); r.ellipse(36, 9, 1.6, 1.6, 0x9fd8ff);
+    // плита
+    r.rect(17, 37, 38, 4, STONE[3]); r.rect(17, 37, 38, 1, STONE[4]); r.rect(17, 40, 38, 1, STONE[0]); r.rect(22, 41, 7, 10, STONE[1]); r.rect(43, 41, 7, 10, STONE[1]); r.rect(22, 41, 2, 10, STONE[3]); r.rect(43, 41, 2, 10, STONE[3]);
+    // кости
+    for (const [x, y, v] of [[23, 27, 5], [35, 29, 2]] as const) {
+      const s = v === 5 ? 10 : 8; r.rect(x, y, s, s, 0x181420); r.rect(x + 1, y + 1, s - 2, s - 2, 0xc8ccd8); r.rect(x + 1, y + 1, s - 2, 2, 0xf0f4fa);
+      for (const [a, b] of v === 5 ? [[2, 3], [6, 3], [4, 5], [2, 7], [6, 7]] : [[2, 3], [4, 5]]) r.rect(x + a, y + b, v === 5 ? 2 : 1, v === 5 ? 1 : 1, 0x201828);
+    }
+    r.poly([[46, 28], [54, 28], [52, 37], [48, 37]], P(0xb87440), { round: 0.8 }); r.rect(46, 28, 8, 1, 0xffd890);
+    for (const [x, y] of [[20, 36], [18, 35], [33, 36]] as const) { r.rect(x, y, 3, 1, GOLD[3]); }
+    return { r, fx: [{ k: 'glow', x: 36, y: 9, r: 1, c: 0x9fd8ff }, { k: 'glow', x: 36, y: 34, r: 1.8, c: 0xffb050 }] };
+  },
   /** Кузница гномов: каменный портал в скале, внутри горн, снаружи наковальня. */
   forge: () => {
     const r = new Raster(PLACE_W, PLACE_H), ROCK = P(0x6c6e7a);

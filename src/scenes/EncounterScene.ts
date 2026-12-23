@@ -258,7 +258,6 @@ export class EncounterScene extends Phaser.Scene {
       landed = true;
       Sound.dice();
       this.fx?.smoke(rx, ry + 24, ui.style === 'light' ? [0xb89870, 0xd8c098] : [0x6a5a78, 0x3a3048], 8);
-      this.cameras.main.shake(90, 0.004);
     };
     die.setPosition(sx, sy);
     const counter = this.tweens.addCounter({
@@ -410,7 +409,6 @@ export class EncounterScene extends Phaser.Scene {
       }
     } else if (kind === 'hp' && n < 0) {
       screenFlash(this, 0xc01818, 0.28);
-      this.cameras.main.shake(160, 0.006);
       this.refreshBar();
     } else this.refreshBar();
   }

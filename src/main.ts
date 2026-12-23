@@ -5,6 +5,7 @@ import { TitleScene } from './scenes/TitleScene';
 import { PrepareScene } from './scenes/PrepareScene';
 import { GatesScene } from './scenes/GatesScene';
 import { ForgeScene } from './scenes/ForgeScene';
+import { StonesScene } from './scenes/StonesScene';
 import { BetaScene } from './scenes/BetaScene';
 import { WalkScene } from './scenes/WalkScene';
 import { BattleScene } from './scenes/BattleScene';
@@ -60,7 +61,7 @@ void loadFonts().then(() => {
     roundPixels: true,
     scale: { mode: Phaser.Scale.NONE },
     input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
-    scene: [BootScene, SplashScene, TitleScene, PrepareScene, WalkScene, GatesScene, ForgeScene, BetaScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene],
+    scene: [BootScene, SplashScene, TitleScene, PrepareScene, WalkScene, GatesScene, ForgeScene, StonesScene, BetaScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene],
   });
   g.events.once(Phaser.Core.Events.READY, () => installViewport(g));
   // время забега - по часам: шаг движка сглажен и на медленном устройстве отстает

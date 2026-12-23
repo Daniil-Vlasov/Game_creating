@@ -20,6 +20,7 @@ export function placeGains(n: RouteNode, st: GameState): PlaceGains {
     return { good: e.elite ? ['gold', 'spell'] : ['gold'], risk: true, gold: e.reward, elite: e.elite };
   }
   if (n.type === 'gates') return { good: ['heal'], risk: false };
+  if (n.type === 'stones') return { good: ['gold', 'curio'], risk: false };
   if (n.type === 'forge') return { good: ['rune', 'curio'], risk: false };
   if (n.type === 'campfire') return { good: ['heal', 'rune'], risk: false };
   const ev = eventById(n.id), good = new Set<Gain>();

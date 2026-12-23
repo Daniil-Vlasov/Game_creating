@@ -298,7 +298,7 @@ export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
 
 // ---------------------------------------------------------------- незаконченный забег
 
-export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker' | 'Prepare' | 'Gates' | 'Forge';
+export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker' | 'Prepare' | 'Gates' | 'Forge' | 'Stones';
 
 interface RunSave {
   v: number;
