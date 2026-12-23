@@ -766,7 +766,6 @@ export class PokerScene extends Phaser.Scene {
     const B = HOLDEM.brawl;
     const pt = this.seats[seat].portrait;
     Sound.holdemAllIn();
-    this.cameras.main.shake(260, 0.012);
     this.seats.forEach((s) => { s.cards.forEach((c) => c.setVisible(false)); s.bubble.setText(''); s.hand.setText(''); });
     this.board.forEach((c) => c.setVisible(false));
     pt?.setAlpha(1).tell(true);
@@ -799,7 +798,7 @@ export class PokerScene extends Phaser.Scene {
         this.wait(800, () => {
           die.destroy();
           if (n >= HOLDEM.brawl.win) Sound.pokerWin();
-          else { Sound.hurt(); this.cameras.main.shake(220, 0.012); }
+          else { Sound.hurt(); }
           show();
         });
       },
