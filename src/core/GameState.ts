@@ -1,5 +1,5 @@
 import type { BattleSnap } from './battle';
-import { ECONOMY, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, enemyById, packById, traitById } from './data';
+import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, packById, traitById } from './data';
 import { createDeck } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
@@ -69,6 +69,11 @@ export class GameState {
   rescued = false;
   /** Снимок боя, который продолжает BattleScene (после «Продолжить»). */
   resume: BattleSnap | null = null;
+  /** Дары круга перед дорогой: что уже взято и сколько просмотров набрано на артефакт. */
+  gifts = { pack: false, artifact: false, views: 0 };
+  /** Неожиданные события (core/surprise.ts): какие уже были и слой, где последнее случилось. */
+  surprised: string[] = [];
+  surpriseNode = -1;
 
   reset(): void {
     Object.assign(this, new GameState());
@@ -421,6 +426,13 @@ export class GameState {
         this.gold += o.upgradeRandom;
         log.push(fmt(STR.runesCappedGold, { v: o.upgradeRandom }));
       }
+    }
+    if (o.swap !== undefined) {
+      const c = this.deck[Math.floor(rnd() * this.deck.length)];
+      const other = ELEMENT_ORDER.filter((e) => e !== c.element), was = `${elementById(c.element).name} ${c.power}`;
+      c.element = other[Math.floor(rnd() * other.length)];
+      c.power = Math.max(1, Math.min(RULES.maxRunePower, c.power + o.swap));
+      log.push(fmt(STR.surprise.swapped, { a: was, b: `${elementById(c.element).name} ${c.power}` }));
     }
     for (let i = 0; i < (o.mastery ?? 0); i++) {
       const t = randomMasteryTrack(this, rnd);

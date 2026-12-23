@@ -315,6 +315,10 @@ export interface EventOutcome {
   upgradeRandom?: number;
   /** +N уровня случайному packable-треку мастерства (ниже maxLevel). */
   mastery?: number;
+  /** Случайная руна подменена: другая стихия, Сила на столько больше (v0.12). */
+  swap?: number;
+  /** Схваченный артефакт пропал (неожиданные события, core/surprise.ts). */
+  lose?: boolean;
 }
 
 /**
@@ -328,6 +332,8 @@ export interface FogOutcome {
   upgradeRandom?: [number, number];
   spell?: Rarity;
   mastery?: number;
+  swap?: [number, number];
+  lose?: boolean;
   outcome: string;
 }
 

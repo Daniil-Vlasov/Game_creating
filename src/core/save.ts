@@ -90,12 +90,15 @@ export interface Profile {
   runHistory: RunRecord[];
   /** Досье: открытые записи по порядку и сколько из них игрок уже видел. */
   dossier: { open: string[]; seen: number };
+  /** Артефакты, которые герой уже держал в руках: круг перед дорогой может их отдать. */
+  arts: string[];
 }
 
 const newProfile = (): Profile => ({
   v: FORMAT, lantern: { points: 0, charged: false }, seen: [],
   stats: { ...newTally(), runs: 0, wins: 0, quits: 0, far: 0, deaths: {}, artifactRuns: {}, artifactWins: {}, places: {}, timed: 0, fastWin: 0 }, runHistory: [],
   dossier: { open: [], seen: 0 },
+  arts: [...PROGRESS.startArts],
 });
 
 /** Дополнить старое сохранение полями, которых в нём ещё не было. */
@@ -109,7 +112,11 @@ function fill<T extends object>(base: T, saved: Partial<T> | undefined): T {
 }
 
 function loadProfile(): Profile {
-  return fill(newProfile(), read<Profile>(PROFILE_KEY) ?? undefined);
+  const saved = read<Profile>(PROFILE_KEY);
+  const p = fill(newProfile(), saved ?? undefined);
+  // сохранение до v0.12: все встреченные и взятые раньше артефакты считаются открытыми (решение владельца)
+  if (saved && !saved.arts) p.arts = [...new Set([...p.arts, ...p.seen.filter((id) => SPELLS.some((s) => s.id === id)), ...Object.keys(p.stats.artifactRuns)])];
+  return p;
 }
 
 export let profile: Profile = loadProfile();
@@ -191,7 +198,7 @@ export const dossierNews = (): boolean => profile.dossier.open.length > profile.
 
 /** Время забега идёт, пока открыт его экран (не главный). Длинный кадр - свёрнутая игра, её не считаем. */
 export function tickRun(ms: number): void {
-  if (screen && ms < 2000) game.tally.ms += ms;
+  if (screen && screen !== 'Prepare' && ms < 2000) game.tally.ms += ms;
 }
 
 // ---------------------------------------------------------------- фонарь возрождения
@@ -259,7 +266,7 @@ export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
 
 // ---------------------------------------------------------------- незаконченный забег
 
-export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker';
+export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker' | 'Prepare';
 
 interface RunSave {
   v: number;
@@ -277,9 +284,18 @@ let screen: RunScreen | null = null;
 
 type SavedCard = { kind: 'spell'; id: string } | Exclude<PackCard, { kind: 'spell' }>;
 
+/** Артефакты в руках героя открыты для круга перед дорогой. */
+function noteArts(): void {
+  const fresh = game.spells.map((s) => s.id).filter((id) => !profile.arts.includes(id));
+  if (!fresh.length) return;
+  profile.arts.push(...fresh);
+  saveProfile();
+}
+
 /** Записать забег. */
 export function saveRun(where: RunScreen, battle?: Battle): void {
   screen = where;
+  noteArts();
   const { spells, packs, offer, runTrackPlays, resume: _r, ...rest } = { ...game } as GameState;
   const state = {
     ...rest, spells: spells.map((s) => s.id), packs: packs.map((p) => p?.id ?? null), runTrackPlays: [...runTrackPlays],

@@ -1,5 +1,17 @@
 {
   "_doc": "v0.10.4: то, что живёт между забегами. Фонарь возрождения (владелец, docs/feedback/answers/2026-12-22-фонарь-и-глоссарий.md): need — очков до заряда, mob/boss — очков за победу, hp — HP после спасения, muteBelow — «Последний вздох» молчит после спасения, пока HP ниже этой доли. history — сколько последних забегов хранит дневник.",
   "lantern": { "need": 10, "mob": 1, "boss": 3, "hp": 1, "muteBelow": 0.25 },
-  "history": 20
+  "history": 20,
+  "gifts": {
+    "_doc": "v0.12: дары круга перед дорогой (владелец, анкета 0.12): пак за одну рекламу, артефакт на выбор из открытых (до редких включительно) за две; можно взять оба. adSeconds - сколько идет заглушка рекламы.",
+    "adSeconds": 3,
+    "pack": { "ads": 1, "id": "spell" },
+    "artifact": { "ads": 2, "rarities": ["common", "uncommon", "rare"] }
+  },
+  "_startArts": "v0.12: артефакты, открытые с самого начала (треть, простые и понятные). Остальные открываются, когда игрок возьмет их в забеге.",
+  "startArts": [
+    "flintSpark", "rainBarrel", "galeHorn", "lightningRod", "thornHedge", "nightLantern", "chimeBell", "dewLeaf", "pilgrimJug", "pilgrimPurse", "whetstone", "roadShield", "warmStew",
+    "twinDaggers", "oldTrail", "firstStrike", "slowStep", "oakShield", "bloodSnow",
+    "runeHammer", "wolfFang", "lastBreath", "thunderStaff"
+  ]
 }

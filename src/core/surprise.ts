@@ -1,0 +1,77 @@
+import json from '../data/surprises.json';
+import { ROUTE_LAYERS, eventById } from './data';
+import { rollOption } from './dice';
+import { fmt } from './format';
+import type { GameState } from './GameState';
+import { mulberry32 } from './holdem';
+import type { EventOption, SpellDef } from './types';
+
+/** Неожиданные события (v0.12): врываются сами на тропе или после таверны. Без Phaser. */
+export interface SurpriseDef {
+  id: string;
+  title: string;
+  text: string;
+  after?: 'tavern';
+  need?: 'spell' | 'gold';
+  min?: number;
+  /** Прилетает сверху, а не выбегает. */
+  fly?: boolean;
+  options: EventOption[];
+}
+export const SURPRISES = json.events as unknown as SurpriseDef[];
+const PLAN = json.plan;
+
+const rndOf = (st: GameState, salt: number): (() => number) => mulberry32((st.runSeed ^ Math.imul(salt, 0x9e3779b1)) >>> 0);
+
+/** Шаги, на которых в этом забеге что-то случится (зависят только от сида). */
+export function surpriseNodes(st: GameState): number[] {
+  const rnd = rndOf(st, 77), total = PLAN.count.reduce((a, b) => a + b, 0);
+  let r = rnd() * total, n = 0;
+  while (n < PLAN.count.length - 1 && (r -= PLAN.count[n]) >= 0) n++;
+  const out: number[] = [];
+  for (let guard = 0; out.length < n && guard < 60; guard++) {
+    const at = PLAN.from + Math.floor(rnd() * (PLAN.to - PLAN.from + 1));
+    if (out.every((x) => Math.abs(x - at) >= PLAN.gap)) out.push(at);
+  }
+  return out.sort((a, b) => a - b);
+}
+
+/** Герой только что вышел из таверны. */
+export function afterTavern(st: GameState): boolean {
+  const prev = ROUTE_LAYERS[st.node - 1]?.[Math.max(0, st.prevChoice)];
+  return prev?.type === 'event' && eventById(prev.id).kind === 'tavern';
+}
+
+/** Что ворвётся на этом отрезке пути (null - ничего или уже было). grab - индекс схваченного артефакта. */
+export function surpriseNow(st: GameState): { def: SurpriseDef; grab: number } | null {
+  if (st.surpriseNode === st.node || !surpriseNodes(st).includes(st.node)) return null;
+  const tavern = afterTavern(st);
+  const fits = (d: SurpriseDef): boolean =>
+    !st.surprised.includes(d.id) && (!d.after || tavern) && (d.need !== 'spell' || st.spells.length > 0) && (d.need !== 'gold' || st.gold >= (d.min ?? 1));
+  let pool = SURPRISES.filter(fits);
+  // после таверны чаще случается то, что бывает только после таверны
+  const own = pool.filter((d) => d.after);
+  const rnd = rndOf(st, 1000 + st.node);
+  if (own.length && rnd() < 0.6) pool = own;
+  if (!pool.length) return null;
+  const def = pool[Math.floor(rnd() * pool.length)];
+  return { def, grab: def.need === 'spell' ? Math.floor(rnd() * st.spells.length) : -1 };
+}
+
+export interface SurpriseResult { text: string; log: string[]; lost?: SpellDef; gained?: SpellDef }
+
+/** Выбор сделан: плата, исход, запись «уже было». Исход зависит от сида, перезапуск игры его не меняет. */
+export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: number }, index: number, rnd: () => number = rndOf(st, 5000 + st.node * 10 + index)): SurpriseResult {
+  const opt = s.def.options[index], item = st.spells[s.grab];
+  if (opt.cost) st.gold -= opt.cost;
+  const r = rollOption(opt, rnd);
+  const hp = st.hp, gold = st.gold, had = new Set(st.spells);
+  const lost = r.result.lose && item ? item : undefined;
+  if (lost) st.spells.splice(s.grab, 1);
+  const log = st.applyOutcome(r.result, rnd);
+  st.surprised.push(s.def.id);
+  st.surpriseNode = st.node;
+  st.tally.events++;
+  const text = fmt(r.template, { item: item?.name ?? '', hp: Math.abs(st.hp - hp), gold: Math.abs(r.result.gold ? st.gold - gold : 0), rune: Math.abs(r.result.upgradeRandom ?? 0) });
+  return { text, log, lost, gained: st.spells.find((x) => !had.has(x)) };
+}

@@ -1,3 +1,5 @@
+import { giftChoices, giveArtifact, givePack } from '../src/core/gifts';
+import { SURPRISES, resolveSurprise, surpriseNodes, surpriseNow } from '../src/core/surprise';
 import * as H from '../src/core/holdem';
 /**
  * Постоянные тесты ядра (v0.10.0): npm run core-test. Без Phaser.
@@ -580,6 +582,49 @@ for (let i = 0; i < 6000; i++) {
   game.reset(); for (let i = 0; i < 15; i++) save.endRun('quit');
   save.reloadProfile();
   ok(save.profile.dossier.open.includes('dawn') && new Set(save.profile.dossier.open).size === save.profile.dossier.open.length && save.profile.stats.timed === 1, 'досье: 15 забегов, без повторов, забеги без времени не в среднем');
+  // Дары круга (v0.12): пак один раз, артефакт - только открытый и не выше редкого
+  save.resetProgress(); game.reset();
+  eq(save.profile.arts.length, 23, 'с начала открыта треть артефактов');
+  eq(giftChoices(save.profile.arts).length, 23, 'все стартовые круг может отдать');
+  ok(!!givePack(game) && game.offer!.cards.length === 3 && givePack(game) === null, 'пак - один раз за забег');
+  save.saveRun('Prepare'); const packIds = JSON.stringify(game.offer!.cards);
+  eq(save.loadRun(), 'Prepare', 'круг в сохранении');
+  eq(JSON.stringify(game.offer!.cards), packIds, 'тот же пак после перезапуска');
+  const t0 = game.tally.ms; save.tickRun(500); eq(game.tally.ms, t0, 'у круга время забега не идет');
+  game.offer = null; game.spells = [];
+  ok(!giveArtifact(game, 'timeLoop', [...save.profile.arts, 'timeLoop']) && !giveArtifact(game, 'mentor', save.profile.arts), 'легендарный и закрытый - нельзя');
+  ok(giveArtifact(game, 'wolfFang', save.profile.arts) && !giveArtifact(game, 'whetstone', save.profile.arts) && game.spells.length === 1, 'артефакт - один');
+  game.spells.push(SPELLS.find((x) => x.id === 'mentor')!); save.saveRun('Walk');
+  ok(save.profile.arts.includes('mentor') && save.profile.arts.length === 24, 'взятый в забеге артефакт открыт');
+  // Неожиданные события (v0.12)
+  eq(SURPRISES.length, 8, 'восемь неожиданных событий');
+  const met = new Map<string, number>(); let most = 0, sum = 0;
+  for (let seed = 1; seed <= 1500; seed++) {
+    game.reset(); game.runSeed = seed * 7919; game.gold = 12;
+    const plan = surpriseNodes(game); let n = 0;
+    ok(plan.every((v, i) => v >= 2 && v <= 13 && (i === 0 || v - plan[i - 1] >= 4)), 'шаги событий');
+    for (; !game.isLastNode; game.advance()) {
+      game.choose(game.options[0]);
+      if (game.node === 2) game.spells = [SPELLS[0]];
+      game.choice = -1;
+      const now = surpriseNow(game); if (!now) { game.choose(game.options[0]); continue; }
+      ok(JSON.stringify(surpriseNow(game)) === JSON.stringify(now), 'событие от сида');
+      const hp = game.hp, deck = game.deck.length, k = seed % now.def.options.length;
+      if ((now.def.options[k].cost ?? 0) <= game.gold) {
+        const r = resolveSurprise(game, now, k);
+        ok(!/[{}]/.test(r.text) && game.hp >= 1 && game.gold >= 0 && game.deck.length === deck && game.hp <= Math.max(hp, 100), 'исход: ' + r.text);
+        ok(surpriseNow(game) === null, 'второй раз на том же шаге не случается');
+        if (r.lost) ok(!game.spells.includes(r.lost), 'артефакт пропал');
+      } else game.surpriseNode = game.node;
+      n++; met.set(now.def.id, (met.get(now.def.id) ?? 0) + 1);
+      game.choose(game.options[0]);
+    }
+    most = Math.max(most, n); sum += n;
+  }
+  ok(most <= 2 && sum / 1500 > 0.9, `событий за забег: в среднем ${sum / 1500}, не больше ${most}`);
+  ok(met.size === 8 && Math.min(...met.values()) > 60, 'встречаются все восемь: ' + JSON.stringify([...met]));
+  game.reset(); game.hp = 3; ok(resolveSurprise(game, { def: SURPRISES.find((d) => d.id === 'goose')!, grab: -1 }, 1, () => 0).log.length > 0 && game.hp === 1, 'гусь не убивает');
+  console.log('события:', JSON.stringify([...met]), 'в среднем', (sum / 1500).toFixed(2));
   save.resetProgress(); game.reset();
 }
 

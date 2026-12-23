@@ -22,6 +22,8 @@
  *   --big true          крупные Атаки: доля HP врага за удар, множители и из чего сложился каждый (с --brief)
  *   --elite yes|no|smart  брать элиту всегда, никогда или при HP от 70 (по умолчанию smart)
  *   --lantern true      Фонарь возрождения: заряд копится через забеги подряд, как у игрока (сид общий, порядок важен)
+ *   --gifts pack|art|both  дары круга перед дорогой: пак, артефакт на выбор (--arts all - открыты все, иначе стартовая треть)
+ *   --surprises false  без неожиданных событий
  *   --brief             короткий вывод (одна строка на политику)
  */
 import cardsJson from '../src/data/cards.json';
@@ -43,6 +45,8 @@ import { optionExpectations, rollOption } from '../src/core/dice';
 import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, brawlResult, rollBrawl, visitTrophies, endHand, startHand, act as holdemAct, legal as holdemLegal } from '../src/core/holdem';
 import { ENEMIES, PROGRESS, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
 import { openPackCards } from '../src/core/economy';
+import { giftChoices, givePack, giveArtifact } from '../src/core/gifts';
+import { resolveSurprise, surpriseNow } from '../src/core/surprise';
 import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
@@ -232,6 +236,7 @@ const newStats = (name: string): Stats => ({
   runsWithRepeat: 0, winsWithRepeat: 0, goldAtEnd: [], spellsAtEnd: [], reforgesUsed: 0, skips: 0, battleDeaths: 0, eventDeaths: 0, hpAtLich: [],
   goldWin: [], goldParts: new Map(), goldWinsCounted: 0, buys: new Map(), packRerolls: 0, masteryUp: 0, practiceUp: 0, pokerVisits: 0, pokerNet: 0, pokerByLayer: new Map(), dmgSrc: new Map(), elemRuns: 0, elemWins: 0, fogRolls: 0, fogMiss: 0, previewChecks: 0, previewMismatch: 0, trophies: new Map(), spellPacksSeen: 0, winPacks: [], elemPackCards: 0,
 });
+const SUR = new Map<string, number>();
 let FORCE_SPELL: SpellDef | null = null;
 let FORCE_SPELLS: SpellDef[] = [];
 /** Стартовые джокеры закреплены: бот не меняет их на покупки (замер сборок). */
@@ -397,6 +402,8 @@ function outcomeValue(st: GameState, o: EventOutcome, allowSpells: boolean): num
     // предохранитель Тумана: исход события не опускает HP ниже 1 (GameState.applyOutcome)
     v += o.hp > 0 ? Math.min(o.hp, st.maxHp - st.hp) * hpW : Math.max(o.hp, 1 - st.hp) * hpW;
   }
+  if (o.lose) v -= 8;
+  v += (o.swap ?? 0) * 1.2;
   v += (o.upgradeRandom ?? 0) * 1.2 + (o.mastery ?? 0) * 5;
   if (o.spell) v += allowSpells && st.spells.length < RULES.maxSpellSlots ? SPELL_VALUE[o.spell] ?? 5 : 2;
   return v;
@@ -738,6 +745,14 @@ function runOnce(p: Policy, S: Stats): void {
   const st = new GameState();
   if (FORCE_SPELL) st.spells.push(FORCE_SPELL);
   st.spells.push(...FORCE_SPELLS);
+  if (opt.gifts === 'pack' || opt.gifts === 'both') { const o = givePack(st); if (o) { if (p.name.startsWith('smart')) smartPick(st, o, S); else takeCard(st, o, 0, S); } st.offer = null; }
+  if (opt.gifts === 'art' || opt.gifts === 'both') {
+    const open = opt.arts === 'all' ? SPELLS.map((s) => s.id) : PROGRESS.startArts;
+    const can = giftChoices(open).filter((s) => !st.spells.includes(s));
+    const top = Math.max(...can.map((s) => prio(s, st))), best = can.filter((s) => prio(s, st) === top);
+    const pick = opt.art ? can.find((s) => s.id === opt.art) : p.name.startsWith('smart') ? best[rint(best.length)] : can[rint(can.length)];
+    if (pick) giveArtifact(st, pick.id, open);
+  }
   const everSpells = new Set<string>();
   let fights = 0;
   let repeated = false;
@@ -747,6 +762,14 @@ function runOnce(p: Policy, S: Stats): void {
   const noteSpells = () => st.spells.forEach((s) => { everSpells.add(s.id); if ((s as SpellDef & { element?: string }).element) hadElem = true; });
 
   for (let layer = 0; layer < st.routeLength; layer++) {
+    const sur = opt.surprises === 'false' ? null : surpriseNow(st);
+    if (sur) {
+      const ok = sur.def.options.map((o, i) => i).filter((i) => !sur.def.options[i].cost || st.gold >= sur.def.options[i].cost!);
+      const ev = (i: number): number => optionEV(st, sur.def.options[i], true);
+      const pick = p.name.startsWith('smart') ? ok.reduce((a, i) => (ev(i) > ev(a) ? i : a), ok[0]) : ok[rint(ok.length)];
+      resolveSurprise(st, sur, pick, Math.random);
+      inc(SUR, `${sur.def.id}:${pick}`);
+    }
     if (st.needsChoice) {
       const opts = st.options;
       st.choose(p.fork(st, opts));

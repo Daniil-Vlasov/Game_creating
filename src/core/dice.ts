@@ -37,6 +37,8 @@ export function rollFog(o: FogOutcome, rnd: Rnd): EventOutcome {
   if (o.upgradeRandom) r.upgradeRandom = rollRange(o.upgradeRandom, rnd);
   if (o.spell) r.spell = o.spell;
   if (o.mastery) r.mastery = o.mastery;
+  if (o.swap) r.swap = rollRange(o.swap, rnd);
+  if (o.lose) r.lose = true;
   return r;
 }
 
@@ -92,6 +94,6 @@ export function optionExpectations(opt: EventOption): { p: number; result: Event
   const mid = (r?: [number, number]): number | undefined => (r ? (r[0] + r[1]) / 2 : undefined);
   return opt.outcomes.map((o) => ({
     p: Math.max(0, o.weight) / total,
-    result: { hp: mid(o.hp), gold: mid(o.gold), upgradeRandom: mid(o.upgradeRandom), spell: o.spell, mastery: o.mastery },
+    result: { hp: mid(o.hp), gold: mid(o.gold), upgradeRandom: mid(o.upgradeRandom), spell: o.spell, mastery: o.mastery, swap: mid(o.swap), lose: o.lose },
   }));
 }
