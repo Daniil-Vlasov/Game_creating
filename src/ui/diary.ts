@@ -163,8 +163,8 @@ export function openDiary(scene: Phaser.Scene): void {
       else add(scene.add.image(x + 20, y + 24, r.end === 'win' ? 'icon-crown' : 'poi-sign').setScale(r.end === 'win' ? 3 : 1.5));
       add(txt(scene, x + 46, y, r.end === 'win' ? D.endWin : r.end === 'quit' ? D.endQuit : enemyName(r.killer), FS.body, r.end === 'win' ? INK.green : INK.main, [0, 0]));
       add(txt(scene, x + PAGE.w, y, date(r.at), FS.body, INK.dim, [1, 0]));
-      add(txt(scene, x + 46, y + 22, fmt(D.farVal, { n: r.node, t: game.routeLength }), FS.body, INK.red, [0, 0]));
-      if (r.ms) add(txt(scene, x + PAGE.w - 62, y, clock(r.ms), FS.body, INK.dim, [1, 0]));
+      add(txt(scene, x + 46, y + 17, fmt(D.farVal, { n: r.node, t: game.routeLength }), FS.body, INK.red, [0, 0]));
+      if (r.ms) add(txt(scene, x + 46, y + 32, clock(r.ms), FS.body, INK.dim, [0, 0]));
       if (r.lantern) add(scene.add.image(x + 104, y + 29, 'icon-lantern').setScale(1.5));
       r.artifacts.forEach((id, k) => { const s = SPELLS.find((v) => v.id === id); if (s) add(spellView(scene, x + PAGE.w - 13 - (r.artifacts.length - 1 - k) * 28, y + 32, s).setScale(0.65)); });
     });
