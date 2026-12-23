@@ -6,6 +6,7 @@ import { game } from '../core/GameState';
 import { touchRun } from '../core/save';
 import { uiPalette } from '../visual/palette';
 import { SLOT } from '../visual/textures';
+import { exampleText, ruleText, splitRule, termLines } from './spellText';
 import { spellView, type SpellView } from './views';
 import { fullRect } from './viewport';
 import { FS, H, W, button, panel, rarityChip, txt } from './widgets';
@@ -27,13 +28,6 @@ export function fixToScreen(o: Phaser.GameObjects.GameObject): void {
 const DEPTH = 950;
 const WIN_W = 392;
 const WIN_H = 276;
-
-/** Описание заклинания делится на эффект и проклятие (в JSON они в одной строке через «Проклятие:»). */
-function splitDesc(desc: string): { effect: string; curse: string } {
-  const i = desc.indexOf('Проклятие:');
-  if (i < 0) return { effect: desc, curse: '' };
-  return { effect: desc.slice(0, i).trim().replace(/\.$/, ''), curse: desc.slice(i + 'Проклятие:'.length).trim() };
-}
 
 /** Модальный фон на весь экран (fullRect, Р-9): затемнение, закрытие касанием вне окна (pointerdown → pointerup на фоне). */
 function modalBlocker(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, alpha: number, onTap: () => void): void {
@@ -97,15 +91,20 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
 
   // Описание: эффект, затем проклятие
   box.add(scene.add.rectangle(cx, top + 76, WIN_W - 28, 1, light ? 0x8a5a2b : 0x7a4a9a, 0.6));
-  const { effect, curse } = splitDesc(spell.full);
-  const body = txt(scene, left, top + 86, effect, FS.body, ui.text, [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
-  box.add(body);
-  let y = body.y + body.height + 8;
+  const { effect, curse } = splitRule(spell.full);
+  const rule = ruleText(scene, left, top + 86, effect, { w: WIN_W - 32, ink: ui.text, accent: light ? '#8a3c08' : '#ffc860' });
+  box.add(rule.items);
+  let y = rule.bottom + 8;
   if (curse) {
     box.add(scene.add.image(left + 4, y + 4, 'icon-skull'));
     const ct = txt(scene, left + 14, y, `${STR.itemCurse} ${curse}`, FS.body, curseInk, [0, 0]).setWordWrapWidth(WIN_W - 46).setAlign('left');
     box.add(ct);
     y = ct.y + ct.height + 8;
+  }
+  for (const [line, ink] of [[exampleText(spell), ui.text], ...termLines(spell).map((l) => [l, ui.textDim])] as [string, string][]) {
+    const t = txt(scene, left, y, line, FS.body, ink, [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
+    box.add(t);
+    y = t.y + t.height + 4;
   }
   if (spell.slotHint) {
     const ht = txt(scene, left, y, `${STR.v2.itemSlotHint} ${spell.slotHint}`, FS.body, ui.textDim, [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');

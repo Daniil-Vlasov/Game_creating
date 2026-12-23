@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { exampleText, termLines } from './spellText';
 import { Sound } from '../audio/SoundEngine';
 import { PROGRESS, RARITIES, REACTIONS, SPELLS, STATUSES, STR, TRAITS, elementById } from '../core/data';
 import { reactionDesc } from '../core/economy';
@@ -157,6 +158,7 @@ export function openGlossary(scene: Phaser.Scene): void {
     if (seen) { const chip = add(rarityChip(scene, 0, y + 34, s.rarity)); chip.x = PAGE.rx + 54 + chip.width / 2; }
     y += 58;
     y = para(add, PAGE.rx, y, seen ? s.full : G.unknownDesc, seen ? INK.main : INK.dim) + 8;
+    if (seen) for (const l of [exampleText(s), ...termLines(s)]) y = para(add, PAGE.rx, y, l, l.startsWith(STR.spellText.example) ? INK.gold : INK.dim) + 5;
     if (seen && s.slotHint) para(add, PAGE.rx, y, `${STR.v2.itemSlotHint} ${s.slotHint}`, INK.dim);
   };
 

@@ -80,7 +80,7 @@ export function openSurprise(scene: Phaser.Scene, now: Now, onChange: () => void
       body.add(v);
       const c = RARITIES[r.gained.rarity].color;
       body.add(txt(scene, X + 52, y + 14, r.gained.name, FS.body, c, [0, 0.5]).setStroke('#120a0e', 3));
-      body.add(txt(scene, X + 52, y + 24, r.gained.desc, FS.body, GLOW.main, [0, 0]).setWordWrapWidth(TW - 52).setAlign('left'));
+      body.add(txt(scene, X + 52, y + 24, r.gained.full, FS.body, GLOW.main, [0, 0]).setWordWrapWidth(TW - 52).setAlign('left'));
       v.setScale(0);
       scene.tweens.add({ targets: v, scale: 1, duration: 260, ease: 'Back.easeOut' });
     }

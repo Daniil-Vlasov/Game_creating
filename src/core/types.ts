@@ -217,10 +217,10 @@ export interface SpellDef {
   rarity: Rarity;
   price: number;
   icon: string;
-  /** Коротко — на карте. */
-  desc: string;
-  /** Точно, с цифрами — по касанию. */
+  /** Правило: на карте пака и в окне, до 2 строк; проклятие - после «Проклятие:». */
   full: string;
+  /** Живой пример с числами - по касанию. */
+  example: string;
   slotHint?: string;
   effect: SpellRule[];
   penalty?: SpellRule[];

@@ -1,5 +1,5 @@
 /* v0.12.1: круг с рамками, рука с фонарем, печать победы, глаз пака со сделками.
- * NODE_PATH=$(npm root -g) node scripts/playtest/v0121.cjs --only=915x412|1280x800 --part=circle,poker,seal,eye [--port=5231] [--dpr=1] [--insets=44,0,44,0] */
+ * NODE_PATH=$(npm root -g) node scripts/playtest/v0121.cjs --only=915x412|1280x800 --part=circle,poker,seal,eye,texts [--port=5231] [--dpr=1] [--insets=44,0,44,0] */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const opt = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
@@ -61,6 +61,27 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     await tap(await at('Shop', '[s.spellRow.slotX(1), 303]'), 500); await shot('glaz-5-okno'); await press('Продать'); ok(await S('Shop', 'g.spells.length === 4'), 'артефакт продан'); await sleep(300); await shot('glaz-6-prodano');
     await press('К награде', 600); ok(await S('Shop', "s.data.get('peek') === false"), 'награда вернулась'); await shot('glaz-7-snova');
     await tap(await at('Shop', '[170, 338]'), 900); ok(await S('Shop', 'g.spells.length === 5 && !g.offer'), 'артефакт взят'); await shot('glaz-8-vzyat');
+  }
+  if (has('texts')) {
+    // все 70 описаний: правило до 2 строк на карте пака, окна не переполнены; кадры самых длинных
+    await start('Shop', SHOP); await sleep(500);
+    const long = await page.evaluate(async () => {
+      const { SPELLS } = await import('/src/core/data.ts'), M = await import('/src/ui/spellText.ts'), s = window.__game.scene.getScene('Shop'), { txt } = await import('/src/ui/widgets.ts');
+      return SPELLS.map((q) => { const { effect, curse } = M.splitRule(q.full), r = M.ruleText(s, 0, 0, effect, { w: 178, ink: '#fff', accent: '#fff', center: true }); r.items.forEach((o) => o.destroy());
+        const m = (t, w) => { const o = txt(s, 0, 0, t, 8, '#fff').setWordWrapWidth(w); const h = [o.width, o.height, o.getWrappedText(t).length]; o.destroy(); return h; };
+        const c = curse ? m('Проклятие: ' + curse, 178) : [0, 0, 0], e = m(M.exampleText(q), 2000), e2 = m(M.exampleText(q), 192), g = M.ruleText(s, 0, 0, effect, { w: 192, ink: '#fff', accent: '#fff' }); g.items.forEach((o) => o.destroy());
+        const c2 = curse ? m('Проклятие: ' + curse, 192)[1] + 4 : 0, t = M.termLines(q, 1)[0], t2 = t ? m(t, 192)[1] + 5 : 0;
+        return { id: q.id, lines: r.lines, card: 129 + r.bottom + (curse ? c[1] + 4 : 0), ex: e[0], gift: 132 + g.bottom + 5 + c2 + e2[1] - 1, term: t ? m(t, 2000)[0] : 0 }; });
+    });
+    for (const [k, max, what] of [['lines', 2, 'правило до 2 строк'], ['card', 226, 'карта пака вмещает'], ['ex', 1100, 'пример до двух строк под паком'], ['term', 610, 'слово игры в одну строку'], ['gift', 316, 'окно выбора вмещает правило, проклятие и пример']]) { const over = long.filter((q) => q[k] > max); ok(!over.length, `${what} ${over.map((q) => `${q.id}:${Math.round(q[k])}`).join(' ')}`); }
+    for (const [n, ids] of [['a', ['witchCandle', 'wanderCloak', 'poisonFog']], ['b', ['hollowCrown', 'mentor', 'mountainEcho']]]) {
+      await start('Shop', SHOP); await page.evaluate(async (ids) => { const { SPELLS } = await import('/src/core/data.ts'); const g = window.__run, q = g.packs.find((x) => x); g.offer = { pack: { ...q, name: 'Пак артефактов', icon: 'pack-spell', pick: 1 }, cards: ids.map((i) => ({ kind: 'spell', spell: SPELLS.find((s) => s.id === i) })) }; window.__game.scene.getScene('Shop').openOffer(g.offer); }, ids);
+      for (let i = 0; i < 40 && !(await depth(506)); i++) await tap(await at('Shop', '[320, 60]'), 250);
+      await sleep(400); if (n === 'a') await shot('text-pak-0'); await tap(await at('Shop', `[${n === 'a' ? 320 : 520}, 190]`)); await shot(`text-pak-${n}`);
+    }
+    await start('Shop', SHOP); await spells(['witchCandle', 'wanderCloak']); await S('Shop', 's.renderAll()'); await sleep(500); await tap(await at('Shop', '[s.spellRow.slotX(0), 303]'), 500); await shot('text-okno');
+    await start('Prepare', ''); await sleep(800); await page.evaluate(async () => { const { SPELLS } = await import('/src/core/data.ts'); const { openGiftPicker } = await import('/src/ui/giftPicker.ts'); openGiftPicker(window.__game.scene.getScene('Prepare'), SPELLS.filter((s) => s.id === 'witchCandle' || s.id === 'wanderCloak'), () => {}); }); await sleep(600); await shot('text-vybor');
+    await start('Title', ''); await sleep(700); await page.evaluate(async () => { const { SPELLS } = await import('/src/core/data.ts'); window.__save.profile.seen = SPELLS.map((s) => s.id); const { openGlossary } = await import('/src/ui/glossary.ts'); openGlossary(window.__game.scene.getScene('Title')); }); await sleep(700); await page.evaluate(() => { const f = (o) => o.type === 'Text' && o.text === 'Артефакты' ? o : (o.list ?? []).map(f).find(Boolean); const s = window.__game.scene.getScene('Title'); const o = s.children.list.map(f).find(Boolean); const m = o.getWorldTransformMatrix(); window.__tab = [m.tx, m.ty]; }); await tap(await at('Title', 'window.__tab'), 500); await shot('text-glossarij');
   }
   console.log(bad ? `ошибок: ${bad}` : 'всё хорошо');
   await browser.close();

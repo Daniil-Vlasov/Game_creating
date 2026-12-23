@@ -19,6 +19,7 @@ import { runeCost } from '../core/scoring';
 import { ELEMENT_ICON } from '../visual/textures';
 import { PACK_KINDS, type PackKind } from '../visual/packArt';
 import { playMasteryScroll, registerCampArt } from '../visual/campArt';
+import { exampleText, ruleText, splitRule, termLines } from './spellText';
 
 const DEPTH = 500;
 const E = STR.economy;
@@ -146,7 +147,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     return { c, x, rar, rc, glow, back, face };
   });
 
-  const takeBtn = button(scene, 170, 338, 160, 30, E.packTake, () => {
+  const takeBtn = button(scene, 170, 331, 160, 30, E.packTake, () => {
     if (selected < 0) return;
     if (game.needsReplace(offer, selected)) return setPeek(true);
     const picked = offer.cards[selected];
@@ -156,7 +157,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     close();
   }, ui.good).setEnabled(false).setVisible(false);
   let skipArmed = false;
-  const skipBtn = button(scene, 430, 338, 264, 30, E.packSkip, () => {
+  const skipBtn = button(scene, 430, 331, 264, 30, E.packSkip, () => {
     if (!skipArmed) {
       skipArmed = true;
       skipBtn.setLabel(E.packSkipSure);
@@ -165,7 +166,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     close();
   }).setVisible(false);
   // глаз: пак целиком исчезает, глаз с подписью остается; сцена живет как обычно - продажа, руны, порядок (peeking)
-  const eye = scene.add.container(W / 2 - 46, 338, [
+  const eye = scene.add.container(W / 2 - 46, 331, [
     scene.add.rectangle(0, 0, 40, 30, 0x0a0610, 0.55).setStrokeStyle(1, 0xe8d8b0, 0.7),
     scene.add.image(0, 0, 'icon-eye').setScale(2.5),
   ]).setAlpha(0.65).setVisible(false).setDepth(DEPTH + 6);
@@ -192,7 +193,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     eyeZone.setSize(hide ? plate.width : 46, 34).setX(hide ? eye.x - 22 + plate.width / 2 : eye.x);
     (eyeZone.input!.hitArea as Phaser.Geom.Rectangle).setSize(eyeZone.width, 34);
   };
-  const eyeZone = tapZone(scene, W / 2 - 46, 338, 46, 34, () => {
+  const eyeZone = tapZone(scene, W / 2 - 46, 331, 46, 34, () => {
     Sound.click();
     setPeek(root.visible);
   });
@@ -206,6 +207,8 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   const playScroll = (c: Extract<PackCard, { kind: 'mastery' }>) => {
     takeBtn.setVisible(false);
     skipBtn.setVisible(false);
+    showTell(-2);
+    tellA.setText('');
     eye.setVisible(false);
     eyeZone.destroy();
     zones.forEach((z) => z.destroy());
@@ -244,7 +247,16 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     onDone();
   };
 
+  // под кнопками: пример выбранного артефакта и что значит слово игры
+  const tellA = txt(scene, W / 2, 349, '', FS.body, ui.text, [0.5, 0]).setWordWrapWidth(596), tellB = txt(scene, W / 2, 373, '', FS.body, ui.textDim);
+  root.add([tellA, tellB]);
+  const showTell = (i: number): void => {
+    const c = offer.cards[i];
+    if (c?.kind === 'spell') { tellA.setText(exampleText(c.spell)); tellB.setText(tellA.getWrappedText(tellA.text).length > 1 ? '' : termLines(c.spell, 1).join('')); }
+    else { tellA.setText(i < 0 && offer.cards.some((q) => q.kind === 'spell') ? STR.spellText.tapHint : ''); tellB.setText(''); }
+  };
   const finish = () => {
+    showTell(-1);
     revealed = true;
     setSpeed(1);
     hint.setText(fmt(E.packPick, { m: offer.pack.pick, n }));
@@ -258,6 +270,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
         frames.forEach((f, j) => f.setStrokeStyle(j === i ? 3 : 2, j === i ? 0xffd860 : cards[j].rc).setFillStyle(j === i ? shade(ui.panel, -0.12) : ui.panel, 1));
         takeBtn.setEnabled(true);
         Sound.click();
+        showTell(i);
       });
       zones.push(z);
       root.add(z);
@@ -338,8 +351,11 @@ function cardContent(scene: Phaser.Scene, c: PackCard, x: number, cy: number, cw
       rarityChip(scene, x, top + 12, s.rarity),
       spellView(scene, x, top + 62, s).setScale(2),
       txt(scene, x, top + 115, s.name, FS.body, ui.text).setWordWrapWidth(wrap),
-      txt(scene, x, top + 129, s.full, FS.body, s.penalty ? (ui.style === 'light' ? '#7a1020' : RARITIES.cursed.ink) : ui.text, [0.5, 0]).setWordWrapWidth(wrap),
     );
+    const { effect, curse } = splitRule(s.full), light = ui.style === 'light';
+    const rule = ruleText(scene, x, top + 129, effect, { w: wrap, ink: ui.text, accent: light ? '#8a3c08' : '#ffc860', center: true });
+    out.push(...rule.items);
+    if (curse) out.push(txt(scene, x, rule.bottom + 4, `${STR.itemCurse} ${curse}`, FS.body, light ? '#7a1020' : RARITIES.cursed.ink, [0.5, 0]).setWordWrapWidth(wrap));
   } else if (c.kind === 'mastery') {
     out.push(...masteryCard(scene, c, x, cy, cw));
   } else {
