@@ -269,7 +269,8 @@ export function tableTexture(scene: Phaser.Scene, darkness: number, top: number,
 }
 
 /** Карточный стол: доски с текстурой дерева, латунные гвозди, сукно с затенением, свеча. */
-export function cardTable(scene: Phaser.Scene, darkness: number, top: number, bottom = 400): void {
+/** Стол со свечой; возвращает огонек: его может задуть враг. */
+export function cardTable(scene: Phaser.Scene, darkness: number, top: number, bottom = 400): Phaser.GameObjects.Image[] {
   const key = tableTexture(scene, darkness, top, bottom);
   scene.add.image(0, top, key).setOrigin(0);
   tableWings(scene, darkness, top, bottom); // v0.9: доски стола до краёв экрана
@@ -281,4 +282,5 @@ export function cardTable(scene: Phaser.Scene, darkness: number, top: number, bo
   const glow = scene.add.image(cx, cy, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(2.2).setAlpha(0.5);
   scene.tweens.add({ targets: [glow], scale: 2.5, alpha: 0.38, duration: 140, yoyo: true, repeat: -1, repeatDelay: 60, ease: 'Sine.easeInOut' });
   scene.tweens.add({ targets: flame, scaleY: 0.95, scaleX: 0.75, duration: 110, yoyo: true, repeat: -1 });
+  return [flame, glow];
 }

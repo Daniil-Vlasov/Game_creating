@@ -11,7 +11,7 @@
  *  - приглушение (duck) сливается: на шине максимум 3 события автоматизации;
  *  - бесконечных осцилляторов нет: дроны — длинные голоса с атакой/спадом, тоже с stop().
  *
- * Музыка — генеративные темы (trail, tavern, battle, boss, dark) с кроссфейдом.
+ * Музыка — генеративные темы (trail, tavern, battle, boss, dark; под землей deep, deepBattle, deepBoss) с кроссфейдом.
  * В каждой теме два слоя: основной (лютня/свирель/бас/перкуссия) и «теневой»
  * (расстроенный дрон с LFO, колокола), баланс слоёв задаёт `darkness`.
  */
@@ -34,7 +34,7 @@ const MODES = {
 } as const;
 type Scale = readonly number[];
 
-export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark';
+export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark' | 'deep' | 'deepBattle' | 'deepBoss';
 
 type Pool = 'sfx' | 'music';
 interface Voice {
@@ -149,6 +149,30 @@ const THEMES: Record<ThemeId, ThemeDef> = {
     scale: (d) => (d < 0.85 ? MODES.aeolian : MODES.phrygian),
     root: (d) => 50 - Math.round(d * 2),
     progs: () => [[0, 5, 3, 4], [0, 3, 5, 6], [0, 0, 5, 5], [0, 6, 5, 4]],
+    motifDensity: 0.25,
+  },
+  // Подземелье (v0.13.6, анкета 0.13): низкий хор и далекий молот
+  deep: {
+    spb: 8, stepSec: 60 / 60 / 2, swing: 0, reverb: 0.7, level: 1,
+    main: () => 1, shadow: () => 1,
+    scale: () => MODES.aeolian, root: () => 45,
+    progs: () => [[0, 0, 5, 4], [0, 3, 0, 6], [0, 5, 3, 0], [0, 6, 5, 0]],
+    motifDensity: 0.2,
+  },
+  // Бой под землей: хор ниже, молот держит счет
+  deepBattle: {
+    spb: 8, stepSec: 60 / 116 / 2, swing: 0, reverb: 0.4, level: 0.95,
+    main: () => 1, shadow: () => 0.9,
+    scale: () => MODES.aeolian, root: () => 45,
+    progs: () => [[0, 0, 5, 6], [0, 3, 6, 0], [0, 5, 3, 6], [0, 0, 3, 4]],
+    motifDensity: 0.45,
+  },
+  // Гаситель: медленная поступь, хор на малой секунде, молот гулко бьет рядом
+  deepBoss: {
+    spb: 8, stepSec: 60 / 72 / 2, swing: 0, reverb: 0.6, level: 1,
+    main: () => 1, shadow: () => 1,
+    scale: () => MODES.phrygian, root: () => 40,
+    progs: () => [[0, 1, 0, 6], [0, 0, 1, 1], [0, 5, 1, 0], [0, 3, 1, 0]],
     motifDensity: 0.25,
   },
 };
@@ -727,6 +751,22 @@ class SoundEngineImpl {
     this.voice(NOTE(57), 0.7, 'sawtooth', 0.04, { when: 0.3, slideTo: NOTE(50), filter: 800, attack: 0.03, detune: 15 });
     this.voice(NOTE(58), 0.7, 'sawtooth', 0.04, { when: 0.3, slideTo: NOTE(51), filter: 800, attack: 0.03, detune: -15 });
     this.voice(NOTE(76), 0.5, 'sine', 0.03, { when: 0.3, slideTo: NOTE(70), attack: 0.02 });
+  }
+
+  /** Темнота: огонь задуло, низкий выдох. */
+  snuffOut(): void {
+    if (!this.ctx || !this.gate('snuffOut', 0.2)) return;
+    this.noise(0.5, 0.09, 1400, 0, 'lowpass', 160, 0.05, 1);
+    this.voice(NOTE(43), 0.9, 'sine', 0.12, { when: 0.05, slideTo: NOTE(31), attack: 0.03 });
+    this.voice(NOTE(50), 0.6, 'sawtooth', 0.025, { when: 0.05, slideTo: NOTE(38), filter: 420, attack: 0.05 });
+  }
+
+  /** Свет вернулся: чирк огня и два теплых тона. */
+  lightUp(): void {
+    if (!this.ctx || !this.gate('lightUp', 0.2)) return;
+    this.noise(0.22, 0.06, 900, 0, 'bandpass', 3800, 0.02, 1.2);
+    this.voice(NOTE(64), 0.5, 'triangle', 0.06, { when: 0.08, attack: 0.02 });
+    this.voice(NOTE(71), 0.7, 'triangle', 0.05, { when: 0.17, attack: 0.02 });
   }
 
   /** Кража золота: монеты «утекают» вниз + свуш ухода. */
@@ -1527,11 +1567,58 @@ class SoundEngineImpl {
     this.track('music', 2, g, [o1, o2, lfo], [o1, o2, lfo, lfoG, f, g], t + dur + 0.05);
   }
 
+  /** Мужской хор на «о-у»: расстроенные пилы через две форманты, медленный вдох. */
+  private mChoir(dest: AudioNode, freq: number, t: number, dur: number, vol: number, open = 0): void {
+    const ctx = this.ctx!;
+    if (!this.reserve('music', 2)) return;
+    const g = ctx.createGain(), atk = Math.min(0.9, dur * 0.35);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + atk);
+    g.gain.setValueAtTime(vol, t + dur * 0.62);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const mix = ctx.createGain(), nodes: AudioNode[] = [mix, g], srcs: OscillatorNode[] = [];
+    for (const det of [-13, 2, 12]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth'; o.frequency.value = freq; o.detune.value = det + rnd() * 4;
+      o.connect(mix); srcs.push(o); nodes.push(o);
+    }
+    // форманты: «у» 330/700, к «о» 480/860; третий пик - воздух голоса
+    for (const [f, q, v] of [[330 + 150 * open, 5, 1], [700 + 160 * open, 7, 0.45], [2350, 9, 0.05]]) {
+      const b = ctx.createBiquadFilter(), k = ctx.createGain();
+      b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; k.gain.value = v;
+      mix.connect(b).connect(k).connect(g); nodes.push(b, k);
+    }
+    g.connect(dest);
+    for (const s of srcs) { s.start(t); s.stop(t + dur + 0.05); }
+    this.track('music', 2, g, srcs, nodes, t + dur + 0.05);
+  }
+
+  /** Молот по наковальне: негармоничный звон; far - эхо уходит в глубину. */
+  private mHammer(dest: AudioNode, t: number, vol: number, far = true): void {
+    const ctx = this.ctx!;
+    for (const [dt, k] of far ? [[0, 1], [0.42, 0.34], [0.86, 0.14]] : [[0, 1], [0.24, 0.2]]) {
+      if (!this.reserve('music', 1)) return;
+      const at = t + dt, dur = 1.1, g = ctx.createGain(), lp = ctx.createBiquadFilter(), srcs: OscillatorNode[] = [], nodes: AudioNode[] = [g, lp];
+      lp.type = 'lowpass'; lp.frequency.value = (far ? 1900 : 3600) * (dt ? 0.6 : 1);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * k), at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      for (const [r, v] of [[1, 1], [1.51, 0.6], [2.37, 0.42], [3.86, 0.22]]) {
+        const o = ctx.createOscillator(), a = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = 392 * r; a.gain.value = v;
+        o.connect(a).connect(lp); srcs.push(o); nodes.push(o, a);
+      }
+      lp.connect(g).connect(dest);
+      for (const s of srcs) { s.start(at); s.stop(at + dur + 0.03); }
+      this.track('music', 1, g, srcs, nodes, at + dur + 0.03);
+    }
+  }
+
   // ---------------- Музыка: темы и планировщик ----------------
 
   /** Совместимость: выбирает trail (тьма < 0.7) или dark; та же тема — только плавная смена тьмы. */
-  startMusic(darkness: number): void {
-    this.playTheme(darkness >= 0.7 ? 'dark' : 'trail', darkness);
+  startMusic(darkness: number, deep = false): void {
+    this.playTheme(deep ? 'deep' : darkness >= 0.7 ? 'dark' : 'trail', darkness);
   }
 
   /** Запускает тему с кроссфейдом; если она уже играет — плавно меняет только тьму. */
@@ -1804,6 +1891,9 @@ class SoundEngineImpl {
       case 'battle': this.themeBattle(p, s); break;
       case 'boss': this.themeBoss(p, s); break;
       case 'dark': this.themeDark(p, s); break;
+      case 'deep': this.themeDeep(p, s); break;
+      case 'deepBattle': this.themeDeepBattle(p, s); break;
+      case 'deepBoss': this.themeDeepBoss(p, s); break;
     }
   }
 
@@ -1893,6 +1983,60 @@ class SoundEngineImpl {
     if (pp === 2 && s.mn && inBar % 2 === 0) this.mPluck(p.main, this.melodyFreq(p, s, 0), t, 0.1, 0.8, 0.7);
     // Тритоновый колокол
     if (inBar === 0 && bar % 4 === 3) this.mBell(p.shadow, NOTE(p.root + 6 + 12), t, 0.04, 3);
+  }
+
+  private themeDeep(p: Player, s: StepCtx): void {
+    const st = p.def.stepSec, { t, inBar, bar, pp } = s;
+    if (inBar === 0) {
+      // хор дышит через такт, в середине формы раскрывается до «о»
+      const long = st * 8 + 0.9, open = pp === 2 ? 1 : 0.3;
+      if (pp !== 0 || bar % 2 === 0) {
+        this.mChoir(p.main, NOTE(s.chord(0)), t, long, 0.13, open);
+        this.mChoir(p.main, NOTE(s.chord(2)), t + st * 0.5, long - st * 0.5, 0.08, open);
+      }
+      if (bar % 2 === 0) this.mDrone(p.shadow, NOTE(s.chord(0) - 12), t, st * 16 + 1.5, 0.06, 260);
+    }
+    // далекий молот: не каждый такт и не ровно, будто кто-то еще работает
+    if ((inBar === 2 && bar % 4 === 1) || (inBar === 6 && bar % 4 === 1 && p.variant > 0) || (inBar === 2 && bar % 8 === 6)) this.mHammer(p.shadow, t, 0.05);
+    // верхний голос отвечает одной нотой
+    if (pp === 3 && inBar === 4) this.mChoir(p.main, NOTE(s.chord(1) + 12), t, st * 5, 0.045, 0.6);
+    if (pp === 2 && s.mn && rnd() < 0.5) this.mPluck(p.main, this.melodyFreq(p, s, 1), t, 0.06, 1.6, 0.6);
+  }
+
+  private themeDeepBattle(p: Player, s: StepCtx): void {
+    const st = p.def.stepSec, { t, inBar, bar, pp } = s;
+    const pat = p.variant === 0 ? [0, 0, 0, 7, 0, 0, 10, 7] : p.variant === 1 ? [0, 0, 12, 0, 0, 7, 0, 10] : [0, 0, 7, 0, 0, 0, 12, 10];
+    this.mBass(p.main, NOTE(s.chord(0) - 12 + pat[inBar]), t, st * 0.9, 0.15);
+    if (inBar === 0 || inBar === 3 || (inBar === 6 && bar % 2 === 1)) this.mDrum(p.main, 'kick', t, 0.24);
+    if (inBar === 4) this.mDrum(p.main, 'tom', t, 0.14);
+    if (inBar % 2 === 1) this.mDrum(p.main, 'tap', t, 0.018);
+    // молот держит слабую долю
+    if (inBar === 4 && (bar % 2 === 1 || pp === 2)) this.mHammer(p.main, t, 0.045, false);
+    if (inBar === 0) {
+      this.mChoir(p.shadow, NOTE(s.chord(0)), t, st * 8 + 0.35, 0.11, 0.6);
+      if (pp > 0) this.mChoir(p.shadow, NOTE(s.chord(2)), t, st * 8 + 0.35, 0.07, 0.6);
+    }
+    if (s.mn && pp !== 2) this.mPluck(p.main, this.melodyFreq(p, s, 1), t, 0.085, 0.28, 1.1);
+  }
+
+  private themeDeepBoss(p: Player, s: StepCtx): void {
+    const st = p.def.stepSec, { t, inBar, bar, pp } = s;
+    // поступь великана: удар, ответ, пауза
+    if (inBar === 0) { this.mDrum(p.main, 'kick', t, 0.34); this.mBass(p.main, NOTE(s.chord(0) - 12), t, st * 3.6, 0.2); }
+    if (inBar === 3) this.mDrum(p.main, 'tom', t, 0.2);
+    if (inBar === 4) { this.mDrum(p.main, 'kick', t, 0.24); this.mBass(p.main, NOTE(s.chord(0) - 12), t, st * 2.6, 0.15); }
+    if (inBar === 6 && bar % 2 === 1) this.mDrum(p.main, 'tom', t, 0.16);
+    if (inBar === 7 && bar % 4 === 3) this.mDrum(p.main, 'tom', t, 0.2);
+    if (inBar === 2 && bar % 2 === 0) this.mHammer(p.shadow, t, 0.075);
+    if (inBar === 0) {
+      const long = st * 8 + 0.5;
+      this.mChoir(p.main, NOTE(s.chord(0) + 12), t, long, 0.13, pp === 2 ? 1 : 0.5);
+      this.mChoir(p.main, NOTE(s.chord(2) + 12), t, long, 0.08, pp === 2 ? 1 : 0.5);
+      // малая секунда сверху в конце фразы
+      if (bar % 4 === 3) this.mChoir(p.shadow, NOTE(p.root + 25), t, long, 0.05, 1);
+      this.mDrone(p.shadow, NOTE(s.chord(0)), t, st * 8 + 0.8, 0.045, 300);
+    }
+    if ((pp === 1 || pp === 3) && s.mn) this.mPluck(p.main, this.melodyFreq(p, s, 1), t, 0.09, 1, 0.7);
   }
 
   private themeDark(p: Player, s: StepCtx): void {

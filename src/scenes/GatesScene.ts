@@ -46,7 +46,7 @@ export class GatesScene extends Phaser.Scene {
     registerCampArt(this);
     registerGatesArt(this);
     this.cameras.main.fadeIn(500);
-    Sound.playTheme('dark', game.darkness);
+    Sound.playTheme('deep', game.darkness);
     Sound.campfireStart();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => Sound.campfireStop());
 

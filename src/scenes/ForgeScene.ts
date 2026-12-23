@@ -50,7 +50,7 @@ export class ForgeScene extends Phaser.Scene {
     registerCampArt(this);
     registerForgeArt(this);
     this.cameras.main.fadeIn(500);
-    Sound.playTheme('dark', game.darkness);
+    Sound.playTheme('deep', game.darkness);
     Sound.campfireStart();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.time.timeScale = this.tweens.timeScale = 1; Sound.campfireStop(); });
 

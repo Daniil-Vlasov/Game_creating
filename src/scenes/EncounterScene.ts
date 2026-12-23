@@ -92,7 +92,7 @@ export class EncounterScene extends Phaser.Scene {
     const node = game.current;
     if (!poker) saveRun('Encounter');
     if (isTavern(node)) Sound.playTheme('tavern', d);
-    else Sound.startMusic(d);
+    else Sound.startMusic(d, game.isDeep);
     if (node.type === 'campfire') {
       this.refreshBar = topBar(this, STR.campfireTitle);
       this.layer = this.add.container(0, 0).setDepth(40);

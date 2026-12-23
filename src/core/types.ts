@@ -125,6 +125,10 @@ export interface TraitRule {
   lastDef?: number;
   /** Сколько % Щита, оставшегося после его удара, он забирает себе в HP. */
   shieldFeed?: number;
+  /** Темнота: каждый ход прячет n рун руки (видна только цена). Руна стихии light в Атаке открывает их. */
+  dark?: { n: number; light: ElementId };
+  /** Каждая руна Атаки сверх over снимает с героя hp. */
+  scorch?: { over: number; hp: number };
 }
 
 /** Сменный резист (enemies.json → resist): руны этой стихии дают powerMult Силы, реакцию дают как обычно. */
@@ -326,6 +330,8 @@ export interface EnemyDef {
   reward: number;
   sprite: string;
   boss: boolean;
+  /** У босса свой вид на каждую фазу: спрайты enemy-<sprite>-1… */
+  looks?: boolean;
   rage?: RageDef;
   actions?: EnemyActions;
   phases?: EnemyPhase[];

@@ -619,7 +619,8 @@ interface Move { uids: number[]; val: number; lethal: boolean; skip: boolean }
 /** Лучший ход фазы: перебор всех наборов рун по живому превью ядра (то же, что видит игрок) + «Пропустить». */
 function bestMove(b: Battle, st: GameState, smart = false): Move {
   const phase = b.phase === 'def' ? 'def' : 'atk';
-  const hand = b.hand;
+  // спрятанные темнотой руны бот не видит и вслепую не играет, пока есть другие
+  const seen = b.hand.filter((c) => !b.dark.includes(c.uid)), hand = seen.length ? seen : b.hand;
   let best: Move = {
     uids: [], skip: true, lethal: false,
     val: phase === 'def' ? -b.projectIncoming() : 0,
@@ -683,7 +684,7 @@ function randomMove(b: Battle): Move {
 function maybeReforge(b: Battle, S: Stats): void {
   if (!b.canReforge || b.reforgeCost > 0) return;
   const bad = b.hand
-    .map((c) => ({ c, w: (b.isCursed(c.uid) ? -10 : 0) + c.power }))
+    .map((c) => ({ c, w: b.dark.includes(c.uid) ? 2 : (b.isCursed(c.uid) ? -10 : 0) + c.power }))
     .filter((x) => x.w <= 2)
     .sort((x, y) => x.w - y.w)
     .slice(0, 3);

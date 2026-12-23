@@ -53,6 +53,8 @@ export type BEvent =
   | { k: 'chain'; slots: number[] }
   | { k: 'rune'; uid: number; text: string }
   | { k: 'curse'; uids: number[] }
+  /** Темнота спрятала руны; пусто - руна Огня их открыла. */
+  | { k: 'dark'; uids: number[]; by: string }
   | { k: 'enemy'; ev: EnemyEvent }
   | { k: 'action'; type: EnemyActionType; by: string[] }
   /** Вечный дозор: враг встал; подготовка удара сорвана; пассивка name сработала. */
@@ -123,6 +125,8 @@ export interface Preview {
   /** Потеря HP при подтверждении (заклинания onEnergySpent). */
   hpLoss: number;
   selfLethal: boolean;
+  /** Среди выбранных есть руна, спрятанная темнотой: итог игроку не показываем. */
+  blind: boolean;
   notes: PreviewNote[];
 }
 
@@ -219,6 +223,8 @@ export class Battle {
   private acting = false;
   /** Проклятые руны: uid → последний ход проклятия. */
   private readonly curses = new Map<number, number>();
+  /** Руны, спрятанные темнотой в этом ходу (uid): видна только цена. */
+  dark: number[] = [];
   private readonly turnCount = new Map<string, number>();
   private readonly battleCount = new Map<string, number>();
   private readonly firing = new Set<string>();
@@ -416,6 +422,15 @@ export class Battle {
     ev.push({ k: 'turnStart', turn: this.turn, energy: this.energy });
     this.fire('onTurnStart', ev, { cond: { enemy: this.enemy.status, turn: this.turn } });
     this.checkEnd(ev, 'start');
+    this.dim(ev);
+  }
+
+  /** Темнота: в начале хода прячет случайные руны руки. */
+  private dim(ev: BEvent[]): void {
+    const d = this.enemy.rules.dark;
+    if (!d || this.over) return void (this.dark = []);
+    this.dark = pickCurseTargets(this.hand.map((c) => c.uid), d.v.n, this.rnd);
+    if (this.dark.length) ev.push({ k: 'dark', uids: [...this.dark], by: d.name });
   }
 
   // ---------------------------------------------------------------- Переплавка
@@ -433,6 +448,7 @@ export class Battle {
     this.reforgedThisTurn = true;
     this.hand = this.hand.filter((c) => !uids.includes(c.uid));
     for (const c of cards) this.curses.delete(c.uid);
+    this.dark = this.dark.filter((u) => !uids.includes(u));
     this.deck.discard(cards);
     this.drawCards(cards.length, ev, false);
     this.fire('onReforge', ev, {});
@@ -572,6 +588,7 @@ export class Battle {
       if (!condOk(ref.rule.if, { enemy: this.enemy.status })) continue;
       for (const a of ref.rule.do) if (a.type === 'loseHp') hpLoss += a.value ?? 0;
     }
+    if (phase === 'atk') hpLoss += this.scorchOf(played.length);
     const notes = this.previewNotes(score);
     let lethal = false;
     let willTake = 0;
@@ -608,7 +625,7 @@ export class Battle {
     const heal = Math.min(sum('heal', 'leech'), this.hero.maxHp - this.hero.hp);
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
-      lethal, willTake, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes,
+      lethal, willTake, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes, blind: played.some((c) => this.dark.includes(c.uid)),
     };
   }
 
@@ -721,6 +738,17 @@ export class Battle {
       per: { runesPlayed: score.physical, energyLeft: this.energy, enemy: this.enemy.snapshot(), elems: score.elem.elems,
         pairs: score.pairs, battlePairs: this.battlePairs },
     });
+    const hot = phase === 'atk' && !this.enemy.isDead ? this.scorchOf(played.length) : 0;
+    if (hot > 0) {
+      ev.push({ k: 'foe', name: this.enemy.rules.scorch!.name });
+      this.loseHp(hot, ev);
+    }
+    const lamp = this.enemy.rules.dark;
+    if (lamp && phase === 'atk' && this.dark.length && score.runes.some((x) => !x.cursed && x.card.element === lamp.v.light)) {
+      this.dark = [];
+      ev.push({ k: 'dark', uids: [], by: lamp.name });
+    }
+    this.dark = this.dark.filter((u) => !played.some((c) => c.uid === u));
     const slots = this.chainOf(played, ctx, score, ev);
     if (slots.length > 1) ev.push({ k: 'chain', slots });
     this.lastReaction = score.reaction.kind === 'none' ? null : score.reaction.id;
@@ -825,6 +853,12 @@ export class Battle {
     } else {
       this.phase = 'enemy';
     }
+  }
+
+  /** Раскаленная корка: сколько HP стоят герою руны Атаки сверх предела. */
+  private scorchOf(runes: number): number {
+    const s = this.enemy.rules.scorch;
+    return s ? Math.max(0, runes - s.v.over) * s.v.hp : 0;
   }
 
   /** Душевная десятина: сколько HP даст врагу неистраченная энергия фазы. */
@@ -982,6 +1016,7 @@ export class Battle {
     if (!this.lost || this.hero.hp <= 0) return ev;
     const at = this.lostAt;
     this.lost = false;
+    this.dark = []; // фонарь светит до следующего хода
     this.syncBoost();
     if (at === 'start') { this.phase = 'atk'; return ev; }
     if (at === 'atk' || at === 'def') { this.nextPhase(at, ev); return ev; }

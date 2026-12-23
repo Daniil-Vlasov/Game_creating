@@ -1,5 +1,6 @@
 import { boar, drowned, raven, robber, toad } from './mobSprites';
 import { deepSprites } from './deepMobs';
+import { coalGiant } from './coalGiant';
 import { lerpColor } from './palette';
 import { Raster, ramp } from './spriteKit';
 
@@ -355,5 +356,6 @@ const ENEMIES: Record<string, () => Raster> = { slime, raven, goblin, boar, robb
 /** Все спрайты боя: hero-back, hero-back-off (фонарь пуст) и enemy-* (в анфас). */
 export function battleSprites(): SpriteArt[] {
   return [heroBack(), heroBack(false), ...Object.entries(ENEMIES).map(([id, fn]) => ({ key: `enemy-${id}`, raster: fn().outlined() })),
+    ...[1, 2, 3].flatMap((n) => { const raster = coalGiant(n).outlined(); return [...(n === 1 ? [{ key: 'enemy-snuffer', raster }] : []), { key: `enemy-snuffer-${n}`, raster }]; }),
     ...deepSprites().map(([id, r]) => ({ key: `enemy-${id}`, raster: r.outlined() }))];
 }

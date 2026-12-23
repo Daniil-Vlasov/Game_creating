@@ -49,7 +49,7 @@ export class StonesScene extends Phaser.Scene {
     saveRun('Stones');
     registerStonesArt(this);
     this.cameras.main.fadeIn(500);
-    Sound.playTheme('dark', game.darkness);
+    Sound.playTheme('deep', game.darkness);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.left = true; });
 
     this.add.image(VIEW_MAX.left, VIEW_MAX.top, 'stones-room').setOrigin(0).setScale(STONES_SCALE).setDepth(0);

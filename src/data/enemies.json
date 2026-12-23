@@ -331,7 +331,7 @@
       "rage": {"from": 5, "step": 10},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "attack", "value": 460}, {"type": "charge", "value": 840, "turns": 2, "break": 18}, {"type": "silence", "value": 340}]
+        "list": [{"type": "attack", "value": 460}, {"type": "charge", "value": 780, "turns": 2, "break": 18}, {"type": "silence", "value": 340}]
       },
       "resists": ["fire", "earth", "air", "water"]
     },
@@ -421,49 +421,52 @@
       "id": "snuffer",
       "name": "Гаситель",
       "traits": [],
-      "hp": 32000,
+      "hp": 37000,
       "reward": 30,
-      "sprite": "wraith",
+      "sprite": "snuffer",
       "boss": true,
+      "looks": true,
       "rage": {"from": 8, "step": 9},
       "phases": [
         {
           "from": 1.0,
-          "title": "Тлеющая корка",
+          "title": "Черная корка",
+          "traits": ["gloom"],
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "curse", "count": 2, "value": 361},
-              {"type": "attack", "value": 597},
-              {"type": "silence", "value": 312},
-              {"type": "block", "value": 2327}
+              {"type": "attack", "value": 700},
+              {"type": "charge", "value": 1480, "turns": 1, "break": 18},
+              {"type": "block", "value": 2830},
+              {"type": "multi", "hits": 2, "value": 450}
             ]
           }
         },
         {
           "from": 0.66,
           "title": "Жар под коркой",
+          "traits": ["gloom", "crust"],
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "attack", "value": 597},
-              {"type": "heavy", "value": 1009},
-              {"type": "curse", "count": 2, "value": 404},
-              {"type": "heavy", "value": 1199}
+              {"type": "heavy", "value": 1130},
+              {"type": "multi", "hits": 3, "value": 310},
+              {"type": "attack", "value": 830},
+              {"type": "charge", "value": 1650, "turns": 1, "break": 18}
             ]
           }
         },
         {
           "from": 0.33,
-          "title": "Без света",
-          "onEnter": {"type": "buff", "value": 16},
+          "title": "Последний свет",
+          "traits": ["crust", "blackout"],
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "multi", "hits": 3, "value": 280},
-              {"type": "heavy", "value": 1106},
-              {"type": "drain", "value": 236, "energy": 1},
-              {"type": "heal", "value": 2115}
+              {"type": "multi", "hits": 3, "value": 350},
+              {"type": "heavy", "value": 1360},
+              {"type": "drain", "value": 470, "energy": 1},
+              {"type": "charge", "value": 1890, "turns": 1, "break": 14}
             ]
           }
         }

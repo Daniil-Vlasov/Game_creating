@@ -16,13 +16,13 @@ import { CURIOS, FORGE, curioById } from '../src/core/curios';
 import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
-import { ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
+import { enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
 import { rollOption } from '../src/core/dice';
 import { masteryCardInfo } from '../src/core/economy';
 import { createDeck, deckRows } from '../src/core/deck';
 import { GameState, game } from '../src/core/GameState';
 import * as save from '../src/core/save';
-import { detectReaction } from '../src/core/scoring';
+import { detectReaction, runeCost } from '../src/core/scoring';
 import type { Card, ElementId, EnemyDef, Phase, SpellDef } from '../src/core/types';
 
 let fails = 0;
@@ -830,6 +830,25 @@ for (let i = 0; i < 6000; i++) {
   game.reset(); const got = game.applyOutcome({ curio: 1 }); ok(game.curios.length === 1 && got.length === 1, 'исход дал диковинку');
   game.curios = ['oil', 'oil', 'oil']; const g0 = game.gold; game.applyOutcome({ curio: 1 }); ok(game.curios.length === 3 && game.gold === g0 + 5, 'слоты полны - золото');
   for (const e of EVENTS.filter((x) => x.where)) for (const o of e.options) for (let i = 0; i < 40; i++) { game.reset(); game.hp = 5; const r = rollOption(o, Math.random); game.applyOutcome(r.result); ok(game.hp >= 1 && !/[{}]/.test(r.outcome), 'исход: ' + r.outcome); }
+  game.reset();
+}
+
+// Гаситель (v0.13.6): темнота прячет руны, Огонь открывает, корка жжет, фазы меняют правила, снимок помнит спрятанное
+{
+  const boss = enemyById('snuffer'), mk = (): Battle => { game.reset(); const b = new Battle(game, boss, new BattleRng(7)); b.start(); return b; };
+  let b = mk();
+  eq(b.dark.length, 2, 'первая фаза прячет две руны'); ok(b.dark.every((u) => b.hand.some((c) => c.uid === u)), 'спрятаны руны руки');
+  ok(b.preview([b.dark[0]])!.blind && !b.preview([b.hand.find((c) => !b.dark.includes(c.uid))!.uid])!.blind, 'превью знает о спрятанной руне');
+  eq(Battle.restore(game, boss, JSON.parse(JSON.stringify(b.snapshot()))).dark.join(), b.dark.join(), 'снимок помнит спрятанное');
+  const put = (el: string): number => { const c = b.hand.find((x) => !b.dark.includes(x.uid))!; (c as { element: string }).element = el; return c.uid; };
+  b.commit([put('water')]); eq(b.dark.length, 2, 'Вода темноту не открывает');
+  b = mk(); const r = b.commit([put('fire')])!; eq(b.dark.length, 0, 'Огонь открывает руны'); ok(r.events.some((e) => e.k === 'dark' && !e.uids.length), 'событие света');
+  b = mk(); const gone = [...b.dark]; b.reforge(gone); eq(b.dark.length, 0, 'Переплавка меняет спрятанные'); eq(b.hand.length, b.handSize, 'рука полна');
+  b = mk(); b.enemy.hp = Math.floor(b.enemy.maxHp * 0.6); b.skip(); b.skip(); game.hp = 1000; b.finishTurn();
+  eq(b.enemy.phase, 1, 'вторая фаза'); eq(b.enemy.traits.join(), 'gloom,crust', 'пассивки второй фазы'); eq(b.dark.length, 2, 'все еще две');
+  const cheap = [...b.hand].sort((x, y) => runeCost(x) - runeCost(y)).slice(0, 3); for (const c of cheap) (c as { element: string }).element = 'water';
+  eq(b.preview(cheap.map((c) => c.uid))!.hpLoss, 3, 'три руны - ожог 3 HP'); const h0 = game.hp; b.commit(cheap.map((c) => c.uid)); eq(game.hp, h0 - 3, 'ожог снял 3 HP');
+  b = mk(); b.enemy.hp = Math.floor(b.enemy.maxHp * 0.3); b.skip(); b.skip(); game.hp = 1000; b.finishTurn(); eq(b.enemy.phase, 2, 'третья фаза'); eq(b.dark.length, 4, 'спрятаны четыре');
   game.reset();
 }
 

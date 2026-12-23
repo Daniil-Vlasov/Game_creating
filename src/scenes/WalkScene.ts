@@ -102,7 +102,7 @@ export class WalkScene extends Phaser.Scene {
     // тинты персонажей — по darkness, зажатому в диапазон места
     this.tStart = placeDarkness(this.place, this.dStart);
     this.tEnd = placeDarkness(this.place, this.dEnd);
-    Sound.startMusic(this.dStart);
+    Sound.startMusic(this.dStart, game.isDeep);
     const placeDepth = Math.min(1, this.place / 6); // к погосту (место 6) музыка уже глухая, под землей такая же
     const newPlace = game.node > 0 && game.prevPlace !== this.place;
     if (newPlace) Sound.placeArrive(placeDepth);
@@ -407,7 +407,7 @@ export class WalkScene extends Phaser.Scene {
   private arrive(): void {
     this.arrived = true;
     this.overlay?.close();
-    Sound.startMusic(this.dEnd);
+    Sound.startMusic(this.dEnd, game.isDeep);
     const node = game.current;
     // Остаток предзагрузки фона боя (если герой дошёл раньше, чем она закончилась по кадрам)
     if (node.type === 'enemy') (this.battlePreload ??= preloadBattle(this, this.place, game.darkness))();
