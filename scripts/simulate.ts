@@ -5,6 +5,8 @@
  *
  * Запуск:  npm run sim -- --runs 2000 --policy all --seed 1 [--report docs/balance-report.md]
  * Флаги:
+ *   --gates-out F       записать в F забеги, дошедшие до ворот (колода, артефакты, мастерство, золото, HP)
+ *   --gates F           начинать каждый забег у ворот с состояния из F (замер подземелья), в конце - таблица по врагам глубины
  *   --runs N            забегов на политику (по умолчанию 2000)
  *   --policy P[,P2]     random | greedy | smart | smart-nospell | smart-avoid | smart-fight | all (= random,greedy,smart)
  *   --seed S            базовый сид (забег i использует сид S·1e6 + i — одинаковые сиды у всех политик)
@@ -68,9 +70,14 @@ for (let i = 0; i < argv.length; i++) {
   opt[k] = hasVal ? next : 'true';
   if (hasVal) i++;
 }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const GATES: any[] | null = opt.gates ? JSON.parse(fs.readFileSync(opt.gates, 'utf8')) : null;
+const SNAPS: unknown[] = [];
 const RUNS = Number(opt.runs ?? 2000);
 const SEED = Number(opt.seed ?? 1);
 const AGGR = Number(opt.aggr ?? 0.35);
+/** Цена срыва страшного удара для умного бота (доля его силы). */
+const SNAP = Number(opt.snap ?? 0.5);
 const FAVOR = opt.favor ?? '';
 /** --lantern: заряд между забегами одной политики. */
 const LAMP = { on: opt.lantern === 'true', points: 0, charged: false, used: 0, wins: 0 };
@@ -390,7 +397,7 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
 }
 
 /** Сколько HP обычно стоит бой (замер v0.11): дороже — осторожнее. */
-const DANGER: Record<string, number> = { slime: 0, raven: 5, goblin: 5, boar: 5, robber: 8, wolf: 8, drowned: 10, toad: 12, wraith: 14, lich: 17 };
+const DANGER: Record<string, number> = { slime: 0, raven: 5, goblin: 5, boar: 5, robber: 8, wolf: 8, drowned: 10, toad: 12, wraith: 14, lich: 17, rats: 10, guard: 12, spider: 12, golem: 14, coals: 14, ringer: 15, furnace: 17, shade: 17, king: 20, brood: 20 };
 const rareLeft = (st: GameState, r: string) => SPELLS.some((s) => s.rarity === r && !st.spells.some((x) => x.id === s.id));
 
 /** Оценка исхода события в у.е. (minigames-v0.6.md §1.5): 1 зол. = 1, 1 HP = 0.5 (×2 при низком HP), Сила +1.2, мастерство 5. */
@@ -627,9 +634,10 @@ function bestMove(b: Battle, st: GameState, smart = false): Move {
       if (phase === 'atk') {
         if (p.lethal) val = 1e7 - p.hpLoss * 10;
         else {
-          const eff = Math.min(Math.max(0, sc.total - b.enemy.shield), b.enemy.hp);
+          const eff = Math.min(Math.max(0, sc.total - b.enemy.shield), b.enemy.hp, b.enemy.hitCap);
+          const en = b.enemy, snap = en.windNeed > 0 && en.winding && eff >= en.windLeft ? 0.8 * (en.intent.value ?? 0) * SNAP : 0;
           // energyCarry: несыгранная энергия Атаки уходит в Защиту — цена рун Атаки выше
-          val = AGGR * eff - p.hpLoss - (b.rules.energyCarry ? 1.2 : 0.6) * p.cost;
+          val = AGGR * eff + snap - p.hpLoss - (b.rules.energyCarry ? 1.2 : 0.6) * p.cost;
         }
       } else {
         val = -p.willTake + p.heal - p.hpLoss - 0.6 * p.cost;
@@ -761,6 +769,15 @@ function runOnce(p: Policy, S: Stats): void {
     const pick = opt.art ? can.find((s) => s.id === opt.art) : p.name.startsWith('smart') ? best[rint(best.length)] : can[rint(can.length)];
     if (pick) giveArtifact(st, pick.id, open);
   }
+  let first = 0;
+  if (GATES) {
+    const g = GATES[rint(GATES.length)];
+    Object.assign(st, structuredClone({ ...g, spells: [] }));
+    st.spells = g.spells.map((id: string) => SPELLS.find((s) => s.id === id)!);
+    st.runTrackPlays = new Map(g.runTrackPlays); st.runSeed = rint(1e9);
+    LAMP.charged = opt.lantern === 'true'; LAMP.points = 0;
+    first = st.node;
+  }
   const everSpells = new Set<string>();
   let fights = 0;
   let repeated = false;
@@ -769,7 +786,7 @@ function runOnce(p: Policy, S: Stats): void {
   let saved = false;
   const noteSpells = () => st.spells.forEach((s) => { everSpells.add(s.id); if ((s as SpellDef & { element?: string }).element) hadElem = true; });
 
-  for (let layer = 0; layer < st.routeLength; layer++) {
+  for (let layer = first; layer < st.routeLength; layer++) {
     const sur = opt.surprises === 'false' ? null : surpriseNow(st);
     if (sur) {
       const ok = sur.def.options.map((o, i) => i).filter((i) => !sur.def.options[i].cost || st.gold >= sur.def.options[i].cost!);
@@ -835,6 +852,7 @@ function runOnce(p: Policy, S: Stats): void {
         noteSpells();
       }
     } else if (node.type === 'gates') {
+      if (opt['gates-out']) SNAPS.push({ ...st, spells: st.spells.map((s) => s.id), packs: [], offer: null, resume: null, runTrackPlays: [...st.runTrackPlays] });
       st.restAtGates();
       st.enterShop();
       p.shop(st, S);
@@ -1127,6 +1145,14 @@ for (const pn of POLICY_NAMES) {
     runOnce(p, S);
   }
   results.push(S);
+}
+if (opt['gates-out']) fs.writeFileSync(opt['gates-out'], JSON.stringify(SNAPS));
+if (GATES) {
+  for (const S of results) {
+    console.log(`${S.name}: от ворот до конца ${pct(S.wins, S.runs)} из ${S.runs} (колод ${GATES.length}), фонарь спас ${LAMP.used}`);
+    for (const id of ENEMY_ORDER) { const b = S.battles.filter((x) => x.enemy === id); if (b.length) console.log(`  ${id.padEnd(12)} боев ${String(b.length).padStart(4)} · ходов ${f1(mean(b.map((x) => x.turns)))} · с одного хода ${pct(b.filter((x) => x.oneShotKill).length, b.length)} · урон герою ${f1(mean(b.map((x) => x.heroDmg)))} · поражений ${pct(b.filter((x) => !x.won).length, b.length)}`); }
+  }
+  process.exit(0);
 }
 const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
 const route = routeAnalysis();

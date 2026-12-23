@@ -65,7 +65,7 @@ export const stepArgs = (done: number): { place: string; n: number; t: number } 
 /** Привал у ворот подземелья: доля лечения. */
 export const HALT = routeJson.halt;
 /** Кто встречается на какой части пути (route.json → pools). */
-export const ENEMY_POOLS = routeJson.pools.list;
+export const ENEMY_POOLS: { from: number; to: number; ids: string[]; elites?: string[] }[] = routeJson.pools.list;
 export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, poi: routeJson.poi, campfire: routeJson.campfire };
 /** Роуд-муви v0.8: места по слою (min/max) и черновые подписи. */
 export const ROUTE_PLACES = routeJson.places as { min: number[]; max: number[]; names: string[] };

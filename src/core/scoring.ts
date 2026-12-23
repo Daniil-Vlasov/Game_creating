@@ -291,6 +291,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   // Пассивки врага, которые глушат отдельные руны Атаки
   const foe: FoeRules = phase === 'atk' ? ctx.foe : {};
   const top = foe.topRune ? own.reduce((m, r, i) => (r.contrib > own[m].contrib ? i : m), 0) : -1;
+  const lastDef = phase === 'def' ? ctx.foe.lastDef : undefined;
   for (const [i, c] of played.entries()) {
     const { cursed, ratio, resisted } = own[i];
     let contrib = own[i].contrib;
@@ -298,6 +299,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     const hush = (r?: { v: number; name: string }): void => { if (r && contrib > 0) { contrib = Math.floor(contrib * r.v); by = r.name; } };
     if (i === 0) hush(foe.firstRune);
     if (i === top) hush(foe.topRune);
+    if (i === played.length - 1) hush(lastDef);
     if (live.includes(c) && c.element === ctx.lastAtk.element) hush(foe.echoElement);
     track.power += contrib;
     runes.push({ card: c, contrib, ratio, cursed });

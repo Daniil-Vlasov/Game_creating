@@ -1,3 +1,4 @@
+import { testMode } from './testRun';
 import { game, type GameState } from './GameState';
 import type { Battle, BattleSnap, BEvent } from './battle';
 import { PROGRESS, packById, SPELLS } from './data';
@@ -14,8 +15,10 @@ import type { Card, PackCard, PackDef, PackId, SpellDef, VictoryResult } from '.
  *   run     — незаконченный забег: состояние, экран и, если идёт бой, его точный снимок.
  * Хранилище — localStorage; где его нет или оно запрещено (Node, приватный режим), всё живёт в памяти до закрытия.
  */
-const PROFILE_KEY = 'rune-trail.profile';
-const RUN_KEY = 'rune-trail.run';
+/** Проверочный вход (?test=...) живет в своих ящиках: настоящий прогресс не трогает. */
+const BOX = testMode() ? 'rune-trail.test' : 'rune-trail';
+const PROFILE_KEY = `${BOX}.profile`;
+const RUN_KEY = `${BOX}.run`;
 const FORMAT = 1;
 
 const memory = new Map<string, string>();

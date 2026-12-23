@@ -52,6 +52,8 @@ export type BEvent =
   | { k: 'curse'; uids: number[] }
   | { k: 'enemy'; ev: EnemyEvent }
   | { k: 'action'; type: EnemyActionType; by: string[] }
+  /** Вечный дозор: враг встал; подготовка удара сорвана; пассивка name сработала. */
+  | { k: 'rise'; hp: number } | { k: 'snap' } | { k: 'foe'; name: string; text?: string }
   | { k: 'hit'; index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }
   | { k: 'miss'; hits: number }
   | { k: 'double'; total: number }
@@ -295,9 +297,23 @@ export class Battle {
   /** Перестановка/продажа заклинаний пересобирает пассивные правила. */
   refreshRules(): void {
     const mute = this.enemy.rules.mute?.v;
-    if (mute === 'left') this.mutedId = this.hero.spells[0]?.id ?? null;
+    const { rules } = this.enemy;
+    if (mute === 'left' || (rules.chargeMute && this.enemy.winding)) this.mutedId = this.hero.spells[0]?.id ?? null;
     else if (!mute) this.mutedId = null;
     this.rules = buildRules(this.spells);
+  }
+
+  /** Новости врага после урона: встал, сбился. */
+  private hearNews(ev: BEvent[]): void {
+    for (const n of this.enemy.news.splice(0)) {
+      if (n === 'rise') ev.push({ k: 'rise', hp: this.enemy.hp });
+      else {
+        ev.push({ k: 'snap' });
+        const was = this.mutedId;
+        this.refreshRules();
+        if (this.mutedId !== was) ev.push({ k: 'mute', slot: this.mutedSlot });
+      }
+    }
   }
 
   /** Дурной глаз: в начале хода замолкает другой артефакт; единственный молчит через ход. */
@@ -497,7 +513,12 @@ export class Battle {
     let dodge = 0;
     const sum = (...types: string[]) => score.fx.filter((f) => types.includes(f.type)).reduce((s, f) => s + f.n, 0);
     if (phase === 'atk') {
-      lethal = Math.max(0, score.total - this.enemy.shield) + sum('bolt') >= this.enemy.hp;
+      const en = this.enemy, full = Math.max(0, score.total - en.shield), hit = Math.min(full, en.hitCap), dealt = hit + sum('bolt');
+      const down = dealt >= en.hp, rises = !!en.rules.undying && !en.risen;
+      lethal = down && !rises;
+      if (hit < full) notes.push({ text: fmt(STR.foe.capped, { name: en.rules.capHit!.name, v: hit }), bad: true });
+      if (down && rises) notes.push({ text: fmt(STR.foe.willRise, { name: en.rules.undying!.name }), bad: true });
+      else if (!down && en.winding && en.windNeed > 0 && dealt >= en.windLeft) notes.push({ text: STR.foe.willSnap, bad: false });
     } else {
       dodge = isDamaging(this.enemy.intent) ? Math.max(this.fog, sum('dodge')) : 0;
       // Джокеры конца фазы, меняющие ближайший удар: Слабость, Яд, лечение
@@ -612,6 +633,9 @@ export class Battle {
       this.lastAttack = score.total;
       if (this.enemy.isDead) this.overkill = Math.max(0, score.total - r.absorbed - hpBefore);
       ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, hp: this.enemy.hp });
+      if (r.capped) ev.push({ k: 'foe', name: this.enemy.rules.capHit!.name });
+      const feed = this.enemy.rules.feed, hot = feed ? score.runes.filter((x) => !x.cursed && x.card.element === feed.v.element).length : 0;
+      if (feed && hot > 0 && !this.enemy.isDead) { this.enemy.stoke += hot * feed.v.pct; ev.push({ k: 'foe', name: feed.name, text: `+${this.enemy.stoke} %` }); }
       const back = this.enemy.rules.mirror;
       if (back) this.enemy.grudge = Math.floor((r.damage * back.v) / 100);
       this.lastAtk = { reaction: score.reaction.kind === 'none' ? null : score.reaction.id, element: score.runes.find((r) => !r.cursed || this.rules.cursedPowerRatio > 0)?.card.element ?? null };
@@ -913,6 +937,7 @@ export class Battle {
     const en = this.enemy;
     for (const e of en.beginAct()) ev.push({ k: 'enemy', ev: e });
     const a: EnemyAction = en.intent;
+    if (a.type === 'crush') en.release();
     ev.push({ k: 'action', type: a.type, by: isDamaging(a) ? this.boostBy(this.hero.hp, this.hero.gold) : [] });
     if (isDamaging(a) && this.fog > 0 && this.rnd() * 100 < this.fog) {
       // Туман: враг пропускает всё атакующее действие — и удары, и кражу/проклятие/немоту при них
@@ -962,6 +987,11 @@ export class Battle {
       if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
       for (const e of en.applyInstant(a)) ev.push({ k: 'enemy', ev: e });
       en.endAct(false);
+    }
+    const sip = en.rules.shieldFeed;
+    if (sip && isDamaging(a) && this.heroShield > 0) {
+      const v = Math.min(en.maxHp - en.hp, Math.floor((this.heroShield * sip.v) / 100));
+      if (v > 0) { en.hp += v; ev.push({ k: 'foe', name: sip.name }); ev.push({ k: 'enemy', ev: { kind: 'heal', amount: v, hp: en.hp } }); }
     }
     const dues = Math.min(this.hero.gold, en.rules.tribute?.v.gold ?? 0);
     if (dues > 0 && en.rules.tribute && this.hero.gold >= en.rules.tribute.v.gold) { this.hero.gold -= dues; ev.push({ k: 'steal', gold: dues, by: en.rules.tribute.name }); }
@@ -1019,6 +1049,7 @@ export class Battle {
 
   private checkEnd(ev: BEvent[], at: Phase | 'act' | 'ticks' | 'start'): boolean {
     if (this.over) return true;
+    this.hearNews(ev);
     if (this.enemy.isDead) {
       this.won = true;
       this.fire('onVictory', ev, { cond: { gold: this.hero.gold, cursedHand: this.hand.filter((c) => this.isCursed(c.uid)).length } });

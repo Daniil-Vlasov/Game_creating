@@ -133,6 +133,9 @@ const INTENT_ICONS: Record<string, { rows: string[]; colors: Record<string, stri
   'intent-steal': { rows: ['...a.a...', '....a....', '...aaa...', '..abbba..', '.abbcbba.', 'abbcccbba', 'abbbcbbba', 'abbbbbbba', '.aaaaaaa.'], colors: { a: '#4a2a10', b: '#a07040', c: '#ffd040' } },
   'intent-multi': { rows: ['a..a..a..', 'a..a..a..', '.a..a..a.', '.a..a..a.', '.a..a..a.', '..a..a..a', '..a..a..a', '..b..b..b', '.........'], colors: { a: '#ffe0e0', b: '#e03030' } },
   'intent-silence': { rows: ['.aaaaaaa.', 'a.......a', 'a.b...b.a', 'a..b.b..a', 'a...b...a', 'a..b.b..a', 'a.b...b.a', '.aaaaaaa.', '...a.....'], colors: { a: '#b8b8d0', b: '#ff5050' } },
+  'intent-charge': { rows: ['.aaaaaaa.', '..abbba..', '..acbca..', '...aba...', '....a....', '...aca...', '..acbca..', '..abbba..', '.aaaaaaa.'], colors: { a: '#c06a20', b: '#ffd070', c: '#7a3a10' } },
+  'intent-crush': { rows: ['a..aaa..a', '.a.aba.a.', '...aba...', 'aa.aba.aa', '..aabaa..', '.aabbbaa.', '..abbba..', '...aba...', '....a....'], colors: { a: '#e03030', b: '#ffd0a0' } },
+  'intent-stagger': { rows: ['..a...b..', '.aaa.bbb.', '..a...b..', '.........', '..ccccc..', '.c.....c.', '.c..ccc..', '..c......', '...cccc..'], colors: { a: '#ffe080', b: '#ffe080', c: '#8ac0f0' } },
   'intent-drain': { rows: ['....aaa..', '...aaa...', '..aaa....', '.aaaaaa..', '....aa...', '...aa....', '..aa.....', '..a......', '.........'], colors: { a: '#4ab0ff' } },
 };
 

@@ -111,6 +111,20 @@ export interface TraitRule {
   energyHeal?: number;
   /** % урона Атаки прибавится к следующему удару врага. */
   mirror?: number;
+  /** Стая из n: бьют все живые (число по остатку HP); angry - на сколько % злее остальные за каждого павшего. */
+  pack?: { n: number; angry?: number };
+  /** Один раз за бой встает после смерти с таким % HP. */
+  undying?: number;
+  /** За одну Атаку теряет не больше N % макс. HP. */
+  capHit?: number;
+  /** Пока готовит удар, молчит самый левый артефакт. */
+  chargeMute?: boolean;
+  /** Каждая руна стихии element в Атаке героя: следующий удар врага сильнее на pct %. */
+  feed?: { element: ElementId; pct: number };
+  /** Доля Силы последней руны Защиты. */
+  lastDef?: number;
+  /** Сколько % Щита, оставшегося после его удара, он забирает себе в HP. */
+  shieldFeed?: number;
 }
 
 /** Сменный резист (enemies.json → resist): руны этой стихии дают powerMult Силы, реакцию дают как обычно. */
@@ -234,7 +248,7 @@ export interface SpellDef {
 
 // ---------------------------------------------------------------- враги
 
-export type EnemyActionType = 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi' | 'silence' | 'drain';
+export type EnemyActionType = 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi' | 'silence' | 'drain' | 'charge' | 'crush' | 'stagger';
 
 /** Действие врага (схема — docs/balance.md). Поля зависят от type. */
 export interface EnemyAction {
@@ -247,6 +261,12 @@ export interface EnemyAction {
   gold?: number;
   /** multi — число ударов. */
   hits?: number;
+  /** multi стаи — бьют все живые: число ударов считается по остатку HP (пассивка pack). */
+  pack?: boolean;
+  /** charge — сколько ходов враг готовит удар; потом бьет на value (crush). */
+  turns?: number;
+  /** charge — какую долю макс. HP (в %) надо снять за время подготовки, чтобы удар сорвался. */
+  break?: number;
   /** drain — сколько энергии отнять в следующем ходу героя. */
   energy?: number;
   /** weighted — вес выбора. */
@@ -274,6 +294,8 @@ export interface RageDef {
 }
 
 export interface EnemyDef {
+  /** Встречается только как элита, со своими двумя пассивками. */
+  unique?: boolean;
   id: string;
   name: string;
   trait?: string;

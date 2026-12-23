@@ -3,7 +3,8 @@ import { Sound } from '../audio/SoundEngine';
 import { STR, stepArgs } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { endRun, leaveRun, loadRun, resetProgress, savedNode, settings } from '../core/save';
+import { endRun, leaveRun, loadRun, profile, resetProgress, savedNode, saveProfile, settings } from '../core/save';
+import { startAtGates, testMode } from '../core/testRun';
 import { canPromptInstall, isIOS, isStandalone, needsHomeScreenHint, onInstallStateChange, promptInstall } from '../pwa';
 import { openDialog } from '../ui/dialog';
 import { openDiary } from '../ui/diary';
@@ -141,6 +142,8 @@ export class TitleScene extends Phaser.Scene {
   private startNew(): void {
     if (this.leaving) return;
     game.reset();
+    // проверка второй локации: ?test=gates - сразу к воротам с готовой колодой, фонарь горит
+    if (testMode() === 'gates') { startAtGates(game); profile.lantern.charged = true; saveProfile(); return this.go('Walk'); }
     // QA: ?node=N — начать забег с N-й точки маршрута (проверка тёмных этапов на планшете)
     const n = Number(new URLSearchParams(location.search).get('node'));
     if (Number.isInteger(n) && n > 0) { game.qaStartAt(n); return this.go('Walk'); }

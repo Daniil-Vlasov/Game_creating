@@ -20,6 +20,8 @@ const ORDER = Object.keys(RARITIES) as Rarity[];
 /** Артефакты по редкости: так силуэты стоят рядом с похожими. */
 const ARTS = [...SPELLS].sort((a, b) => ORDER.indexOf(a.rarity) - ORDER.indexOf(b.rarity));
 const TRAITS_PER = 8, BOSS_TIER = 4;
+/** Намерения с объяснением; «Сбит» понятен сам. */
+const INTENTS = Object.entries(STR.intents).filter(([id]) => id !== 'stagger'), INTENTS_PER = 6, INTENT_PAGES = Math.ceil(INTENTS.length / INTENTS_PER);
 const COLS = 6, ROWS = 6, CELL = 44, PER = COLS * ROWS;
 
 /** Значки состояний, у которых в наборе 9×9 своего имени нет. */
@@ -118,13 +120,13 @@ export function openGlossary(scene: Phaser.Scene): void {
     });
   };
 
-  /** Намерения: значок над врагом и что он сделает, по пять на лист. */
-  const intents = (_p: number, add: Add): void => {
+  /** Намерения: значок над врагом и что он сделает, по три на лист. */
+  const intents = (p: number, add: Add): void => {
     const top = pageHead(scene, add, PAGE.lx, PAGE.y, G.intents);
     let y = top;
-    Object.entries(STR.intents).forEach(([id, it], i) => {
-      if (i === 5) y = top;
-      const x = i < 5 ? PAGE.lx : PAGE.rx;
+    INTENTS.slice(p * INTENTS_PER, (p + 1) * INTENTS_PER).forEach(([id, it], i) => {
+      if (i === INTENTS_PER / 2) y = top;
+      const x = i < INTENTS_PER / 2 ? PAGE.lx : PAGE.rx;
       if (scene.textures.exists(`icon-intent-${id}`)) add(scene.add.image(x + 11, y + 15, `icon-intent-${id}`).setScale(2));
       const y1 = para(add, x + 30, y, it.name, INK.red, PAGE.w - 30);
       y = para(add, x + 30, y1, (G.intentText as Record<string, string>)[id] ?? '', INK.main, PAGE.w - 30) + 6;
@@ -165,7 +167,7 @@ export function openGlossary(scene: Phaser.Scene): void {
   openSpread(scene, G.title, [
     { label: G.tabs.rules, pages: () => 2, render: (p, add) => (p === 0 ? rules(p, add) : lantern(p, add)) },
     { label: G.tabs.reactions, pages: () => 1, render: reactions },
-    { label: G.tabs.statuses, pages: () => 2 + Math.ceil(TRAITS.length / TRAITS_PER), render: (p, add) => (p === 0 ? statuses(p, add) : p === 1 ? intents(p, add) : traits(p - 2, add)) },
+    { label: G.tabs.statuses, pages: () => 1 + INTENT_PAGES + Math.ceil(TRAITS.length / TRAITS_PER), render: (p, add) => (p === 0 ? statuses(p, add) : p <= INTENT_PAGES ? intents(p - 1, add) : traits(p - 1 - INTENT_PAGES, add)) },
     { label: G.tabs.artifacts, pages: () => Math.ceil(ARTS.length / PER), render: artifacts },
   ]);
 }

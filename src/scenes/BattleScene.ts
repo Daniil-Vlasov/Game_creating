@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
 import { PROGRESS, RARITIES, REFORGE, STR, elementById, statusById, traitById } from '../core/data';
-import type { EnemyEvent, PhaseEvent } from '../core/enemyAI';
+import type { EnemyEvent, EnemyState, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
 import { loseBattle, reviveInBattle, notePlay, noteSeen, profile, saveRun, traitSeen, winBattle, type RunRecord, type WonBattle } from '../core/save';
@@ -102,12 +102,12 @@ const FIG = {
 const ELEMENT_FLASH: Record<string, number> = { fire: 0xff7a3a, water: 0x4aa0ff, earth: 0xc0a050, air: 0xa8f0ff };
 const INTENT_COLOR: Record<EnemyActionType, string> = {
   attack: '#ffb0a0', heavy: '#ff4a3a', multi: '#ffb0a0', steal: '#ffd860', silence: CURSE_COLOR, drain: ENERGY_COLOR,
-  block: DEF_COLOR, curse: CURSE_COLOR, buff: '#ffb030', heal: '#70e080',
+  block: DEF_COLOR, curse: CURSE_COLOR, buff: '#ffb030', heal: '#70e080', charge: '#ff9a40', crush: '#ff3a2a', stagger: '#a8d0ff',
 };
 /** Звук намерения: у новых действий нет своего звука — берём ближайший по смыслу. */
 const INTENT_SOUND: Record<EnemyActionType, 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi'> = {
   attack: 'attack', heavy: 'heavy', multi: 'multi', steal: 'steal', block: 'block', curse: 'curse', buff: 'buff', heal: 'heal',
-  silence: 'curse', drain: 'steal',
+  silence: 'curse', drain: 'steal', charge: 'buff', crush: 'heavy', stagger: 'steal',
 };
 const STATUS_COLOR: Record<string, string> = {
   burn: '#ff9a4a', weak: '#a8d0ff', vuln: '#ff7a7a',
@@ -115,6 +115,11 @@ const STATUS_COLOR: Record<string, string> = {
 };
 const ENEMY_STATUS_ORDER = ['burn', 'weak', 'vuln', 'poison'];
 const FOG_COLOR = '#e4eef4';
+/** У стаи на экране столько голов, сколько живых. */
+const packTexture = (f: EnemyState, hp: number): string => {
+  const p = f.rules.pack?.v, key = `enemy-${f.def.sprite}`;
+  return p && hp > 0 ? `${key}-${Math.ceil((hp / f.maxHp) * p.n - 1e-9)}` : key;
+};
 const statusName = (id: string): string => statusById(id)?.name ?? id;
 
 /**
@@ -224,6 +229,7 @@ export class BattleScene extends Phaser.Scene {
   private lantern!: Phaser.GameObjects.Image;
   private enemyShadow!: Phaser.GameObjects.Image;
   private enemyAura!: Phaser.GameObjects.Image;
+  private windLight!: Phaser.GameObjects.Image;
   /** Позы героя и врага: твины двигают их, update() переносит на спрайты (+ дыхание целыми px). */
   private heroPose: Pose = { x: HERO_X, y: HERO_Y, s: HERO_SCALE };
   private enemyPose: Pose = { x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE };
@@ -291,12 +297,14 @@ export class BattleScene extends Phaser.Scene {
     this.heroPose = { x: HERO_X, y: HERO_Y, s: HERO_SCALE };
     this.enemyPose = { x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE };
     this.posesLocked = false;
-    this.enemyLift = FLOATING.has(e.sprite) ? 8 : 0;
     this.lastFlash = { hero: -1e9, enemy: -1e9 };
     const enemyKey = `enemy-${e.sprite}`;
+    // рослые стоят ближе к столу, ноги за его краем: иначе подписи закрывают голову
+    this.enemyLift = FLOATING.has(e.sprite) ? 8 : -Phaser.Math.Clamp((this.textures.get(enemyKey).getSourceImage().height - 35) * 3, 0, 16);
     this.enemyShadow = this.add.image(ENEMY_X, ENEMY_Y, shadowTexture(this, this.textures.get(enemyKey).getSourceImage().width)).setScale(ENEMY_SCALE);
     this.enemyAura = this.add.image(ENEMY_X, ENEMY_Y - 48, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(e.boss ? 0xb040ff : 0xff5050).setScale(2.8).setAlpha(0.16 + d * 0.3);
     this.tweens.add({ targets: this.enemyAura, alpha: this.enemyAura.alpha * 0.6, duration: 1200, yoyo: true, repeat: -1 });
+    this.windLight = this.add.image(ENEMY_X, ENEMY_Y - 58, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a20).setVisible(false);
     this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(ENEMY_SCALE).setTint(ambientTint(pd * 0.6));
     this.hero = this.add.image(HERO_X, HERO_Y, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(pd * 0.85));
     this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 1.5, 0.45 + d * 0.4);
@@ -1539,6 +1547,22 @@ export class BattleScene extends Phaser.Scene {
         this.bled.clear();
         ev.by.forEach((n) => this.bleed(n));
         break;
+      case 'rise':
+        await this.playRise(ev.hp);
+        break;
+      case 'snap':
+        Sound.shieldBreak();
+        this.texts.float(this.enemy.x, this.enemy.y - 110, STR.foe.snap, INTENT_COLOR.stagger, 16);
+        this.burst(this.enemy.x, this.enemy.y - 60, 0xffc060, 16, 46);
+        this.windGlow();
+        this.updateIntent(true);
+        await this.wait(520);
+        break;
+      case 'foe':
+        this.enemyFloat(ev.text ? `${ev.name} ${ev.text}` : ev.name, '#ff9a60', 14);
+        if (b.enemy.stoke > 0) this.updateIntent(false);
+        await this.wait(260);
+        break;
       case 'hit':
         await this.playHit(ev);
         break;
@@ -1877,7 +1901,33 @@ export class BattleScene extends Phaser.Scene {
         this.tweens.add({ targets: this.enemyPose, y: ENEMY_Y - 6, s: ENEMY_SCALE * 1.04, duration: 160, yoyo: true, ease: 'Sine.easeOut' });
       }
     }
+    this.windGlow();
     this.updateRage();
+  }
+
+  /** Враг копит страшный удар: над ним разгорается зарево, тем сильнее, чем ближе удар. */
+  private windGlow(): void {
+    const en = this.b.enemy, on = !en.isDead && en.winding && en.windNeed > 0;
+    this.tweens.killTweensOf(this.windLight);
+    this.windLight.setVisible(on);
+    if (!on) return;
+    const k = en.intent.type === 'crush' ? 1 : 0.6 / (en.intent.turns ?? 1) + 0.15;
+    this.windLight.setAlpha(k * 0.55).setScale(2.2 + k * 1.3);
+    this.tweens.add({ targets: this.windLight, alpha: k * 0.9, scale: 2.5 + k * 1.6, duration: 620 - k * 260, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  /** Вечный дозор: упал, свет в глазах погас, и встал снова. */
+  private async playRise(hp: number): Promise<void> {
+    this.updateEnemyUi(0);
+    this.enemy.setTintFill(0x101018);
+    await this.wait(420);
+    Sound.enemyIntent('curse');
+    this.enemy.setTintFill(0xa8e0ff);
+    this.burst(this.enemy.x, this.enemy.y - 40, 0xa8e0ff, 18, 50);
+    this.texts.float(this.enemy.x, this.enemy.y - 110, STR.foe.rise, '#a8e0ff', 16);
+    this.time.delayedCall(160, () => this.enemy.clearTint());
+    this.updateEnemyUi(hp);
+    await this.wait(520);
   }
 
   /** Пара «иконка + число» по центру колонки, правым краем не ближе 4 px к резисту; с Туманом — правее, чтобы «30 %» не лез под слоты. */
@@ -1901,6 +1951,7 @@ export class BattleScene extends Phaser.Scene {
   private updateEnemyUi(hpOverride?: number): void {
     const f = this.b.enemy;
     const hp = Math.max(0, hpOverride ?? f.hp);
+    this.enemy.setTexture(packTexture(f, hp));
     this.enemyBar.width = Math.max(0, BAR_W * (hp / f.maxHp));
     this.enemyHpText.setText(`${hp}/${f.maxHp}`);
     const sh = f.shield;

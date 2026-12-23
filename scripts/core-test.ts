@@ -12,6 +12,8 @@ import * as H from '../src/core/holdem';
  */
 import { Battle, BattleRng, type BEvent, type HeroLike } from '../src/core/battle';
 import { battleEndGold } from '../src/core/spells';
+import { startAtGates } from '../src/core/testRun';
+import { hitsOf } from '../src/core/enemyAI';
 import { ELITE, ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, stepIn, traitById } from '../src/core/data';
 import { masteryCardInfo } from '../src/core/economy';
 import { createDeck, deckRows } from '../src/core/deck';
@@ -259,6 +261,24 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
   { const b = battle('atk', [], { ...T('evilEye'), spells: ['whetstone', 'slowStep'], rnd: () => 0.1 }); b.hero.hp = b.hero.maxHp = 1e6; b.start(); const m1 = b.mutedSlot; b.skip(); b.skip(); b.finishTurn(); ok(m1 >= 0 && b.mutedSlot === 1 - m1, 'Дурной глаз: молчит то один, то другой'); }
   { const b = battle('atk', [], { ...T('seal'), spells: ['whetstone', 'slowStep'] }); const s = play(b, 'ff').score!; ok(b.mutedSlot === 0 && !s.steps.some((x) => x.kind === 'spell' && x.spell.id === 'whetstone'), 'Печать: левый молчит'); b.hero.spells.reverse(); b.refreshRules(); b.phase = 'atk'; ok(play(b, 'ff').score!.steps.some((x) => x.kind === 'spell' && x.spell.id === 'whetstone'), 'Печать: переставил - говорит'); }
   { const b = battle('def', runes('ew'), { ...T('cold'), hp: 10 }); const pv = b.preview(b.hand.map((c) => c.uid))!; b.commit(b.hand.map((c) => c.uid)); ok(b.hero.hp === 10 + Math.floor(val('spring', 'def') / 2) && pv.heal === b.hero.hp - 10, 'Могильный холод'); }
+  // глубина (v0.13.1): стаи, подготовка, восемь пассивок
+  { const b = battle('atk', [], { enemy: { traits: ['swarm'], actions: { mode: 'cycle', list: [{ type: 'multi', value: 10, hits: 5, pack: true }] } } }), en = b.enemy, m = en.maxHp;
+    eq(en.packLeft, 5, 'Стая: пятеро'); en.damageDirect(m * 0.41); ok(en.packLeft === 3 && hitsOf(en.intent) === 3 && en.describeIntent().label === '3×10', 'Стая: по остатку HP ' + en.describeIntent().label);
+    b.skip(); b.skip(); const hp = b.hero.hp; eq(b.finishTurn().filter((e) => e.k === 'hit').length, 3, 'Стая: бьют трое'); eq(hp - b.hero.hp, 30, 'Стая: урон троих'); }
+  { const en = battle('atk', [], { enemy: { traits: ['embers'], actions: { mode: 'cycle', list: [{ type: 'multi', value: 100, hits: 4, pack: true }] } } }).enemy; en.damageDirect(en.maxHp / 2); eq(en.describeIntent().label, '2×130', 'Злые угли'); }
+  { const h = runes('ffff'), b = battle('atk', h, { enemy: { traits: ['watch'], hp: 10 } }); const p = b.preview(h.map((c) => c.uid))!; const ev = b.commit(h.map((c) => c.uid)).events;
+    ok(!p.lethal && p.notes.some((n) => n.bad) && ev.some((e) => e.k === 'rise') && !b.won && b.enemy.hp === 3 && b.enemy.risen, 'Вечный дозор: встал'); b.enemy.damageDirect(99); ok(b.enemy.isDead, 'Вечный дозор: один раз'); }
+  { const b = battle('def', [], T('web')); eq(contribs(b, 'eee'), '4,4,2', 'Паутина: последняя руна Защиты'); eq(contribs(battle('atk', [], T('web')), 'fff'), '4,4,4', 'Паутина: Атака цела'); }
+  { const b = battle('atk', [], { enemy: { traits: ['stone'], hp: 100 } }); const ev = play(b, 'ffff').events; ok(b.enemy.hp <= 75 && ev.some((e) => e.k === 'strike' && e.damage === 25) && ev.some((e) => e.k === 'foe'), 'Каменное сердце: не больше четверти'); }
+  { const b = battle('atk', [], { enemy: { traits: ['stoke'], actions: { mode: 'cycle', list: [{ type: 'attack', value: 100 }] } } }); play(b, 'fe'); eq(b.enemy.st('burn'), 0, 'Топка: не горит'); eq(b.enemy.describeIntent().label, '112', 'Топка: +12 % за руну Огня'); b.hero.hp = b.hero.maxHp = 9999; b.skip(); b.finishTurn(); eq(b.enemy.describeIntent().label, '100', 'Топка: остыла'); }
+  { const b = battle('def', [], { enemy: { traits: ['hunger'], hp: 1000, actions: { mode: 'cycle', list: [{ type: 'attack', value: 100 }] } } }); b.enemy.hp = 500; b.heroShield = 300; b.phase = 'enemy'; b.finishTurn(); eq(b.enemy.hp, 600, 'Голод: половина лишнего Щита'); }
+  { const charge = { mode: 'cycle' as const, list: [{ type: 'charge' as const, value: 500, turns: 2, break: 30 }, { type: 'attack' as const, value: 10 }] };
+    const mk = (): Battle => { const b = battle('atk', [], { ...T('toll'), enemy: { traits: ['toll'], hp: 1000, actions: charge, rage: { from: 99, step: 0 } }, spells: ['whetstone', 'slowStep'] }); b.hero.hp = b.hero.maxHp = 5000; b.refreshRules(); return b; };
+    let b = mk(); eq(b.mutedSlot, 0, 'Набат: первый артефакт молчит'); eq(b.projectIncoming(0), 0, 'Подготовка: в этот ход не бьет');
+    const kinds: string[] = []; for (let i = 0; i < 4; i++) { kinds.push(b.enemy.intent.type); b.skip(); b.skip(); b.finishTurn(); }
+    eq(kinds.join(), 'charge,charge,crush,attack', 'Подготовка: два хода, удар, дальше по кругу'); eq(b.hero.hp, 5000 - 510, 'Страшный удар дошел');
+    b = mk(); b.enemy.damageDirect(299); eq(b.enemy.intent.type, 'charge', 'мало урона - готовит дальше'); ok(b.enemy.windLeft === 1, 'сколько осталось сбить'); const ev = play(b, 'ff').events;
+    ok(ev.some((e) => e.k === 'snap') && b.enemy.intent.type === 'stagger' && b.mutedSlot === -1, 'Подготовка сорвана'); b.skip(); b.finishTurn(); ok(b.hero.hp === 5000 && b.enemy.intent.type === 'attack', 'сбитый пропускает ход'); }
   { const b = battle('atk', [], { ...T('scavenger'), hp: 50 }); eq(b.projectIncoming(0), 100, 'Падальщик: ровно половина'); b.hero.hp = 49; b.skip(); b.skip(); eq(b.enemy.boost, 0, 'пересчет в начале хода'); const w = b.hero.hp; b.finishTurn(); ok(w - b.hero.hp === 49, 'Падальщик добивает'); }
   { const b = battle('def', runes('ew'), { ...T('scavenger'), hp: 48 }); const pv = b.preview(b.hand.map((c) => c.uid))!; b.commit(b.hand.map((c) => c.uid)); eq(b.projectIncoming(), pv.willTake, 'Падальщик: превью видит лечение'); }
   for (const [gold, hit, left] of [[5, 100, 2], [2, 120, 2]] as const) { const b = battle('def', [], T('tribute')); b.hero.hp = b.hero.maxHp = 1000; b.hero.gold = gold; b.skip(); b.finishTurn(); ok(1000 - b.hero.hp === hit && b.hero.gold === left, `Дань: ${gold} -> ${b.hero.gold}, удар ${1000 - b.hero.hp}`); }
@@ -278,7 +298,7 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
     if (ph?.k === 'phaseChange') ok(ph.ev.traits.length === 1 && b.enemy.traits.length === 2, 'Лич: вторая открылась');
   }
   eq(seen.size, lich.traitPool!.pool.length, 'Лич: выпадают все семь');
-  for (const e of ENEMIES) { ok(e.boss || e.traits!.length === 1, `${e.id}: одна пассивка`); for (const t of [...(e.traits ?? []), ...(e.traitPool?.pool ?? [])]) ok(!!traitById(t), `нет пассивки ${t}`); }
+  for (const e of ENEMIES) { ok(e.boss || e.traits!.length === (e.unique ? 2 : 1), `${e.id}: одна пассивка`); for (const t of [...(e.traits ?? []), ...(e.traitPool?.pool ?? [])]) ok(!!traitById(t), `нет пассивки ${t}`); }
   // Элита: две разные пассивки, крепче; развилка и бой видят одно и то же; за победу - пак
   { const g = new GameState(); g.node = 7; const n = { type: 'enemy', id: 'robber', elite: true } as const; const a = g.enemyOf(n); ok(a.traits!.length === 2 && a.traits![0] !== a.traits![1] && a.hp > 7300 * 1.1 && JSON.stringify(a) === JSON.stringify(g.enemyOf(n)), 'элита'); ok(ELITE.extra.every((t) => !!traitById(t)), 'пассивки элиты'); }
 }
@@ -666,6 +686,26 @@ for (let i = 0; i < 6000; i++) {
   console.log('события:', JSON.stringify([...met]), 'в среднем', (sum / 1500).toFixed(2));
   save.resetProgress(); game.reset();
 }
+
+// Соперники за столами (владелец 2026-12-23): за забег никто не сидит в двух тавернах, и после сохранения тоже
+{
+  let twice = 0, moved = 0;
+  for (let i = 0; i < 3000; i++) {
+    game.reset(); const seats = JSON.stringify(game.tableOpponents), all = Object.values(game.tableOpponents).flat();
+    if (new Set(all).size !== all.length) twice++;
+    if (i < 200) { save.saveRun('Walk'); game.reset(); save.loadRun(); if (JSON.stringify(game.tableOpponents) !== seats) moved++; }
+  }
+  ok(twice === 0 && moved === 0, `соперники повторились в забегах: ${twice}, после загрузки сменились: ${moved}`);
+  game.reset(); save.clearRun();
+}
+
+// Проверочный вход у ворот: колода и артефакты целые, забег доходит до боя
+for (let i = 0; i < 16; i++) {
+  startAtGates(game, () => (i + 0.5) / 16);
+  ok(game.options.length === 1 && game.current.type !== 'gates' || game.optionNode(0).type === 'gates', 'вход у ворот'); ok(game.spells.length === 5 && game.deck.length >= 30 && new Set(game.deck.map((c) => c.uid)).size === game.deck.length && game.deck.every((c) => c.power > 0 && c.element), 'колода для проверки');
+  game.choose(0); game.restAtGates(); ok(game.hp === game.maxHp, 'привал лечит'); game.advance(); game.choose(game.options[0]); const b = new Battle(game, game.enemy, new BattleRng(i)); b.start(); ok(b.hand.length > 0, 'бой начинается');
+}
+game.reset();
 
 console.log(`core-test: ${checks} проверок, ошибок ${fails}`);
 if (fails) process.exit(1);

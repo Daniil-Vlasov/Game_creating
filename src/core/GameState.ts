@@ -120,10 +120,11 @@ export class GameState {
     if (foes.seed === this.runSeed) return foes.rows;
     let before: string[] = [];
     foes.rows = ROUTE_LAYERS.map((layer, node) => {
-      const pool = ENEMY_POOLS.find((p) => node >= p.from && node <= p.to)?.ids;
+      const band = ENEMY_POOLS.find((p) => node >= p.from && node <= p.to);
       const used: string[] = [];
       const row = layer.map((n, slot) => {
-        if (n.type !== 'enemy' || !pool || enemyById(n.id).boss) return undefined;
+        if (n.type !== 'enemy' || !band || enemyById(n.id).boss) return undefined;
+        const pool = n.elite && band.elites ? band.elites : band.ids;
         const free = pool.filter((id) => !used.includes(id));
         const fresh = free.filter((id) => !before.includes(id));
         const from = fresh.length ? fresh : free.length ? free : pool;
@@ -188,6 +189,8 @@ export class GameState {
   /** Элитный враг слоя: крепче обычного, со второй пассивкой по силе слоя (от сида забега — на развилке и в бою одна). */
   private eliteOf(id: string): EnemyDef {
     const def = grown(enemyById(id), this.node);
+    // особая элита (глубина) уже со своими числами и двумя пассивками
+    if (def.unique) return { ...def, elite: true };
     const own = def.traits ?? [];
     const tier = ELITE.tiers.reduce((t, [from, v]) => (this.node >= from ? v : t), 1);
     const pool = ELITE.extra.filter((t) => !own.includes(t) && traitById(t)!.tier <= tier && traitById(t)!.tier >= tier - 1);
