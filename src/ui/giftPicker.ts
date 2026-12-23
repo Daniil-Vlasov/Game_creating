@@ -8,7 +8,7 @@ import type { SpellDef } from '../core/types';
 import { giftChoices } from '../core/gifts';
 import { menuButton } from './menuButton';
 import { GLOW, bold, scorched } from './scorched';
-import { exampleText, ruleText, splitRule, termLines } from './spellText';
+import { ruleText, splitRule, termLines } from './spellText';
 import { spellView } from './views';
 import { fullRect } from './viewport';
 import { FS, H, W, rarityChip, txt } from './widgets';
@@ -43,7 +43,7 @@ export function openGiftPicker(scene: Phaser.Scene, list: SpellDef[], onTake: (s
     const { effect, curse } = splitRule(s.full), rule = ruleText(scene, X, top + 132, effect, { w: R - X, ink: GLOW.main, accent: GLOW.gold });
     side.add(rule.items);
     let y = rule.bottom + 5;
-    for (const [line, ink] of [[curse && `${STR.itemCurse} ${curse}`, GLOW.red], [exampleText(s), GLOW.main], [termLines(s, 1)[0], GLOW.dim]]) if (line) {
+    for (const [line, ink] of [[curse && `${STR.itemCurse} ${curse}`, GLOW.red], [termLines(s, 1)[0], GLOW.dim]]) if (line) {
       const t = txt(scene, X, y, line, FS.body, ink, [0, 0]).setWordWrapWidth(R - X).setAlign('left');
       if (y + t.height > top + PH - 58) { t.destroy(); break; } // дальше кнопка «Взять»
       side.add(t);

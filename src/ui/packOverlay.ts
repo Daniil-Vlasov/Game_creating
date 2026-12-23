@@ -19,7 +19,7 @@ import { runeCost } from '../core/scoring';
 import { ELEMENT_ICON } from '../visual/textures';
 import { PACK_KINDS, type PackKind } from '../visual/packArt';
 import { playMasteryScroll, registerCampArt } from '../visual/campArt';
-import { exampleText, ruleText, splitRule, termLines } from './spellText';
+import { ruleText, splitRule, termLines } from './spellText';
 
 const DEPTH = 500;
 const E = STR.economy;
@@ -213,8 +213,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   const playScroll = (c: Extract<PackCard, { kind: 'mastery' }>) => {
     takeBtn.setVisible(false);
     skipBtn.setVisible(false);
-    showTell(-2);
-    tellA.setText('');
+    showTell(-1);
     eye.setVisible(false);
     eyeZone.destroy();
     zones.forEach((z) => z.destroy());
@@ -253,16 +252,14 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     onDone();
   };
 
-  // под кнопками: пример выбранного артефакта и что значит слово игры
-  const tellA = txt(scene, W / 2, 349, '', FS.body, ui.text, [0.5, 0]).setWordWrapWidth(596), tellB = txt(scene, W / 2, 373, '', FS.body, ui.textDim);
-  root.add([tellA, tellB]);
+  // под кнопками: что значат слова игры на выбранной карте
+  const tell = txt(scene, W / 2, 351, '', FS.body, ui.textDim, [0.5, 0]).setAlign('center');
+  root.add(tell);
   const showTell = (i: number): void => {
     const c = offer.cards[i];
-    if (c?.kind === 'spell') { tellA.setText(exampleText(c.spell)); tellB.setText(tellA.getWrappedText(tellA.text).length > 1 ? '' : termLines(c.spell, 1).join('')); }
-    else { tellA.setText(i < 0 && offer.cards.some((q) => q.kind === 'spell') ? STR.spellText.tapHint : ''); tellB.setText(''); }
+    tell.setText(c?.kind === 'spell' ? termLines(c.spell).join('\n') : '');
   };
   const finish = () => {
-    showTell(-1);
     revealed = true;
     setSpeed(1);
     hint.setText(fmt(E.packPick, { m: offer.pack.pick, n }));

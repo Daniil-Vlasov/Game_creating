@@ -6,7 +6,7 @@ import { game } from '../core/GameState';
 import { touchRun } from '../core/save';
 import { uiPalette } from '../visual/palette';
 import { SLOT } from '../visual/textures';
-import { exampleText, ruleText, splitRule, termLines } from './spellText';
+import { ruleText, splitRule, termLines } from './spellText';
 import { spellView, type SpellView } from './views';
 import { fullRect } from './viewport';
 import { FS, H, W, button, panel, rarityChip, txt } from './widgets';
@@ -101,7 +101,7 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
     box.add(ct);
     y = ct.y + ct.height + 8;
   }
-  for (const [line, ink] of [[exampleText(spell), ui.text], ...termLines(spell).map((l) => [l, ui.textDim])] as [string, string][]) {
+  for (const [line, ink] of termLines(spell).map((l) => [l, ui.textDim] as const)) {
     const t = txt(scene, left, y, line, FS.body, ink, [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
     box.add(t);
     y = t.y + t.height + 4;

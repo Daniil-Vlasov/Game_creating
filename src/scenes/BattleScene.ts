@@ -5,7 +5,7 @@ import { PROGRESS, RARITIES, REFORGE, STR, elementById, statusById, traitById } 
 import type { EnemyEvent, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
-import { loseBattle, notePlay, noteSeen, profile, saveRun, traitSeen, winBattle, type RunRecord, type WonBattle } from '../core/save';
+import { loseBattle, reviveInBattle, notePlay, noteSeen, profile, saveRun, traitSeen, winBattle, type RunRecord, type WonBattle } from '../core/save';
 import { lanternGlow, lanternIcon, playRescue } from '../ui/lantern';
 import { isDamaging } from '../core/enemyAI';
 import { type PhaseFx, type PhaseScore, type Track, fxText, runeCost } from '../core/scoring';
@@ -139,6 +139,8 @@ export class BattleScene extends Phaser.Scene {
   private resumed = false;
   /** Итог проигранного боя: запись забега или null — героя унёс фонарь (undefined — бой идёт). */
   private record: RunRecord | null | undefined;
+  /** Фонарь поднимет героя в этом же бою: что случится сразу после вспышки. */
+  private revival: BEvent[] | null = null;
   private curseMarks = new Map<CardView, Phaser.GameObjects.GameObject[]>();
   private busy = false;
   /** Открыто окно состояния (врага/героя): зоны значков не реагируют. */
@@ -273,6 +275,7 @@ export class BattleScene extends Phaser.Scene {
     game.resume = null;
     this.resumed = false;
     this.record = undefined;
+    this.revival = null;
     this.b = new Battle(game, e, new BattleRng());
     if (snap) {
       try {
@@ -1064,7 +1067,10 @@ export class BattleScene extends Phaser.Scene {
    */
   private settle(): void {
     if (!this.b.over) saveRun('Battle', this.b);
-    else if (this.b.lost && this.record === undefined) this.record = loseBattle(this.b);
+    else if (this.b.lost && this.record === undefined) {
+      const ev = reviveInBattle(this.b);
+      if (ev) { this.revival = ev; this.settle(); } else this.record = loseBattle(this.b);
+    }
   }
 
   /** Итог фазы: победа/поражение, ход врага, начало следующего хода или переход к Защите. */
@@ -1083,7 +1089,7 @@ export class BattleScene extends Phaser.Scene {
     this.syncHand();
     this.refreshUi();
     if (this.outcome === 'win') return this.victory();
-    if (this.outcome === 'lose') return this.defeat();
+    if (this.outcome === 'lose') { if (this.revival) void this.standUp(this.revival); else this.defeat(); return; }
     this.endPlay();
     this.busy = false;
     this.mode = 'play';
@@ -2142,19 +2148,43 @@ export class BattleScene extends Phaser.Scene {
     menuButton(this, W / 2, top + PH - 34, 176, 34, STR.toShop, () => fadeTo(this, 'Shop'), { hot: true }).setDepth(D + 1);
   }
 
+  /** Смертельный удар у Лича при горящем фонаре: герой оседает, вспышка, он встает, и бой идет дальше с того же места. */
+  private async standUp(next: BEvent[]): Promise<void> {
+    this.revival = null;
+    this.outcome = null;
+    const { x, y } = this.hero, glow = { y: this.lantern.y, alpha: this.lantern.alpha };
+    this.collapse();
+    await this.wait(900);
+    await new Promise<void>((done) => playRescue(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY + 40, true, done));
+    this.tweens.killTweensOf([this.hero, this.lantern]);
+    this.hero.setTexture('hero-back-off').setPosition(x, y + 40);
+    this.lantern.destroy();
+    this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, glow.y, 1.5, glow.alpha * 0.5).setDepth(this.hero.depth);
+    this.refreshBar();
+    await this.tweenP({ targets: this.hero, y, angle: 0, alpha: 1, duration: 520, ease: 'Back.easeOut' });
+    this.posesLocked = false;
+    this.startPlay();
+    await this.runEvents(next);
+    this.afterEvents();
+  }
+
   private defeat(): void {
+    Sound.stopMusic();
+    this.collapse();
+    this.time.delayedCall(900, () => {
+      if (this.record) fadeTo(this, 'Result', { record: this.record });
+      else playRescue(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY + 40, false, () => fadeTo(this, 'Walk'));
+    });
+  }
+
+  private collapse(): void {
     this.endPlay();
     Sound.defeat();
-    Sound.stopMusic();
     // герой со спины оседает на колени: опускается за край стола
     this.posesLocked = true;
     this.tweens.add({ targets: this.hero, y: this.hero.y + 40, angle: -6, alpha: 0.6, duration: 700, ease: 'Cubic.easeIn' });
     this.tweens.add({ targets: this.lantern, y: this.lantern.y + 40, alpha: 0.15, duration: 700, ease: 'Cubic.easeIn' });
     this.busy = true;
-    this.time.delayedCall(900, () => {
-      if (this.record) fadeTo(this, 'Result', { record: this.record });
-      else playRescue(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY + 40, game.isLastNode, () => fadeTo(this, game.isLastNode ? 'Battle' : 'Walk'));
-    });
   }
 
   private resultPanel(title: string, sub: string, btn: string, onClick: () => void): void {

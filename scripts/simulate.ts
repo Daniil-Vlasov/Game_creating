@@ -682,12 +682,20 @@ function maybeReforge(b: Battle, S: Stats): void {
 
 interface BattleOut { won: boolean; turns: number; heroDmg: number; maxHit: number; b: Battle }
 
+/** Фонарь у Лича: герой встает, бой идет дальше. */
+function lampRevive(st: GameState, b: Battle): boolean {
+  if (!b.lost || !LAMP.charged || !st.isLastNode) return false;
+  LAMP.charged = false; LAMP.used++;
+  st.rescue(); b.revive();
+  return !b.over;
+}
+
 function battle(st: GameState, p: Policy, S: Stats): BattleOut {
   const src = (evs: BEvent[]) => { for (const e of evs) { if (e.k === 'strike') inc(S.dmgSrc, 'strike', e.damage); else if (e.k === 'enemyDamage') inc(S.dmgSrc, e.source, e.amount); } };
   const b = new Battle(st, st.enemy, () => rng());
   b.start();
   let maxHit = 0;
-  for (let guard = 0; guard < 400 && !b.over; guard++) {
+  for (let guard = 0; guard < 400 && (!b.over || lampRevive(st, b)); guard++) {
     if (b.phase === 'atk' || b.phase === 'def') {
       if (b.phase === 'atk' && p.battle !== 'random') maybeReforge(b, S);
       const mv = p.battle === 'random' ? randomMove(b) : bestMove(b, st, p.battle === 'smart');
@@ -798,9 +806,7 @@ function runOnce(p: Policy, S: Stats): void {
       S.battles.push({ enemy: node.elite ? `${def.id}:elite` : def.id, layer, turns: out.turns, heroDmg: out.heroDmg, won: out.won, hpBefore, spells: spellsNow.length, maxHit: out.maxHit, oneShotKill: out.won && out.turns === 1 });
       if (!out.won && LAMP.charged) {
         LAMP.charged = false; LAMP.used++; saved = true;
-        const last = st.isLastNode;
-        st.rescue(); // тропа идёт дальше, у Лича — бой заново
-        if (last) layer--;
+        st.rescue(); // тропа идёт дальше
         continue;
       }
       if (!out.won) { deathAt = `${layer}:${def.id}`; S.battleDeaths++; break; }

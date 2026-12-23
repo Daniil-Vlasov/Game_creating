@@ -560,9 +560,19 @@ for (let i = 0; i < 6000; i++) {
   ok(!save.profile.lantern.charged && save.loadRun() === 'Walk', 'заряд потрачен, забег продолжается');
   { const mult = (rescued: boolean) => { const b = battle('atk', [], { spells: ['lastBreath'], hp: 1 }); b.hero.rescued = rescued; return play(b, 'ff').score!.total; }; ok(mult(true) < mult(false), '«Последний вздох» после спасения молчит'); }
   game.heal(23); ok(game.rescued, '24 HP — ещё молчит'); game.heal(1); ok(!game.rescued, 'четверть HP — снова работает');
-  // Лич: бой начинается заново
-  game.node = game.routeLength - 1; save.profile.lantern.charged = true; game.hp = 0;
-  ok(save.loseBattle(lost) === null && game.isLastNode && game.hp === 1, 'у последнего боя фонарь оставляет на месте');
+  // Лич: фонарь поднимает в том же бою, враг и ход остаются
+  game.node = game.routeLength - 1; save.profile.lantern.charged = true;
+  {
+    const lich = new Battle(game, game.enemy, new BattleRng(5)); lich.start(); lich.enemy.hp = 777;
+    let g = 0; while (!lich.lost && g++ < 20) { game.hp = 1; lich.skip(); lich.skip(); lich.finishTurn(); }
+    const turn = lich.turn;
+    ok(lich.lost && game.hp === 0, 'Лич: герой пал');
+    const ev = save.reviveInBattle(lich);
+    ok(!!ev && !lich.over && lich.phase === 'atk' && lich.turn === turn + 1 && lich.enemy.hp >= 777 && lich.enemy.hp < lich.enemy.maxHp && game.hp === PROGRESS.lantern.hpBoss && game.isLastNode, 'фонарь: бой с Личом продолжается со следующего хода');
+    ok(!save.profile.lantern.charged && lich.hand.length > 0, 'фонарь: заряд потрачен, руна есть');
+    save.saveRun('Battle', lich); ok(save.loadRun() === 'Battle' && game.resume !== null, 'фонарь: бой после спасения сохраняется'); game.resume = null;
+    game.hp = 0; lich.lost = true; ok(save.reviveInBattle(lich) === null, 'фонарь: второй раз не поднимет');
+  }
   // Конец забега: история и статистика
   game.spells.push(SPELLS[0]); game.tally.best = 77; game.hp = 0;
   const rec = save.loseBattle(lost)!;

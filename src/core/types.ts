@@ -219,8 +219,6 @@ export interface SpellDef {
   icon: string;
   /** Правило: на карте пака и в окне, до 2 строк; проклятие - после «Проклятие:». */
   full: string;
-  /** Живой пример с числами - по касанию. */
-  example: string;
   slotHint?: string;
   effect: SpellRule[];
   penalty?: SpellRule[];

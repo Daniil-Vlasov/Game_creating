@@ -196,6 +196,8 @@ export class Battle {
   damageTaken = 0;
   won = false;
   lost = false;
+  /** Где пал герой: фаза, посреди хода врага (act), на тиках или в самом начале хода. Отсюда бой продолжит revive(). */
+  private lostAt: Phase | 'act' | 'ticks' | 'start' = 'act';
   /** Итог последней Атаки (для overkill / статистики). */
   lastAttack = 0;
   /** Перебор добивающей Атаки: урон сверх оставшегося HP врага (после его Щита); добивание не Атакой — 0. */
@@ -393,7 +395,7 @@ export class Battle {
     this.syncBoost();
     ev.push({ k: 'turnStart', turn: this.turn, energy: this.energy });
     this.fire('onTurnStart', ev, { cond: { enemy: this.enemy.status } });
-    this.checkEnd(ev);
+    this.checkEnd(ev, 'start');
   }
 
   // ---------------------------------------------------------------- Переплавка
@@ -594,7 +596,7 @@ export class Battle {
     if (phase === 'atk') this.attacks++;
     if (phase === 'atk') this.hurt = false;
     this.fire('onEnergySpent', ev, { phase, cond: { enemy: this.enemy.status, gold: this.hero.gold } });
-    if (this.checkEnd(ev)) return { score, events: ev };
+    if (this.checkEnd(ev, phase)) return { score, events: ev };
 
     this.markIdle(score);
     this.notePlay(score);
@@ -634,7 +636,7 @@ export class Battle {
     this.lastReaction = score.reaction.kind === 'none' ? null : score.reaction.id;
     this.lastElems = played.map((c) => c.element);
     this.leaveHand(played, returnUids, ev);
-    if (!this.checkEnd(ev)) this.nextPhase(phase, ev);
+    if (!this.checkEnd(ev, phase)) this.nextPhase(phase, ev);
     return { score, events: ev };
   }
 
@@ -751,7 +753,7 @@ export class Battle {
       cond: { runes: 0, enemy: this.enemy.snapshot(), heroHpRatio: this.hpRatio },
       per: { runesPlayed: 0, energyLeft: this.energy, enemy: this.enemy.snapshot() },
     });
-    if (!this.checkEnd(ev)) this.nextPhase(phase, ev);
+    if (!this.checkEnd(ev, phase)) this.nextPhase(phase, ev);
     return ev;
   }
 
@@ -873,9 +875,29 @@ export class Battle {
     if (this.over) return ev;
     if (this.phase === 'atk' || this.phase === 'def') this.phase = 'enemy';
     this.enemyAct(ev);
-    if (this.checkEnd(ev)) return ev;
+    if (this.checkEnd(ev, 'act')) return ev;
     this.ticks(ev);
-    if (this.checkEnd(ev)) return ev;
+    if (this.checkEnd(ev, 'ticks')) return ev;
+    this.endTurn(ev);
+    return ev;
+  }
+
+  /** Фонарь поднял героя прямо в бою (Лич): HP уже вернули, враг остался как был, бой идет дальше с того же места. */
+  revive(): BEvent[] {
+    const ev: BEvent[] = [];
+    if (!this.lost || this.hero.hp <= 0) return ev;
+    const at = this.lostAt;
+    this.lost = false;
+    this.syncBoost();
+    if (at === 'start') { this.phase = 'atk'; return ev; }
+    if (at === 'atk' || at === 'def') { this.nextPhase(at, ev); return ev; }
+    this.phase = 'enemy';
+    if (at === 'act') {
+      // свет обрывает удар: остаток серии и то, что шло следом, не случилось
+      this.enemy.endAct(true);
+      this.ticks(ev);
+      if (this.checkEnd(ev, 'ticks')) return ev;
+    }
     this.endTurn(ev);
     return ev;
   }
@@ -995,7 +1017,7 @@ export class Battle {
     if (uids.length) ev.push({ k: 'curse', uids });
   }
 
-  private checkEnd(ev: BEvent[]): boolean {
+  private checkEnd(ev: BEvent[], at: Phase | 'act' | 'ticks' | 'start'): boolean {
     if (this.over) return true;
     if (this.enemy.isDead) {
       this.won = true;
@@ -1006,6 +1028,7 @@ export class Battle {
     }
     if (this.hero.hp <= 0) {
       this.lost = true;
+      this.lostAt = at;
       this.phase = 'over';
       ev.push({ k: 'defeat' });
       return true;

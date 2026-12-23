@@ -255,6 +255,12 @@ export function winBattle(b: Battle, st: GameState = game): WonBattle {
   return { ...r, lit, record: st.isLastNode ? endRun('win', st) : undefined };
 }
 
+/** Герой пал у Лича с горящим фонарем: встает и дерется дальше. Возвращает события продолжения; null - фонарь пуст или бой не последний. */
+export function reviveInBattle(b: Battle, st: GameState = game): BEvent[] | null {
+  if (!st.isLastNode || !b.lost || !useLantern(st)) return null;
+  return b.revive();
+}
+
 /** Герой пал: заряженный фонарь уносит его дальше по тропе (null), иначе забег закончен. */
 export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
   st.tally.damageTaken += b.damageTaken;

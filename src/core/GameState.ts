@@ -222,9 +222,9 @@ export class GameState {
     return this.hp - before;
   }
 
-  /** Дух фонаря уносит с боя: награды нет, тропа идёт дальше; последний бой (Лич) начнётся заново. */
+  /** Дух фонаря уносит с боя: награды нет, тропа идёт дальше; в последнем бою (Лич) герой встаёт на месте (save.ts → reviveInBattle). */
   rescue(): void {
-    this.hp = PROGRESS.lantern.hp;
+    this.hp = this.isLastNode ? PROGRESS.lantern.hpBoss : PROGRESS.lantern.hp;
     this.rescued = true;
     this.tally.lantern++;
     if (!this.isLastNode) this.advance();

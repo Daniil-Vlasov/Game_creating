@@ -5,7 +5,7 @@ import { FS, txt } from './widgets';
 
 /** Слово игры: по каким началам слов узнаем, как зовется, что значит (strings.json → spellText.terms). */
 interface Term { re: string; name: string; d: string }
-const T = STR.spellText as { example: string; curse: string; terms: Term[] };
+const T = STR.spellText as { curse: string; terms: Term[] };
 const TERMS = T.terms.map((t) => ({ ...t, rx: new RegExp(t.re, 'g') }));
 
 /** Правило и проклятие лежат в JSON одной строкой через «Проклятие:». */
@@ -13,8 +13,6 @@ export function splitRule(full: string): { effect: string; curse: string } {
   const i = full.indexOf(T.curse);
   return i < 0 ? { effect: full, curse: '' } : { effect: full.slice(0, i).trim().replace(/(?<!Множ)\.$/, ''), curse: full.slice(i + T.curse.length).trim() };
 }
-
-export const exampleText = (s: SpellDef): string => `${T.example} ${s.example}`;
 
 /** Слова игры в правиле, в порядке появления: «Туман - ...». */
 export function termLines(s: SpellDef, max = 2): string[] {
