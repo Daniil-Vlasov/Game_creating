@@ -29,8 +29,8 @@
     "_doc": "v0.5: у КАЖДОЙ фазы свой запас энергии — byAct[акт] на Атаку и столько же на Защиту (9 + 9 за ход). Неистраченная энергия не копится (carryMax 0); в запас идут только бонусы «энергия на след. ход». Акт — по слою маршрута game.node.",
     "acts": [
       { "act": 1, "name": "Акт I",   "fromLayer": 0, "energy": 9 },
-      { "act": 2, "name": "Акт II",  "fromLayer": 4, "energy": 9 },
-      { "act": 3, "name": "Акт III", "fromLayer": 8, "energy": 9 }
+      { "act": 2, "name": "Акт II",  "fromLayer": 3, "energy": 9 },
+      { "act": 3, "name": "Акт III", "fromLayer": 6, "energy": 9 }
     ],
     "carryMax": 0
   },

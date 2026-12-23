@@ -16,7 +16,7 @@ import { CURIOS, FORGE, curioById } from '../src/core/curios';
 import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
-import { enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
+import { enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
 import { rollOption } from '../src/core/dice';
 import { masteryCardInfo } from '../src/core/economy';
 import { createDeck, deckRows } from '../src/core/deck';
@@ -33,6 +33,8 @@ const ok = (cond: boolean, msg: string): void => {
 };
 const eq = (a: unknown, b: unknown, msg: string): void => ok(Object.is(a, b), `${msg}: ${String(a)} ≠ ${String(b)}`);
 let uid = 1;
+/** Последняя точка тракта. */
+const LICH = ROUTE_LAYERS.findIndex((l) => l[0].type === 'enemy' && l[0].id === 'lich');
 const EL: Record<string, ElementId> = { f: 'fire', a: 'air', e: 'earth', w: 'water' };
 const rune = (element: ElementId, rank = 4): Card => ({ uid: uid++, element, power: rank, rank });
 /** 'ffw' → Огонь, Огонь, Вода. */
@@ -664,7 +666,7 @@ for (let i = 0; i < 6000; i++) {
     ok(pickSong(heard, ['sad'], 31, () => 0.9).mood === 'sad', 'когда все спето, песня по настроению');
   }
   // Босс (Лич, затем босс глубины): фонарь поднимает в том же бою, враг и ход остаются
-  for (const at of [14, game.routeLength - 1]) {
+  for (const at of [LICH, game.routeLength - 1]) {
     game.node = at; game.choice = -1; game.hp = 50; save.profile.lantern.charged = true;
     const lich = new Battle(game, game.enemy, new BattleRng(5)); lich.start(); lich.enemy.hp = 777;
     let g = 0; while (!lich.lost && g++ < 20) { game.hp = 1; lich.skip(); lich.skip(); lich.finishTurn(); }
@@ -677,16 +679,16 @@ for (let i = 0; i < 6000; i++) {
     game.hp = 0; lich.lost = true; ok(save.reviveInBattle(lich) === null, 'фонарь: второй раз не поднимет');
   }
   // Ворота: победа над Личом не кончает забег, костер лечит половину один раз
-  game.reset(); game.node = 14;
+  game.reset(); game.node = LICH;
   {
     const lich = new Battle(game, game.enemy, new BattleRng(7)); lich.start(); lich.enemy.hp = 0; lich.won = true;
     ok(save.winBattle(lich).record === undefined && save.profile.stats.wins === 0, 'Лич повержен: забег идет дальше');
     game.advance(); ok(game.current.type === 'gates' && game.place === 7 && game.prevPlace <= 6, 'после Лича - башня и ворота');
     game.hp = 20; eq(game.restAtGates(), 50, 'привал: половина HP'); game.hp = 20; eq(game.restAtGates(), 0, 'привал: один раз');
-    save.saveRun('Gates'); ok(save.loadRun() === 'Gates' && game.node === 15 && game.eventDone, 'ворота в сохранении');
+    save.saveRun('Gates'); ok(save.loadRun() === 'Gates' && game.node === LICH + 1 && game.eventDone, 'ворота в сохранении');
     game.advance(); ok(game.place === 8 && !game.eventDone, 'за воротами - лестница');
-    ok(stepIn(1).n === 1 && stepIn(15).loc.id === 'road' && stepIn(15).n === 15 && stepIn(17).loc.id === 'depth' && stepIn(17).n === 2, 'шаги по местам');
-    let up = true; for (let i = 0; i < 14; i++) up &&= game.darknessAt(i + 1) > game.darknessAt(i); ok(up && game.darknessAt(26) === 1, 'темнота растет');
+    ok(stepIn(1).n === 1 && stepIn(10).loc.id === 'road' && stepIn(10).n === 10 && stepIn(10).t === 10 && stepIn(12).loc.id === 'depth' && stepIn(12).n === 2 && stepIn(12).t === 10, 'шаги по местам');
+    let up = true; for (let i = 0; i < LICH; i++) up &&= game.darknessAt(i + 1) > game.darknessAt(i); ok(up && game.darknessAt(game.routeLength - 1) === 1, 'темнота растет');
   }
   game.reset(); game.node = 2;
   // Конец забега: история и статистика
@@ -728,13 +730,13 @@ for (let i = 0; i < 6000; i++) {
   for (let seed = 1; seed <= 1500; seed++) {
     game.reset(); game.runSeed = seed * 7919; game.gold = 12;
     const plan = surpriseNodes(game); let n = 0;
-    ok(plan.every((v, i) => ((v >= 2 && v <= 13) || (v >= 17 && v <= 25)) && (i === 0 || v - plan[i - 1] >= 4)), 'шаги событий');
+    ok(plan.every((v, i) => ((v >= 2 && v < LICH) || (v >= LICH + 3 && v < LICH + 10)) && (i === 0 || v - plan[i - 1] >= 3)), 'шаги событий');
     for (; !game.isLastNode; game.advance()) {
       game.choose(game.options[0]);
       if (game.node === 2) game.spells = [SPELLS[0]];
       game.choice = -1;
       const now = surpriseNow(game); if (!now) { game.choose(game.options[0]); continue; }
-      ok((now.def.where === 'deep') === (game.node > 14), 'гость своей локации');
+      ok((now.def.where === 'deep') === (game.node > LICH), 'гость своей локации');
       ok(JSON.stringify(surpriseNow(game)) === JSON.stringify(now), 'событие от сида');
       const hp = game.hp, deck = game.deck.length, k = seed % now.def.options.length;
       if ((now.def.options[k].cost ?? 0) <= game.gold) {
@@ -770,8 +772,8 @@ for (let i = 0; i < 6000; i++) {
 // Кузница и диковинки (v0.13.2)
 {
   const hero = (): HeroLike => ({ hp: 100, maxHp: 100, gold: 0, memory: {}, node: 1, deck: createDeck(), spells: [], mastery: {}, heal(n) { const was = this.hp; this.hp = Math.min(this.maxHp, this.hp + n); return this.hp - was; } });
-  game.reset(); game.qaStartAt(19); game.choose(game.options[0]);
-  ok(game.current.type === 'forge', 'на слое 19 кузница');
+  game.reset(); game.qaStartAt(LICH + 4); game.choose(game.options[0]);
+  ok(game.current.type === 'forge', 'кузница на своем слое');
   game.gold = 100; game.enterForge(() => 0.3); const shelf = [...game.shelf];
   ok(new Set(shelf).size === 3, 'полка из трех разных'); game.enterForge(() => 0.9); eq(game.shelf.join(), shelf.join(), 'полка не меняется при повторном входе');
   const price = curioById(shelf[0]!).price; ok(game.buyCurio(0) && game.gold === 100 - price && game.curios[0] === shelf[0] && game.shelf[0] === null && !game.buyCurio(0), 'покупка');
@@ -808,7 +810,7 @@ for (let i = 0; i < 6000; i++) {
   const win = () => game.applyVictory({ turns: 4, damageTaken: 0, rageStacks: 0, overkill: 0, enemyMaxHp: 100, distinctReactions: 1, trackPlays: new Map() }, () => 0.01);
   const at = (layer: number, elite: boolean) => { game.reset(); game.node = layer; const n = game.layer.findIndex((x) => x.type === 'enemy' && !!x.elite === elite); game.choice = Math.max(0, n); return n >= 0; };
   let top = 0, deep = 0;
-  for (let l = 0; l < 27; l++) for (const e of [true, false]) if (at(l, e) && !game.enemy.boss) { const r = win(); if (l < 15) top += r.curio ? 1 : 0; else { deep++; ok(!!r.curio && game.curios[0] === r.curio, `находка на слое ${l}`); game.curios = ['oil', 'oil', 'oil']; ok(win().lines.some((x) => x.key === 'curio' && x.gold > 0), 'полные слоты - золото'); } }
+  for (let l = 0; l < game.routeLength; l++) for (const e of [true, false]) if (at(l, e) && !game.enemy.boss) { const r = win(); if (l <= LICH) top += r.curio ? 1 : 0; else { deep++; ok(!!r.curio && game.curios[0] === r.curio, `находка на слое ${l}`); game.curios = ['oil', 'oil', 'oil']; ok(win().lines.some((x) => x.key === 'curio' && x.gold > 0), 'полные слоты - золото'); } }
   ok(top === 0 && deep > 3, `находки только в подземелье: наверху ${top}, внизу ${deep}`);
   save.resetProgress(); game.reset(); save.clearRun();
 }
@@ -822,8 +824,8 @@ for (let i = 0; i < 6000; i++) {
     for (; !game.isLastNode; game.advance()) {
       const opts = game.options, k = opts.find((i) => game.optionNode(i).type === 'event') ?? opts[opts.length - 1]; game.choose(k);
       const n = game.current; if (n.type !== 'event') continue;
-      ok(deep.includes(n.id) === (game.node > 15), `событие своей локации: ${n.id} на ${game.node}`);
-      if (game.node > 15) { mine.push(n.id); seen.add(n.id); }
+      ok(deep.includes(n.id) === (game.node > LICH + 1), `событие своей локации: ${n.id} на ${game.node}`);
+      if (game.node > LICH + 1) { mine.push(n.id); seen.add(n.id); }
     }
     ok(new Set(mine).size === mine.length && mine.length >= 3, 'в подземелье без повторов: ' + mine.join());
   }
@@ -832,6 +834,25 @@ for (let i = 0; i < 6000; i++) {
   game.curios = ['oil', 'oil', 'oil']; const g0 = game.gold; game.applyOutcome({ curio: 1 }); ok(game.curios.length === 3 && game.gold === g0 + 5, 'слоты полны - золото');
   for (const e of EVENTS.filter((x) => x.where)) for (const o of e.options) for (let i = 0; i < 40; i++) { game.reset(); game.hp = 5; const r = rollOption(o, Math.random); game.applyOutcome(r.result); ok(game.hp >= 1 && !/[{}]/.test(r.outcome), 'исход: ' + r.outcome); }
   game.reset();
+}
+
+// Дорога (v0.13.11, владелец): по 10 точек в локации, без тупиков, трактир посередине от сида, старые сохранения переезжают
+{
+  const L = ROUTE_LAYERS;
+  ok(LICH === 9 && L.length === 20 && L[10][0].type === 'gates', 'по 10 точек в локации');
+  L.forEach((l, i) => l.forEach((n, k) => {
+    ok(i === L.length - 1 || (!!n.next?.length && n.next.every((x) => !!L[i + 1][x])), `слой ${i}: связи ведут в точки`);
+    ok(i === 0 || L[i - 1].some((p) => p.next!.includes(k)), `слой ${i}, точка ${k} достижима`);
+    // после остановки сразу бой; таверны, кузница и кости не в счет
+    const rest = n.type === 'campfire' || (n.type === 'event' && !n.id.startsWith('tavern'));
+    if (rest && i < L.length - 1) for (const x of n.next!) { const t = L[i + 1][x]; ok(t.type === 'enemy' || t.type === 'forge' || t.type === 'stones' || (t.type === 'event' && t.id.startsWith('tavern')), `слой ${i}: после остановки бой`); }
+  }));
+  const met = new Set<string>();
+  for (let i = 1; i <= 60; i++) { game.reset(); game.runSeed = i * 7717; for (const at of [3, 5, 8]) { game.node = at; const k = L[at].findIndex((n) => n.type === 'event'), n = game.optionNode(k); if (n.type === 'event') { met.add(n.id); eq((game.optionNode(k) as { id: string }).id, n.id, 'место от сида'); } } }
+  for (const id of ['tavern_ferry', 'tavern_lantern', 'ford', 'crows', 'idol', 'altar', 'chapel']) ok(met.has(id), `встречается ${id}`);
+  const first = [...new Set(Array.from({ length: 80 }, (_, i) => { game.reset(); game.runSeed = i * 991 + 1; game.node = LICH + 2; game.choice = 0; return game.enemy; }))].map((e) => e.hp);
+  ok(Math.max(...first) <= 13000, `первый враг подземелья не толще 13 тысяч: ${Math.max(...first)}`);
+  eq([0, 14, 15, 26, 27].map(save.shorterRoad).join(), '0,9,10,19,20', 'старая дорога на новой');
 }
 
 // Гаситель (v0.13.6): темнота прячет руны, Огонь открывает, корка жжет, фазы меняют правила, снимок помнит спрятанное

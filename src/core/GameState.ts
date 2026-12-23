@@ -122,6 +122,8 @@ export class GameState {
     // подземелье: свои события, какое на какой точке - от сида, поэтому повторов нет
     const deep = this.node > ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
     if (deep) return { ...n, id: deepEvents(this.runSeed)[ROUTE_LAYERS.slice(0, this.node).filter((l) => l.some((x) => x.type === 'event')).length % DEEP_EVENTS.length] };
+    // у точки может быть несколько мест на выбор: какое выпадет, решает сид забега
+    if (n.ids) n = { ...n, id: n.ids[hashStr(`place:${this.runSeed}:${this.node}`) % n.ids.length] };
     if (!this.visitedEvents.includes(n.id)) return n;
     const fresh = EVENTS.filter((e) => e.kind !== 'tavern' && !e.where && !this.visitedEvents.includes(e.id));
     if (fresh.length === 0) return { type: 'campfire', next: n.next };
@@ -640,12 +642,12 @@ const deepEvents = (seed: number): string[] => [...DEEP_EVENTS].sort((a, b) => h
 const RARITY_ORDER = Object.keys(RARITIES) as Rarity[];
 const foes: { seed: unknown; rows: (string | undefined)[][] } = { seed: undefined, rows: [] };
 
-/** Враг на слое node: числа домашнего слоя, помноженные на рост пути (enemies.json → growth). */
+/** Враг на слое node: записанные числа, помноженные на рост пути (enemies.json → growth). */
 export function grown(def: EnemyDef, node: number): EnemyDef {
   const home = GROWTH.home[def.id];
-  if (home === undefined || home === node || !def.actions) return def;
-  const at = (row: number[]): number => row[Math.min(node, row.length - 1)] / row[home];
-  const hp = at(GROWTH.hp), hit = at(GROWTH.hit);
+  if (!home || !def.actions) return def;
+  const at = (row: number[]): number => row[Math.min(node, row.length - 1)];
+  const hp = at(GROWTH.hp) / home[0], hit = at(GROWTH.hit) / home[1];
   const list = def.actions.list.map((a) => (a.value ? { ...a, value: Math.round(a.value * (a.type === 'block' || a.type === 'heal' ? hp : hit)) } : a));
   return { ...def, hp: Math.round(def.hp * hp), actions: { ...def.actions, list } };
 }

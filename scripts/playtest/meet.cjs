@@ -25,13 +25,13 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const start = (sc) => page.evaluate((sc) => window.__game.scene.getScenes(true)[0].scene.start(sc), sc);
   if (part.includes('places')) {
     for (const id of pick(['lift', 'cart', 'scales', 'lake', 'tomb', 'tablets', 'smelter', 'rubble', 'bridge'])) {
-      const okSeed = await page.evaluate((id) => { const g = window.__run; g.reset(); g.place = 8; g.gold = 30; g.hp = 60; g.node = 17; g.choice = 2; for (let s = 1; s < 4000; s++) { g.runSeed = s * 7919; if (g.optionNode(2).id === id) return true; } return false; }, id);
+      const okSeed = await page.evaluate((id) => { const g = window.__run; g.reset(); g.place = 8; g.gold = 30; g.hp = 60; g.node = 12; g.choice = 2; for (let s = 1; s < 4000; s++) { g.runSeed = s * 7919; if (g.optionNode(2).id === id) return true; } return false; }, id);
       ok(okSeed, 'есть забег с событием ' + id);
       await start('Encounter'); await scene('Encounter'); await sleep(900); await shot(`place-${id}`);
     }
   }
   if (part.includes('curio')) {
-    await page.evaluate(() => { const g = window.__run; g.reset(); g.place = 8; g.gold = 30; g.hp = 60; g.node = 17; g.choice = 2; for (let s = 1; g.optionNode(2).id !== 'bridge'; s++) g.runSeed = s * 7919; });
+    await page.evaluate(() => { const g = window.__run; g.reset(); g.place = 8; g.gold = 30; g.hp = 60; g.node = 12; g.choice = 2; for (let s = 1; g.optionNode(2).id !== 'bridge'; s++) g.runSeed = s * 7919; });
     // у моста на время проверки оставлен один исход - диковинка
     await start('Encounter'); await scene('Encounter'); await sleep(700);
     await page.evaluate(async () => { const { eventById } = await import('/src/core/data.ts'); eventById('bridge').options[1].outcomes.splice(0, 2); });
@@ -39,13 +39,13 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     ok(await run('g.curios.length') === 1, 'событие дало диковинку'); await shot('curio');
   }
   if (part.includes('fork')) {
-    await page.evaluate(() => { const g = window.__run; g.reset(); g.place = 8; g.runSeed = 5; g.gold = 30; g.node = 21; g.prevChoice = 1; g.choice = -1; g.surpriseNode = 21; }); await start('Walk'); await scene('Walk'); await sleep(700); await shot('sign'); await tapAt(543, 322, 200); await sleep(5500); await shot('fork'); await page.evaluate(() => { const g = window.__run; g.node = 21; g.prevChoice = 0; g.choice = 0; }); await start('Walk'); await sleep(900); await shot('camp');
+    await page.evaluate(() => { const g = window.__run; g.reset(); g.place = 8; g.runSeed = 5; g.gold = 30; g.node = 15; g.prevChoice = 1; g.choice = -1; g.surpriseNode = 21; }); await start('Walk'); await scene('Walk'); await sleep(700); await shot('sign'); await tapAt(543, 322, 200); await sleep(5500); await shot('fork'); await page.evaluate(() => { const g = window.__run; g.node = 15; g.prevChoice = 0; g.choice = 0; }); await start('Walk'); await sleep(900); await shot('camp');
   }
   if (part.includes('guests')) {
     for (const id of pick(['mole', 'cook', 'driver', 'armor'])) {
       const found = await page.evaluate(async (id) => {
         const { surpriseNow } = await import('/src/core/surprise.ts'); const g = window.__run; g.reset(); g.place = 8; g.gold = 20; g.hp = 60; g.choice = 0; g.prevChoice = 0;
-        for (let s = 1; s < 6000; s++) { g.runSeed = s * 7919; g.node = 18; const n = surpriseNow(g); if (n && n.def.id === id) { g.prevChoice = 0; return true; } } return false;
+        for (let s = 1; s < 6000; s++) { g.runSeed = s * 7919; g.node = 11; const n = surpriseNow(g); if (n && n.def.id === id) { g.prevChoice = 0; return true; } } return false;
       }, id);
       ok(found, 'гость в подземелье: ' + id); await start('Walk'); await scene('Walk');
       await sleep(700); await tapAt(543, 322, 200); // касание отправляет героя в путь

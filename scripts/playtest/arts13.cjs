@@ -63,11 +63,11 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     const c3 = await S("return [s.b.turn, s.b.phase, s.b.enemy.intent.type].join()"); ok(c3 === '3,atk,stagger', `Сломанные часы: третий ход враг пропускает: ${c3}`); await shot('arts-clock');
   }
   if (has('road')) {
-    await start('Encounter', "g.node=21; g.place=9; g.choice=0; g.hp=40; Object.defineProperty(g,'current',{configurable:true,get:()=>({type:'campfire'})});" + give('firewood', 'smithApron', 'goldTooth'));
+    await start('Encounter', "g.node=15; g.place=9; g.choice=0; g.hp=40; Object.defineProperty(g,'current',{configurable:true,get:()=>({type:'campfire'})});" + give('firewood', 'smithApron', 'goldTooth'));
     await sleep(900); ok(await label('+40 HP'), 'костер: 30/2+25'); ok(await label('(+4)') || await label('(+5)') || await label('(+6)'), 'закалка с фартуком'); await shot('arts-camp');
-    await start('Forge', 'delete g.current; g.node=19; g.place=9; g.choice=0; g.gold=40;' + give('workMitten', 'dwarfTag', 'heavyAnvil')); await sleep(900); ok(await label('Слить две руны: 7'), 'слияние дешевле'); await shot('arts-forge');
-    await start('Shop', 'g.node=6; g.choice=0; g.gold=30; g.wonHere=true; g.offer=null;' + give('oldFriend', 'copybook', 'honestScales')); await sleep(1800); await shot('arts-shop'); ok(await label('(даром)') || await label('бесплатно'), 'обновление даром');
-    await start('Encounter', "g.node=6; g.choice=0; g.gold=20; Object.defineProperty(g,'current',{configurable:true,get:()=>({type:'event',id:'ford'})});" + give('roadBook')); await sleep(1500);
+    await start('Forge', 'delete g.current; g.node=13; g.place=9; g.choice=0; g.gold=40;' + give('workMitten', 'dwarfTag', 'heavyAnvil')); await sleep(900); ok(await label('Слить две руны: 7'), 'слияние дешевле'); await shot('arts-forge');
+    await start('Shop', 'g.node=4; g.choice=0; g.gold=30; g.wonHere=true; g.offer=null;' + give('oldFriend', 'copybook', 'honestScales')); await sleep(1800); await shot('arts-shop'); ok(await label('(даром)') || await label('бесплатно'), 'обновление даром');
+    await start('Encounter', "g.node=4; g.choice=0; g.gold=20; Object.defineProperty(g,'current',{configurable:true,get:()=>({type:'event',id:'ford'})});" + give('roadBook')); await sleep(1500);
     await page.evaluate(() => { const s = window.__game.scene.getScene('Encounter'); s.applyAndShow({ result: { gold: 5 }, template: 'Нашел кошель. {gold}', roll: undefined }); }); await sleep(2500); ok(await label('золота за встречу'), 'строка путевой книги'); await shot('arts-meet');
   }
   await browser.close(); console.log(bad ? `ошибок ${bad}` : 'все проверки прошли'); process.exit(bad ? 1 : 0);

@@ -37,14 +37,14 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const act = (f) => page.evaluate((f) => { new Function('s', f)(window.__game.scene.getScene('Battle')); }, f);
   const label = (t) => page.evaluate((t) => { let hit = false; const walk = (o) => { if (!o.visible) return; if (o.type === 'Text' && o.text.includes(t)) hit = true; (o.list || []).forEach(walk); }; window.__game.scene.getScenes(true)[0].children.list.forEach(walk); return hit; }, t);
   if (has('lift')) {
-    await start('Gates', "g.node=17; g.place=8; g.gold=9; g.hp=100;"); await sleep(900); await shot('lift-0');
+    await start('Gates', "g.node=12; g.place=8; g.gold=9; g.hp=100;"); await sleep(900); await shot('lift-0');
     // время замедлено, чтобы снимки успевали за движением
     await page.evaluate(() => { const s = window.__game.scene.getScene('Gates'); s.time.timeScale = s.tweens.timeScale = 0.12; }); await press('Поднять фонарь', 0);
     for (let i = 1; i <= 12; i++) { await sleep(350); await shot(`lift-${i}`); }
     await page.evaluate(() => { const s = window.__game.scene.getScene('Gates'); s.time.timeScale = s.tweens.timeScale = 1; }); await sleep(2600); await shot('lift-open'); await scene('Walk'); ok(true, 'герой ушел в ворота');
   }
   if (has('rest')) {
-    await start('Encounter', "g.node=21; g.place=9; g.choice=0; g.hp=100; g.typeAt=0; const n=g.optionNode; g.optionNode=()=>({type:'campfire'}); Object.defineProperty(g,'current',{configurable:true,get:()=>({type:'campfire'})});").catch(() => 0);
+    await start('Encounter', "g.node=15; g.place=9; g.choice=0; g.hp=100; g.typeAt=0; const n=g.optionNode; g.optionNode=()=>({type:'campfire'}); Object.defineProperty(g,'current',{configurable:true,get:()=>({type:'campfire'})});").catch(() => 0);
     await sleep(900); ok(await label('Ты и так здоров'), 'костер закрыт здоровому'); await shot('rest-camp');
   }
   if (has('tavern')) {

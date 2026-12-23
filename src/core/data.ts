@@ -47,7 +47,7 @@ export const RESIST = (enemiesJson as unknown as { resist: ResistDef }).resist;
 /** Элита (enemies.json → elite): множители, вторая пассивка и пак в награду. */
 export const ELITE = enemiesJson.elite as unknown as { hp: number; hit: number; reward: number; pack: PackId; tiers: [number, number][]; extra: string[] };
 /** Рост врагов по слоям пути (enemies.json → growth). */
-export const GROWTH = enemiesJson.growth as { home: Record<string, number>; hp: number[]; hit: number[] };
+export const GROWTH = enemiesJson.growth as unknown as { home: Record<string, [number, number]>; hp: number[]; hit: number[] };
 export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageDef };
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */
 export const ROUTE_LAYERS = routeJson.layers as unknown as RouteNode[][];
@@ -60,7 +60,7 @@ export function stepIn(done: number): { loc: LocationDef; n: number; t: number }
   const loc = locationOf(Math.max(0, done - 1));
   return { loc, n: done - loc.from, t: loc.to - loc.from + 1 };
 }
-/** «Тракт, 7 из 15»: место и шаг в нем; done - сколько точек пройдено. */
+/** «Тракт, 7 из 10»: место и шаг в нем; done - сколько точек пройдено. */
 export const stepArgs = (done: number): { place: string; n: number; t: number } => { const { loc, n, t } = stepIn(done); return { place: loc.name, n, t }; };
 /** Привал у ворот подземелья: доля лечения. */
 export const HALT = routeJson.halt;

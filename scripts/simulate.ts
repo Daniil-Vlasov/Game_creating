@@ -371,7 +371,7 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
     if (bi >= 0) {
       const pk = st.packs[bi]!;
       // не тратить последние деньги на руны/мастерство, если копим на пак заклинаний
-      if (!isSpell(pk.id) && allowSpells && free() && st.gold - pk.price < 7 && st.node < 6) break;
+      if (!isSpell(pk.id) && allowSpells && free() && st.gold - pk.price < 7 && st.node < 5) break;
       const o = st.buyPack(bi);
       if (!o) break;
       inc(S.buys, pk.id);

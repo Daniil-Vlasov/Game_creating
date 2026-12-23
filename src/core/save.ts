@@ -1,7 +1,7 @@
 import { betaImmortal, betaMode } from './testRun';
 import { game, type GameState } from './GameState';
 import type { Battle, BattleSnap, BEvent } from './battle';
-import { PROGRESS, packById, SPELLS } from './data';
+import { LOCATIONS, PROGRESS, ROUTE_LAYERS, packById, SPELLS } from './data';
 import { bumpUid } from './deck';
 import { roadSum } from './spells';
 import { bump, newTally, type Counts, type Tally } from './tally';
@@ -89,6 +89,8 @@ export interface RunRecord {
 export interface Profile {
   v: number;
   lantern: { points: number; charged: boolean };
+  /** Сколько точек в дороге, по которой записаны stats.far и runHistory. */
+  route: number;
   seen: string[];
   stats: Stats;
   /** Последние забеги, новый — первый. */
@@ -102,7 +104,7 @@ export interface Profile {
 }
 
 const newProfile = (): Profile => ({
-  v: FORMAT, lantern: { points: 0, charged: false }, seen: [],
+  v: FORMAT, route: ROUTE_LAYERS.length, lantern: { points: 0, charged: false }, seen: [],
   stats: { ...newTally(), runs: 0, wins: 0, quits: 0, far: 0, deaths: {}, artifactRuns: {}, artifactWins: {}, places: {}, timed: 0, fastWin: 0 }, runHistory: [],
   dossier: { open: [], seen: 0 },
   arts: [...PROGRESS.startArts], songs: [],
@@ -118,9 +120,17 @@ function fill<T extends object>(base: T, saved: Partial<T> | undefined): T {
   return out;
 }
 
+/** Точка старой дороги (15 + 12, до v0.13.11) на нынешней (10 + 10). */
+export const shorterRoad = (n: number): number => (n < 15 ? Math.round((n * 9) / 14) : Math.min(ROUTE_LAYERS.length, 10 + Math.round(((n - 15) * 10) / 12)));
+
 function loadProfile(): Profile {
   const saved = read<Profile>(PROFILE_KEY);
   const p = fill(newProfile(), saved ?? undefined);
+  if (saved && saved.route !== ROUTE_LAYERS.length) {
+    p.route = ROUTE_LAYERS.length;
+    p.stats.far = shorterRoad(p.stats.far);
+    p.runHistory = p.runHistory.map((r) => ({ ...r, node: shorterRoad(r.node) }));
+  }
   // сохранение до v0.12: все встреченные и взятые раньше артефакты считаются открытыми (решение владельца)
   if (saved && !saved.arts) p.arts = [...new Set([...p.arts, ...p.seen.filter((id) => SPELLS.some((s) => s.id === id)), ...Object.keys(p.stats.artifactRuns)])];
   return p;
@@ -305,6 +315,8 @@ interface RunSave {
   v: number;
   /** Версия игры: снимок боя из другой версии не годится (цифры врагов могли измениться) — бой начнётся сначала. */
   app: string;
+  /** Сколько точек было в дороге: забег со старой дороги переносится на ближайшую точку новой. */
+  route?: number;
   at: number;
   screen: RunScreen;
   state: Record<string, unknown>;
@@ -339,7 +351,7 @@ export function saveRun(where: RunScreen, battle?: Battle): void {
     ...rest, spells: spells.map((s) => s.id), packs: packs.map((p) => p?.id ?? null), runTrackPlays: [...runTrackPlays],
     offer: offer && { pack: offer.pack.id, cards: offer.cards.map((c): SavedCard => (c.kind === 'spell' ? { kind: 'spell', id: c.spell.id } : c)) },
   };
-  const data: RunSave = { v: FORMAT, app: appVersion, at: Date.now(), screen: where, state, battle: battle?.snapshot() };
+  const data: RunSave = { v: FORMAT, route: ROUTE_LAYERS.length, app: appVersion, at: Date.now(), screen: where, state, battle: battle?.snapshot() };
   storage.set(RUN_KEY, JSON.stringify(data));
 }
 
@@ -359,12 +371,28 @@ export const leaveRun = (): void => { screen = null; };
 /** Где остановился незаконченный забег (для кнопки «Продолжить»). */
 export const savedNode = (): number | null => {
   const d = read<RunSave>(RUN_KEY);
-  return d ? Number(d.state.node) : null;
+  return d ? (d.route === ROUTE_LAYERS.length ? Number(d.state.node) : shorterRoad(Number(d.state.node))) : null;
 };
 
 export const hasRun = (): boolean => read<RunSave>(RUN_KEY) !== null;
 
 /** Вернуть забег в game. null — сохранения нет или оно не читается (тогда оно убрано). */
+/** Забег начат на старой дороге: та же колода и золото, ближайшая точка новой дороги, развилка заново. */
+function moveToNewRoad(was: RunScreen): RunScreen {
+  if (was === 'Prepare') { saveRun(was); return was; }
+  // из лавки после победы - сразу к следующей точке
+  game.node = shorterRoad(game.node + (was === 'Shop' ? 1 : 0));
+  game.choice = game.prevChoice = -1;
+  game.resume = null;
+  game.eventDone = false;
+  game.packs = [];
+  game.packsNode = game.shelfNode = -1;
+  const to: RunScreen = game.node === LOCATIONS[1].from ? 'Gates' : 'Walk';
+  if (to === 'Gates') game.choice = 0;
+  saveRun(to);
+  return to;
+}
+
 export function loadRun(): RunScreen | null {
   const d = read<RunSave>(RUN_KEY);
   if (!d) return null;
@@ -388,6 +416,7 @@ export function loadRun(): RunScreen | null {
     bumpUid(Math.max(0, ...game.deck.map((c) => c.uid)));
     game.resume = d.screen === 'Battle' && d.app === appVersion ? d.battle ?? null : null;
     screen = d.screen;
+    if (d.route !== ROUTE_LAYERS.length) return moveToNewRoad(d.screen);
     // исход события уже получен, оставалось нажать «Дальше»
     if (d.screen === 'Encounter' && game.eventDone) { game.advance(); saveRun('Walk'); }
     return screen;

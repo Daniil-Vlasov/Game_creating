@@ -357,7 +357,8 @@ export type RouteNodeBase =
   | { type: 'stones' };
 
 /** Точка маршрута-графа: next — индексы точек следующего слоя, куда можно пойти. */
-export type RouteNode = RouteNodeBase & { next?: number[] };
+/** ids - несколько мест на выбор для точки-события: какое выпадет, решает сид забега. */
+export type RouteNode = RouteNodeBase & { next?: number[]; ids?: string[] };
 
 export interface EventOutcome {
   gold?: number;

@@ -19,10 +19,10 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
     openDiary(s); });
   await sleep(700); const tab = await page.evaluate(() => { let hit; const walk = (o) => { if (o.type === 'Text' && o.text === 'Забеги') { const b = o.getBounds(); hit = [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; window.__game.scene.getScene('Title').children.list.forEach(walk); const v = window.__vp(); return hit && [(v.originX + v.zoom * hit[0]) / v.dpr, (v.originY + v.zoom * hit[1]) / v.dpr]; });
   ok(!!tab, 'вкладка «Забеги»'); if (tab) { await page.touchscreen.tap(...tab); await sleep(600); } await shot('runs');
-  await start('Walk', "g.node=13; g.place=6; g.choice=Math.max(0,[0,1,2].findIndex((i)=>{try{return g.optionNode(i).type==='enemy'}catch{return false}})); g.enemyOf=()=>Object.getPrototypeOf(g).enemyOf.call(g,{type:'enemy',id:'robber'});"); 
+  await start('Walk', "g.node=8; g.place=6; g.choice=Math.max(0,[0,1,2].findIndex((i)=>{try{return g.optionNode(i).type==='enemy'}catch{return false}})); g.enemyOf=()=>Object.getPrototypeOf(g).enemyOf.call(g,{type:'enemy',id:'robber'});"); 
   await page.evaluate(() => { const s = window.__game.scene.getScene('Walk'); s.hero.x = s.stopX - 1; }); await sleep(900); await shot('walk');
   await page.evaluate(async () => { const { openDeck } = await import('/src/ui/deckOverlay.ts'); const g = window.__run; for (let i = 0; i < 5; i++) g.deck.push({ ...g.deck[i], uid: 9000 + i, power: 20 - (i >> 1), rarity: 'epic' }); openDeck(window.__game.scene.getScene('Walk')); }); await sleep(500); await shot('deck');
   await page.evaluate(async () => { const { openDeckPicker } = await import('/src/ui/deckPicker.ts'); const s = window.__game.scene.getScene('Walk'); openDeckPicker(s, 'Выбери руну', () => 0); }); await sleep(500); await shot('picker');
-  await start('Encounter', 'g.node=17; g.place=8; g.choice=2;'); await shot('event');
+  await start('Encounter', 'g.node=12; g.place=8; g.choice=2;'); await shot('event');
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
 })();

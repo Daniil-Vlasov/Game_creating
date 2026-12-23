@@ -62,9 +62,9 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   if (parts.includes('look')) {
     await page.evaluate(() => { window.__save.profile.seen.push('curio:barrel', 'curio:whetstone', 'curio:slab', 'curio:wedge', 'curio:oil'); });
     await press('Глоссарий', 500); await press('Диковинки', 500); await shot('glossary');
-    await page.evaluate(() => { const g = window.__run; g.node = 18; g.choice = 0; const s = window.__game.scene.getScenes(true)[0]; s.scene.start('Walk'); }); await scene('Walk'); await sleep(700);
-    await page.evaluate(() => { const g = window.__run; g.advance ? 0 : 0; g.node = 19; g.choice = 0; window.__game.scene.getScene('Walk').scene.start('Walk'); }); await sleep(1200); await shot('road');
-    await page.evaluate(() => { const g = window.__run; g.curios = []; g.node = 17; g.choice = 0; const s = window.__game.scene.getScene('Walk'); s.scene.start('Battle'); }); await scene('Battle'); await sleep(2500);
+    await page.evaluate(() => { const g = window.__run; g.node = 11; g.choice = 0; const s = window.__game.scene.getScenes(true)[0]; s.scene.start('Walk'); }); await scene('Walk'); await sleep(700);
+    await page.evaluate(() => { const g = window.__run; g.advance ? 0 : 0; g.node = 13; g.choice = 0; window.__game.scene.getScene('Walk').scene.start('Walk'); }); await sleep(1200); await shot('road');
+    await page.evaluate(() => { const g = window.__run; g.curios = []; g.node = 12; g.choice = 0; const s = window.__game.scene.getScene('Walk'); s.scene.start('Battle'); }); await scene('Battle'); await sleep(2500);
     await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.def.elite = true; s.goldPanel({ lines: [{ key: 'reward', gold: 6 }, { key: 'tempo', n: 4, gold: 2 }, { key: 'unhurt', n: 0, gold: 2 }, { key: 'overkill', n: 20, gold: 1 }, { key: 'variety', n: 3, gold: 1 }, { key: 'interest', n: 9, gold: 1 }], gold: 8, practice: { track: 'pure', level: 3 }, curio: 'wedge', lit: false }); }); await sleep(4600); await shot('win');
   }
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);

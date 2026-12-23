@@ -22,7 +22,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const press = async (t, ms = 350) => { for (let i = 0; i < 40; i++) { const p = await text(t); if (p) return tapAt(p[0], p[1], ms); await sleep(200); } ok(false, `нет «${t}»`); };
   await page.goto(`${opt('base', 'http://localhost:5231/')}?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(500);
   const foe = Number(opt('foe', 0));
-  await page.evaluate((foe) => { const g = window.__run; g.node = 23; g.choice = 0; g.gold = 60; g.curios = []; g.runSeed = 0; while ((g.runSeed >>> 3) % 3 !== foe) g.runSeed += 8; window.__game.scene.getScenes(true)[0].scene.start('Stones'); }, foe);
+  await page.evaluate((foe) => { const g = window.__run; g.node = 17; g.choice = 0; g.gold = 60; g.curios = []; g.runSeed = 0; while ((g.runSeed >>> 3) % 3 !== foe) g.runSeed += 8; window.__game.scene.getScenes(true)[0].scene.start('Stones'); }, foe);
   await scene('Stones'); await sleep(900); await shot(`${foe}-offer`);
   await press('Ставка: 4', 500); await shot(`${foe}-throw`);
   const st = () => page.evaluate(() => { const s = window.__game.scene.getScene('Stones'), g = window.__run.stones; return { busy: s.busy, active: window.__game.scene.isActive('Stones'), phase: g && g.phase, turn: g && g.turn, wins: g && g.wins, gold: window.__run.gold, best: g && g.phase === 'play' && g.turn === 0 ? s.qaBest() : [], left: g && g.left[0], prize: g && g.prize }; });
@@ -46,6 +46,6 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   await sleep(1900); await shot(`${foe}-end`);
   console.log(JSON.stringify(last)); ok(last.phase === 'end' || last.phase === 'round', 'игра доиграна');
   if (last.prize) { ok(await run('g.curios.length') === 1, 'диковинка в слоте'); await press('Закрыть'); }
-  await press('В путь', 900); await scene('Walk'); ok(await run('g.node === 24 && g.stones === null'), 'дальше по тропе');
+  await press('В путь', 900); await scene('Walk'); ok(await run('g.node === 18 && g.stones === null'), 'дальше по тропе');
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
 })();
