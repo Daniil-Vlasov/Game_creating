@@ -980,7 +980,7 @@ export class BattleScene extends Phaser.Scene {
     this.busy = true;
     this.selected.clear();
     this.hand.forEach((v) => v.glow.setVisible(false));
-    this.startPlay();
+    this.startPlay(true);
     this.updatePreview();
     const ev = this.b.skip();
     this.settle();
@@ -1536,7 +1536,7 @@ export class BattleScene extends Phaser.Scene {
         await this.playHit(ev);
         break;
       case 'miss':
-        await this.playMiss();
+        await this.playMiss(ev.hits);
         break;
       case 'double':
         this.doubleHit = true;
@@ -1713,7 +1713,7 @@ export class BattleScene extends Phaser.Scene {
     if (ev.index === 0) await this.blood; // имя пассивки не ложится на число Щита
     if (multi && ev.index === 0) {
       this.series = { blocked: 0, taken: 0 };
-      if (this.speed !== 1) this.startPlay();
+      if (this.speed !== 1) this.startPlay(this.speedHint.y > 299);
     }
     const side = ev.index % 2 ? -1 : 1;
     const back = { targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE };
@@ -1774,7 +1774,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Туман: враг бьёт мимо — выпад уходит в сторону, над героем «Промах!». */
-  private async playMiss(): Promise<void> {
+  private async playMiss(hits: number): Promise<void> {
     Sound.explosion('steam', 1);
     const puff = this.add.image(this.hero.x + 60, this.hero.y - 60, 'glow').setTint(0xdce8f0).setDepth(45).setScale(1.2).setAlpha(0.8);
     this.tweens.add({ targets: puff, scale: 2.6, alpha: 0, duration: 700, onComplete: () => puff.destroy() });
@@ -1783,6 +1783,11 @@ export class BattleScene extends Phaser.Scene {
     this.setMist(false);
     await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE, duration: 240, ease: 'Cubic.easeOut' });
     this.updateFog(0);
+    if (hits > 1) {
+      this.seriesCaption(fmt(STR.v2.missAll, { m: hits }), FOG_COLOR);
+      await this.wait(1000);
+      this.seriesCaption('');
+    }
     await this.wait(260);
   }
 
@@ -2159,8 +2164,10 @@ export class BattleScene extends Phaser.Scene {
   // ---------------- скорость анимации ----------------
 
   /** Начало розыгрыша: скорость 1 и подсказка «Коснись — быстрее». */
-  private startPlay(): void {
+  private startPlay(below = false): void {
     this.playing = true;
+    // руны остались на столе (фаза пропущена) - подсказка под ними, а не поверх
+    this.speedHint.y = below ? 350 : 299;
     this.setSpeed(1);
     this.tweens.killTweensOf(this.speedHint);
     this.speedHint.setText(STR.tapToSpeedUp).setVisible(true).setAlpha(0.9).setScale(1);

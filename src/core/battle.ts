@@ -53,7 +53,7 @@ export type BEvent =
   | { k: 'enemy'; ev: EnemyEvent }
   | { k: 'action'; type: EnemyActionType; by: string[] }
   | { k: 'hit'; index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }
-  | { k: 'miss' }
+  | { k: 'miss'; hits: number }
   | { k: 'double'; total: number }
   | { k: 'nextAtk'; value: number }
   | { k: 'steal'; gold: number; by?: string }
@@ -895,7 +895,7 @@ export class Battle {
     if (isDamaging(a) && this.fog > 0 && this.rnd() * 100 < this.fog) {
       // Туман: враг пропускает всё атакующее действие — и удары, и кражу/проклятие/немоту при них
       const strike = en.strikeDamage(a) * hitsOf(a);
-      ev.push({ k: 'miss' });
+      ev.push({ k: 'miss', hits: hitsOf(a) });
       en.endAct(false);
       this.fire('onEnemyMiss', ev, { cond: { enemy: en.status }, strike });
     } else if (isDamaging(a)) {

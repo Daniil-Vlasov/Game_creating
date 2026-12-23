@@ -11,7 +11,9 @@ import { addRarityGlow, playPackOpen } from '../visual/packFx';
 import { recipeOf } from './reactionsOverlay';
 import { cardView, decorateCard, spellView } from './views';
 import { FS, H, W, button, floatText, panel, rarityChip, txt } from './widgets';
-import { VIEW_MAX, fullRect } from './viewport';
+import { openBag, type BagHandle } from './bagOverlay';
+import { openDeck } from './deckOverlay';
+import { VIEW_MAX, fullRect, pinCorner } from './viewport';
 import { shade, uiPalette } from '../visual/palette';
 import { runeCost } from '../core/scoring';
 import { ELEMENT_ICON } from '../visual/textures';
@@ -40,6 +42,19 @@ export function peeking(scene: Phaser.Scene): boolean {
   const note = scene.add.container(W / 2, 252, [scene.add.rectangle(0, 0, t.width + 22, 22, 0x120a0e, 0.94).setStrokeStyle(1, 0xb8642a), t]).setDepth(DEPTH + 7);
   scene.tweens.add({ targets: note, alpha: 0, delay: 1300, duration: 300, onComplete: () => note.destroy() });
   return true;
+}
+
+/** Пока смотрят сквозь пак, в верхней полосе стоят «Мои руны» и «Сумка» (там же, где на тропе). Возвращает уборку. */
+function lookButtons(scene: Phaser.Scene): () => void {
+  let win: BagHandle | undefined;
+  const make = (dx: number, key: string, open: () => BagHandle) => {
+    const icon = scene.add.image(W - dx, 12, key).setScale(2).setDepth(902);
+    const hit = tapZone(scene, W - dx, 12, 28, 24, () => { Sound.click(); win?.close(); win = open(); }).setDepth(901);
+    return { icon, hit };
+  };
+  const bag = make(48, 'icon-bag', () => openBag(scene)), deck = make(77, 'icon-deck', () => openDeck(scene));
+  pinCorner(scene, bag.icon, 'right', 48, 'top', null, { l: -9, r: 43, t: -9, b: 9 }, 'x', [{ obj: bag.hit, dx: 48 }, { obj: deck.icon, dx: 77 }, { obj: deck.hit, dx: 77 }]);
+  return () => { win?.close(); [bag, deck].forEach((b) => { b.icon.destroy(); b.hit.destroy(); }); };
 }
 
 /** Тач-зона: срабатывает на pointerup внутри после pointerdown внутри. */
@@ -137,16 +152,19 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     scene.add.rectangle(0, 0, 40, 30, 0x0a0610, 0.55).setStrokeStyle(1, 0xe8d8b0, 0.7),
     scene.add.image(0, 0, 'icon-eye').setScale(2.5),
   ]).setAlpha(0.65).setVisible(false).setDepth(DEPTH + 6);
+  let unlook: (() => void) | undefined;
   const eyeZone = tapZone(scene, W / 2 - 46, 338, 46, 34, () => {
     Sound.click();
     const hide = root.visible;
     root.setVisible(!hide);
     scene.data.set('peek', hide);
+    unlook?.();
+    unlook = hide ? lookButtons(scene) : undefined;
     eye.setAlpha(hide ? 0.45 : 0.65);
   });
   eyeZone.setVisible(false).setDepth(DEPTH + 6);
   root.add([takeBtn, skipBtn]);
-  root.once(Phaser.GameObjects.Events.DESTROY, () => { eye.destroy(); eyeZone.destroy(); scene.data?.set('peek', false); });
+  root.once(Phaser.GameObjects.Events.DESTROY, () => { unlook?.(); eye.destroy(); eyeZone.destroy(); scene.data?.set('peek', false); });
 
   const zones: Phaser.GameObjects.Zone[] = [];
   /** Прокачка мастерства из пака: карты уходят, над окном разворачивается свиток (как у костра), касание — ×3. */

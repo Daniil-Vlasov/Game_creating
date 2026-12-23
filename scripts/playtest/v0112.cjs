@@ -43,18 +43,18 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
       await page.touchscreen.tap(p[0], p[1]);
       if (speed) { await sleep(250); await tap(p, 0); }
       let n = 0;
-      for (let i = 0; i < 90; i++) { const l = await page.evaluate(() => window.__log.filter((t) => t.startsWith('Удар ')).length); if (l > n) { n = l; await sleep(230); if (sh === 700) await shot(`serija-${n}`); } if (await page.evaluate(() => window.__log.some((t) => t.startsWith('Серия') || t.startsWith('Все удары')))) { await sleep(250); await shot(`serija-itog-${sh}`); break; } await sleep(30); }
+      for (let i = 0; i < 90; i++) { const l = await page.evaluate(() => window.__log.filter((t) => t.startsWith('Удар ')).length); if (l > n) { n = l; await sleep(230); if (sh === 700) await shot(`serija-${n}`); } if (await page.evaluate(() => window.__log.some((t) => /^(В Щит|Все )/.test(t)))) { await sleep(250); await shot(`serija-itog-${sh}`); break; } await sleep(30); }
       await turn();
       const r = await S('Battle', '({ log: window.__log, hp: s.b.hero.hp })');
-      const dmg = Number((r.log.find((t) => t.startsWith('Серия')) || '').match(/прошло (\d+)/)?.[1] || 0);
+      const dmg = Number((r.log.find((t) => /прош/.test(t)) || '').match(/(\d+)$/)?.[1] || 0);
       ok(r.log.filter((t) => t.startsWith('Удар ')).length === hits, `Щит ${sh}, ${hits}×${v}${speed ? ', ускорение' : ''}: показаны все ${hits} удара`);
       ok(1000 - r.hp === dmg, `HP снято ${1000 - r.hp}, в итоге серии ${dmg}`); console.log('    ', r.log.join(' | '));
     }
   }
   if (has('fog')) {
-    await start('Battle', "g.node=2;g.choice=0;g.prevChoice=0;"); await turn();
-    await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'), b = s.b; b.phase = 'def'; b.rnd = () => 0; const e = ['fire', 'water']; b.hand.slice(0, 2).forEach((c, i) => { c.element = e[i]; }); const a = { type: 'attack', value: 90 }; Object.defineProperty(b.enemy, 'intent', { configurable: true, get: () => a, set() {} }); s.refreshUi(); });
-    const cards = await S('Battle', 's.b.hand.slice(0, 2).map((c) => c.uid)');
+    await start('Battle', "g.node=2;g.choice=0;g.prevChoice=0;g.deck.forEach((c, i) => { c.element = i % 2 ? 'fire' : 'water'; });"); await turn();
+    await page.evaluate((multi) => { const s = window.__game.scene.getScene('Battle'), b = s.b; b.phase = 'def'; b.rnd = () => 0; const a = multi ? { type: 'multi', value: 90, hits: 3 } : { type: 'attack', value: 90 }; Object.defineProperty(b.enemy, 'intent', { configurable: true, get: () => a, set() {} }); s.refreshUi(); }, opt('multi', '') === '1');
+    const cards = await S('Battle', "['fire', 'water'].map((e) => s.b.hand.filter((c) => c.element === e).sort((a, b) => a.power - b.power)[0].uid)");
     for (const u of cards) await tap(await at('Battle', `(() => { const v = s.hand.find((q) => q.card.uid === ${u}); return [v.x, v.y]; })()`));
     await tap(await at('Battle', '[s.confirmBtn.x, s.confirmBtn.y]'), 0);
     for (let i = 0; i < 120 && !(await S('Battle', 's.mist.length > 0')); i++) await sleep(60);
@@ -67,7 +67,7 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     const face = () => page.evaluate(() => { const s = window.__game.scene.getScene('Shop'); return s.children.list.filter((o) => o.depth === 506 && o.visible).length; });
     for (let i = 0; i < 40 && !(await face()); i++) { await tap(await at('Shop', '[320, 60]'), 250); }
     await sleep(500); await shot('glaz-1-pak');
-    const eye = await at('Shop', '[274, 338]'); await tap(eye); await shot('glaz-2-skryt'); ok(await S('Shop', "s.data.get('peek') === true"), 'пак скрыт целиком');
+    const eye = await at('Shop', '[274, 338]'); await tap(eye); await shot('glaz-2-skryt'); await tap(await page.evaluate(() => { const v = window.__vp(), i = window.__game.scene.getScene('Shop').children.list.find((o) => o.texture?.key === 'icon-deck'); return [(v.originX + v.zoom * i.x) / v.dpr, (v.originY + v.zoom * i.y) / v.dpr]; })); await shot('glaz-6-runy'); await tap(await at('Shop', '[8, 200]'), 300); ok(await S('Shop', "s.data.get('peek') === true"), 'пак скрыт целиком');
     const gold = await S('Shop', 'g.gold'); await tap(await at('Shop', '[563, 370]'), 300); await tap(await at('Shop', '[320, 214]'), 200); await shot('glaz-3-nelzja');
     ok((await S('Shop', 'g.gold')) === gold && (await page.evaluate(() => window.__game.scene.isActive('Shop'))), 'сквозь пак нельзя купить и уйти');
     await sleep(900); await tap(await at('Shop', '[s.spellRow.slotX(0), 303]'), 400); await shot('glaz-4-artefakt'); await tap(await at('Shop', '[20, 200]'), 300);

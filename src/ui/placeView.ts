@@ -133,7 +133,9 @@ export function roadPlace(scene: Phaser.Scene, x: number, ground: number, key: s
   const water = (): Phaser.GameObjects.Image => scene.add.image(x, VERGE_Y + 2, `river-${id}`).setOrigin(0.5, 1).setScale(o.scale).setTint(o.tint ?? 0xffffff);
   water();
   livePlace(scene, x, VERGE_Y + 2, key, o);
-  // концы реки поверх края картинки: вода места переходит в реку без шва
+  // нижняя кромка и концы реки поверх картинки: вода места переходит в реку без шва
+  const front = water();
+  front.setCrop(0, front.height - 4, front.width, 4);
   const half = scene.textures.get(key).getSourceImage().width / 2 - 1, r = water(), l = water();
   r.setCrop(r.width / 2 + half, 0, r.width, r.height);
   l.setCrop(0, 0, l.width / 2 - half, l.height);
