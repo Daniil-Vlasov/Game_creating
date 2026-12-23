@@ -51,7 +51,7 @@ export type BEvent =
   | { k: 'rune'; uid: number; text: string }
   | { k: 'curse'; uids: number[] }
   | { k: 'enemy'; ev: EnemyEvent }
-  | { k: 'action'; type: EnemyActionType }
+  | { k: 'action'; type: EnemyActionType; by: string[] }
   | { k: 'hit'; index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }
   | { k: 'miss' }
   | { k: 'double'; total: number }
@@ -318,6 +318,14 @@ export class Battle {
   private boostAt(hp: number, gold: number): number {
     const { lowHp, tribute } = this.enemy.rules;
     return (lowHp && hp < this.hero.maxHp * lowHp.v.below ? lowHp.v.pct : 0) + (tribute && gold < tribute.v.gold ? tribute.v.pct : 0);
+  }
+
+  /** Имена пассивок, которые сейчас усиливают удар врага: экран пишет их кровью над героем. */
+  private boostBy(hp: number, gold: number): string[] {
+    const { lowHp, tribute } = this.enemy.rules, out: string[] = [];
+    if (lowHp && hp < this.hero.maxHp * lowHp.v.below) out.push(lowHp.name);
+    if (tribute && gold < tribute.v.gold) out.push(tribute.name);
+    return out;
   }
 
   private syncBoost(): void {
@@ -883,7 +891,7 @@ export class Battle {
     const en = this.enemy;
     for (const e of en.beginAct()) ev.push({ k: 'enemy', ev: e });
     const a: EnemyAction = en.intent;
-    ev.push({ k: 'action', type: a.type });
+    ev.push({ k: 'action', type: a.type, by: isDamaging(a) ? this.boostBy(this.hero.hp, this.hero.gold) : [] });
     if (isDamaging(a) && this.fog > 0 && this.rnd() * 100 < this.fog) {
       // Туман: враг пропускает всё атакующее действие — и удары, и кражу/проклятие/немоту при них
       const strike = en.strikeDamage(a) * hitsOf(a);

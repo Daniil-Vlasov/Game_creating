@@ -205,7 +205,7 @@ export class PokerScene extends Phaser.Scene {
   }
 
   private seatView(x: number, y: number, dir: number, betX: number, betY: number, name: string, portrait: Portrait): SeatView {
-    const t = (yy: number, color: string, xx = x) => txt(this, xx, yy, '', FS.body, color).setStroke('#000000', 2).setDepth(10);
+    const t = (yy: number, color: string, xx = x) => txt(this, xx, yy, '', FS.body, color).setStroke('#000000', 4).setDepth(10);
     const cards = [0, 1].map((k) => playingCard(this, x + dir * (54 + 34 * k), y, null, OPP_CARD).setDepth(4).setVisible(false));
     const nameT = t(y + 41, '#f0e4cc').setText(name);
     const chip = () => this.add.image(0, 0, 'icon-chip').setDepth(10).setVisible(false);
@@ -553,8 +553,8 @@ export class PokerScene extends Phaser.Scene {
       }
       case 'showdown': {
         this.collect();
-        this.showPots(h);
         this.status.setText(P.streets.done);
+        this.showPots(h); // несколько банков занимают место строки «Вскрытие»
         const step = ms('deal') * 2 + 350;
         ev.order.forEach((seat, k) => this.wait(step * k, () => this.reveal(seat, h)));
         return step * ev.order.length + 200;
@@ -584,7 +584,7 @@ export class PokerScene extends Phaser.Scene {
     if (h.pots.length <= 1) return;
     const lines = h.pots.map((pt, k) => pt.refund ? fmt(P.refund, { n: pt.amount }) : k === 0 ? fmt(P.pot, { n: pt.amount }) : fmt(P.sidePot, { k, n: pt.amount }));
     this.status.setText('');
-    this.potText.setText(lines.join('\n'));
+    this.potText.setText(lines.join(' · ')); // одной строкой: третья легла бы на карты героя
     this.potIcon.setX(W / 2 - this.potText.width / 2 - 22);
   }
 
@@ -611,9 +611,6 @@ export class PokerScene extends Phaser.Scene {
       if (ev.amount % ev.winners.length) line += `\n${fmt(P.oddChip, { name: names[0] })}`;
     } else if (h.showdown) line = fmt(P.winsHand, { name: names[0], n: ev.amount, h: handName(best7([...h.players[ev.winners[0]].hole, ...h.board])) });
     else line = fmt(P.wins, { name: names[0], n: ev.amount });
-    this.potText.setText(''); // банк роздан: строка победителя стоит на его месте одна
-    this.potIcon.setVisible(false);
-    this.status.setText(line);
     const heroWon = ev.winners.includes(0);
     if (ev.refund) Sound.chips();
     else if (heroWon) Sound.pokerWin();
@@ -624,7 +621,10 @@ export class PokerScene extends Phaser.Scene {
     const coin = this.add.image(W / 2, 242, 'icon-chip').setScale(3).setDepth(12);
     this.tweens.add({ targets: coin, x: w0.x, y: w0.y, alpha: 0, duration: 450, ease: 'Quad.easeIn', onComplete: () => coin.destroy() });
     this.drawAll();
-    if (h.pots.length > 1) this.showPots(h);
+    // строка победителя стоит на месте банка одна: и при нескольких банках
+    this.potText.setText('');
+    this.potIcon.setVisible(false);
+    this.status.setText(line);
   }
 
   // ---------------------------------------------------------------- ходы

@@ -115,9 +115,9 @@ export function livePlace(scene: Phaser.Scene, x: number, ground: number, key: s
 }
 
 /** Вид места за картинкой: небо, горы, лес и земля в палитре тропы. w×h - в px раскладки, линия земли - на groundFrac высоты. */
-export function vistaTexture(scene: Phaser.Scene, w: number, h: number, seed = 1, groundFrac = 0.8): string {
+export function vistaTexture(scene: Phaser.Scene, w: number, h: number, seed = 1, groundFrac = 0.8, moonX?: number): string {
   const aw = Math.round(w / 2), ah = Math.round(h / 2), d = placeDarkness(game.place, game.darkness);
-  const key = `vista-${aw}x${ah}-${game.place}-${Math.round(d * 100)}-${seed % 5}-${Math.round(groundFrac * 100)}`;
+  const key = `vista-${aw}x${ah}-${game.place}-${Math.round(d * 100)}-${seed % 5}-${Math.round(groundFrac * 100)}-${moonX ?? ''}`;
   if (scene.textures.exists(key)) return key;
   const pal = placePalette(game.place, d);
   canvasTexture(scene, key, aw, ah, (p) => {
@@ -125,7 +125,7 @@ export function vistaTexture(scene: Phaser.Scene, w: number, h: number, seed = 1
     p.ditherV(0, 0, aw, Math.round(g * 0.6), pal.skyTop, pal.skyMid);
     p.ditherV(0, Math.round(g * 0.6), aw, g - Math.round(g * 0.6), pal.skyMid, pal.skyBottom);
     if (d > 0.3) for (let i = 0; i < aw / 4; i++) p.px(r() * aw, r() * g * 0.6, pal.star, 0.25 + r() * 0.5);
-    const mx = aw * (0.2 + r() * 0.6); p.circle(mx, g * 0.28, 6, pal.sun); if (d > 0.4) p.circle(mx + 3, g * 0.28 - 1, 5, lerpColor(pal.skyTop, pal.skyMid, 0.5));
+    const mr = 0.2 + r() * 0.6, mx = aw * (moonX ?? mr); p.circle(mx, g * 0.28, 6, pal.sun); if (d > 0.4) p.circle(mx + 3, g * 0.28 - 1, 5, lerpColor(pal.skyTop, pal.skyMid, 0.5));
     const ridge = (base: number, amp: number, step: number, c: number, c2: number): void => {
       const a = r() * 9, b = r() * 9;
       for (let x = 0; x < aw; x++) { const y = base - Math.abs(Math.sin(x / step + a)) * amp - Math.sin(x / (step * 0.37) + b) * amp * 0.25; for (let yy = Math.round(y); yy < g; yy++) p.px(x, yy, yy - y < 2 ? c2 : c); }
@@ -146,7 +146,7 @@ export function placeFrame(scene: Phaser.Scene, x: number, y: number, w: number,
   const d = placeDarkness(game.place, game.darkness);
   c.add(scene.add.rectangle(0, 0, w + 6, h + 6, 0x120a0a));
   c.add(scene.add.rectangle(0, 0, w + 3, h + 3, o.elite ? 0xb060e0 : 0xb08038));
-  c.add(scene.add.image(0, 0, vistaTexture(scene, w, h, o.seed ?? 1)).setDisplaySize(w, h));
+  c.add(scene.add.image(0, 0, vistaTexture(scene, w, h, o.seed ?? 1, 0.8, key.startsWith('enemy-') ? 0.12 : undefined)).setDisplaySize(w, h));
   const src = scene.textures.get(key).getSourceImage();
   const enemy = key.startsWith('enemy-');
   const scale = o.scale ?? Math.min(enemy ? 2.4 : 3, (w - 6) / src.width, (h - (enemy ? 14 : 8)) / src.height);

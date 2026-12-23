@@ -22,7 +22,7 @@ export type ScoreStep =
   | { kind: 'card'; card: Card; cursed: boolean; contrib: number; ratio: number; element: ElementId; resisted: boolean; foe?: string; before: Track; track: Track }
   | { kind: 'pair'; fx: PhaseFx; before: Track; track: Track }
   | { kind: 'spell'; slot: number; spell: SpellDef; text: string; popup: string; repeat: boolean; before: Track; track: Track }
-  | { kind: 'mult'; text: string; from: number; total: number };
+  | { kind: 'mult'; text: string; from: number; total: number; foe?: string };
 
 /** Попап над иконкой заклинания, усилившего реакцию. */
 export interface StepPopup { slot: number; text: string }
@@ -371,10 +371,10 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   // Множители фазы
   const raw = Math.round(track.power * track.mult);
   let total = raw;
-  const mult = (pct: number, text: string): void => {
+  const mult = (pct: number, text: string, foe?: string): void => {
     const from = total;
     total = Math.floor((total * (100 + pct)) / 100);
-    steps.push({ kind: 'mult', text, from, total });
+    steps.push({ kind: 'mult', text, from, total, foe });
   };
   for (const f of fx) if (f.type === 'total') mult(f.value, fmt(STR.v2.multReaction, { v: f.value, name: f.reaction.name }));
   if (phase === 'atk') {
@@ -385,7 +385,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     if (ctx.nextAtk > 0) mult(ctx.nextAtk, fmt(STR.v2.multNext, { v: ctx.nextAtk }));
   }
   // Пассивки врага, которые режут итог фазы
-  const foeCut = (name: string, pct: number): void => mult(-pct, fmt(STR.foe.cut, { name, v: pct }));
+  const foeCut = (name: string, pct: number): void => mult(-pct, fmt(STR.foe.cut, { name, v: pct }), name);
   const thin = phase === 'atk' ? ctx.foe.thinAtk : ctx.foe.thinDef;
   if (thin && physical <= thin.v.max) foeCut(thin.name, thin.v.pct);
   if (foe.repeatAtk && reaction.kind !== 'none' && reaction.id === ctx.lastAtk.reaction) foeCut(foe.repeatAtk.name, foe.repeatAtk.v);

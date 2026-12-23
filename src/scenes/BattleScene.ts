@@ -56,6 +56,8 @@ const ENEMY_SCALE = 3;
 /** Колонка врага (П91-5): центр и ширина строк, верх подсказки удара, ряд намерения и резист справа от него. */
 const COL_X = ENEMY_X + 2;
 const COL_W = 188;
+/** Ширина подписи под HP, когда у врага три пассивки. */
+const COL_WIDE = 200;
 const INTENT_Y = 36;
 const COL_HINT_TOP = 50;
 const COL_GAP = 1;
@@ -146,6 +148,9 @@ export class BattleScene extends Phaser.Scene {
   private press: { view: CardView; pointer: number; x0: number; y0: number; dx: number; drag: boolean } | null = null;
   /** Удача Вспышки: следующий удар героя показать двумя росчерками. */
   private doubleHit = false;
+  /** Кровавые имена идут по одному: очередь и то, что уже показано в этой фазе. */
+  private blood: Promise<void> = Promise.resolve();
+  private bled = new Set<string>();
   /** Идёт анимация розыгрыша (касание экрана ускоряет её). */
   private playing = false;
   /** Текущая скорость анимаций сцены: 1 или FAST_SPEED. */
@@ -227,6 +232,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.blood = Promise.resolve();
+    this.bled.clear();
     this.buildGen++;
     this.cameras.main.fadeIn(300);
     const e = game.enemy;
@@ -428,7 +435,7 @@ export class BattleScene extends Phaser.Scene {
     panel(this, W / 2, 148, 252, 104, 0.9);
     const ui = uiPalette(d);
     this.phaseLabel = txt(this, W / 2, 106, '', FS.body, ATK_COLOR).setStroke('#000000', 2);
-    this.reactionText = txt(this, W / 2, 124, STR.v2.selectHintV2, FS.title, ui.text);
+    this.reactionText = txt(this, W / 2, 124, fmt(STR.v2.selectHintV2, { n: this.b.maxRunes }), FS.title, ui.text);
     this.scoreHeads = [
       txt(this, W / 2 - 56, 141, STR.power, FS.body, ui.textDim),
       txt(this, W / 2 + 4, 141, STR.mult, FS.body, ui.textDim),
@@ -859,7 +866,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (!p) {
       this.setRowsVisible(false);
-      this.setReaction(b.hand.length > 0 ? STR.v2.selectHintV2 : STR.v2.noRunesLeft);
+      this.setReaction(b.hand.length > 0 ? fmt(STR.v2.selectHintV2, { n: this.b.maxRunes }) : STR.v2.noRunesLeft);
       this.costLine.setText(b.carry > 0 ? fmt(STR.v2.carryNote, { v: b.carry }) : '');
       // первый ход: подсказка о перестановке, пока руны не выбраны
       if (b.turn === 1 && b.hand.length > 1) this.hintText.setText(STR.v2.dragHint);
@@ -1075,6 +1082,10 @@ export class BattleScene extends Phaser.Scene {
     row.total.setText('...');
     let prev: Track = zero;
     let spellStep = 0;
+    this.bled.clear();
+    const { reverse, healMult } = this.b.enemy.rules;
+    if (reverse && s.runes.length > 1) this.bleed(reverse.name);
+    if (healMult && s.fx.some((f) => (f.type === 'heal' || f.type === 'leech') && f.n > 0)) this.bleed(healMult.name);
 
     for (let i = 0; i < total; i++) {
       const step = steps[i];
@@ -1106,7 +1117,7 @@ export class BattleScene extends Phaser.Scene {
           row.power.bump(0xc0283c, false);
         } else if (v) {
           this.texts.float(v.x, v.y - 44, `+${step.contrib}`, s.phase === 'atk' ? ATK_COLOR : DEF_COLOR, 13);
-          if (step.foe) { this.texts.float(v.x, v.y - (step.resisted ? 74 : 58), step.foe, GLOW.red, FS.body); Sound.resistThud(); }
+          if (step.foe) { this.bleed(step.foe); this.texts.float(v.x, v.y - (step.resisted ? 74 : 58), step.foe, GLOW.red, FS.body); Sound.resistThud(); }
           if (step.resisted) { this.texts.float(v.x, v.y - 58, STR.resist.short, '#c8b8a8', FS.body); Sound.resistThud(); }
           this.sparks({ x: v.x, y: v.y - 30 }, row.power.anchor, rowColor, 5, travel);
           this.time.delayedCall(travel, () => changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5)));
@@ -1132,6 +1143,7 @@ export class BattleScene extends Phaser.Scene {
         this.time.delayedCall(travel, () => changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5)));
       } else {
         // множитель фазы (Чистая, Буря, Уязвимость, заряд, двойной удар): итог пересчитан
+        if (step.foe) this.bleed(step.foe);
         this.texts.float(W / 2, row.total.y + 26, step.text, '#ffe070', FS.body); // под рядом чисел, внутри панели
         row.total.setText(String(step.total));
         row.power.bump(rowColor, false);
@@ -1338,6 +1350,13 @@ export class BattleScene extends Phaser.Scene {
     this.texts.float(this.hero.x, this.hero.y - 74 - dy, text, color, size);
   }
 
+  /** Пассивка врага задела героя: ее имя кровью, раз за фазу; подсчет не ждет, имена не ложатся друг на друга. */
+  private bleed(name: string): void {
+    if (this.bled.has(name)) return;
+    this.bled.add(name);
+    this.blood = this.blood.then(() => this.bloodName(name));
+  }
+
   /** Враг наложил на героя состояние: имя кровью над головой дрожит, с букв срываются капли, герой темнеет красным. */
   private async bloodName(text: string): Promise<void> {
     const x = this.hero.x, y = this.hero.y - 152;
@@ -1385,6 +1404,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'strike':
         await this.heroStrike(ev);
+        if (ev.damage > 0 && b.enemy.rules.mirror) this.bleed(b.enemy.rules.mirror.name);
         break;
       case 'enemyDamage':
         if (ev.amount > 0) {
@@ -1478,6 +1498,8 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'action':
         Sound.enemyIntent(INTENT_SOUND[ev.type]);
+        this.bled.clear();
+        ev.by.forEach((n) => this.bleed(n));
         break;
       case 'hit':
         await this.playHit(ev);
@@ -1818,6 +1840,14 @@ export class BattleScene extends Phaser.Scene {
       if (lines.length && this.enemyStatusText.setText(joined).width >= COL_W - 4) lines.push(p);
       else lines[Math.max(0, lines.length - 1)] = joined;
     }
+    // у Лича три имени: в узкой колонке они закрывали бы череп, поэтому строки шире и имена ложатся парами
+    if (f.traits.length > 2) {
+      lines.length = 0;
+      for (const p of parts) {
+        const at = lines.findIndex((l) => this.enemyStatusText.setText(`${l} · ${p}`).width <= COL_WIDE);
+        if (at < 0) lines.push(p); else lines[at] += ` · ${p}`;
+      }
+    }
     this.enemyStatusText.setText(lines.join('\n'));
     this.layoutEnemyColumn();
   }
@@ -1932,6 +1962,8 @@ export class BattleScene extends Phaser.Scene {
     await this.tweenP({ targets: all, alpha: 0, duration: 220 });
     all.forEach((o) => o.destroy());
     this.endPlay();
+    // эти действуют на героя сразу, а не с его первого хода рунами
+    for (const t of found) if (t.rule?.maxRunes || t.rule?.mute) this.bleed(t.name);
   }
 
   /** Новая фаза босса: Лич открывает еще одну пассивку из своих. */

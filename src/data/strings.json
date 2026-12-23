@@ -375,7 +375,7 @@
     "fight": "бой"
   },
   "forkTitle": "Развилка",
-  "forkHint": "Коснись места, и герой пойдет туда",
+  "forkHint": "Коснись места, чтобы выбрать",
   "routeDepth": "Шаг {n}/{t}",
   "nodesPassed": "Пройдено точек: {n}",
   "runeTempered": "Руна усилена до {p}",
@@ -453,7 +453,7 @@
     "reforge": "Переплавка",
     "reforgeHint": "Сбрось до 3 рун и добери новые · {c} эн.",
     "reforgeFree": "бесплатно",
-    "selectHintV2": "Выбери руны (1-4)",
+    "selectHintV2": "Выбери руны (1-{n})",
     "noEnergy": "Не хватает энергии",
     "maxRunes": "Не больше {n} рун",
     "reactionLevel": "ур.{n}",

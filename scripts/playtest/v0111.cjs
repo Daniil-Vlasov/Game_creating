@@ -40,6 +40,20 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     await press('Продолжить'); await scene('Encounter'); await sleep(1200); const gold = await page.evaluate(() => window.__run.gold); ok(gold >= 0 && gold <= 12 + 40, `вышел из-за стола с золотом ${gold}`);
     await shot('73-posle-stola');
   }
+  if (has('allin')) {
+    // олл-ин всех при разных стопках: несколько банков, строки не должны ложиться друг на друга
+    await start('Poker', 'g.gold=12;', table); await sleep(700); await press('Сесть'); await heroTurn();
+    await page.evaluate(async () => { const { act } = await import('/src/core/holdem.ts'); const s = window.__game.scene.getScene('Poker'); s.aiTurn = (i) => s.wait(100, () => { if (act(s.h, i, { kind: 'allin' })) act(s.h, i, { kind: 'call' }); s.keep(); s.step(); }); s.heroAct({ kind: 'allin' }); });
+    let pots = 0, won = 0, over = 0;
+    for (let i = 0; i < 260 && won < 2; i++) {
+      const t = await P("({ pot: s.potText.text, stat: s.status.text, o: s.potText.text && s.status.text ? s.potText.getBounds().bottom - s.status.getBounds().top : -99, low: s.potText.text ? s.potText.getBounds().bottom : 0 })");
+      if (t.o > 2 || t.low > 274) { over++; console.log('наложение', JSON.stringify(t)); }
+      if (t.pot.includes(' · ') && !pots++) { console.log(JSON.stringify(t)); await shot('82-allin-banki'); }
+      if (t.stat.includes('+') && !t.pot && !won++) { console.log(JSON.stringify(t)); await shot('83-allin-pobeditel'); }
+      await sleep(60);
+    }
+    ok(pots > 0, 'несколько банков показаны'); ok(won > 0, 'строка победителя видна'); ok(!over, 'золотое не лежит на белом');
+  }
   if (has('brawl')) {
     const die = Number(opt('die', 2));
     await start('Poker', 'g.gold=12;g.hp=80;', table); await sleep(700); await press('Сесть'); await heroTurn();

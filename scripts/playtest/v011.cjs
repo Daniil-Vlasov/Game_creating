@@ -52,6 +52,11 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
     await page.evaluate(async () => { const d = await import('/src/core/data.ts'); const g = window.__run; g.spells = d.SPELLS.slice(2, 6); g.gold = 40; window.__game.scene.getScene('Battle').scene.restart(); }); await sleep(800); await sleep(1800); await shot('46-lich-vstuplenie'); await ready(); await sleep(400);
     await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.rolled = ['seal', 'mirror', 'tribute']; s.b.enemy.phase = 2; s.b.shiftMute?.([]); s.updateMute(); s.updateEnemyUi(); }); await sleep(500); await shot('47-lich-molchit'); await B('s.openEnemyState()'); await sleep(500); await shot('48-lich-okno'); await clean('окно Лича', 300);
   }
+  if (has('blood')) {
+    await battle(0, 0); await ready(); await sleep(300); const at = await B('[s.hand[0].x, s.hand[0].y, s.confirmBtn.x, s.confirmBtn.y]'); await tap(at[0], at[1], 400); await tap(at[2], at[3], 0);
+    const seen = await wait(() => { const s = window.__game.scene.getScene('Battle'); const t = s.children.list.find((o) => o.type === 'Text' && o.depth === 200 && o.alpha > 0.9); return t && t.text; }).then((h) => h.jsonValue()).catch(() => null); await sleep(120); await shot('49-krov-lipkiy'); ok(seen === 'Липкий', `кровавое имя пассивки: ${seen}`);
+    await ready(); ok(true, 'фаза доиграна');
+  }
   if (has('win')) for (const [l, c, n] of [[2, 1, 'pobeda'], [10, 3, 'pobeda-elita']]) {
     await battle(l, c, 'g.gold=60;'); await ready(); await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 0; s.b.turn = 3; s.b.overkill = 900; ['steam', 'magma', 'storm'].forEach((r) => s.b.reactionsPlayed.add(r)); s.b.enemy.hp = 0; s.victory(); });
     await sleep(1100); await shot(`50-${n}-1`); await wait(() => window.__game.scene.getScene('Battle').children.list.some((o) => o.depth > 200 && o.list && o.list.some((t) => t.text === 'В лавку'))).catch(() => ok(false, 'нет кнопки «В лавку»')); await sleep(400); await shot(`51-${n}`); await clean(n, 201);
