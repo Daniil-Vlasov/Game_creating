@@ -333,7 +333,7 @@
           {
             "type": "curse",
             "value": 250,
-            "count": 2,
+            "count": 1,
             "weight": 2
           },
           {
@@ -384,7 +384,7 @@
         "list": [
           {
             "type": "curse",
-            "count": 2,
+            "count": 1,
             "value": 284,
             "weight": 3
           },
