@@ -20,6 +20,8 @@ export class ShopScene extends Phaser.Scene {
   private refreshBar!: () => void;
   private deckLabel!: Phaser.GameObjects.Text;
   private rerollBtn!: ReturnType<typeof button>;
+  private leaveBtn!: ReturnType<typeof button>;
+  private dim = 1;
   private spellRow!: SpellRow;
 
   constructor() {
@@ -39,9 +41,7 @@ export class ShopScene extends Phaser.Scene {
     this.ownedLayer.add(txt(this, W / 2, 274, STR.sellHint, FS.body, uiPalette(game.darkness).textDim));
     this.deckLabel = txt(this, W / 2, 333, '', FS.body, uiPalette(game.darkness).text);
     this.ownedLayer.add(this.deckLabel);
-    // глаз пака ложится на край подписи: пока смотрят сквозь пак, она отодвинута
     this.data.set('peek', false);
-    this.data.events.off('changedata-peek').on('changedata-peek', (_: unknown, on: boolean) => this.deckLabel.setX(on ? W / 2 + 104 : W / 2));
     // слоты заняты, награда ждет: ряд артефактов подсвечен
     const slots = this.add.rectangle(W / 2, 303, 5 * 48 + 8, 46).setStrokeStyle(2, 0xffc860).setDepth(49).setVisible(false);
     this.tweens.add({ targets: slots, alpha: { from: 1, to: 0.3 }, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -52,7 +52,7 @@ export class ShopScene extends Phaser.Scene {
     this.rerollBtn = button(this, 82, 370, 150, 30, '', () => this.reroll());
     button(this, 239, 370, 156, 30, `${STR.upgrade} (${SHOP.upgradeCost})`, () => this.upgrade());
     button(this, 405, 370, 168, 30, `${STR.remove} (${SHOP.removeCost})`, () => this.remove());
-    button(this, 563, 370, 140, 30, STR.continue, () => {
+    this.leaveBtn = button(this, 563, 370, 140, 30, STR.continue, () => {
       if (peeking(this)) return;
       game.advance();
       fadeTo(this, 'Walk');
@@ -63,6 +63,9 @@ export class ShopScene extends Phaser.Scene {
   }
 
   private renderAll(): void {
+    // награда ждет под глазом: купить, обновить и уйти нельзя, касание объясняет почему
+    this.dim = this.data.get('peek') ? 0.45 : 1;
+    [this.rerollBtn, this.leaveBtn].forEach((b) => b.setAlpha(this.dim));
     this.renderOffers();
     this.renderOwned();
     this.rerollBtn.setLabel(fmt(STR.economy.packRerollV2, { c: game.rerollCost }));
@@ -82,7 +85,7 @@ export class ShopScene extends Phaser.Scene {
           this.packIcon(x, y - 61, p.icon),
           txt(this, x, y - 14, p.name, FS.body, ui.text).setWordWrapWidth(180),
           txt(this, x, y + 6, p.desc, FS.body, ui.textDim, [0.5, 0]).setWordWrapWidth(176),
-          button(this, x, y + 76, 168, 28, fmt(STR.economy.packBuy, { p: game.packPrice(p) }), () => this.buyPack(i)).setEnabled(game.gold >= game.packPrice(p)),
+          button(this, x, y + 76, 168, 28, fmt(STR.economy.packBuy, { p: game.packPrice(p) }), () => this.buyPack(i)).setEnabled(game.gold >= game.packPrice(p)).setAlpha(game.gold >= game.packPrice(p) ? this.dim : 0.45),
         );
       } else {
         items.push(txt(this, x, y, STR.economy.packSoldOut, FS.title, ui.textDim));

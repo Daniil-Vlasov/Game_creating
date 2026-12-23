@@ -40,7 +40,7 @@ export function packKindOf(icon: string): PackKind {
 export function peeking(scene: Phaser.Scene): boolean {
   if (!scene.data.get('peek')) return false;
   const t = txt(scene, 0, 0, E.packLookBusy, FS.body, '#ffe0a0');
-  const note = scene.add.container(W / 2, 252, [scene.add.rectangle(0, 0, t.width + 22, 22, 0x120a0e, 0.94).setStrokeStyle(1, 0xb8642a), t]).setDepth(DEPTH + 7);
+  const note = scene.add.container(W / 2, 250, [scene.add.rectangle(0, 0, Math.max(440, t.width + 22), 28, 0x120a0e, 1).setStrokeStyle(2, 0xff7a3a), t]).setDepth(936);
   scene.tweens.add({ targets: note, alpha: 0, delay: 1300, duration: 300, onComplete: () => note.destroy() });
   return true;
 }
@@ -179,6 +179,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   const setPeek = (hide: boolean): void => {
     root.setVisible(!hide);
     scene.data.set('peek', hide);
+    scene.events.emit('spells-changed'); // лавка гасит то, что сейчас нельзя
     unlook?.();
     unlook = undefined;
     if (hide) {

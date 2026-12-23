@@ -1449,7 +1449,7 @@ export const HAND_LAMP = { x: HAND_EDGE + 38, y: 42 };
 function heroHand(f: number, lit = true): Raster {
   const r = new Raster(104, 86), E = HAND_EDGE - 1, X = HAND_LAMP.x - 1;
   const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a), mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
-  const glove = P(0x6a4426), iron = P(0x3a3040), glass = [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] as const;
+  const hand = [0x6e3e34, 0xb87e64, 0xe0b08c, 0xf0c8a0, 0xf6d8b4] as const, iron = P(0x3a3040), glass = [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] as const;
   // плечо и рукав: от угла экрана к кулаку
   r.poly([[0, 34], [E - 10, 28], [E + 6, 20], [E + 20, 9], [E + 27, 7], [E + 30, 14], [E + 28, 23], [E + 22, 38], [E + 16, 54], [E + 12, 70], [E + 12, 86], [0, 86]], cloak, { round: 0.85, bias: -0.08 });
   for (const [x0, y0, x1, y1] of [[E - 8, 46, E + 21, 17], [E - 4, 74, E + 24, 27], [E + 8, 68, E + 22, 38], [E - 24, 52, E - 2, 40]] as const) { r.line(x0, y0, x1, y1, cloak[0]); r.line(x0 + 1, y0 + 1, x1 + 1, y1 + 1, cloak[1]); }
@@ -1457,17 +1457,22 @@ function heroHand(f: number, lit = true): Raster {
   // отворот рукава
   r.poly([[E + 19, 8], [E + 25, 4], [E + 32, 8], [E + 33, 16], [E + 29, 25], [E + 23, 21]], mantle, { round: 0.8 });
   r.line(E + 20, 9, E + 24, 21, mantle[0]); r.line(E + 22, 8, E + 27, 23, mantle[3]);
-  // кулак в перчатке держит кольцо
-  r.ellipse(E + 36.5, 11.5, 6.6, 6, glove, { bias: 0.05 });
-  for (const y of [8, 11, 14]) r.line(E + 38, y, E + 42, y, glove[0]);
-  r.line(E + 32, 17, E + 39, 17, glove[0]); r.ellipse(E + 34, 8, 2.4, 1.8, glove, { bias: 0.3 });
+  // дужка фонаря: от ушек крышки вверх, в кулак
+  for (const k of [-1, 1]) { r.line(X + k * 8, 25, X + k * 8, 20, GOLD[k < 0 ? 2 : 1]); r.line(X + k * 8, 20, X + k * 5, 14, GOLD[k < 0 ? 3 : 1]); r.set(X + k * 8, 26, GOLD[0]); }
   if (lit) glow(r, X, 40, 26, 0xffb050, 0.4);
-  // кольцо и дужка
-  for (const [x, y, c] of [[0, 18, 2], [-1, 19, 3], [1, 19, 1], [-2, 20, 2], [2, 20, 1], [-2, 21, 2], [2, 21, 0], [-1, 22, 1], [1, 22, 0]] as const) r.set(X + x, y, GOLD[c]);
   // крышка в два яруса
   r.poly([[X - 3, 22], [X + 3, 22], [X + 5, 26], [X - 5, 26]], iron, { round: 0.6 });
   r.poly([[X - 6, 26], [X + 6, 26], [X + 10, 31], [X - 10, 31]], iron, { round: 0.6 });
   r.rect(X - 10, 31, 21, 1, GOLD[2]); r.rect(X - 10, 32, 21, 1, GOLD[1]); r.set(X - 10, 31, GOLD[3]); r.set(X + 10, 31, GOLD[0]);
+  // кулак без перчатки, как на постере: запястье, большой палец сверху, четыре пальца сжаты на дужке
+  r.poly([[E + 25, 7], [E + 33, 4], [E + 40, 2], [E + 45, 4], [E + 47, 9], [E + 46, 16], [E + 41, 19], [E + 34, 19], [E + 28, 18]], hand, { round: 0.7, bias: 0.1 });
+  [3, 7, 11, 15].forEach((y, i) => {
+    const x0 = E + 35 - (i === 3 ? 0 : 1), x1 = E + 48 - (i === 0 ? 2 : i === 3 ? 3 : 0);
+    r.rect(x0, y, x1 - x0, 3, hand[2]); r.rect(x0 + 1, y, x1 - x0 - 2, 1, hand[3]); r.rect(x1 - 2, y + 1, 2, 2, hand[1]);
+    r.rect(x0 - 1, y + 3, x1 - x0, 1, hand[0]); r.set(x0 - 1, y + 1, hand[1]);
+  });
+  r.poly([[E + 27, 3], [E + 33, 0], [E + 39, 1], [E + 40, 4], [E + 34, 5], [E + 29, 7]], hand, { round: 0.8, bias: 0.2 });
+  r.line(E + 30, 8, E + 35, 6, hand[0]);
   // стекла и стойки
   const flick = [0, 1, -1][f];
   for (let y = 33; y <= 50; y++) for (let x = -9; x <= 9; x++) {
