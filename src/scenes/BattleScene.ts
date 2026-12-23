@@ -1973,6 +1973,7 @@ export class BattleScene extends Phaser.Scene {
   /** Артефакт, которому враг велел молчать: темный слот, цепь крестом и подпись под ним. */
   private updateMute(): void {
     const i = this.b.mutedSlot, slot = i >= 0 ? this.slots[i] : undefined;
+    this.spellsLabel.setVisible(!slot || i !== 2); // подпись стоит под средним слотом, «Молчит» встает на ее место
     if (!slot) { this.muteMark?.destroy(); this.muteMark = undefined; return; }
     if (this.muteMark?.active && this.muteMark.x === slot.x) return;
     this.muteMark?.destroy();
