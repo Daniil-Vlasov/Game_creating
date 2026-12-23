@@ -53,7 +53,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
       let seen = false; for (let k = 0; k < 40 && !(seen = await open()); k++) await sleep(200); ok(seen, 'окно гостя открылось');
       await sleep(900); await shot(`guest-${id}`);
     }
-    if (pick(['armor']).length) { await press('Сказать, что мало', 900); await shot('guest-out'); await press('Дальше', 500); }
+    if (pick(['armor']).length) { await press('Показать, что тесно', 900); await shot('guest-out'); await press('Дальше', 500); }
   }
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
 })();
