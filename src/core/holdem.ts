@@ -634,10 +634,10 @@ export function endHand(v: Visit): VisitEnd {
 }
 
 // ---------- драка за столом ----------
-/** Кто злится: гость, которого выбил сам герой (последний из таких). Он не играет, но сидит за столом. −1 — никто. */
+/** Кто злится: гость, которого выбил сам герой (первый из таких). Он не играет, но сидит за столом. −1 — никто. */
 export function angrySeat(v: Visit): number {
   if (v.ended || !v.trophies.length) return -1;
-  return v.opps.indexOf(v.trophies[v.trophies.length - 1]) + 1;
+  return v.opps.indexOf(v.trophies[0]) + 1;
 }
 /** Шанс драки после раздачи: rage 1 — раздача, где гостя выбили (еще сидит смирно), дальше растет. */
 export const brawlChance = (rage: number): number => (rage > 1 ? Math.min(HOLDEM.brawl.max, HOLDEM.brawl.chance + HOLDEM.brawl.step * (rage - 2)) : 0);

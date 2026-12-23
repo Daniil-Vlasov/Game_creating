@@ -7,7 +7,7 @@ import { saveRun, touchRun } from '../core/save';
 import type { PackOffer } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { SpellRow } from '../ui/itemWindow';
-import { openPackOverlay, packIconKey, packKindOf } from '../ui/packOverlay';
+import { openPackOverlay, packIconKey, packKindOf, peeking } from '../ui/packOverlay';
 import { PACK_GLOW } from '../visual/packArt';
 import { cardTable } from '../ui/views';
 import { FS, H, W, button, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
@@ -39,12 +39,16 @@ export class ShopScene extends Phaser.Scene {
     this.ownedLayer.add(txt(this, W / 2, 274, STR.sellHint, FS.body, uiPalette(game.darkness).textDim));
     this.deckLabel = txt(this, W / 2, 333, '', FS.body, uiPalette(game.darkness).text);
     this.ownedLayer.add(this.deckLabel);
+    // глаз пака ложится на край подписи: пока смотрят сквозь пак, она отодвинута
+    this.data.set('peek', false);
+    this.data.events.off('changedata-peek').on('changedata-peek', (_: unknown, on: boolean) => this.deckLabel.setX(on ? W / 2 + 40 : W / 2));
     this.spellRow = new SpellRow(this, { x: W / 2, y: 303, mode: 'shop', onChanged: () => this.renderAll() });
 
     this.rerollBtn = button(this, 82, 370, 150, 30, '', () => this.reroll());
     button(this, 239, 370, 156, 30, `${STR.upgrade} (${SHOP.upgradeCost})`, () => this.upgrade());
     button(this, 405, 370, 168, 30, `${STR.remove} (${SHOP.removeCost})`, () => this.remove());
     button(this, 563, 370, 140, 30, STR.continue, () => {
+      if (peeking(this)) return;
       game.advance();
       fadeTo(this, 'Walk');
     }, uiPalette(game.darkness).good);
@@ -112,7 +116,7 @@ export class ShopScene extends Phaser.Scene {
 
   private buyPack(i: number): void {
     const p = game.packs[i];
-    if (!p) return;
+    if (!p || peeking(this)) return;
     if (game.gold < game.packPrice(p)) return void this.pay(game.packPrice(p));
     const offer = game.buyPack(i);
     if (!offer) return;
@@ -129,6 +133,7 @@ export class ShopScene extends Phaser.Scene {
   }
 
   private reroll(): void {
+    if (peeking(this)) return;
     if (game.gold < game.rerollCost) return void this.pay(game.rerollCost);
     if (!game.rerollPacks()) return;
     Sound.coin();
@@ -136,6 +141,7 @@ export class ShopScene extends Phaser.Scene {
   }
 
   private upgrade(): void {
+    if (peeking(this)) return;
     if (game.gold < SHOP.upgradeCost) return void this.pay(SHOP.upgradeCost);
     openDeckPicker(this, `${STR.upgrade}: +${SHOP.upgradeAmount} ${STR.power}`, (c) => {
       if (!this.pay(SHOP.upgradeCost)) return;
@@ -146,6 +152,7 @@ export class ShopScene extends Phaser.Scene {
   }
 
   private remove(): void {
+    if (peeking(this)) return;
     if (game.gold < SHOP.removeCost) return void this.pay(SHOP.removeCost);
     if (game.deck.length <= RULES.handSize) return;
     openDeckPicker(this, STR.remove, (c) => {

@@ -6,7 +6,7 @@ import { game, type PokerSave } from '../core/GameState';
 import { noteRoll, profile, saveRun } from '../core/save';
 import {
   HOLDEM, act, aiDecide, bestFive, best7, buyIn, cashOut, createVisit, endHand, handName, legal, positionName, potTotal,
-  angrySeat, brawlResult, opponentPool, rollBrawl, startHand, type HAction, type HEvent, type HandState, type Visit,
+  brawlChance, brawlResult, opponentPool, rollBrawl, startHand, type HAction, type HEvent, type HandState, type Visit,
 } from '../core/holdem';
 import { openPackCards, packAvailable } from '../core/economy';
 import { ECONOMY } from '../core/data';
@@ -400,7 +400,7 @@ export class PokerScene extends Phaser.Scene {
     this.dStack = v.stacks.slice();
     this.dBet = [];
     this.drawAll();
-    v.stacks.forEach((s, i) => { if (i && s <= 0) { this.seats[i].portrait?.setAlpha(0.35); this.seats[i].name.setAlpha(0.5); } });
+    v.stacks.forEach((s, i) => { if (i && s <= 0) this.outOfGame(i); });
     if (p.paid) { this.payout = p.paid.payout; this.wait(500, () => this.runTrophies()); return; }
     if (v.hand) { this.playHand(v.hand, true); return; }
     if (v.ended) { this.visitOver(v.ended); return; }
@@ -440,8 +440,7 @@ export class PokerScene extends Phaser.Scene {
     this.seats.forEach((s, seat) => {
       s.bubble.setText('');
       s.hand.setText('');
-      s.portrait?.setAlpha(h.players[seat].inHand ? 1 : 0.35);
-      s.name.setAlpha(h.players[seat].inHand ? 1 : 0.5);
+      if (h.players[seat].inHand) { s.portrait?.setAlpha(1); s.name.setAlpha(1); } else this.outOfGame(seat);
       s.cards.forEach((c) => { c.setFace(null); c.setMarked(false); c.setDim(false); c.setAlpha(1); c.setVisible(false); });
     });
     this.drawAll();
@@ -459,6 +458,19 @@ export class PokerScene extends Phaser.Scene {
       });
     }
     this.wait(ms('deal') * i + 200, () => this.step());
+  }
+
+  /** Гость, которого выбил сам герой: остается за столом и злится. */
+  private isAngry(seat: number): boolean {
+    return this.v!.trophies.includes(this.v!.opps[seat - 1]);
+  }
+
+  /** Гость без фишек: выбитый героем сидит с пульсирующей жилкой, остальные ушли. */
+  private outOfGame(seat: number): void {
+    const s = this.seats[seat], angry = this.isAngry(seat), B = HOLDEM.brawl;
+    s.portrait?.setAlpha(angry ? 1 : 0.35);
+    s.name.setAlpha(angry ? 1 : 0.5);
+    s.portrait?.anger(angry ? Math.max(0.05, brawlChance(this.v!.rage) / B.max) : 0);
   }
 
   private flyIn(c: PlayingCardView, dy: number): void {
@@ -731,17 +743,14 @@ export class PokerScene extends Phaser.Scene {
     this.dStack = v.stacks.slice();
     this.drawAll();
     const gone = before.map((s, i) => (i > 0 && s > 0 && v.stacks[i] === 0 ? i : -1)).filter((i) => i > 0);
-    const msgs = gone.map((i) => fmt(P.oppLeaves, { name: this.nameOf(i) }));
+    const msgs = gone.map((i) => fmt(this.isAngry(i) ? P.angry : P.oppLeaves, { name: this.nameOf(i) }));
+    v.stacks.forEach((n, i) => { if (i && n <= 0) this.outOfGame(i); });
     gone.forEach((i) => {
       const s = this.seats[i];
-      s.portrait?.setAlpha(0.35);
-      s.name.setAlpha(0.5);
       s.cards.forEach((c) => c.setVisible(false));
       s.hand.setText('');
       s.bubble.setText('');
     });
-    const angry = foe < 0 ? angrySeat(v) : -1;
-    if (angry > 0) msgs.push(fmt(P.angry, { name: this.nameOf(angry) }));
     if (msgs.length) this.status.setText([this.status.text, ...msgs].join('\n'));
     this.fast = false;
     this.setSpeed(1);
@@ -761,7 +770,7 @@ export class PokerScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- драка
 
-  /** Проигравшийся гость лезет в драку: стол закрыт, исход решает кубик. */
+  /** Выбитый гость лезет в драку: стол закрыт, исход решает кубик. */
   private startBrawl(seat: number): void {
     const B = HOLDEM.brawl;
     const pt = this.seats[seat].portrait;

@@ -8,7 +8,6 @@ import { noteSeen } from '../core/save';
 import type { ElementId, PackCard, PackOffer, Phase, Rarity } from '../core/types';
 import { SparkFx } from './sparkFx';
 import { addRarityGlow, playPackOpen } from '../visual/packFx';
-import { openLook } from './deckOverlay';
 import { recipeOf } from './reactionsOverlay';
 import { cardView, decorateCard, spellView } from './views';
 import { FS, H, W, button, floatText, panel, rarityChip, txt } from './widgets';
@@ -32,6 +31,13 @@ export function packIconKey(scene: Phaser.Scene, icon: string): string {
 export function packKindOf(icon: string): PackKind {
   const k = icon.replace(/^pack-/, '');
   return (PACK_KINDS as string[]).includes(k) ? (k as PackKind) : 'spell';
+}
+
+/** Игрок смотрит сквозь открытый пак: сцена показывает всё, но ничего не меняет. Говорит об этом игроку. */
+export function peeking(scene: Phaser.Scene): boolean {
+  if (!scene.data.get('peek')) return false;
+  floatText(scene, W / 2, 200, E.packLookBusy, '#ffe0a0', FS.body);
+  return true;
 }
 
 /** Тач-зона: срабатывает на pointerup внутри после pointerdown внутри. */
@@ -124,14 +130,21 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     }
     close();
   }).setVisible(false);
-  // глаз: заглянуть в свои руны и артефакты, не закрывая пак
+  // глаз: пак целиком исчезает, глаз остается; на экране можно смотреть всё, но не покупать и не уходить (peeking)
   const eye = scene.add.container(W / 2 - 46, 338, [
     scene.add.rectangle(0, 0, 40, 30, 0x0a0610, 0.55).setStrokeStyle(1, 0xe8d8b0, 0.7),
     scene.add.image(0, 0, 'icon-eye').setScale(2.5),
-  ]).setAlpha(0.65).setVisible(false);
-  const eyeZone = tapZone(scene, W / 2 - 46, 338, 46, 34, () => { Sound.click(); openLook(scene); });
-  eyeZone.setVisible(false);
-  root.add([takeBtn, skipBtn, eye, eyeZone]);
+  ]).setAlpha(0.65).setVisible(false).setDepth(DEPTH + 6);
+  const eyeZone = tapZone(scene, W / 2 - 46, 338, 46, 34, () => {
+    Sound.click();
+    const hide = root.visible;
+    root.setVisible(!hide);
+    scene.data.set('peek', hide);
+    eye.setAlpha(hide ? 0.45 : 0.65);
+  });
+  eyeZone.setVisible(false).setDepth(DEPTH + 6);
+  root.add([takeBtn, skipBtn]);
+  root.once(Phaser.GameObjects.Events.DESTROY, () => { eye.destroy(); eyeZone.destroy(); scene.data?.set('peek', false); });
 
   const zones: Phaser.GameObjects.Zone[] = [];
   /** Прокачка мастерства из пака: карты уходят, над окном разворачивается свиток (как у костра), касание — ×3. */

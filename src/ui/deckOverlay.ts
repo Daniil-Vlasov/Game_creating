@@ -8,8 +8,8 @@ import { runeCost } from '../core/scoring';
 import type { Card } from '../core/types';
 import { uiPalette } from '../visual/palette';
 import { MINI_H, MINI_W } from '../visual/textures';
-import { openBag, type BagHandle } from './bagOverlay';
 import { fixToScreen } from './itemWindow';
+import type { BagHandle } from './bagOverlay';
 import { fullRect } from './viewport';
 import { miniCardView } from './views';
 import { FS, H, W, button, panel, txt } from './widgets';
@@ -31,12 +31,7 @@ const ROW_W = 480;
 const ROW_Y = 100;
 const ROW_DY = 57;
 
-/** «Глаз» в паке: свои руны, оттуда же — артефакты и обратно. Только посмотреть. */
-export function openLook(scene: Phaser.Scene): void {
-  openDeck(scene, { label: STR.look.artifacts, fn: () => openBag(scene, { look: { label: STR.look.runes, fn: () => openLook(scene) } }) });
-}
-
-export function openDeck(scene: Phaser.Scene, side?: { label: string; fn: () => void }): BagHandle {
+export function openDeck(scene: Phaser.Scene): BagHandle {
   const ui = uiPalette(game.darkness);
   const layer = scene.add.container(0, 0).setDepth(DEPTH);
   let isOpen = true;
@@ -86,7 +81,6 @@ export function openDeck(scene: Phaser.Scene, side?: { label: string; fn: () => 
       layer.add(v);
     });
   });
-  if (side) layer.add(button(scene, W / 2 + 160, 362, 140, 28, side.label, () => { close(); side.fn(); }));
   layer.add([pick, info, button(scene, W / 2, 362, 150, 28, STR.deckView.close, close)]);
   fixToScreen(layer);
   layer.setAlpha(0);

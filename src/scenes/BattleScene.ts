@@ -163,6 +163,11 @@ export class BattleScene extends Phaser.Scene {
   private totalGlow!: Phaser.GameObjects.Image;
   /** Щит героя, показанный на экране (события hit уменьшают его по ходу анимации). */
   private shownShield = 0;
+  /** Итог идущей серии ударов врага. */
+  private series = { blocked: 0, taken: 0 };
+  private seriesBox?: Phaser.GameObjects.Container;
+  /** Туман вокруг героя: стоит от реакции до промаха или конца хода врага. */
+  private mist: Phaser.GameObjects.Image[] = [];
   private floatSlot = 0;
 
   private hero!: Phaser.GameObjects.Image;
@@ -252,6 +257,8 @@ export class BattleScene extends Phaser.Scene {
     this.outcome = null;
     this.curseMarks = new Map();
     this.shownShield = 0;
+    this.mist = [];
+    this.seriesBox = undefined;
     this.muteMark = undefined;
     this.floatSlot = 0;
     // на случай рестарта сцены посреди хит-стопа или ускоренного розыгрыша
@@ -553,6 +560,28 @@ export class BattleScene extends Phaser.Scene {
     this.fogBox.x = Math.round(this.intentBox.x + this.intentIcon.x - this.intentIcon.displayWidth) - 7;
   }
 
+  /** Туман в Защите виден на сцене: клубы ползут вокруг героя и между ним и врагом, пока шанс промаха действует. */
+  private setMist(on: boolean): void {
+    if (on === this.mist.length > 0) return;
+    if (!on) {
+      const old = this.mist;
+      this.mist = [];
+      this.tweens.killTweensOf(old);
+      this.tweens.add({ targets: old, alpha: 0, scale: '*=1.3', duration: 520, onComplete: () => old.forEach((m) => m.destroy()) });
+      return;
+    }
+    for (let i = 0; i < 15; i++) {
+      const row = i % 3, x = HERO_X - 66 + (i / 14) * 150, y = HERO_Y - 18 - row * 36 + (i % 2) * 8;
+      const soft = i % 2 === 0;
+      const m = this.add.image(x, y, soft ? 'glow' : 'bx-puff').setTint(soft ? 0xc4d6e4 : 0xffffff).setDepth(this.hero.depth + 1).setAlpha(0);
+      const k = soft ? 1.7 + (i % 4) * 0.25 : 3 + (i % 3);
+      m.setScale(k * 0.6);
+      this.tweens.add({ targets: m, alpha: soft ? 0.85 : 0.72, scale: k, duration: 460, delay: i * 26, ease: 'Sine.easeOut' });
+      this.tweens.add({ targets: m, x: x + (row === 1 ? -20 : 20), y: y - 5, duration: 2300 + (i * 170) % 900, delay: i * 26, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.mist.push(m);
+    }
+  }
+
   private updateResist(): void {
     const r = this.b.enemy.resist;
     this.resistBox.setVisible(r !== null);
@@ -798,6 +827,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateHeroUi();
     this.updateIntent(false);
     this.updateFog(isDamaging(this.b.enemy.intent) ? this.b.fog : 0);
+    this.setMist(this.b.fog > 0);
     this.updateResist();
   }
 
@@ -1166,13 +1196,14 @@ export class BattleScene extends Phaser.Scene {
     const enemy = { x: this.enemy.x, y: this.enemy.y - 54 };
     const hero = { x: HERO_X + 16, y: 176 };
     // Вспышка и Магма в Защите заряжают героя, а не бьют врага
-    const onHero = phase === 'def' && (f.type === 'nextAtk' || f.type === 'burnGuard');
+    const onHero = phase === 'def' && (f.type === 'nextAtk' || f.type === 'burnGuard' || f.reaction.id === 'steam');
     const at = onHero ? hero : enemy;
     for (const v of views) {
       if (f.uids.includes(v.card.uid)) this.sparks({ x: v.x, y: v.y - 30 }, at, ELEMENT_FLASH[v.card.element] ?? 0xffe070, 6, travel);
     }
     const n = Math.min(5, f.level + 1);
     Sound.explosion(f.reaction.id as BoomId, n);
+    if (phase === 'def' && f.reaction.id === 'steam') this.time.delayedCall(260, () => this.setMist(true));
     this.time.delayedCall(120, () => {
       // подпись — на столе под сыгранными рунами: не перекрывает панель подсчёта и «+Сила» над рунами
       playExplosion(this, {
@@ -1359,7 +1390,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Враг наложил на героя состояние: имя кровью над головой дрожит, с букв срываются капли, герой темнеет красным. */
   private async bloodName(text: string): Promise<void> {
-    const x = this.hero.x, y = this.hero.y - 152;
+    const x = this.hero.x, y = this.hero.y - (this.shownShield > 0 ? 126 : 152); // над головой, но не на числе Щита
     const t = txt(this, x, y, text, FS.title, '#d01424').setStroke('#1a0004', 4).setDepth(200).setAlpha(0);
     const tint = this.hero.tintTopLeft;
     this.hero.setTint(0xff6070);
@@ -1673,26 +1704,37 @@ export class BattleScene extends Phaser.Scene {
     };
   }
 
-  /** Удар врага по герою (одно попадание серии). */
+  /**
+   * Удар врага по герою (одно попадание серии). В серии каждый удар - свой: замах с другой стороны, счетчик «Удар 2 из 3»,
+   * Щит на глазах тает до нового числа, между ударами пауза, в конце строка итога. Ускорение на серии сбрасывается.
+   */
   private async playHit(ev: { index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }): Promise<void> {
     const multi = ev.hits > 1;
-    const up = multi ? ev.index * 22 : 0; // удары серии подписаны друг над другом: заблокированный второй не прячется под первым
-    if (multi) this.texts.float(this.hero.x - 58, this.hero.y - 88 - up, fmt(STR.v2.hitNo, { n: ev.index + 1 }), '#ffd0a0', FS.body);
+    if (ev.index === 0) await this.blood; // имя пассивки не ложится на число Щита
+    if (multi && ev.index === 0) {
+      this.series = { blocked: 0, taken: 0 };
+      if (this.speed !== 1) this.startPlay();
+    }
+    const side = ev.index % 2 ? -1 : 1;
+    const back = { targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE };
+    if (multi) {
+      this.seriesCaption(fmt(STR.v2.hitNo, { n: ev.index + 1, m: ev.hits }), '#ffe0a0');
+      await this.tweenP({ ...back, x: ENEMY_X + 14 * side, y: ENEMY_Y - 8, duration: 130, ease: 'Quad.easeOut' }); // замах
+    }
     // П91-4: выпад врага «на камеру» (≤ 24 px, чуть крупнее) — экран стоит; цикл серии ≥ 340 мс (вспышки ≤ 3 раз/с)
     await this.tweenP({
-      targets: this.enemyPose, x: ENEMY_X + FIG.lungeX, y: ENEMY_Y + FIG.lungeY, s: ENEMY_SCALE * FIG.lungeScale,
-      duration: multi ? 130 : 160, ease: 'Cubic.easeIn',
+      targets: this.enemyPose, x: ENEMY_X + FIG.lungeX * side, y: ENEMY_Y + FIG.lungeY, s: ENEMY_SCALE * FIG.lungeScale,
+      duration: multi ? 120 : 160, ease: 'Cubic.easeIn',
     });
     if (ev.blocked > 0) {
-      this.texts.float(this.hero.x + 52, this.hero.y - 92 - up, `${STR.shield} ${ev.blocked}`, DEF_COLOR, 16); // выше и правее «−N»
+      this.texts.float(this.hero.x + 34, this.hero.y - 92, `${STR.shield} −${ev.blocked}`, DEF_COLOR, 16); // выше и правее «−N»
     }
-    this.shownShield = ev.shieldLeft;
-    this.updateHeroUi();
+    const was = this.shownShield;
     if (ev.taken > 0) {
       Sound.hurt();
       this.figureFlash('hero', 0xff4040, 1);
       this.heroRecoil();
-      this.texts.float(this.hero.x - 22 + ev.index * 14, this.hero.y - 50 - ev.index * 8, `-${ev.taken}`, '#ff5050', 18);
+      this.texts.float(this.hero.x - 22, this.hero.y - 50, `-${ev.taken}`, '#ff5050', 18);
     } else {
       Sound.block();
       // удар целиком в щит: щит вспыхивает на герое, «Заблокировано»
@@ -1701,8 +1743,34 @@ export class BattleScene extends Phaser.Scene {
       if (!multi) this.texts.float(this.hero.x + 30, this.hero.y - 88, STR.v2.blocked, DEF_COLOR, FS.body);
     }
     this.refreshBar();
-    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE, duration: multi ? 210 : 220, ease: 'Cubic.easeOut' });
-    if (multi && ev.index < ev.hits - 1) await this.wait(180);
+    // Щит тает числом, а не меняется молча
+    const n = { v: was };
+    this.tweens.add({ targets: this.shieldText, scale: { from: 1.5, to: 1 }, duration: 260, ease: 'Quad.easeOut' });
+    const tick = this.tweenP({ targets: n, v: ev.shieldLeft, duration: multi ? 260 : 200, onUpdate: () => { this.shownShield = Math.round(n.v); this.updateHeroUi(); } });
+    await Promise.all([tick, this.tweenP({ ...back, duration: multi ? 210 : 220, ease: 'Cubic.easeOut' })]);
+    this.shownShield = ev.shieldLeft;
+    this.updateHeroUi();
+    if (!multi) return;
+    this.series.blocked += ev.blocked;
+    this.series.taken += ev.taken;
+    if (ev.index < ev.hits - 1) { await this.wait(300); return; }
+    const { blocked: b, taken: t } = this.series;
+    const sum = fmt(!t ? STR.v2.seriesAll : b ? STR.v2.seriesPart : STR.v2.seriesNone, { m: ev.hits, b, t });
+    await this.wait(260);
+    this.seriesCaption(sum, t ? '#ffb0a0' : DEF_COLOR);
+    await this.wait(1000);
+    this.seriesCaption('');
+  }
+
+  /** Подпись серии на темной плашке по центру: держится всю серию, меняется с каждым ударом. */
+  private seriesCaption(text: string, color = '#ffffff'): void {
+    this.seriesBox?.destroy();
+    this.seriesBox = undefined;
+    if (!text) return;
+    const t = txt(this, 0, 0, text, FS.title, color).setStroke('#000000', 2);
+    const plate = this.add.rectangle(0, 0, t.width + 26, 28, 0x120a0e, 0.92).setStrokeStyle(1, 0xb8642a);
+    this.seriesBox = this.add.container(W / 2, 172, [plate, t]).setDepth(120).setScale(1.15);
+    this.tweens.add({ targets: this.seriesBox, scale: 1, duration: 140, ease: 'Quad.easeOut' });
   }
 
   /** Туман: враг бьёт мимо — выпад уходит в сторону, над героем «Промах!». */
@@ -1712,6 +1780,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: puff, scale: 2.6, alpha: 0, duration: 700, onComplete: () => puff.destroy() });
     await this.tweenP({ targets: this.enemyPose, x: ENEMY_X - 24, y: ENEMY_Y - 4, s: ENEMY_SCALE * 1.04, duration: 170, ease: 'Cubic.easeIn' });
     this.texts.float(this.hero.x + 30, this.hero.y - 88, STR.v2.miss, FOG_COLOR, 20);
+    this.setMist(false);
     await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE, duration: 240, ease: 'Cubic.easeOut' });
     this.updateFog(0);
     await this.wait(260);

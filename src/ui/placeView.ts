@@ -4,7 +4,7 @@ import { fmt } from '../core/format';
 import { placeGains, type Gain } from '../core/gains';
 import { game } from '../core/GameState';
 import type { RouteNode } from '../core/types';
-import { placeArts, type PlaceFx } from '../visual/placeArt';
+import { RIVERSIDE, placeArts, riverRaster, type PlaceFx } from '../visual/placeArt';
 import { placeDarkness, placePalette } from '../visual/places';
 import { lerpColor } from '../visual/palette';
 import { canvasTexture, rng } from '../visual/pixelArt';
@@ -27,12 +27,21 @@ export function registerPlaces(scene: Phaser.Scene): void {
     a.raster.drawTo(tex.getContext());
     tex.refresh();
   }
+  for (const [id, color] of Object.entries(RIVERSIDE)) {
+    if (scene.textures.exists(`river-${id}`)) continue;
+    const r = riverRaster(color), tex = scene.textures.createCanvas(`river-${id}`, r.w, r.h)!;
+    r.drawTo(tex.getContext());
+    tex.refresh();
+  }
   if (!scene.textures.exists('puff')) canvasTexture(scene, 'puff', 7, 7, (p) => { p.circle(3, 3, 3, 0xffffff); p.px(1, 1, 0xffffff); });
   if (!scene.textures.exists('crow-0')) {
     canvasTexture(scene, 'crow-0', 9, 5, (p) => { for (const [x, y] of [[0, 0], [1, 1], [2, 2], [3, 2], [4, 3], [5, 2], [6, 2], [7, 1], [8, 0], [4, 2]]) p.px(x, y, 0x14101e); });
     canvasTexture(scene, 'crow-1', 9, 5, (p) => { for (const [x, y] of [[0, 4], [1, 3], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 3], [8, 4], [4, 3]]) p.px(x, y, 0x14101e); });
   }
 }
+
+/** Стоит ли место у воды: тогда оно на обочине за дорогой, а не на самой дороге. */
+export const riverside = (key: string): boolean => key.replace('place-', '') in RIVERSIDE;
 
 export const isElite = (n: RouteNode): boolean => n.type === 'enemy' && !!n.elite;
 

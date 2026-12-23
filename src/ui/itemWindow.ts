@@ -51,13 +51,12 @@ function modalBlocker(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, 
 export interface ItemWindowOpts {
   mode: ItemMode;
   onSell?: () => void;
-  onMove?: () => void;
   onClose?: () => void;
 }
 
 /**
  * Окно предмета: иконка, имя, редкость, номер слота, полное описание эффекта и проклятия;
- * кнопки «Продать (+N зол.)» (в бою — недоступна), «Переместить», «Закрыть». Закрывается касанием вне окна.
+ * кнопки «Продать (+N зол.)» (в бою — недоступна), «Закрыть». Закрывается касанием вне окна.
  */
 export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWindowOpts): Phaser.GameObjects.Container {
   const spell = game.spells[index];
@@ -126,13 +125,8 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
   });
   if (!canSell(opts.mode) || !opts.onSell) sell.setEnabled(false);
   if (opts.mode === 'look') sell.setVisible(false);
-  const move = button(scene, cx + 39, by, 108, 28, STR.itemMove, () => {
-    close();
-    opts.onMove?.();
-  });
-  if (game.spells.length < 2 || !opts.onMove) move.setEnabled(false);
-  const closeBtn = button(scene, cx + 140, by, 80, 28, STR.itemClose, close);
-  box.add([sell, move, closeBtn]);
+  const closeBtn = button(scene, opts.mode === 'look' ? cx : cx + 101, by, 158, 28, STR.itemClose, close);
+  box.add([sell, closeBtn]);
   box.addAt(panel(scene, cx, winH / 2, WIN_W, winH).setInteractive(), 0); // касание по окну не закрывает его
   box.setY(Math.round(cy - winH / 2));
   layer.add(box);
@@ -156,15 +150,17 @@ export interface SpellRowOpts {
   onChanged?: () => void;
 }
 
+/** Сдвиг пальца, с которого касание слота становится перетаскиванием. */
+const DRAG_START = 8;
+
 /**
- * Ряд слотов заклинаний с номерами. Касание заклинания → окно предмета; «Переместить» →
- * режим перестановки: подсвечиваются другие слоты, касание слота меняет заклинания местами,
- * касание в стороне — отмена.
+ * Ряд слотов заклинаний с номерами. Касание → окно предмета; зажал и повел → артефакт едет за пальцем, соседи
+ * расступаются (как руны в руке). В режиме look порядок не меняется.
  */
 export class SpellRow {
   readonly container: Phaser.GameObjects.Container;
   slots: SpellView[] = [];
-  private moveLayer?: Phaser.GameObjects.Container;
+  private press: { i: number; view: SpellView; pointer: number; x0: number; y0: number; drag: boolean; moved: boolean } | null = null;
   private readonly gap: number;
   private readonly depth: number;
 
@@ -173,6 +169,10 @@ export class SpellRow {
     this.depth = opts.depth ?? 50;
     this.container = scene.add.container(0, 0).setDepth(this.depth);
     this.render();
+    const move = (p: Phaser.Input.Pointer): void => this.onMove(p);
+    const up = (p: Phaser.Input.Pointer): void => { if (this.press?.pointer === p.id) this.drop(); };
+    scene.input.on('pointermove', move).on('pointerup', up).on('pointerupoutside', up);
+    this.container.once(Phaser.GameObjects.Events.DESTROY, () => scene.input.off('pointermove', move).off('pointerup', up).off('pointerupoutside', up));
   }
 
   slotX(i: number): number {
@@ -180,6 +180,7 @@ export class SpellRow {
   }
 
   render(): void {
+    this.press = null;
     this.container.removeAll(true);
     this.slots = [];
     // стрелки порядка между слотами (слева направо)
@@ -192,12 +193,13 @@ export class SpellRow {
       const v = spellView(this.scene, this.slotX(i), this.opts.y, s, i);
       if (s) {
         v.setInteractive({ useHandCursor: true });
-        let armed = false;
-        v.on('pointerdown', () => (armed = true));
-        v.on('pointerout', () => (armed = false));
+        v.on('pointerdown', (p: Phaser.Input.Pointer) => {
+          if (!this.press && this.allowed()) this.press = { i, view: v, pointer: p.id, x0: p.worldX, y0: p.worldY, drag: false, moved: false };
+        });
         v.on('pointerup', () => {
-          if (!armed) return;
-          armed = false;
+          const d = this.press;
+          if (!d || d.view !== v || d.drag) return;
+          this.press = null;
           this.open(i);
         });
       }
@@ -208,16 +210,16 @@ export class SpellRow {
   }
 
   private allowed(): boolean {
-    return !this.moveLayer && (this.opts.canInteract?.() ?? true);
+    return this.opts.canInteract?.() ?? true;
   }
 
   private open(i: number): void {
     if (!this.allowed()) return;
     Sound.click();
+    const mode = this.scene.data.get('peek') ? 'look' : this.opts.mode; // сквозь пак - только посмотреть
     openItemWindow(this.scene, i, {
-      mode: this.opts.mode,
-      onSell: canSell(this.opts.mode) ? () => this.sell(i) : undefined,
-      onMove: () => this.startMove(i),
+      mode,
+      onSell: canSell(mode) ? () => this.sell(i) : undefined,
     });
   }
 
@@ -236,52 +238,40 @@ export class SpellRow {
     touchRun();
   }
 
-  /** Режим перестановки: ряд поднимается над затемнением, другие слоты пульсируют рамкой. */
-  private startMove(from: number): void {
-    const scene = this.scene;
-    const layer = scene.add.container(0, 0).setDepth(DEPTH - 2);
-    this.moveLayer = layer;
-    this.container.setDepth(DEPTH - 1);
-    const stop = () => {
-      layer.destroy();
-      this.moveLayer = undefined;
-      this.container.setDepth(this.depth);
-    };
-    modalBlocker(scene, layer, 0.55, () => {
-      Sound.click();
-      stop();
-    });
-    const y = this.opts.y;
-    const below = y < H / 2;
-    const hy = below ? y + SLOT / 2 + 14 : y - SLOT / 2 - 34;
-    layer.add(scene.add.rectangle(this.opts.x, hy + 6, 400, 30, 0x0a0610, 0.85).setStrokeStyle(1, 0x5a4030));
-    layer.add(txt(scene, this.opts.x, hy, STR.movePick, FS.body, '#fff4d0').setStroke('#000000', 2));
-    layer.add(txt(scene, this.opts.x, hy + 12, STR.moveCancel, FS.body, '#c8b8a8').setStroke('#000000', 2));
-    const marks = scene.add.container(0, 0).setDepth(DEPTH);
-    layer.once(Phaser.GameObjects.Events.DESTROY, () => marks.destroy());
-    const maxTarget = Math.min(RULES.maxSpellSlots - 1, game.spells.length); // пустые — только первый свободный
-    for (let i = 0; i <= maxTarget; i++) {
-      const x = this.slotX(i);
-      if (i === from) {
-        marks.add(scene.add.rectangle(x, y, SLOT + 6, SLOT + 6).setStrokeStyle(2, 0xfff4d0));
-        continue;
-      }
-      const frame = scene.add.rectangle(x, y, SLOT + 4, SLOT + 4, 0xffe070, 0.12).setStrokeStyle(2, 0xffe070);
-      scene.tweens.add({ targets: frame, alpha: 0.4, duration: 380, yoyo: true, repeat: -1 });
-      const hit = scene.add.rectangle(x, y, SLOT + 6, SLOT + 6, 0x000000, 0.001).setInteractive({ useHandCursor: true });
-      let armed = false;
-      hit.on('pointerdown', () => (armed = true));
-      hit.on('pointerup', () => {
-        if (!armed) return;
-        stop();
-        if (game.moveSpell(from, i)) {
-          Sound.cast(Math.min(i, from));
-          this.changed();
-        }
-      });
-      marks.add([frame, hit]);
+  // ---------------- перестановка: зажал → повел → отпустил ----------------
+
+  private onMove(p: Phaser.Input.Pointer): void {
+    const d = this.press;
+    if (!d || d.pointer !== p.id) return;
+    if (!this.allowed() || !d.view.active) { this.drop(); return; }
+    if (!d.drag) {
+      if (Math.hypot(p.worldX - d.x0, p.worldY - d.y0) < DRAG_START) return;
+      if (this.opts.mode === 'look' || game.spells.length < 2) { this.press = null; return; }
+      d.drag = true;
+      this.container.setDepth(this.depth + 1).bringToTop(d.view);
+      d.view.setScale(1.15);
+      Sound.cardSelect(true);
     }
-    fixToScreen(layer);
-    fixToScreen(marks);
+    const last = game.spells.length - 1;
+    const x = Phaser.Math.Clamp(p.worldX - d.x0 + this.slotX(d.i), this.slotX(0) - 12, this.slotX(last) + 12);
+    d.view.setPosition(x, this.opts.y - 5);
+    const from = this.slots.indexOf(d.view);
+    const to = Phaser.Math.Clamp(Math.round((x - this.slotX(0)) / this.gap), 0, last);
+    if (!game.moveSpell(from, to)) return;
+    d.moved = true;
+    this.slots.splice(to, 0, ...this.slots.splice(from, 1));
+    this.slots.forEach((v, i) => { if (v !== d.view && game.spells[i]) this.scene.tweens.add({ targets: v, x: this.slotX(i), duration: 140, ease: 'Quad.easeOut' }); });
+    Sound.cardDeal(to);
+  }
+
+  /** Палец отпущен: ряд встает по местам, новый порядок уходит в игру. */
+  private drop(): void {
+    const d = this.press;
+    if (!d) return;
+    this.press = null;
+    if (!d.drag) return;
+    this.container.setDepth(this.depth);
+    if (d.moved) this.changed();
+    else this.render();
   }
 }

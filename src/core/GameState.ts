@@ -356,13 +356,9 @@ export class GameState {
   moveSpell(from: number, to: number): boolean {
     const n = this.spells.length;
     if (from < 0 || from >= n || to < 0 || to === from) return false;
-    if (to < n) {
-      [this.spells[from], this.spells[to]] = [this.spells[to], this.spells[from]];
-      return true;
-    }
-    if (from === n - 1) return false;
-    const [s] = this.spells.splice(from, 1);
-    this.spells.push(s);
+    const at = Math.min(to, n - 1);
+    if (at === from) return false;
+    this.spells.splice(at, 0, ...this.spells.splice(from, 1));
     return true;
   }
 

@@ -406,6 +406,21 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
   },
 };
 
+/** Места у воды стоят на обочине за дорогой: линия земли выше, под ними - река (цвет воды места). */
+export const RIVERSIDE: Record<string, number> = { tavern_ferry: 0x3a6a7e, bard: 0x4a8aa8, ford: 0x5a7e8a };
+
+/** Река вдоль обочины: неровные берега, рябь, концы уходят в землю. */
+export function riverRaster(color: number): Raster {
+  const w = 220, h = 9, r = new Raster(w, h), t = P(color);
+  for (let x = 0; x < w; x++) {
+    const end = Math.min(x, w - 1 - x);
+    const top = Math.max(0, 5 - Math.floor(end / 5)) + (Math.sin(x / 7) > 0.6 ? 1 : 0);
+    const low = h - 1 - Math.max(0, 4 - Math.floor(end / 7)) - (Math.sin(x / 5 + 2) > 0.7 ? 1 : 0);
+    for (let y = top; y <= low; y++) r.set(x, y, y === top ? MOSS[3] : y === low ? 0x3a2418 : t[(x * 3 + y * 11) % 17 === 0 ? 4 : y === top + 1 ? 1 : (x + y * 3) % 9 === 0 ? 3 : 2]);
+  }
+  return r;
+}
+
 export const PLACE_IDS = Object.keys(ART);
 
 export function placeArts(): PlaceArt[] {

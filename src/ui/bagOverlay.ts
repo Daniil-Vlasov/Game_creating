@@ -11,7 +11,7 @@ import { FS, W, button, panel, txt } from './widgets';
 
 /**
  * «Сумка» на прогулке (v0.9 часть D, Р-5): 5 слотов заклинаний по порядку срабатывания, касание → окно предмета
- * (itemWindow, режим 'bag'): «Продать (+N зол.)» по цене лавки (и проклятые) и «Переместить». Закрыть — кнопка
+ * (itemWindow, режим 'bag'): «Продать (+N зол.)» по цене лавки (и проклятые), порядок - перетаскиванием. Закрыть — кнопка
  * или касание по фону. Окно ниже верхней полосы по глубине: золото в полосе видно и растёт сразу после продажи.
  * Всё закреплено на экране (scrollFactor 0) — камера прогулки прокручивается.
  */
@@ -31,8 +31,6 @@ export interface BagOpts {
   /** Золото изменилось (продажа): обновить верхнюю полосу. */
   onGold?: () => void;
   onClose?: () => void;
-  /** Только посмотреть (глаз в паке): без продажи, кнопка перехода к рунам. */
-  look?: { label: string; fn: () => void };
 }
 
 export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
@@ -64,13 +62,11 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
   const hint = txt(scene, W / 2, top + 40, '', FS.body, ui.textDim).setWordWrapWidth(WIN_W - 32);
   layer.add(hint);
   const rowY = top + 50 + SLOT / 2 + 8;
-  const look = opts.look;
-  layer.add(button(scene, look ? W / 2 - 80 : W / 2, top + WIN_H - 24, 140, 28, STR.bag.close, close));
-  if (look) layer.add(button(scene, W / 2 + 80, top + WIN_H - 24, 140, 28, look.label, () => { close(); look.fn(); }));
+  layer.add(button(scene, W / 2, top + WIN_H - 24, 140, 28, STR.bag.close, close));
 
   let lastGold = game.gold;
   const refresh = (): void => {
-    hint.setText(game.spells.length ? (look ? STR.sellHint : STR.bag.hint) : STR.bag.empty);
+    hint.setText(game.spells.length ? STR.bag.hint : STR.bag.empty);
     const d = game.gold - lastGold;
     lastGold = game.gold;
     if (d > 0) {
@@ -82,7 +78,7 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
     }
   };
   row = new SpellRow(scene, {
-    x: W / 2, y: rowY, mode: look ? 'look' : 'bag', depth: DEPTH + 10,
+    x: W / 2, y: rowY, mode: 'bag', depth: DEPTH + 10,
     canInteract: () => isOpen,
     onChanged: refresh,
   });

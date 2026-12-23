@@ -14,13 +14,15 @@ import { openReactionsOverlay } from '../ui/reactionsOverlay';
 import { fullRect, pinCorner, vp } from '../ui/viewport';
 import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { openDeck } from '../ui/deckOverlay';
-import { gainRow, isElite, livePlace, placeFrame, placeId } from '../ui/placeView';
+import { gainRow, isElite, livePlace, placeFrame, placeId, riverside } from '../ui/placeView';
 import { GLOW, bold, scorched } from '../ui/scorched';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 
 /** Крупные карточки развилки (правка владельца): ширина по числу путей, почти вся карточка - картинка места. */
 const FORK = { w2: 272, w3: 201, h: 310, y: 233, pic: 196, gap: 8 } as const;
 /** Масштаб картинки места и фигуры врага на тропе. */
+/** Нижний край коричневой обочины за дорогой. */
+const VERGE_Y = 329;
 const PLACE_SCALE = 2.6, ENEMY_SCALE = 2, BOSS_SCALE = 2.3;
 /** Мир справа от места: герой дошёл — место стоит посередине экрана. */
 const AFTER_PLACE = 260;
@@ -175,10 +177,21 @@ export class WalkScene extends Phaser.Scene {
       this.tweens.add({ targets: aura, alpha: 0.3, scale: 2.9, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       this.add.ellipse(this.poiX, 352, 84, 12, 0x000000, 0.35);
     }
-    livePlace(this, this.poiX, 354, key, { scale, tint: ambientTint(this.tEnd * 0.5) });
+    // дорога начинается ниже base: место у воды стоит на обочине за ней, река тянется вдоль обочины
+    const base = riverside(key) ? VERGE_Y : 352;
+    const river = key.replace('place-', 'river-');
+    const water = (): Phaser.GameObjects.Image => this.add.image(this.poiX, base + 2, river).setOrigin(0.5, 1).setScale(scale).setTint(ambientTint(this.tEnd * 0.5));
+    if (this.textures.exists(river)) water();
+    livePlace(this, this.poiX, base + 2, key, { scale, tint: ambientTint(this.tEnd * 0.5) });
+    if (this.textures.exists(river)) {
+      // концы реки поверх края картинки: вода места переходит в реку без шва
+      const half = this.textures.get(key).getSourceImage().width / 2 - 1, r = water(), l = water();
+      r.setCrop(r.width / 2 + half, 0, r.width, r.height);
+      l.setCrop(0, 0, l.width / 2 - half, l.height);
+    }
     // имя и польза на темной подложке: читается на любом небе
     const gain = gainRow(this, this.poiX, 0, node, 230);
-    const top = 352 - h - 14 - gain.h - 24;
+    const top = base - h - 14 - gain.h - 24;
     const name = txt(this, this.poiX, top + 11, elite ? `${STR.foe.elite} · ${this.nodeName(node)}` : this.nodeName(node), FS.title, elite ? '#e0b0ff' : '#fff4d0').setStroke('#000000', 3);
     gain.box.setY(top + 23);
     const b = gain.box.getBounds();

@@ -113,6 +113,8 @@ export function playingCard(scene: Phaser.Scene, x: number, y: number, card: HCa
 /** Портрет соперника 48×48 ×2; tell(on) — кадр «приметы» (*-1). Без текстур — запасной силуэт. */
 export interface Portrait extends Phaser.GameObjects.Container {
   tell(on: boolean): void;
+  /** Злость 0..1: пульсирующая жилка у виска, чем злее, тем крупнее и чаще. */
+  anger(k: number): void;
 }
 
 export function opponentPortrait(scene: Phaser.Scene, x: number, y: number, key: string): Portrait {
@@ -133,6 +135,25 @@ export function opponentPortrait(scene: Phaser.Scene, x: number, y: number, key:
     if (has && scene.textures.exists(tellKey)) img.setTexture(on ? tellKey : key);
     else img.setTint(on ? 0x9ab8ff : 0xffffff);
     img.x = on ? 1 : 0;
+  };
+  let vein: Phaser.GameObjects.Image | undefined;
+  c.anger = (k: number) => {
+    vein?.destroy();
+    vein = undefined;
+    if (k <= 0) return;
+    // «жилка» из аниме: четыре изогнутые вздутые линии, сходящиеся крестом
+    if (!scene.textures.exists('anger-vein')) canvasTexture(scene, 'anger-vein', 15, 15, (p) => {
+      const arc: [number, number][] = [[1, 5], [2, 5], [3, 5], [4, 4], [5, 3], [5, 2], [5, 1]];
+      const all = [0, 1, 2, 3].flatMap((q) => arc.map(([x, y]): [number, number] => [q & 1 ? 14 - x : x, q & 2 ? 14 - y : y]));
+      for (const [x, y] of all) p.rect(x - 1, y - 1, 3, 3, 0x4a0810);
+      for (const [x, y] of all) p.rect(x, y, 1, 1, 0xff4a38);
+    });
+    vein = scene.add.image(18, -20, 'anger-vein');
+    c.add(vein);
+    const s = 1.1 + k * 0.7;
+    vein.setScale(s);
+    scene.tweens.add({ targets: vein, scale: s * 1.35, duration: 420 - k * 220, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    img.setTint(0xffc8b8);
   };
   return c;
 }
