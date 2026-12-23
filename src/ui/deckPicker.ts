@@ -15,7 +15,7 @@ import { fullRect } from './viewport';
  */
 export function openDeckPicker(scene: Phaser.Scene, title: string, onPick: (card: Card) => void, opts: { skipCapped?: boolean } = {}): void {
   const ui = uiPalette(game.darkness);
-  const layer = scene.add.container(0, 0).setDepth(500);
+  const layer = scene.add.container(0, 0).setDepth(940);
   const close = () => layer.destroy();
   layer.add(fullRect(scene, 0x000000, 0.65).setInteractive()); // Р-9: затемнение до краёв экрана
   layer.add(panel(scene, W / 2, H / 2 + 8, 600, 360));

@@ -16,6 +16,7 @@ import { ensureMinigameTextures, opponentPortrait, playingCard, type PlayingCard
 import { backdrop } from '../ui/views';
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
 import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
+import { HAND_EDGE, HAND_H, HAND_LAMP, HAND_W } from '../visual/pokerSprites';
 import { uiPalette } from '../visual/palette';
 import { ambientTint } from '../visual/scenery';
 import type { PokerReturn } from './EncounterScene';
@@ -135,6 +136,7 @@ export class PokerScene extends Phaser.Scene {
       this.board.push(playingCard(this, W / 2 + (i - 2) * BOARD.step, BOARD.y, null, BOARD.scale).setDepth(5).setVisible(false));
     }
     this.refreshBar = topBar(this, table.title);
+    this.events.off('spells-changed').on('spells-changed', () => this.refreshBar());
     const label = (x: number, y: number, color = '#f0e4cc', o: [number, number] = [0.5, 0.5]) =>
       txt(this, x, y, '', FS.body, color, o).setStroke('#000000', 2).setDepth(10);
     // две короткие строки: на планшете не ложатся на голову левого соперника, на телефоне — у левого края экрана
@@ -187,13 +189,11 @@ export class PokerScene extends Phaser.Scene {
 
   /** Рука героя с фонарём (вид от первого лица) в левом нижнем углу, над рядом кнопок; ореол на сукне. */
   private drawHeroHand(d: number): void {
-    const x = 0, bottom = ROW_Y - ROW_H / 2 - 2, s = 3, lit = profile.lantern.charged;
-    const lx = x + 30 * s, ly = bottom - (44 - 29) * s; // центр стекла фонаря (с учётом обводки)
-    const halo = this.add.image(lx, ly + 18, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(lit ? 0xffa040 : 0xd0481c).setScale(lit ? 2.4 : 1.2, lit ? 1.6 : 0.9).setAlpha(lit ? 0.32 : 0.2).setDepth(5);
-    const hand = this.add.image(x, bottom, lit ? 'hero-hand-lantern' : 'hero-hand-lantern-off').setOrigin(0, 1).setScale(s).setTint(ambientTint(d * 0.4)).setDepth(6);
-    // Р-10: на телефоне 20:9 рукав выходит из левого края экрана (а не из края 640×400 — рука «висела в воздухе»);
-    // на планшете 16:10 левый край видимой области = 0, вид как в v0.9.0
-    pin(this, hand, 'left', x);
+    const bottom = 410, s = 3, lit = profile.lantern.charged;
+    const lx = (HAND_LAMP.x - HAND_EDGE) * s, ly = bottom - (HAND_H - HAND_LAMP.y) * s;
+    const halo = this.add.image(lx, ly, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(lit ? 0xffa040 : 0xd0481c).setScale(lit ? 2.8 : 1.4, lit ? 2.2 : 1.1).setAlpha(lit ? 0.32 : 0.2).setDepth(5);
+    const hand = this.add.image(0, bottom, lit ? 'hero-hand-lantern' : 'hero-hand-lantern-off').setOrigin(HAND_EDGE / HAND_W, 1).setScale(s).setTint(ambientTint(d * 0.4)).setDepth(6);
+    pin(this, hand, 'left', 0);
     pin(this, halo, 'left', lx);
     if (!lit) return;
     const keys = ['hero-hand-lantern', 'hero-hand-lantern-1', 'hero-hand-lantern-2'];

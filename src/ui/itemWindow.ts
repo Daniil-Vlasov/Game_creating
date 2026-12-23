@@ -216,7 +216,7 @@ export class SpellRow {
   private open(i: number): void {
     if (!this.allowed()) return;
     Sound.click();
-    const mode = this.scene.data.get('peek') ? 'look' : this.opts.mode; // сквозь пак - только посмотреть
+    const mode = this.opts.mode;
     openItemWindow(this.scene, i, {
       mode,
       onSell: canSell(mode) ? () => this.sell(i) : undefined,

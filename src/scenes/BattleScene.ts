@@ -2126,7 +2126,7 @@ export class BattleScene extends Phaser.Scene {
     total.setText(`+${r.gold}`);
     Sound.coin();
     // сургуч ложится на свиток
-    const seal = waxSeal(this, W / 2 + PW / 2 - 62, top + PH - 52).setDepth(D + 2).setScale(4).setAlpha(0).setAngle(12);
+    const seal = waxSeal(this, W / 2 + PW / 2 - 62, top + PH - 52).setDepth(D + 2).setScale(4).setAlpha(0);
     await this.tweenP({ targets: seal, scale: 2, alpha: 1, duration: 170, ease: 'Cubic.easeIn' });
     Sound.block();
     let ny = ty + 24;

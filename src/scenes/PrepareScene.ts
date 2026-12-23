@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
-import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { GIFTS, giftChoices, giveArtifact, givePack } from '../core/gifts';
 import { noteSeen, profile, saveRun } from '../core/save';
@@ -15,12 +14,15 @@ import { VIEW_MAX, fullRect, pin, vp } from '../ui/viewport';
 import { FS, fadeTo, pinBuildLabel, txt } from '../ui/widgets';
 import { addCampFire, registerCampArt } from '../visual/campArt';
 import { menuLayer, registerMenuArt } from '../visual/menuArt';
+import { HAND_EDGE, HAND_H, HAND_LAMP, HAND_W } from '../visual/pokerSprites';
 import { CIRCLE, HILL_FIRE, INN, PREP_SCALE, onCircle, registerPrepareArt } from '../visual/prepareArt';
 
 const P = STR.prepare;
 const ADD = Phaser.BlendModes.ADD;
-/** Дары над кругом: середина картинки, ряд кнопок внизу. */
-const PACK_X = 238, ART_X = 424, GIFT_Y = 180, BTN_Y = 372, BTN_W = 162;
+/** Дары над кругом: середина картинки; внизу справа «Пропустить». */
+const PACK_X = 238, ART_X = 434, GIFT_Y = 178, BTN_Y = 372, BTN_W = 152;
+/** Рамка дара: название, картинка, что получишь и кнопка - все внутри одной карточки. */
+const CARD = { w: 186, top: 78, h: 230, btn: 286 };
 const D = 40;
 const even = (v: number): number => Math.round(v / 2) * 2;
 
@@ -125,11 +127,11 @@ export class PrepareScene extends Phaser.Scene {
 
   /** Рука героя с фонарем, как за покерным столом: рукав выходит из левого края экрана. */
   private drawHand(): void {
-    const s = 3, bottom = 404, lit = profile.lantern.charged, lx = 30 * s, ly = bottom - 15 * s;
+    const s = 3, bottom = 460, lit = profile.lantern.charged, lx = (HAND_LAMP.x - HAND_EDGE) * s, ly = bottom - (HAND_H - HAND_LAMP.y) * s;
     const halo = this.add.image(lx, ly, 'glow').setBlendMode(ADD).setTint(lit ? 0xffa040 : 0xd0481c).setScale(lit ? 3 : 1.9).setAlpha(lit ? 0.4 : 0.42).setDepth(20);
-    const hand = this.add.image(0, bottom, lit ? 'hero-hand-lantern' : 'hero-hand-lantern-off').setOrigin(0, 1).setScale(s).setTint(lit ? 0xb0b0d4 : 0xe4e4ff).setDepth(21);
-    pin(this, hand, 'left', 0);
-    pin(this, halo, 'left', lx);
+    const hand = this.add.image(0, bottom, lit ? 'hero-hand-lantern' : 'hero-hand-lantern-off').setOrigin(HAND_EDGE / HAND_W, 1).setScale(s).setTint(lit ? 0xe6dcec : 0xe4e4ff).setDepth(21);
+    pin(this, hand, 'left', -8);
+    pin(this, halo, 'left', lx - 8);
     this.tweens.add({ targets: [hand, halo], y: '+=4', duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     if (lit) this.time.addEvent({ delay: 160, loop: true, callback: () => { const k = Phaser.Math.Between(0, 2); hand.setTexture(k ? `hero-hand-lantern-${k}` : 'hero-hand-lantern'); halo.setAlpha(0.34 + k * 0.05); } });
   }
@@ -141,6 +143,13 @@ export class PrepareScene extends Phaser.Scene {
     const beam = this.add.image(x, CIRCLE.y, 'prep-beam').setOrigin(0.5, 1).setScale(PREP_SCALE).setBlendMode(ADD).setTint(tint).setDepth(12);
     this.tweens.add({ targets: beam, alpha: { from: 0.85, to: 0.5 }, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const halo = this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(tint).setScale(2.4).setAlpha(0.6);
+    // рамка: темное стекло с латунной кромкой, под столбом света
+    const g = this.add.graphics().setDepth(11), l = x - CARD.w / 2;
+    g.fillStyle(0x100a1e, 0.72).fillRect(l, CARD.top, CARD.w, CARD.h);
+    g.lineStyle(2, 0x0a0614, 1).strokeRect(l - 2, CARD.top - 2, CARD.w + 4, CARD.h + 4);
+    g.lineStyle(2, 0xc8923c, 1).strokeRect(l, CARD.top, CARD.w, CARD.h);
+    g.lineStyle(1, 0xc8923c, 0.5).lineBetween(l + 12, CARD.top + 36, l + CARD.w - 12, CARD.top + 36);
+    for (const [cx, cy] of [[l, CARD.top], [l + CARD.w, CARD.top], [l, CARD.top + CARD.h], [l + CARD.w, CARD.top + CARD.h]]) g.fillStyle(0xffd880, 1).fillRect(cx - 3, cy - 3, 6, 6);
     const c = this.add.container(x, GIFT_Y, [halo, make()]).setDepth(14);
     c.setData('beam', beam);
     this.tweens.add({ targets: c, y: GIFT_Y - 8, duration: 1900 + (x % 7) * 60, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -162,20 +171,21 @@ export class PrepareScene extends Phaser.Scene {
   private renderUi(): void {
     this.ui.removeAll(true);
     const G = game.gifts, more = G.pack || G.artifact;
-    const head = (x: number, a: string, b: string): void => {
-      this.ui.add(txt(this, x, 92, a, FS.title, '#ffe9b8').setStroke('#0a0618', 5));
-      this.ui.add(txt(this, x, 111, b, FS.body, '#d0c8ec').setStroke('#0a0618', 4));
+    const packGone = G.pack && !game.offer;
+    const head = (x: number, a: string, b: string, gone: boolean): void => {
+      this.ui.add(txt(this, x, CARD.top + 20, a, FS.title, gone ? '#a89cb8' : '#ffe9b8').setStroke('#0a0618', 5));
+      this.ui.add(txt(this, x, gone ? CARD.top + 104 : 246, gone ? P.taken : b, gone ? FS.title : FS.body, gone ? '#ffd880' : '#e8e0fa').setWordWrapWidth(CARD.w - 18).setStroke('#0a0618', 4));
     };
-    head(PACK_X, P.pack, G.pack && !game.offer ? P.taken : P.packHint);
-    head(ART_X, P.artifact, G.artifact ? P.taken : P.artifactHint);
+    head(PACK_X, P.pack, P.packHint, packGone);
+    head(ART_X, P.artifact, P.artifactHint, G.artifact);
     const btn = (x: number, label: string, ad: boolean, fn: () => void): void => {
-      const b = menuButton(this, x, BTN_Y, BTN_W, 32, label, () => { if (!this.busy) fn(); }, { hot: true });
+      const b = menuButton(this, x, CARD.btn, BTN_W, 32, label, () => { if (!this.busy) fn(); }, { hot: true });
       if (ad) { b.add(this.add.triangle(-BTN_W / 2 + 15, 0, 0, 0, 0, 10, 9, 5, 0xfff2cc)); (b.list[1] as Phaser.GameObjects.Text).x = 7; }
       this.ui.add(b);
     };
     if (!G.pack || game.offer) btn(PACK_X, G.pack ? P.open : P.watch, !G.pack, () => this.takePack());
     const need = GIFTS.artifact.ads, ready = G.views >= need;
-    if (!G.artifact) btn(ART_X, ready ? P.choose : fmt(P.watchN, { n: G.views + 1, t: need }), !ready, () => this.takeArtifact());
+    if (!G.artifact) btn(ART_X, ready ? P.choose : G.views ? P.watchMore : P.watchTwo, !ready, () => this.takeArtifact());
     const skip = menuButton(this, 0, BTN_Y, 118, 32, more ? P.go : P.skip, () => { if (!this.busy) this.leave(); }, { hot: more });
     pin(this, skip, 'right', 68);
     this.ui.add(skip);

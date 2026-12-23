@@ -63,19 +63,26 @@ function rasterKey(scene: Phaser.Scene, key: string, make: () => Raster): string
   return key;
 }
 
-/** Сургучная печать с фонарем и лентами. */
+/** Круглая сургучная печать без лент: ровный борт и крупный золотой фонарь с огоньком (0.12.1). */
 export function waxSeal(scene: Phaser.Scene, x: number, y: number): Phaser.GameObjects.Image {
   const key = rasterKey(scene, 'wax-seal', () => {
-    const r = new Raster(34, 40), wax = ramp(0xa81c22), rib = ramp(0x7a1420);
-    r.poly([[9, 20], [16, 22], [13, 38], [10, 35], [6, 37]], rib); r.poly([[25, 20], [18, 22], [21, 38], [24, 35], [28, 37]], rib);
-    for (const [dx, dy, a] of [[-7, 5, 5], [7, 6, 5], [-8, -4, 5], [8, -5, 5], [0, 9, 5], [1, -9, 5]] as const) r.ellipse(17 + dx, 16 + dy, a, a, wax);
-    r.ellipse(17, 16, 12, 12, wax);
-    r.ellipse(17, 16, 9, 9, wax[1]); r.ellipse(17.5, 16.5, 8.4, 8.4, ramp(0xb8262a));
-    // оттиск: фонарь
-    const d = wax[0], h = 0xf09080;
-    r.rect(15, 9, 5, 1, d); r.rect(14, 10, 1, 2, d); r.rect(20, 10, 1, 2, d); r.rect(13, 12, 9, 1, d);
-    r.rect(14, 13, 1, 7, d); r.rect(20, 13, 1, 7, d); r.rect(13, 20, 9, 1, d);
-    r.rect(17, 14, 1, 5, h); r.rect(16, 16, 3, 2, h); r.set(17, 13, h);
+    const r = new Raster(40, 40), wax = ramp(0xa81c22), gold = ramp(0xe0a838, 0xfff0b0, 0x5a1c10), c = 20;
+    r.ellipse(c, c, 19, 19, wax);
+    r.ellipse(c, c, 15.5, 15.5, wax[0]); r.ellipse(c, c + 0.6, 14.6, 14.6, wax[1]);
+    for (let k = 0; k < 24; k++) { const a = (k * Math.PI) / 12; r.set(Math.round(c + Math.cos(a) * 17), Math.round(c + Math.sin(a) * 17), wax[k > 12 ? 4 : 0]); } // насечка борта
+    const row = (yy: number, w: number, col: number): void => r.rect(c - w, yy, w * 2 + 1, 1, col);
+    // кольцо
+    for (const [dx, yy] of [[-2, 8], [-2, 9], [2, 8], [2, 9], [-1, 7], [0, 7], [1, 7]]) r.set(c + dx, yy, gold[3]);
+    // крыша, широкий карниз
+    row(10, 1, gold[3]); row(11, 3, gold[3]); row(12, 5, gold[2]); row(13, 8, gold[3]); row(14, 8, gold[1]);
+    // стекло: темное, чтобы огонь читался; стойки по бокам
+    r.rect(c - 6, 15, 13, 11, 0x3a0a10);
+    r.rect(c - 7, 15, 2, 11, gold[2]); r.rect(c + 6, 15, 2, 11, gold[1]);
+    // огонек
+    for (const [yy, w, col] of [[16, 0, 0xffc040], [17, 0, 0xffc040], [18, 1, 0xffc040], [19, 1, 0xffe080], [20, 2, 0xffe080], [21, 3, 0xffc040], [22, 3, 0xffc040], [23, 3, 0xffa030], [24, 2, 0xff8a20]] as const) row(yy, w, col);
+    r.rect(c, 20, 1, 4, 0xffffff); r.rect(c - 1, 22, 3, 1, 0xffffff);
+    // донце
+    row(26, 8, gold[3]); row(27, 8, gold[1]); row(28, 6, gold[2]);
     return r.outlined();
   });
   return scene.add.image(x, y, key).setScale(2);

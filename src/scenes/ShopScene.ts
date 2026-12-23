@@ -41,7 +41,12 @@ export class ShopScene extends Phaser.Scene {
     this.ownedLayer.add(this.deckLabel);
     // глаз пака ложится на край подписи: пока смотрят сквозь пак, она отодвинута
     this.data.set('peek', false);
-    this.data.events.off('changedata-peek').on('changedata-peek', (_: unknown, on: boolean) => this.deckLabel.setX(on ? W / 2 + 40 : W / 2));
+    this.data.events.off('changedata-peek').on('changedata-peek', (_: unknown, on: boolean) => this.deckLabel.setX(on ? W / 2 + 104 : W / 2));
+    // слоты заняты, награда ждет: ряд артефактов подсвечен
+    const slots = this.add.rectangle(W / 2, 303, 5 * 48 + 8, 46).setStrokeStyle(2, 0xffc860).setDepth(49).setVisible(false);
+    this.tweens.add({ targets: slots, alpha: { from: 1, to: 0.3 }, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.data.set('sellAsk', false);
+    this.data.events.off('changedata-sellAsk').on('changedata-sellAsk', (_: unknown, on: boolean) => slots.setVisible(on));
     this.spellRow = new SpellRow(this, { x: W / 2, y: 303, mode: 'shop', onChanged: () => this.renderAll() });
 
     this.rerollBtn = button(this, 82, 370, 150, 30, '', () => this.reroll());
@@ -52,6 +57,7 @@ export class ShopScene extends Phaser.Scene {
       game.advance();
       fadeTo(this, 'Walk');
     }, uiPalette(game.darkness).good);
+    this.events.off('spells-changed').on('spells-changed', () => this.renderAll());
     this.renderAll();
     if (game.offer) this.openOffer(game.offer); // игру закрыли при открытом паке
   }
@@ -141,7 +147,6 @@ export class ShopScene extends Phaser.Scene {
   }
 
   private upgrade(): void {
-    if (peeking(this)) return;
     if (game.gold < SHOP.upgradeCost) return void this.pay(SHOP.upgradeCost);
     openDeckPicker(this, `${STR.upgrade}: +${SHOP.upgradeAmount} ${STR.power}`, (c) => {
       if (!this.pay(SHOP.upgradeCost)) return;
@@ -152,7 +157,6 @@ export class ShopScene extends Phaser.Scene {
   }
 
   private remove(): void {
-    if (peeking(this)) return;
     if (game.gold < SHOP.removeCost) return void this.pay(SHOP.removeCost);
     if (game.deck.length <= RULES.handSize) return;
     openDeckPicker(this, STR.remove, (c) => {

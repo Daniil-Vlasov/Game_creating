@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const opt = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
-const OUT = path.resolve(__dirname, '../../docs/playtest/v0.12/raw');
+const OUT = path.resolve(__dirname, '../../docs/playtest/v0.12.1/raw');
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const id = opt('only', '915x412'), parts = opt('part', 'depart,gifts,surprise').split(','), ids = opt('ids', 'magpie,gnome,goose,raccoon,toll,wheel,wedding,chest').split(',');
@@ -44,12 +44,12 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${w
   }
   if (has('gifts')) {
     await run(() => { window.__save.resetProgress(); window.__run.reset(); window.__game.scene.getScenes(true)[0].scene.start('Prepare'); }); await scene('Prepare'); await sleep(700);
-    await press('Смотреть рекламу', 700); await shot('reklama'); ok(await G('!g.gifts.pack && !g.offer'), 'пока реклама идет, награды нет');
+    await press('За 1 рекламу', 700); await shot('reklama'); ok(await G('!g.gifts.pack && !g.offer'), 'пока реклама идет, награды нет');
     await wait(() => window.__run.offer); ok(await G('g.offer.cards.length === 3'), 'пак после рекламы');
     await wait(() => window.__game.scene.getScene('Prepare').children.list.some((o) => o.depth === 500)); await sleep(500);
     for (let i = 0; i < 3; i++) await tap(20, 300, 200); await sleep(1500); await shot('krug-2-pak');
     await tap(320, 190, 500); await press('Взять', 1500); ok(await G('g.spells.length === 1 && g.offer === null && g.gifts.pack'), 'артефакт из пака взят');
-    await press('Реклама 1 из 2', 300); await wait(() => window.__run.gifts.views === 1); await sleep(400); await press('Реклама 2 из 2', 300); await wait(() => window.__run.gifts.views === 2); await sleep(700);
+    await press('За 2 рекламы', 300); await wait(() => window.__run.gifts.views === 1); await sleep(400); await press('Еще 1 реклама', 300); await wait(() => window.__run.gifts.views === 2); await sleep(700);
     await shot('krug-3-vybor'); await tap(36 + 22 + 44 * 2, 14 + 48 + 22 + 44 * 2, 400); await shot('krug-3-vybor-2');
     await press('Назад', 400); await press('Выбрать', 500); await press('Взять', 1200); ok(await G('g.spells.length === 2 && g.gifts.artifact'), 'артефакт на выбор взят, оба дара в одном забеге');
     await shot('krug-4-vzyato');

@@ -35,7 +35,7 @@ export function packKindOf(icon: string): PackKind {
   return (PACK_KINDS as string[]).includes(k) ? (k as PackKind) : 'spell';
 }
 
-/** Игрок смотрит сквозь открытый пак: сцена показывает всё, но ничего не меняет. Говорит об этом игроку. */
+/** Награда спрятана глазом: продавать, удалять, улучшать и менять местами можно, купить другой пак, обновить витрину и уйти - нет. Говорит об этом игроку. */
 export function peeking(scene: Phaser.Scene): boolean {
   if (!scene.data.get('peek')) return false;
   const t = txt(scene, 0, 0, E.packLookBusy, FS.body, '#ffe0a0');
@@ -45,16 +45,33 @@ export function peeking(scene: Phaser.Scene): boolean {
 }
 
 /** Пока смотрят сквозь пак, в верхней полосе стоят «Мои руны» и «Сумка» (там же, где на тропе). Возвращает уборку. */
-function lookButtons(scene: Phaser.Scene): () => void {
+function lookButtons(scene: Phaser.Scene, showBag = false): () => void {
   let win: BagHandle | undefined;
   const make = (dx: number, key: string, open: () => BagHandle) => {
     const icon = scene.add.image(W - dx, 12, key).setScale(2).setDepth(902);
     const hit = tapZone(scene, W - dx, 12, 28, 24, () => { Sound.click(); win?.close(); win = open(); }).setDepth(901);
     return { icon, hit };
   };
-  const bag = make(48, 'icon-bag', () => openBag(scene)), deck = make(77, 'icon-deck', () => openDeck(scene));
+  const changed = (): void => { scene.events.emit('spells-changed'); };
+  const sell = (): BagHandle => openBag(scene, { onGold: changed, onClose: changed });
+  const bag = make(48, 'icon-bag', sell), deck = make(77, 'icon-deck', () => openDeck(scene));
   pinCorner(scene, bag.icon, 'right', 48, 'top', null, { l: -9, r: 43, t: -9, b: 9 }, 'x', [{ obj: bag.hit, dx: 48 }, { obj: deck.icon, dx: 77 }, { obj: deck.hit, dx: 77 }]);
+  if (showBag) win = sell();
   return () => { win?.close(); [bag, deck].forEach((b) => { b.icon.destroy(); b.hit.destroy(); }); };
+}
+
+/** Слоты заняты: сверху просьба продать артефакт, после продажи - «готово». Возвращает уборку. */
+function sellHint(scene: Phaser.Scene, name: string): () => void {
+  const t = txt(scene, 0, 0, '', FS.body, '#ffe9b8');
+  const bg = scene.add.rectangle(0, 0, 10, 28, 0x120a0e, 0.96).setStrokeStyle(2, 0xffc860);
+  const c = scene.add.container(W / 2, 38, [bg, t]).setDepth(935);
+  const n = game.spells.length;
+  const set = (s: string, line: number): void => { t.setText(s).setWordWrapWidth(560); bg.setSize(t.width + 26, t.height + 10).setStrokeStyle(2, line).setOrigin(0.5); };
+  set(fmt(E.packSellAsk, { name }), 0xffc860);
+  let done = false;
+  const watch = scene.time.addEvent({ delay: 120, loop: true, callback: () => { if (!done && game.spells.length < n) { done = true; set(fmt(E.packSellDone, { name }), 0x7ad070); } } });
+  scene.data.set('sellAsk', true);
+  return () => { watch.remove(); c.destroy(); scene.data?.set('sellAsk', false); };
 }
 
 /** Тач-зона: срабатывает на pointerup внутри после pointerdown внутри. */
@@ -73,7 +90,7 @@ function tapZone(scene: Phaser.Scene, x: number, y: number, w: number, h: number
 
 /**
  * Открытый бустер-пак (economy-v0.6.md, 4.4): N карт в ряд, касание выделяет, «Взять» / «Не брать ничего»
- * (второе касание — подтверждение). Заклинание при полных слотах — окно замены (продать одно из 5).
+ * (второе касание — подтверждение). Артефакт при полных слотах: пак прячется, как по глазу, игрок продает лишнее сам.
  * onDone вызывается после закрытия (взято или пропущено).
  */
 export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: () => void): Phaser.GameObjects.Container {
@@ -131,7 +148,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
 
   const takeBtn = button(scene, 170, 338, 160, 30, E.packTake, () => {
     if (selected < 0) return;
-    if (game.needsReplace(offer, selected)) return openReplace(scene, offer, selected, () => close());
+    if (game.needsReplace(offer, selected)) return setPeek(true);
     const picked = offer.cards[selected];
     if (!game.takeFromPack(offer, selected)) return;
     if (picked.kind === 'mastery') return playScroll(picked);
@@ -147,22 +164,40 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     }
     close();
   }).setVisible(false);
-  // глаз: пак целиком исчезает, глаз остается; на экране можно смотреть всё, но не покупать и не уходить (peeking)
+  // глаз: пак целиком исчезает, глаз с подписью остается; сцена живет как обычно - продажа, руны, порядок (peeking)
   const eye = scene.add.container(W / 2 - 46, 338, [
     scene.add.rectangle(0, 0, 40, 30, 0x0a0610, 0.55).setStrokeStyle(1, 0xe8d8b0, 0.7),
     scene.add.image(0, 0, 'icon-eye').setScale(2.5),
   ]).setAlpha(0.65).setVisible(false).setDepth(DEPTH + 6);
+  const backText = txt(scene, 27, 0, E.packBack, FS.body, '#ffe9b8', [0, 0.5]);
+  const plate = scene.add.rectangle(-22, 0, backText.width + 58, 32, 0x2a1810, 0.96).setStrokeStyle(2, 0xffc860).setOrigin(0, 0.5);
+  eye.addAt([plate, backText], 0);
+  const glint = scene.tweens.add({ targets: plate, strokeAlpha: { from: 1, to: 0.25 }, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', paused: true });
   let unlook: (() => void) | undefined;
-  const eyeZone = tapZone(scene, W / 2 - 46, 338, 46, 34, () => {
-    Sound.click();
-    const hide = root.visible;
+  const setPeek = (hide: boolean): void => {
     root.setVisible(!hide);
     scene.data.set('peek', hide);
     unlook?.();
-    unlook = hide ? lookButtons(scene) : undefined;
-    eye.setAlpha(hide ? 0.45 : 0.65);
+    unlook = undefined;
+    if (hide) {
+      const c = offer.cards[selected], full = selected >= 0 && c.kind === 'spell' && game.needsReplace(offer, selected);
+      // в лавке артефакты продаются прямо из ряда, за покерным столом и у круга - из сумки
+      const look = lookButtons(scene, full && scene.scene.key !== 'Shop');
+      const ask = full ? sellHint(scene, c.spell.name) : undefined;
+      unlook = () => { look(); ask?.(); };
+    }
+    [plate, backText].forEach((o) => o.setVisible(hide));
+    eye.setAlpha(hide ? 1 : 0.65);
+    if (hide) glint.resume(); else glint.pause();
+    eyeZone.setSize(hide ? plate.width : 46, 34).setX(hide ? eye.x - 22 + plate.width / 2 : eye.x);
+    (eyeZone.input!.hitArea as Phaser.Geom.Rectangle).setSize(eyeZone.width, 34);
+  };
+  const eyeZone = tapZone(scene, W / 2 - 46, 338, 46, 34, () => {
+    Sound.click();
+    setPeek(root.visible);
   });
   eyeZone.setVisible(false).setDepth(DEPTH + 6);
+  [plate, backText].forEach((o) => o.setVisible(false));
   root.add([takeBtn, skipBtn]);
   root.once(Phaser.GameObjects.Events.DESTROY, () => { unlook?.(); eye.destroy(); eyeZone.destroy(); scene.data?.set('peek', false); });
 
@@ -483,23 +518,3 @@ function announce(scene: Phaser.Scene, c: PackCard, quiet = false): void {
   floatText(scene, W / 2, 252, text, uiPalette(game.darkness).style === 'light' ? '#2a6a1a' : '#ffd860', 8, 8);
 }
 
-/** Окно замены: все 5 слотов заняты — продать одно заклинание, новое встаёт на его место. */
-function openReplace(scene: Phaser.Scene, offer: PackOffer, idx: number, onTaken: () => void): void {
-  const ui = uiPalette(game.darkness);
-  const c = offer.cards[idx];
-  if (c.kind !== 'spell') return;
-  const root = scene.add.container(0, 0).setDepth(DEPTH + 10);
-  root.add([fullRect(scene, 0x000000, 0.6).setInteractive(), panel(scene, W / 2, H / 2, 440, 330)]);
-  root.add(txt(scene, W / 2, 54, E.packReplaceTitle, FS.title, ui.text));
-  root.add(txt(scene, W / 2, 80, fmt(E.packReplaceHint, { name: c.spell.name }), FS.body, ui.textDim).setWordWrapWidth(400));
-  game.spells.forEach((s, i) => {
-    root.add(button(scene, W / 2, 112 + i * 36, 400, 30, fmt(E.packReplaceSell, { name: s.name, g: game.sellPrice(s) }), () => {
-      if (!game.takeFromPack(offer, idx, i)) return;
-      Sound.coin();
-      root.destroy();
-      announce(scene, c);
-      onTaken();
-    }));
-  });
-  root.add(button(scene, W / 2, 334, 160, 30, STR.cancel, () => root.destroy()));
-}

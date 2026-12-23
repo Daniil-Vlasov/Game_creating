@@ -166,8 +166,8 @@ function auditFn() {
   const prepare = async () => { // круг перед дорогой
     await wait(() => !window.__game.scene.getScene('Prepare').busy); await sleep(700); await shot('krug');
     if (w < 1000 && mode === 'run') {
-      await press('Смотреть рекламу', 300); await wait(() => window.__run.offer); await sleep(500); await pack('krug'); await sleep(900);
-      for (let i = 1; i < 3; i++) { await press(`Реклама ${i} из 2`, 300); await wait((i) => window.__run.gifts.views === i, i); await sleep(500); }
+      await press('За 1 рекламу', 300); await wait(() => window.__run.offer); await sleep(500); await pack('krug'); await sleep(900);
+      for (let i = 1; i < 3; i++) { await press(i === 1 ? 'За 2 рекламы' : 'Еще 1 реклама', 300); await wait((i) => window.__run.gifts.views === i, i); await sleep(500); }
       await shot('krug-vybor'); await press('Взять', 1100); ok((await run()).spells.length === 2, 'оба дара взяты'); await shot('krug-posle'); await press('В дорогу');
     } else await press('Пропустить');
     await leave('Prepare');
