@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { addTavern, registerTableware, tavernOf, tavernTable } from '../visual/tavernArt';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { fmt } from '../core/format';
@@ -13,9 +14,9 @@ import { ECONOMY } from '../core/data';
 import { openPackOverlay } from '../ui/packOverlay';
 import { openPokerHelpOverlay } from '../ui/pokerHelpOverlay';
 import { ensureMinigameTextures, opponentPortrait, playingCard, type PlayingCardView, type Portrait } from '../ui/minigameViews';
-import { backdrop } from '../ui/views';
+
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
-import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
+import { fullRect, pin } from '../ui/viewport';
 import { HAND_EDGE, HAND_H, HAND_LAMP, HAND_W } from '../visual/pokerSprites';
 import { uiPalette } from '../visual/palette';
 import { ambientTint } from '../visual/scenery';
@@ -30,6 +31,11 @@ interface PokerData {
 const P = STR.minigames.poker;
 /** Свеча на дальнем краю стола: между верхним и правым соперником, не вплотную к их фишкам. */
 const CANDLE_X = 400;
+/** Кружки игроков и крошки: в стороне от карт, ставок и подписей. */
+const TABLEWARE: { x: number; y: number; key: string; s: number; flip?: boolean }[] = [
+  { x: 158, y: 200, key: 'tavern-mug', s: 1.5, flip: true }, { x: 482, y: 200, key: 'tavern-mug', s: 1.5 }, { x: 446, y: 342, key: 'tavern-mug', s: 2 },
+  { x: 196, y: 214, key: 'tavern-crumbs', s: 1.5 }, { x: 478, y: 330, key: 'tavern-crumbs', s: 2 },
+];
 const T = HOLDEM.timing;
 const ms = (k: string): number => (T[k] ?? 0.4) * 1000;
 
@@ -119,7 +125,7 @@ export class PokerScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300);
     Sound.playTheme('tavern');
     const d = game.darkness;
-    this.drawRoom(d);
+    this.drawRoom(table.seats.length);
 
     const layout = SEATS[table.seats.length] ?? SEATS[3];
     table.seats.forEach((_, i) => {
@@ -160,28 +166,20 @@ export class PokerScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- фон и места
 
-  private drawRoom(d: number): void {
-    backdrop(this, d, 230, { seed: 11 + game.node, vignette: false });
-    // v0.9: стены и балки таверны — до краёв экрана (центр 0..640 как раньше)
-    const L = VIEW_MAX.left, BW = VIEW_MAX.right - VIEW_MAX.left;
-    this.add.rectangle(L, 24, BW, VIEW_MAX.bottom - 24, 0x2a1810, 0.82).setOrigin(0);
-    for (const x of [-320, -140, 40, 220, 420, 600, 780, 960]) this.add.rectangle(x, 24, 10, 130, 0x1a0e08, 0.9).setOrigin(0.5, 0);
-    this.add.rectangle(L, 60, BW, 6, 0x1a0e08, 0.9).setOrigin(0);
-    for (const x of [210, 430]) {
-      const g = this.add.image(x, 96, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.6).setAlpha(0.45);
-      this.tweens.add({ targets: g, alpha: 0.32, scale: 1.75, duration: 220, yoyo: true, repeat: -1, repeatDelay: 140 });
-    }
+  private drawRoom(seats: number): void {
+    addTavern(this, tavernOf(this.data0.eventId), 'table', seats);
   }
 
-  /** Стол — трапеция в перспективе: дерево и сукно (визуал v0.6, шире под 3–4 места). */
+  /** Стол - трапеция в перспективе: дерево, сукно своего цвета в каждой таверне, свеча, кружки и крошки. */
   private drawTable(d: number): void {
-    const g = this.add.graphics().setDepth(3);
-    const wood = d < 0.5 ? 0x6a4020 : 0x4a2c20;
-    const felt = d < 0.5 ? 0x2a5a38 : 0x2a3a40;
+    const g = this.add.graphics().setDepth(3), { felt, wood } = tavernTable(tavernOf(this.data0.eventId));
     g.fillStyle(0x1a0e08, 1).fillPoints([{ x: 110, y: 142 }, { x: 530, y: 142 }, { x: 700, y: 400 }, { x: -60, y: 400 }], true);
     g.fillStyle(wood, 1).fillPoints([{ x: 114, y: 144 }, { x: 526, y: 144 }, { x: 696, y: 400 }, { x: -56, y: 400 }], true);
     g.fillStyle(felt, 1).fillPoints([{ x: 128, y: 152 }, { x: 512, y: 152 }, { x: 664, y: 400 }, { x: -24, y: 400 }], true);
     g.fillStyle(0x000000, 0.18).fillPoints([{ x: 128, y: 152 }, { x: 512, y: 152 }, { x: 520, y: 164 }, { x: 120, y: 164 }], true);
+    registerTableware(this);
+    const tint = ambientTint(d * 0.4);
+    for (const m of TABLEWARE) this.add.image(m.x, m.y, m.key).setOrigin(0.5, 1).setScale(m.s).setFlipX(!!m.flip).setTint(tint).setDepth(4);
     const candle = this.add.image(CANDLE_X, 146, 'icon-flame').setDepth(4);
     const cg = this.add.image(CANDLE_X, 146, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.1).setAlpha(0.5).setDepth(4);
     this.tweens.add({ targets: [candle, cg], scaleY: '*=1.08', duration: 260, yoyo: true, repeat: -1 });

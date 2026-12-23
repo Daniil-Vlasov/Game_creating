@@ -18,6 +18,7 @@ import { SparkFx } from '../ui/sparkFx';
 import type { CardView } from '../ui/views';
 import { uiPalette } from '../visual/palette';
 import { ambientTint, generateSceneryTextures, type Scenery } from '../visual/scenery';
+import { addTavern, tavernOf } from '../visual/tavernArt';
 import { placeDarkness } from '../visual/places';
 import { CAMP_SCALE, PAPER_H, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { lerpColor } from '../visual/palette';
@@ -67,7 +68,7 @@ const isTavern = (n: RouteNode): boolean => n.type === 'event' && eventById(n.id
 export class EncounterScene extends Phaser.Scene {
   private layer!: Phaser.GameObjects.Container;
   private refreshBar!: () => void;
-  private scenery!: Scenery;
+  private scenery?: Scenery;
   private fire?: CampFire;
   private campCard?: Phaser.GameObjects.Container;
   private box!: EventPanel;
@@ -88,10 +89,11 @@ export class EncounterScene extends Phaser.Scene {
     const poker = data?.poker;
     if (data) delete data.poker;
     const d = game.darkness;
-    this.scenery = backdrop(this, d, 300, { seed: 3 + game.node * 5, place: game.place });
-    const node = game.current;
+    const node = game.current, tavern = isTavern(node);
+    if (tavern) addTavern(this, tavernOf((node as { id: string }).id), 'hall');
+    this.scenery = tavern ? undefined : backdrop(this, d, 300, { seed: 3 + game.node * 5, place: game.place });
     if (!poker) saveRun('Encounter');
-    if (isTavern(node)) Sound.playTheme('tavern', d);
+    if (tavern) Sound.playTheme('tavern', d);
     else Sound.startMusic(d, game.isDeep);
     if (node.type === 'campfire') {
       this.refreshBar = topBar(this, STR.campfireTitle);
@@ -100,8 +102,8 @@ export class EncounterScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { Sound.campfireStop(); this.fire?.destroy(); this.fire = undefined; });
       return;
     }
-    roadPlace(this, vp().right - 112, 354, placeId(node), { scale: 2.9, tint: ambientTint(placeDarkness(game.place, d) * 0.4) });
-    this.add.image(W / 2 - 230, 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(placeDarkness(game.place, d)));
+    if (!tavern) roadPlace(this, vp().right - 112, 354, placeId(node), { scale: 2.9, tint: ambientTint(placeDarkness(game.place, d) * 0.4) });
+    this.add.image(tavern ? 150 : W / 2 - 230, tavern ? 362 : 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(tavern ? 0.2 : placeDarkness(game.place, d)));
     this.refreshBar = topBar(this, eventById((node as { id: string }).id).title);
     this.layer = this.add.container(0, 0).setDepth(21);
     this.box = new EventPanel(this, W / 2, PANEL_TOP, PANEL_W, 20);
@@ -115,7 +117,7 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   update(time: number): void {
-    this.scenery.update(0, time);
+    this.scenery?.update(0, time);
   }
 
   /** Исход получен: в сохранении событие уже пройдено. */

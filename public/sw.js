@@ -1,7 +1,7 @@
 // Service worker: network-first для навигации, cache-first для ассетов.
 // v0.9: при установке кэширует всё нужное для старта офлайн — index.html, манифест, иконки,
 // а также JS/CSS сборки и файлы шрифтов (их имена с хэшем — берём из index.html и CSS).
-const CACHE = 'rune-trail-v0.13.8';
+const CACHE = 'rune-trail-v0.13.9';
 // ignoreVary: сборка грузит JS/CSS с crossorigin (заголовок Origin), а предкэш — без него; Vary: Origin не должен мешать офлайну
 const CORE = ['./', './index.html', './manifest.json', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
