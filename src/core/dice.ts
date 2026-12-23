@@ -38,6 +38,7 @@ export function rollFog(o: FogOutcome, rnd: Rnd): EventOutcome {
   if (o.spell) r.spell = o.spell;
   if (o.mastery) r.mastery = o.mastery;
   if (o.swap) r.swap = rollRange(o.swap, rnd);
+  if (o.curio) r.curio = o.curio;
   if (o.lose) r.lose = true;
   return r;
 }
@@ -58,6 +59,7 @@ export function describeOutcome(o: EventOutcome): string {
   if (o.upgradeRandom) parts.push(fmt(D.fxPower, { v: signed(o.upgradeRandom) }));
   if (o.mastery) parts.push(fmt(D.fxMastery, { v: signed(o.mastery) }));
   if (o.spell) parts.push(fmt(D.fxSpell, { r: (RARITIES[o.spell]?.name ?? o.spell).toLowerCase() }));
+  if (o.curio) parts.push(D.fxCurio);
   return parts.length ? parts.join(', ') : D.nothing;
 }
 
@@ -94,6 +96,6 @@ export function optionExpectations(opt: EventOption): { p: number; result: Event
   const mid = (r?: [number, number]): number | undefined => (r ? (r[0] + r[1]) / 2 : undefined);
   return opt.outcomes.map((o) => ({
     p: Math.max(0, o.weight) / total,
-    result: { hp: mid(o.hp), gold: mid(o.gold), upgradeRandom: mid(o.upgradeRandom), spell: o.spell, mastery: o.mastery, swap: mid(o.swap), lose: o.lose },
+    result: { hp: mid(o.hp), gold: mid(o.gold), upgradeRandom: mid(o.upgradeRandom), spell: o.spell, mastery: o.mastery, swap: mid(o.swap), curio: o.curio, lose: o.lose },
   }));
 }

@@ -343,6 +343,8 @@ export interface EventOutcome {
   mastery?: number;
   /** Случайная руна подменена: другая стихия, Сила на столько больше (v0.12). */
   swap?: number;
+  /** Случайная диковинка (v0.13.3); слоты полны - золото. */
+  curio?: number;
   /** Схваченный артефакт пропал (неожиданные события, core/surprise.ts). */
   lose?: boolean;
 }
@@ -359,6 +361,7 @@ export interface FogOutcome {
   spell?: Rarity;
   mastery?: number;
   swap?: [number, number];
+  curio?: number;
   lose?: boolean;
   outcome: string;
 }
@@ -380,6 +383,8 @@ export interface EventOption {
 export interface EventDef {
   id: string;
   kind?: 'dice' | 'tavern';
+  /** Только в подземелье (v0.13.3). */
+  where?: 'deep';
   title: string;
   text: string;
   options: EventOption[];

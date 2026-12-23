@@ -48,7 +48,7 @@ export const isElite = (n: RouteNode): boolean => n.type === 'enemy' && !!n.elit
 /** Ключ картинки точки: враг стоит сам, у события и таверны - своя сцена. */
 export function placeId(n: RouteNode): string {
   if (n.type === 'enemy') return `enemy-${game.enemyOf(n).sprite}`;
-  const id = n.type === 'event' ? n.id : n.type === 'gates' ? 'cellar' : n.type === 'forge' ? 'forge' : n.type === 'stones' ? 'stones' : 'campfire';
+  const id = n.type === 'event' ? n.id : n.type === 'gates' ? 'cellar' : n.type === 'forge' ? 'forge' : n.type === 'stones' ? 'stones' : depthOf(game.place) ? 'campdeep' : 'campfire';
   return FX.has(id) ? `place-${id}` : eventById(id)?.kind === 'tavern' ? 'place-tavern' : 'place-sign';
 }
 

@@ -412,6 +412,7 @@ function outcomeValue(st: GameState, o: EventOutcome, allowSpells: boolean): num
     v += o.hp > 0 ? Math.min(o.hp, st.maxHp - st.hp) * hpW : Math.max(o.hp, 1 - st.hp) * hpW;
   }
   if (o.lose) v -= 8;
+  if (o.curio) v += st.curios.length < 3 ? 7 : 5;
   v += (o.swap ?? 0) * 1.2;
   v += (o.upgradeRandom ?? 0) * 1.2 + (o.mastery ?? 0) * 5;
   if (o.spell) v += allowSpells && st.spells.length < RULES.maxSpellSlots ? SPELL_VALUE[o.spell] ?? 5 : 2;

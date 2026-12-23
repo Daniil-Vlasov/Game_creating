@@ -1124,6 +1124,7 @@ export class BattleScene extends Phaser.Scene {
       this.settle();
       await this.runEvents(ev);
     }
+    this.seriesCaption(''); // серию могла оборвать гибель героя
     this.afterEvents();
   }
 

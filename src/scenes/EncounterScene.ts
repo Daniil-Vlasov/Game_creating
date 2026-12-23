@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
+import { curioById, curioText } from '../core/curios';
 import { EVENT_UI, ROUTE_CFG, RULES, STR, eventById } from '../core/data';
 import { fillOutcome, rollOption, type OptionRoll } from '../core/dice';
 import { fmt } from '../core/format';
@@ -38,13 +39,14 @@ const even = (v: number): number => Math.round(v / 2) * 2;
 type Pos = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & { alpha: number; setAlpha(a: number): unknown };
 /** Шаг появления: объекты, пауза до следующего шага, эффект; hold — шаг сам решает, когда идти дальше. */
 interface Reveal { objs: Pos[]; gap?: number; at?: () => void; hold?: (next: () => void) => void }
-type RowKind = 'hp' | 'gold' | 'rune' | 'spell' | 'mastery';
+type RowKind = 'hp' | 'gold' | 'rune' | 'spell' | 'mastery' | 'curio';
 /** Что именно дал исход (разница до/после applyOutcome) — для анимаций наград. */
 interface Gains {
   rune?: { card: Card; before: number };
   spell?: SpellDef;
   spellGold: boolean;
   mastery?: { track: string; from: number; to: number };
+  curio?: string;
 }
 
 /** Итог визита за стол холдема (PokerScene → Encounter). */
@@ -322,13 +324,14 @@ export class EncounterScene extends Phaser.Scene {
       gold: game.gold,
       power: new Map(game.deck.map((c) => [c.uid, c.power] as const)),
       spells: game.spells.length,
+      curios: game.curios.length,
       mastery: { ...game.mastery },
     };
     const log = game.applyOutcome(res);
     game.tally.events++;
     this.settled();
     if (game.hp <= 0) { /* звук поражения — в done() */ }
-    else if (res.spell || res.mastery) Sound.cast(3);
+    else if (res.spell || res.mastery || res.curio) Sound.cast(3);
     else if ((res.gold ?? 0) > 0) Sound.coin();
     else if ((res.hp ?? 0) < 0 || (res.upgradeRandom ?? 0) < 0) Sound.hurt();
     const rune = game.deck.find((c) => before.power.has(c.uid) && before.power.get(c.uid) !== c.power);
@@ -345,6 +348,7 @@ export class EncounterScene extends Phaser.Scene {
       spell,
       spellGold: !!res.spell && !spell && game.gold - before.gold !== (res.gold ?? 0),
       mastery: track ? { track, from: masteryLevel(before.mastery, track), to: masteryLevel(game.mastery, track) } : undefined,
+      curio: game.curios.length > before.curios ? game.curios[game.curios.length - 1] : undefined,
     };
     if (roll !== undefined) this.done(fmt(STR.minigames.dice.rolled, { n: roll }), text, log, roll, res, g);
     else this.done(text, '', log, undefined, res, g);
@@ -359,6 +363,7 @@ export class EncounterScene extends Phaser.Scene {
     if (res.gold && i < log.length) k[i++] = 'gold';
     if (res.upgradeRandom && i < log.length) k[i++] = res.upgradeRandom > 0 && !g.rune ? 'gold' : 'rune';
     let end = log.length;
+    if (res.curio && end > i) k[--end] = g.curio ? 'curio' : 'gold';
     if (res.spell && end > i && (g.spell || g.spellGold)) k[--end] = g.spell ? 'spell' : 'gold';
     for (; i < end; i++) k[i] = 'mastery';
     return k;
@@ -370,14 +375,14 @@ export class EncounterScene extends Phaser.Scene {
     const light = ui.style === 'light';
     const n = Number(line.match(/[-+]?\d+/)?.[0] ?? 0);
     const bad = (kind === 'hp' || kind === 'gold') ? n < 0 : kind === 'rune' && !!g?.rune && g.rune.card.power < g.rune.before;
-    const good = (kind === 'hp' || kind === 'gold') ? n > 0 : kind === 'rune' ? !bad : kind === 'spell';
+    const good = (kind === 'hp' || kind === 'gold') ? n > 0 : kind === 'rune' ? !bad : kind === 'spell' || kind === 'curio';
     const color = bad ? (light ? '#a4241a' : '#ff8a7a') : good ? (light ? '#2c6a1c' : '#8ee07a') : ui.text;
     const c = this.add.container(W / 2, y);
     const t = txt(this, 0, 0, line, FS.body, color);
     const key = kind === 'hp' ? 'icon-heart' : kind === 'gold' ? 'icon-coin' : kind === 'rune' ? 'icon-flame'
-      : kind === 'spell' && g?.spell ? (this.textures.exists(`sicon-${g.spell.id}`) ? `sicon-${g.spell.id}` : 'icon-unknown') : '';
+      : kind === 'curio' && g?.curio ? `curio-${g.curio}` : kind === 'spell' && g?.spell ? (this.textures.exists(`sicon-${g.spell.id}`) ? `sicon-${g.spell.id}` : 'icon-unknown') : '';
     if (key) {
-      const icon = this.add.image(0, 0, key).setScale(key.startsWith('sicon-') ? 1 : 2);
+      const icon = this.add.image(0, 0, key).setScale(key.startsWith('sicon-') || key.startsWith('curio-') ? 1 : 2);
       const total = icon.displayWidth + 6 + t.width;
       icon.setX(even(-total / 2 + icon.displayWidth / 2));
       t.setX(Math.round(-total / 2 + icon.displayWidth + 6 + t.width / 2));
@@ -576,6 +581,12 @@ export class EncounterScene extends Phaser.Scene {
       const row = this.rewardRow(line, k, y + 6, g);
       this.layer.add(row);
       y += 20;
+      if (k === 'curio' && g?.curio) {
+        const d = txt(this, W / 2, y + 8, curioText(curioById(g.curio)), FS.body, ui.textDim, [0.5, 0]).setWordWrapWidth(360);
+        this.layer.add(d);
+        steps.push({ objs: [d], gap: 0 });
+        y += d.height + 8;
+      }
       steps.push({ objs: [row], gap: k === 'gold' || k === 'hp' ? 420 : 90, at: () => this.rowFx(k, row) });
     });
     if (!dead && g?.mastery) {

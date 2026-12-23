@@ -8,7 +8,7 @@ import { saveRun, touchRun } from '../core/save';
 import { dialogOpen } from '../ui/dialog';
 import type { RouteNode } from '../core/types';
 import { backdrop, collectAdded, preloadBattle } from '../ui/views';
-import { placeDarkness } from '../visual/places';
+import { depthOf, placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { openReactionsOverlay } from '../ui/reactionsOverlay';
 import { fullRect, pinCorner, vp } from '../ui/viewport';
@@ -121,7 +121,8 @@ export class WalkScene extends Phaser.Scene {
     const groundY = 300;
     this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: this.place });
     this.oldLayers = null;
-    if (newPlace) {
+    // из ворот выходят сразу под землю: улица за спиной осталась по ту сторону
+    if (newPlace && !!depthOf(game.prevPlace) === !!depthOf(this.place)) {
       // Плавная смена места: прежнее место поверх нового растворяется в первые секунды пути
       let old!: ReturnType<typeof backdrop>;
       const objs = collectAdded(this, () => (old = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: game.prevPlace })));
@@ -136,8 +137,8 @@ export class WalkScene extends Phaser.Scene {
 
     if (fork) {
       // Указатель развилки на обочине
-      livePlace(this, this.poiX, 354, 'place-sign', { scale: PLACE_SCALE, tint: ambientTint(this.tEnd * 0.5) });
-      const h = this.textures.get('place-sign').getSourceImage().height * PLACE_SCALE;
+      livePlace(this, this.poiX, 354, depthOf(this.place) ? 'place-signdeep' : 'place-sign', { scale: PLACE_SCALE, tint: ambientTint(this.tEnd * 0.5) });
+      const h = this.textures.get(depthOf(this.place) ? 'place-signdeep' : 'place-sign').getSourceImage().height * PLACE_SCALE;
       txt(this, this.poiX, 352 - h - 12, STR.forkTitle, FS.title, '#fff4d0').setStroke('#000000', 3);
       this.placeZone(h + 24);
     } else this.buildPoi(game.current);

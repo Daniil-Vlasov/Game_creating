@@ -31,7 +31,7 @@ export const betaMode = (): boolean => {
 };
 const gatesNode = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
 /** Точки, с которых можно начать: названия - strings.json → beta.places, в том же порядке. */
-export const BETA_NODES = [gatesNode, 18, 19, 20, 23, 24, ROUTE_LAYERS.length - 1];
+export const BETA_NODES = [gatesNode, 17, 19, 20, 23, 24, ROUTE_LAYERS.length - 1];
 
 export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], immortal: true });
 

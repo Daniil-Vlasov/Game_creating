@@ -118,8 +118,12 @@ export class GameState {
    */
   resolve(n: RouteNode, slot: number): RouteNode {
     if (n.type === 'enemy') { const id = this.rolledFoes[this.node]?.[slot]; return id ? { ...n, id } : n; }
-    if (n.type !== 'event' || !this.visitedEvents.includes(n.id)) return n;
-    const fresh = EVENTS.filter((e) => e.kind !== 'tavern' && !this.visitedEvents.includes(e.id));
+    if (n.type !== 'event') return n;
+    // подземелье: свои события, какое на какой точке - от сида, поэтому повторов нет
+    const deep = this.node > ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
+    if (deep) return { ...n, id: deepEvents(this.runSeed)[ROUTE_LAYERS.slice(0, this.node).filter((l) => l.some((x) => x.type === 'event')).length % DEEP_EVENTS.length] };
+    if (!this.visitedEvents.includes(n.id)) return n;
+    const fresh = EVENTS.filter((e) => e.kind !== 'tavern' && !e.where && !this.visitedEvents.includes(e.id));
     if (fresh.length === 0) return { type: 'campfire', next: n.next };
     const h = hashStr(`${this.runSeed}:${this.node}:${slot}:${this.visitedEvents.join(',')}`);
     return { type: 'event', id: fresh[h % fresh.length].id, next: n.next };
@@ -569,6 +573,10 @@ export class GameState {
       if (s && this.spells.length < RULES.maxSpellSlots) { this.spells.push(s); log.push(fmt(STR.economy.packSpellGot, { name: s.name })); }
       else if (s) { this.gold += s.price; log.push(`Слоты полны, получено ${s.price} золота`); }
     }
+    if (o.curio) {
+      if (this.curios.length < CURIO_SLOTS) { const id = rollCurios(1, this.curios, rnd)[0]; this.curios.push(id); log.push(fmt(STR.minigames.dice.curioGot, { name: curioById(id).name })); }
+      else { this.gold += CURIO_DROP.fullGold; log.push(fmt(STR.minigames.dice.curioFull, { v: CURIO_DROP.fullGold })); }
+    }
     return log;
   }
 
@@ -583,6 +591,10 @@ export class GameState {
     return pool[pool.length - 1];
   }
 }
+
+const DEEP_EVENTS = EVENTS.filter((e) => e.where === 'deep').map((e) => e.id);
+/** Порядок событий подземелья в этом забеге. */
+const deepEvents = (seed: number): string[] => [...DEEP_EVENTS].sort((a, b) => hashStr(`deep:${seed}:${a}`) - hashStr(`deep:${seed}:${b}`));
 
 const RARITY_ORDER = Object.keys(RARITIES) as Rarity[];
 const foes: { seed: unknown; rows: (string | undefined)[][] } = { seed: undefined, rows: [] };

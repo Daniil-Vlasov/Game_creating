@@ -12,6 +12,8 @@ export interface SurpriseDef {
   title: string;
   text: string;
   after?: 'tavern';
+  /** Только в подземелье (v0.13.3). */
+  where?: 'deep';
   need?: 'spell' | 'gold';
   min?: number;
   /** Прилетает сверху, а не выбегает. */
@@ -19,13 +21,17 @@ export interface SurpriseDef {
   options: EventOption[];
 }
 export const SURPRISES = json.events as unknown as SurpriseDef[];
-const PLAN = json.plan;
+type Plan = typeof json.plan;
 
 const rndOf = (st: GameState, salt: number): (() => number) => mulberry32((st.runSeed ^ Math.imul(salt, 0x9e3779b1)) >>> 0);
 
 /** Шаги, на которых в этом забеге что-то случится (зависят только от сида). */
 export function surpriseNodes(st: GameState): number[] {
-  const rnd = rndOf(st, 77), total = PLAN.count.reduce((a, b) => a + b, 0);
+  return [...planned(rndOf(st, 77), json.plan), ...planned(rndOf(st, 78), json.deep)];
+}
+
+function planned(rnd: () => number, PLAN: Plan): number[] {
+  const total = PLAN.count.reduce((a, b) => a + b, 0);
   let r = rnd() * total, n = 0;
   while (n < PLAN.count.length - 1 && (r -= PLAN.count[n]) >= 0) n++;
   const out: number[] = [];
@@ -46,8 +52,9 @@ export function afterTavern(st: GameState): boolean {
 export function surpriseNow(st: GameState): { def: SurpriseDef; grab: number } | null {
   if (st.surpriseNode === st.node || !surpriseNodes(st).includes(st.node)) return null;
   const tavern = afterTavern(st);
+  const deep = st.node >= json.deep.from;
   const fits = (d: SurpriseDef): boolean =>
-    !st.surprised.includes(d.id) && (!d.after || tavern) && (d.need !== 'spell' || st.spells.length > 0) && (d.need !== 'gold' || st.gold >= (d.min ?? 1));
+    (d.where === 'deep') === deep && !st.surprised.includes(d.id) && (!d.after || tavern) && (d.need !== 'spell' || st.spells.length > 0) && (d.need !== 'gold' || st.gold >= (d.min ?? 1));
   let pool = SURPRISES.filter(fits);
   // после таверны чаще случается то, что бывает только после таверны
   const own = pool.filter((d) => d.after);
@@ -58,14 +65,14 @@ export function surpriseNow(st: GameState): { def: SurpriseDef; grab: number } |
   return { def, grab: def.need === 'spell' ? Math.floor(rnd() * st.spells.length) : -1 };
 }
 
-export interface SurpriseResult { text: string; log: string[]; lost?: SpellDef; gained?: SpellDef; /** Стало хуже: подмена на слабую руну. */ worse?: boolean }
+export interface SurpriseResult { text: string; log: string[]; lost?: SpellDef; gained?: SpellDef; /** Подаренная диковинка (id). */ curio?: string; /** Стало хуже: подмена на слабую руну. */ worse?: boolean }
 
 /** Выбор сделан: плата, исход, запись «уже было». Исход зависит от сида, перезапуск игры его не меняет. */
 export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: number }, index: number, rnd: () => number = rndOf(st, 5000 + st.node * 10 + index)): SurpriseResult {
   const opt = s.def.options[index], item = st.spells[s.grab];
   if (opt.cost) st.gold -= opt.cost;
   const r = rollOption(opt, rnd);
-  const hp = st.hp, gold = st.gold, had = new Set(st.spells);
+  const hp = st.hp, gold = st.gold, had = new Set(st.spells), things = st.curios.length;
   const lost = r.result.lose && item ? item : undefined;
   if (lost) st.spells.splice(s.grab, 1);
   // лечить нечего - доброта не пропадает: четверть лечения уходит в Силу руны
@@ -77,5 +84,5 @@ export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: numb
   st.surpriseNode = st.node;
   st.tally.events++;
   const text = fmt(r.template, { item: item?.name ?? '', hp: Math.abs(st.hp - hp), gold: Math.abs(r.result.gold ? st.gold - gold : 0), rune: Math.abs(r.result.upgradeRandom ?? 0) });
-  return { text, log, lost, gained: st.spells.find((x) => !had.has(x)), worse: (r.result.swap ?? 0) < 0 };
+  return { text, log, lost, gained: st.spells.find((x) => !had.has(x)), curio: st.curios.length > things ? st.curios[st.curios.length - 1] : undefined, worse: (r.result.swap ?? 0) < 0 };
 }

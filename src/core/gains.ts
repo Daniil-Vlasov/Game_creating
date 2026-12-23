@@ -1,4 +1,4 @@
-import { eventById } from './data';
+import { ECONOMY, eventById } from './data';
 import type { GameState } from './GameState';
 import type { RouteNode } from './types';
 
@@ -17,7 +17,7 @@ export interface PlaceGains {
 export function placeGains(n: RouteNode, st: GameState): PlaceGains {
   if (n.type === 'enemy') {
     const e = st.enemyOf(n);
-    return { good: e.elite ? ['gold', 'spell'] : ['gold'], risk: true, gold: e.reward, elite: e.elite };
+    return { good: e.elite ? ['gold', 'spell'] : ['gold'], risk: true, gold: Math.round(e.reward * ECONOMY.battleGold.rewardMult), elite: e.elite };
   }
   if (n.type === 'gates') return { good: ['heal'], risk: false };
   if (n.type === 'stones') return { good: ['gold', 'curio'], risk: false };
@@ -31,8 +31,9 @@ export function placeGains(n: RouteNode, st: GameState): PlaceGains {
     if (x.upgradeRandom && x.upgradeRandom[1] > 0) good.add('rune');
     if (x.spell) good.add('spell');
     if (x.mastery) good.add('mastery');
+    if (x.curio) good.add('curio');
   }
   if (ev.kind === 'tavern') { good.add('cards'); return { good: [...good], risk: false }; }
-  const order: Gain[] = ['spell', 'mastery', 'rune', 'heal', 'gold', 'cards'];
+  const order: Gain[] = ['spell', 'curio', 'mastery', 'rune', 'heal', 'gold', 'cards'];
   return { good: order.filter((g) => good.has(g)), risk };
 }

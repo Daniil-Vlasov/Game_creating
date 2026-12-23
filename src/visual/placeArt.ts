@@ -1,3 +1,4 @@
+import { DEEP_PLACES } from './deepPlaces';
 import { Raster, ramp, type Ramp } from './spriteKit';
 
 /**
@@ -483,5 +484,5 @@ export function riverRaster(color: number): Raster {
 export const PLACE_IDS = Object.keys(ART);
 
 export function placeArts(): PlaceArt[] {
-  return Object.entries(ART).map(([id, f]) => { const { r, fx } = f(); return { id, raster: r.outlined(), fx: fx.map((x) => ({ ...x, y: x.y + 1, ...('x' in x ? { x: x.x + 1 } : {}) }) as PlaceFx) }; });
+  return Object.entries({ ...ART, ...DEEP_PLACES }).map(([id, f]) => { const { r, fx } = f(); return { id, raster: r.outlined(), fx: fx.map((x) => ({ ...x, y: x.y + 1, ...('x' in x ? { x: x.x + 1 } : {}) }) as PlaceFx) }; });
 }

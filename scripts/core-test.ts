@@ -16,7 +16,8 @@ import { CURIOS, FORGE, curioById } from '../src/core/curios';
 import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
-import { ELITE, ENEMIES, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, stepIn, traitById } from '../src/core/data';
+import { ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, RULES, SPELLS, TRAITS, reactionById, stepIn, traitById } from '../src/core/data';
+import { rollOption } from '../src/core/dice';
 import { masteryCardInfo } from '../src/core/economy';
 import { createDeck, deckRows } from '../src/core/deck';
 import { GameState, game } from '../src/core/GameState';
@@ -658,17 +659,18 @@ for (let i = 0; i < 6000; i++) {
   game.spells.push(SPELLS.find((x) => x.id === 'mentor')!); save.saveRun('Walk');
   ok(save.profile.arts.includes('mentor') && save.profile.arts.length === 24, 'взятый в забеге артефакт открыт');
   // Неожиданные события (v0.12)
-  eq(SURPRISES.length, 8, 'восемь неожиданных событий');
+  eq(SURPRISES.length, 12, 'двенадцать неожиданных событий');
   const met = new Map<string, number>(); let most = 0, sum = 0;
   for (let seed = 1; seed <= 1500; seed++) {
     game.reset(); game.runSeed = seed * 7919; game.gold = 12;
     const plan = surpriseNodes(game); let n = 0;
-    ok(plan.every((v, i) => v >= 2 && v <= 13 && (i === 0 || v - plan[i - 1] >= 4)), 'шаги событий');
+    ok(plan.every((v, i) => ((v >= 2 && v <= 13) || (v >= 17 && v <= 25)) && (i === 0 || v - plan[i - 1] >= 4)), 'шаги событий');
     for (; !game.isLastNode; game.advance()) {
       game.choose(game.options[0]);
       if (game.node === 2) game.spells = [SPELLS[0]];
       game.choice = -1;
       const now = surpriseNow(game); if (!now) { game.choose(game.options[0]); continue; }
+      ok((now.def.where === 'deep') === (game.node > 14), 'гость своей локации');
       ok(JSON.stringify(surpriseNow(game)) === JSON.stringify(now), 'событие от сида');
       const hp = game.hp, deck = game.deck.length, k = seed % now.def.options.length;
       if ((now.def.options[k].cost ?? 0) <= game.gold) {
@@ -682,8 +684,8 @@ for (let i = 0; i < 6000; i++) {
     }
     most = Math.max(most, n); sum += n;
   }
-  ok(most <= 2 && sum / 1500 > 0.9, `событий за забег: в среднем ${sum / 1500}, не больше ${most}`);
-  ok(met.size === 8 && Math.min(...met.values()) > 60, 'встречаются все восемь: ' + JSON.stringify([...met]));
+  ok(most <= 4 && sum / 1500 > 1.8 && sum / 1500 < 2.8, `событий за забег: в среднем ${sum / 1500}, не больше ${most}`);
+  ok(met.size === 12 && Math.min(...met.values()) > 60, 'встречаются все двенадцать: ' + JSON.stringify([...met]));
   game.reset(); game.hp = 3; ok(resolveSurprise(game, { def: SURPRISES.find((d) => d.id === 'goose')!, grab: -1 }, 1, () => 0).log.length > 0 && game.hp === 1, 'гусь не убивает');
   console.log('события:', JSON.stringify([...met]), 'в среднем', (sum / 1500).toFixed(2));
   save.resetProgress(); game.reset();
@@ -745,6 +747,27 @@ for (let i = 0; i < 6000; i++) {
   for (let l = 0; l < 27; l++) for (const e of [true, false]) if (at(l, e) && !game.enemy.boss) { const r = win(); if (l < 15) top += r.curio ? 1 : 0; else { deep++; ok(!!r.curio && game.curios[0] === r.curio, `находка на слое ${l}`); game.curios = ['oil', 'oil', 'oil']; ok(win().lines.some((x) => x.key === 'curio' && x.gold > 0), 'полные слоты - золото'); } }
   ok(top === 0 && deep > 3, `находки только в подземелье: наверху ${top}, внизу ${deep}`);
   save.resetProgress(); game.reset(); save.clearRun();
+}
+
+// События подземелья (v0.13.3): свои, без повторов за забег, дорожных внизу нет, все встречаются; исход с диковинкой
+{
+  const deep = EVENTS.filter((e) => e.where === 'deep').map((e) => e.id), seen = new Set<string>();
+  eq(deep.length, 9, 'девять событий подземелья');
+  for (let seed = 1; seed <= 200; seed++) {
+    game.reset(); game.runSeed = seed * 104729; const mine: string[] = [];
+    for (; !game.isLastNode; game.advance()) {
+      const opts = game.options, k = opts.find((i) => game.optionNode(i).type === 'event') ?? opts[opts.length - 1]; game.choose(k);
+      const n = game.current; if (n.type !== 'event') continue;
+      ok(deep.includes(n.id) === (game.node > 15), `событие своей локации: ${n.id} на ${game.node}`);
+      if (game.node > 15) { mine.push(n.id); seen.add(n.id); }
+    }
+    ok(new Set(mine).size === mine.length && mine.length >= 3, 'в подземелье без повторов: ' + mine.join());
+  }
+  eq(seen.size, 9, 'встречаются все девять');
+  game.reset(); const got = game.applyOutcome({ curio: 1 }); ok(game.curios.length === 1 && got.length === 1, 'исход дал диковинку');
+  game.curios = ['oil', 'oil', 'oil']; const g0 = game.gold; game.applyOutcome({ curio: 1 }); ok(game.curios.length === 3 && game.gold === g0 + 5, 'слоты полны - золото');
+  for (const e of EVENTS.filter((x) => x.where)) for (const o of e.options) for (let i = 0; i < 40; i++) { game.reset(); game.hp = 5; const r = rollOption(o, Math.random); game.applyOutcome(r.result); ok(game.hp >= 1 && !/[{}]/.test(r.outcome), 'исход: ' + r.outcome); }
+  game.reset();
 }
 
 // Каменные кости (v0.13.3): счет, ход отстающего, ставки, золото сходится, приз

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
+import { curioById, curioText } from '../core/curios';
 import { RARITIES, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
@@ -75,6 +76,7 @@ export function openSurprise(scene: Phaser.Scene, now: Now, onChange: () => void
     let y = para(r.text, top + 54, GLOW.main) + 12;
     if (r.lost) y = para(fmt(S.lost, { name: r.lost.name }), y, GLOW.red) + 4;
     for (const l of r.log) if (!r.gained || !l.includes(r.gained.name)) y = para(l.replace(/^-/, '−'), y, l === S.full || l === S.empty ? GLOW.dim : /^-/.test(l) || (r.worse && l.includes('→')) ? GLOW.red : GLOW.green) + 4;
+    if (r.curio) y = para(curioText(curioById(r.curio)), y, GLOW.dim) + 4;
     if (r.gained) {
       const v = spellView(scene, X + 22, y + 26, r.gained);
       body.add(v);
