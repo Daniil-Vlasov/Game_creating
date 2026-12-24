@@ -1,7 +1,8 @@
+import { lichPoster } from './ashLich';
 import { Ink, flip, sym, tones, type Pt } from './inkKit';
 import { lerpColor } from './palette';
 import { rng } from './pixelArt';
-import { BLOOD, BONE, INK, STEEL, TOOTH, canvas, eye, fang, lit } from './posterKit';
+import { BLOOD, INK, STEEL, TOOTH, canvas, eye, fang, lit } from './posterKit';
 import { DEEP_POSTERS } from './deepPosters';
 import type { Raster } from './spriteKit';
 
@@ -207,7 +208,7 @@ function boar(): Ink {
 
 /** Разбойник: капюшон, повязка с нарисованным оскалом, болт смотрит прямо в тебя. */
 function robber(): Ink {
-  const r = canvas(), hood = tones(0x44562f, 0x07060c, 0xd0dc98), coat = tones(0x54382a), skin = tones(0xb88a64, 0x180c14), mask = tones(0x7e1f28, 0x10040a, 0xf0a090), wood = tones(0x7a4c26), C = 86;
+  const r = canvas(), hood = tones(0x44562f, 0x07060c, 0xd0dc98), coat = tones(0x54382a), skin = tones(0x77806e, 0x0c0c12), mask = tones(0x7e1f28, 0x10040a, 0xf0a090), wood = tones(0x7a4c26), C = 86;
   r.part(sym(C, [[0, 88], [34, 92], [62, 106], [72, 146, 1], [0, 146, 1]]), coat, { sh: [12, 8], hi: [-3, -2] });
   const h = r.part([[92, 2, 1], [116, 18], [130, 46], [130, 80], [118, 106], [86, 116], [56, 106], [44, 80], [46, 44], [62, 16]], hood, { sh: [13, 9], hi: [-3, -3] });
   r.stroke([[94, 8], [116, 30], [124, 60], [120, 92]], 3, hood[0], 1, h); r.stroke([[76, 14], [60, 32], [52, 60]], 2, hood[0], 1, h);
@@ -218,9 +219,11 @@ function robber(): Ink {
   r.stroke([[66, 88], [76, 92], [86, 93], [98, 92], [107, 87]], 1.8, 0xf0dcc0, 1.8, mk);
   for (let i = 0; i < 8; i++) r.stroke([[69 + i * 5, 86 + (i > 1 && i < 6 ? 2 : 0)], [70 + i * 5, 97 + (i > 1 && i < 6 ? 1 : -1)]], 1.4, 0xf0dcc0, 1.2, mk);
   // глаза: один под шрамом
-  eye(r, [[66, 60, 1], [74, 59], [83, 66, 1], [75, 69], [68, 66]], 0xf0f0e0, 77, 64, 3); eye(r, [[107, 60, 1], [99, 59], [89, 66, 1], [97, 69], [105, 66]], 0xf0f0e0, 96, 64, 3);
+  eye(r, [[66, 60, 1], [74, 59], [83, 66, 1], [75, 69], [68, 66]], 0x70ffac, 77, 64, 3); eye(r, [[107, 60, 1], [99, 59], [89, 66, 1], [97, 69], [105, 66]], 0x70ffac, 96, 64, 3);
   r.stroke([[60, 53], [74, 55], [86, 67]], 5, INK, 1.6); r.stroke([[112, 53], [99, 55], [87, 67]], 5, INK, 1.6);
-  r.stroke([[96, 46], [100, 60], [104, 74]], 2, 0xd88a78, 0.8, f);
+  r.stroke([[96, 46], [100, 60], [104, 74]], 2, 0x3a4038, 0.8, f);
+  // обрывок петли на шее
+  r.stroke([[60, 108], [74, 117], [90, 119], [108, 113]], 5, 0x2a1c10, 5); r.stroke([[60, 107], [74, 116], [90, 118], [108, 112]], 3, 0xa8864e, 3); r.stroke([[104, 113], [110, 124], [107, 140]], 3.4, 0x8a6c3c, 2.4);
   // арбалет крупно
   const bow = r.part([[2, 86, 1], [20, 100], [44, 108], [72, 104], [74, 114], [44, 120], [16, 112]], wood, { sh: [2, 6], hi: [0, -2] });
   r.part([[72, 104], [98, 106], [122, 94], [138, 76, 1], [130, 102], [104, 118], [74, 114]], wood, { sh: [4, 6], hi: [0, -2] }); void bow;
@@ -338,38 +341,7 @@ function wraith(): Ink {
   return lit(r, 0xff7a48, 30);
 }
 
-/** Лич: череп под короной, в глазницах зеленый огонь, посох. */
-function lich(): Ink {
-  const r = canvas(), robe = tones(0x40204e, 0x05020c, 0xc090e0), gold = tones(0xc89030, 0x1a0a08, 0xfff0a0), C = 84;
-  // посох
-  r.stroke([[22, 146], [26, 80], [24, 30]], 6, 0x1a1018, 6); r.stroke([[21, 146], [25, 80], [23, 30]], 3, 0x6a4a58, 3);
-  r.part([[10, 34], [4, 18], [12, 4, 1], [14, 18], [24, 28], [36, 18], [38, 4, 1], [46, 18], [38, 34], [24, 40]], gold, { sh: [4, 4], hi: [-1, -2] });
-  const orb = r.blob([[24, 6], [33, 14], [24, 25], [15, 14]], 0x50ff90); r.edge(orb, 3, 3, 0x1a9a60); r.contour(orb, 0x083a28); r.set(21, 11, 0xffffff); r.set(22, 11, 0xffffff);
-  // плечи-шипы и ворот
-  r.part(sym(C, [[0, 96], [40, 98], [66, 112], [76, 146, 1], [0, 146, 1]]), robe, { sh: [12, 8], hi: [-3, -2] });
-  for (const p of [[[56, 112], [38, 96], [28, 70, 1], [36, 64, 1], [50, 78], [66, 100]], flip(C, [[56, 112], [38, 96], [28, 70, 1], [36, 64, 1], [50, 78], [66, 100]])] as Pt[][]) { r.part(p, robe, { sh: [5, 5], hi: [-2, -1] }); }
-  for (const x of [40, 54, 114, 128]) fang(r, x, 116, 9, x + (x < C ? -8 : 8), 94);
-  // капюшон-нимб
-  const hd = r.part(sym(C, [[0, 14], [34, 20], [48, 52], [44, 92], [28, 114], [0, 120]]), robe, { sh: [10, 8], hi: [-3, -3] }); r.blob(sym(C, [[0, 24], [28, 30], [38, 56], [34, 90], [22, 108], [0, 112]]), 0x08040e, hd);
-  // череп
-  const s = r.part(sym(C, [[0, 26], [24, 30], [33, 50], [30, 66], [25, 76], [18, 84], [0, 86]]), BONE, { sh: [10, 6], hi: [-3, -3] });
-  const jaw = r.part([[66, 86], [84, 90], [102, 86], [100, 104], [92, 114], [84, 116], [76, 114], [68, 104]], BONE, { sh: [8, 5], hi: [-2, -1] });
-  for (const [x, k] of [[70, 1], [98, -1]]) { r.blob([[x - 11, 52], [x, 48], [x + 11, 56], [x + 7, 68], [x - 5, 70], [x - 11, 62]].map(([a, b]): Pt => [k > 0 ? a : 2 * x - a, b]), 0x06040a, s); r.blob([[x - 5, 62], [x, 48], [x + 5, 62], [x, 66]], 0x189a58); r.blob([[x - 3, 62], [x, 54], [x + 3, 62], [x, 65]], 0x60ffa0); r.blob([[x - 1, 60], [x + 1, 60], [x + 1, 63], [x - 1, 63]], 0xffffff); }
-  r.blob([[84, 66, 1], [90, 78], [84, 76, 1], [78, 78]], 0x0c060c, s);
-  r.stroke([[56, 48], [70, 46], [82, 58]], 5, BONE[1], 1.6, s); r.stroke([[112, 48], [98, 46], [86, 58]], 5, BONE[0], 1.6, s);
-  r.blob([[68, 88, 1], [101, 88, 1], [98, 99], [84, 101], [71, 99]], 0x0c060c, jaw);
-  for (let i = 0; i < 8; i++) { r.part([[67.5 + i * 4.4, 82, 1], [71 + i * 4.4, 82, 1], [70.4 + i * 4.4, 89, 1], [68 + i * 4.4, 89, 1]], TOOTH, {}); if (i > 0 && i < 7) r.stroke([[69.5 + i * 4.4, 93], [69.5 + i * 4.4, 98]], 3, i > 4 ? TOOTH[1] : TOOTH[2], 2.6); }
-  r.stroke([[98, 34], [92, 44], [96, 50], [90, 60]], 1.6, BONE[0], 0.8, s); r.stroke([[76, 102], [84, 104], [92, 102]], 1.4, BONE[0], 1, jaw);
-  // корона
-  const cr = r.part([[52, 40, 1], [48, 16, 1], [60, 26, 1], [66, 4, 1], [76, 22, 1], [84, -4, 1], [92, 22, 1], [102, 4, 1], [108, 26, 1], [120, 16, 1], [116, 40, 1], [84, 34]], gold, { sh: [6, 4], hi: [-2, -1] }); r.stroke([[53, 37], [84, 31], [115, 37]], 2, gold[0], 2, cr);
-  for (const [x, y, c] of [[66, 30, 0x50ff90], [84, 26, 0xff3a48], [102, 30, 0x50ff90]]) { r.part([[x - 4, y], [x, y - 5], [x + 4, y], [x, y + 5]], tones(c), { sh: [2, 2], hi: [-1, -1] }); }
-  // костлявая рука на посохе
-  for (const y of [84, 91, 98, 105]) { r.stroke([[14, y + 2], [24, y - 1], [34, y + 3]], 6, BONE[0], 5); r.stroke([[15, y + 1], [24, y - 2], [32, y + 2]], 3.4, BONE[2], 3); }
-  r.part([[32, 82], [46, 96], [54, 124], [40, 128], [32, 110]], robe, { sh: [5, 4], hi: [-1, -2] });
-  return lit(r, 0xff6a2a);
-}
-
-const MOBS: Record<string, () => Ink> = { slime, raven, goblin, boar, robber, wolf, drowned, toad, wraith, lich, ...DEEP_POSTERS };
+const MOBS: Record<string, () => Ink> = { slime, raven, goblin, boar, robber, wolf, drowned, toad, wraith, lich: lichPoster, ...DEEP_POSTERS };
 export const POSTER_IDS = Object.keys(MOBS);
 export const posterMob = (sprite: string): Raster => (MOBS[sprite] ?? slime)();
 

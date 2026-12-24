@@ -68,6 +68,6 @@
     ]
   },
   "campfire": {"healPercent": 30, "upgradeAmount": 3},
-  "locations": [{"id": "road", "name": "Тракт", "from": 0, "to": 11}, {"id": "depth", "name": "Подземелье", "from": 12, "to": 23}],
+  "locations": [{"id": "road", "name": "Тракт", "from": 0, "to": 11}, {"id": "depth", "name": "Кхарадун", "from": 12, "to": 23}],
   "halt": {"_doc": "v0.13: привал у ворот подземелья - сколько HP (в процентах от полного) возвращает костер. Один раз за привал.", "healPercent": 50}
 }

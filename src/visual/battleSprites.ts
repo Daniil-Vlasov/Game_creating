@@ -1,4 +1,5 @@
 import { boar, drowned, raven, robber, toad } from './mobSprites';
+import { lichSprite } from './ashLich';
 import { deepSprites } from './deepMobs';
 import { lastKing } from './lastKing';
 import { lerpColor } from './palette';
@@ -292,66 +293,7 @@ function wraith(): Raster {
   return r;
 }
 
-function lich(): Raster {
-  const r = new Raster(32, 34);
-  const robe = P(0x4a1a5a);
-  const dark = P(0x2e1038);
-  const bone = P(0xe8e0d0);
-  const orb = P(0xb060ff);
-  const red = 0xff3050;
-  // посох (слева) с фиолетовой сферой в когтях
-  for (let y = 6; y <= 33; y++) { r.set(3, y, 0x6a4a2a); r.set(4, y, 0x3a2414); }
-  r.set(3, 18, GOLD[3]); r.set(4, 18, GOLD[1]);
-  r.ellipse(3.6, 3.6, 3.2, 3.2, orb);
-  r.set(2, 2, 0xffffff);
-  r.set(0, 5, GOLD[2]); r.set(7, 5, GOLD[1]); r.set(1, 7, GOLD[2]); r.set(6, 7, GOLD[1]);
-  // мантия с золотой оторочкой
-  r.poly([[7, 15], [25, 15], [28.5, 33.5], [3.5, 33.5]], robe, { round: 0.9 });
-  for (let y = 21; y <= 33; y++) { r.paint(15, y, GOLD[3]); r.paint(16, y, GOLD[2]); r.paint(14, y, robe[0]); r.paint(17, y, robe[1]); }
-  for (let x = 4; x <= 28; x++) { r.paint(x, 33, GOLD[1]); r.paint(x, 32, x % 3 === 0 ? GOLD[3] : GOLD[2]); }
-  for (const fx of [9, 22]) for (let y = 22; y < 32; y++) r.paint(fx + (y > 27 ? (fx < 16 ? -1 : 1) : 0), y, robe[0]);
-  // открытая грудь: рёбра и тлеющая душа
-  r.ellipse(16, 18.5, 3.8, 3, 0x1a0a20);
-  for (const y of [17, 19]) for (let x = 13; x <= 19; x++) if (x !== 16) r.paint(x, y, bone[y === 17 ? 3 : 2]);
-  for (let y = 16; y <= 20; y++) r.paint(16, y, bone[2]);
-  r.set(15, 18, 0x60ff90); r.set(17, 18, 0x30c060);
-  // руки: левая на посохе, правая поднята и творит чары
-  r.poly([[7, 16], [9.5, 17.5], [6, 23], [4, 22]], robe, { bias: 0.04 });
-  r.ellipse(4.6, 21.8, 1.5, 1.4, bone);
-  r.poly([[22.5, 16], [26, 16], [28.5, 11.5], [26, 10.5], [23.5, 13]], robe, { bias: -0.04 });
-  r.ellipse(27.4, 10, 1.5, 1.3, bone);
-  r.set(26, 8, bone[2]); r.set(27, 7, bone[3]); r.set(28, 8, bone[2]); r.set(29, 9, bone[1]);
-  // огонёк чар над ладонью
-  r.ellipse(28, 4.4, 2, 2.2, orb);
-  r.set(27, 4, 0xffffff); r.set(28, 1, orb[3]); r.set(30, 3, orb[2]); r.set(26, 2, orb[2]);
-  // наплечники
-  r.ellipse(8, 15.5, 3.8, 2.6, GOLD);
-  r.ellipse(24, 15.5, 3.8, 2.6, GOLD, { bias: -0.06 });
-  r.set(6, 13, GOLD[3]); r.set(26, 13, GOLD[1]);
-  // высокий воротник
-  r.poly([[6, 7], [10, 14], [22, 14], [26, 7], [22, 11], [16, 9.5], [10, 11]], dark, { round: 0.6 });
-  r.line(6, 7, 10, 13, GOLD[2]); r.line(26, 7, 22, 13, GOLD[1]);
-  // череп
-  r.ellipse(16, 8.5, 5.2, 5.6, bone);
-  r.rect(13, 12, 7, 2, bone[1]);
-  for (let x = 13; x <= 19; x += 2) r.set(x, 13, bone[3]);
-  r.rect(12, 14, 9, 1, 0x1a0a20);
-  // глазницы с красным огнём
-  for (const ex of [14, 18]) {
-    r.ellipse(ex + 0.5, 8.6, 1.6, 1.4, 0x1a0a14);
-    r.set(ex, 8, red); r.set(ex + 1, 8, 0xffa0b0); r.set(ex, 9, 0xa01830);
-  }
-  r.set(16, 10, 0x1a0a14); r.set(16, 11, 0x3a2a2a); r.set(15, 11, 0x3a2a2a);
-  r.set(12, 10, bone[1]); r.set(20, 10, bone[0]);
-  // корона с зубцами и самоцветами
-  r.rect(11, 3, 11, 2, GOLD[2]);
-  r.rect(11, 3, 11, 1, GOLD[3]);
-  for (const [cx, h] of [[11, 2], [13, 1], [16, 3], [19, 1], [21, 2]] as const) for (let k = 1; k <= h; k++) r.set(cx, 3 - k, k === h ? GOLD[4] : GOLD[2]);
-  r.set(16, 4, red); r.set(13, 4, 0xff70a0); r.set(19, 4, 0xff70a0);
-  return r;
-}
-
-const ENEMIES: Record<string, () => Raster> = { slime, raven, goblin, boar, robber, wolf, drowned, toad, wraith, lich };
+const ENEMIES: Record<string, () => Raster> = { slime, raven, goblin, boar, robber, wolf, drowned, toad, wraith, lich: lichSprite };
 
 /** Все спрайты боя: hero-back, hero-back-off (фонарь пуст) и enemy-* (в анфас). */
 export function battleSprites(): SpriteArt[] {

@@ -3,8 +3,8 @@ import { Raster, type Ramp } from './spriteKit';
 
 /**
  * Гаситель (v0.13.17, владелец): последний король гномов. Так и сидит на троне, а то, что подняли снизу, давно его доело.
- * look: 1 - король под короной, тьма у него за спиной; 2 - в темноте открылись глаза, борода почернела;
- * 3 - забрало разошлось пастью, внутри весь проглоченный свет, руки тьмы тянутся к герою.
+ * look: 1 - король под короной, тьма у него за спиной; 2 - из темноты смотрят его каменные гости, борода почернела;
+ * 3 - забрало разошлось пастью, внутри весь проглоченный свет, каменные руки гостей тянутся к герою.
  */
 const W = 110, H = 92, C = 55;
 /** Где светится лицо на спрайте (доли ширины и высоты): туда сцена кладет свет. */
@@ -19,6 +19,14 @@ const BEARD: Ramp = [0x2a2830, 0x56525c, 0x8a8690, 0xb8b4ba, 0xe4e0e2];
 const BLACKBEARD: Ramp = [0x050408, 0x0c0a12, 0x18141f, 0x2a2434, 0x443a50];
 const HOT = [0x8a2408, 0xe05a14, 0xffa830, 0xfff4c8] as const;
 type Pt = [number, number];
+
+/** Лицо окаменевшего гнома в темноте: лоб, пустые глаза, борода. */
+function stoneFace(r: Raster, x: number, y: number, q: number): void {
+  r.poly([[x - q, y], [x + q, y], [x + q * 0.8, y + q * 1.5], [x, y + q * 2.1], [x - q * 0.8, y + q * 1.5]] as Pt[], STONE, { bias: -0.2, round: 0.8 });
+  r.ellipse(x, y - q * 0.1, q, q, STONE, { bias: -0.12 });
+  for (const d of [-1, 1]) { r.rect(Math.round(x + d * q * 0.45) - 1, Math.round(y - 0.5), 2, 2, 0x08070c); r.set(x + d * q * 0.45, y - 2, STONE[3]); }
+  r.line(x, y, x, y + q * 0.4, STONE[3]); r.line(x - 1, y + q * 0.8, x + 1, y + q * 0.8, 0x08070c); for (const d of [-0.5, 0, 0.5]) r.line(x + d * q, y + q * 1.1, x + d * q * 0.7, y + q * 1.7, STONE[0]);
+}
 
 export function lastKing(look = 1): Raster {
   const r = new Raster(W, H), g = rng(19);
@@ -36,11 +44,11 @@ export function lastKing(look = 1): Raster {
   r.poly([[C - 21, H], [C - 23, 28], [C - 19, 12], [C - 14, 22], [C - 10, 5], [C - 5, 16], [C, 0], [C + 5, 16], [C + 10, 5], [C + 14, 22], [C + 19, 12], [C + 23, 28], [C + 21, H]] as Pt[], STONE, { bias: -0.12, round: 0.25 });
   both((X, s) => { for (const [a, b, c, d] of [[21, 29, 18, 16], [18, 16, 14, 24], [14, 24, 10, 9], [10, 9, 5, 18], [5, 18, 0, 4]]) r.line(X(a), b, X(c), d, GOLD[s < 0 ? 3 : 1]); });
   r.line(C + 14, 26, C + 18, 36, STONE[0]); r.line(C + 18, 36, C + 15, 46, STONE[0]); r.line(C - 17, 24, C - 14, 33, STONE[0]);
-  // глаза в темноте
+  // каменные гости: лица смотрят из темноты
   if (look > 1) {
-    const eyes: [number, number, number][] = [[14, 30, 2], [9, 46, 1], [18, 58, 1], [94, 26, 2], [101, 43, 1], [91, 56, 2]];
-    if (look === 3) eyes.push([22, 15, 1], [86, 12, 2], [5, 62, 1], [105, 60, 1]);
-    for (const [x, y, w] of eyes) for (const d of [-1, 1]) { r.rect(x + d * (w + 1) - (d < 0 ? w : 0), y, w + 1, w > 1 ? 2 : 1, HOT[1]); r.set(x + d * (w + 1), y, HOT[3]); }
+    const guests: [number, number, number][] = [[13, 32, 5], [8, 50, 4], [97, 28, 5], [102, 47, 4]];
+    if (look === 3) guests.push([20, 16, 4], [88, 13, 4.5], [5, 66, 4.5], [105, 64, 4.5]);
+    for (const [x, y, q] of guests) stoneFace(r, x, y, q);
   }
   // подлокотники: львиные морды из камня
   both((X, s) => {
@@ -61,10 +69,10 @@ r.poly([[X(28), 66], [X(33), 74], [X(28), 82], [X(23), 74]] as Pt[], GOLD, { bia
   // живая рука короля на подлокотнике: латная перчатка
   r.poly([[C - 27, 42], [C - 18, 44], [C - 21, 58], [C - 31, 60]] as Pt[], MAIL, { bias: 0.05, round: 0.9 });
   r.ellipse(C - 28, 58, 7, 5, MAIL, { bias: 0.12 }); for (const d of [-33, -29, -25, -21]) { r.rect(C + d, 58, 3, 6, MAIL[3]); r.rect(C + d, 58, 1, 6, MAIL[4]); r.rect(C + d + 3, 59, 1, 5, MAIL[0]); }
-  // вторую руку доела тьма: когти до пола
+  // вторая рука окаменела; в третьей фазе из темноты тянутся руки гостей
   const claw = (sx: number, sy: number, ex: number, ey: number, s: number, k: number): void => {
-    wisp([[sx, sy], [(sx + ex) / 2 + s * 7 * k, (sy + ey) / 2 - 5 * k], [ex, ey]], 6.5 * k); r.ellipse(ex, ey, 6 * k, 5 * k, DARK);
-    for (const [dx, dy] of [[-8, 9], [-3, 12], [3, 12], [8, 8]]) { r.poly([[ex + dx * 0.5 * k - 2, ey], [ex + dx * 0.5 * k + 2, ey], [ex + dx * k + 0.6, ey + dy * k], [ex + dx * k - 0.4, ey + dy * k]] as Pt[], DARK, { bias: 0.2 }); r.line(ex + dx * 0.5 * k - 1, ey + 2, ex + dx * k, ey + dy * k - 1, DARK[4]); }
+    wisp([[sx, sy], [(sx + ex) / 2 + s * 7 * k, (sy + ey) / 2 - 5 * k], [ex, ey]], 6.5 * k, STONE); r.ellipse(ex, ey, 6 * k, 5 * k, STONE);
+    for (const [dx, dy] of [[-8, 9], [-3, 12], [3, 12], [8, 8]]) { r.poly([[ex + dx * 0.5 * k - 2, ey], [ex + dx * 0.5 * k + 2, ey], [ex + dx * k + 0.6, ey + dy * k], [ex + dx * k - 0.4, ey + dy * k]] as Pt[], STONE, { bias: 0.2 }); r.line(ex + dx * 0.5 * k - 1, ey + 2, ex + dx * k, ey + dy * k - 1, STONE[4]); }
   };
   claw(C + 24, 44, C + 32, 66, 1, 1.15);
   if (look === 3) { claw(C - 34, 30, C - 47, 68, -1, 1); claw(C + 36, 26, C + 49, 46, 1, 0.8); }

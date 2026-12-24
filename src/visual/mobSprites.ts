@@ -95,12 +95,12 @@ export function boar(): Raster {
   return r;
 }
 
-/** Разбойник: капюшон, повязка на лице, арбалет смотрит прямо на тебя. */
+/** Разбойник: мертвец, поднятый Личом. Капюшон, обрывок петли, повязка на лице, арбалет смотрит прямо на тебя. */
 export function robber(): Raster {
   const r = new Raster(36, 34);
   const hood = P(0x4a5a3a);
   const coat = P(0x5a4030);
-  const skin = P(0xc89a72);
+  const skin = P(0x86907a);
   const mask = P(0x7a2a2a);
   const wood = P(0x8a5a30);
   // ноги
@@ -119,7 +119,9 @@ export function robber(): Raster {
   r.line(13, 10, 23, 10, mask[3]);
   // глаза в тени
   r.line(13, 7, 23, 7, 0x3a2418);
-  for (const x of [15, 20]) { r.rect(x, 8, 2, 1, 0xf4ecd8); r.set(x + (x < 18 ? 1 : 0), 8, 0x1a1008); }
+  for (const x of [15, 20]) { r.rect(x, 8, 2, 1, 0x70ffac); r.set(x + (x < 18 ? 1 : 0), 8, 0xe0fff0); }
+  // обрывок петли
+  r.line(12, 16, 24, 16, 0xb8945a); r.line(13, 17, 23, 17, 0x6a4c28); r.line(23, 17, 24, 22, 0xa07c48);
   // руки к ложу
   r.poly([[8, 16], [12, 15], [15, 22], [12, 24.5]], hood, { bias: 0.03 }); r.poly([[28, 16], [24, 15], [21, 22], [24, 24.5]], hood, { bias: -0.08 });
   // арбалет: дуга поперёк, болт в лицо зрителю

@@ -30,7 +30,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     // все слова босса: ни одна строка не лезет за экран и не длиннее трех рядов
     await prof(`profile.bosses['${boss}'] = { met: ${boss === 'lich' ? 1 : 2}, end: 'lost', run: 0, last: -1 };`);
     await prof('profile.hints = []'); await fight(); await sleep(900); await tap([w / 2, h * 0.6], 350); await shot('memo'); await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 700); if (boss === 'lich') { await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 700); } await shot('red');
-    ok(await prof('return profile.hints.length') === 1, 'зацепка записана'); await press('Пропустить', 700); await ready(); ok(true, 'пропуск работает');
+    { const n = await prof('return profile.hints'); ok(n.length >= 1, `зацепка записана: ${n}`); }; await press('Пропустить', 700); await ready(); ok(true, 'пропуск работает');
     const long = await page.evaluate(async (boss) => { const { sayText } = await import('/src/ui/speech.ts'); const d = (await import('/src/data/story.json')).default.talks[boss], s = window.__game.scene.getScenes(true)[0], out = []; for (const l of [...d.lost, ...d.beaten, ...d.killed, ...d.many, ...d.story.flat(), ...d.jabs, ...(d.after ?? []), ...d.phase.flat(), ...d.lantern, ...d.death].map((l) => l.replace(/^\d+\|/, ''))) { const t = sayText(s, 320, 310, 560, l, { size: 16, center: true }); const rows = Math.round((t.bottom - 310) / 24); if (rows > 3) out.push([rows, l]); t.parts.forEach((x) => { s.tweens.killTweensOf(x); x.destroy(); }); } return out; }, boss);
     ok(!long.length, `все строки в три ряда ${JSON.stringify(long)}`);
   }

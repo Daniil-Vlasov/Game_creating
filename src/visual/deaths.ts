@@ -115,13 +115,13 @@ const D: Record<string, Death> = {
     plot(p.x + sway + inq(k) * (46 + p.q * 26), p.y - Math.sin(k * 3 + p.y * 0.1) * 12 * k, lerpColor(p.c, 0xb8e8f0, k * 0.7), 1 - k);
     if (k > 0.1 && p.r > 0.7) plot(p.x + inq(k) * 40 - 2, p.y - Math.sin(k * 3 + p.y * 0.1) * 12 * k, 0x8ac8d8, (1 - k) * 0.5);
   } },
-  // трещины светятся лиловым, кости осыпаются, пепел тянет вверх
+  // трещины светятся зеленым, он рассыпается сухой корой и листьями
   lich: { ms: 3000, pieces: 22, px(b, p, t, plot) {
-    const s = b.pieces[p.i], crack = p.s < 0.9 ? seg(t, 0.02, 0.24) * (1 - seg(t, 0.5, 0.7)) : 0, yn = (s.y - b.top) / b.h, c = lerpColor(lerpColor(p.c, 0xd080ff, crack), 0xffffff, crack * seg(t, 0.16, 0.26) * 0.6);
+    const s = b.pieces[p.i], crack = p.s < 0.9 ? seg(t, 0.02, 0.24) * (1 - seg(t, 0.5, 0.7)) : 0, yn = (s.y - b.top) / b.h, c = lerpColor(lerpColor(p.c, 0x70ffac, crack), 0xffffff, crack * seg(t, 0.16, 0.26) * 0.6);
     const ash = seg(t, 0.72 + p.r * 0.1, 0.98);
-    if (ash > 0) return chunk(b, p, t, (x, y, q, a) => plot(x + Math.sin(ash * 6 + p.q * 6) * 6 * ash, y - ash * (20 + p.q * 40), lerpColor(q, 0x8a70a8, ash), (a ?? 1) * (1 - ash)), { d: 0.3 + (1 - yn) * 0.2, len: 0.24, vx: (s.r - 0.5) * 34, up: 6, turn: (s.r - 0.5) * 4, c });
+    if (ash > 0) return chunk(b, p, t, (x, y, q, a) => plot(x + Math.sin(ash * 6 + p.q * 6) * 6 * ash, y - ash * (20 + p.q * 40), lerpColor(q, 0x6e5a44, ash), (a ?? 1) * (1 - ash)), { d: 0.3 + (1 - yn) * 0.2, len: 0.24, vx: (s.r - 0.5) * 34, up: 6, turn: (s.r - 0.5) * 4, c });
     chunk(b, p, t, plot, { d: 0.3 + (1 - yn) * 0.2, len: 0.24, vx: (s.r - 0.5) * 34, up: 6, turn: (s.r - 0.5) * 4, c });
-  }, extra: (b, t, plot) => { motes(plot, t, 40, b, [0xd080ff, 0x8050c0, 0xf0d0ff], 0.3, 70); } },
+  }, extra: (b, t, plot) => { motes(plot, t, 40, b, [0x70ffac, 0x8a5c38, 0x6e4a34, 0xb08a58], 0.3, 70); } },
   // стая разбегается
   rats: { ms: 2100, px(b, p, t, plot) {
     const n = 5, j = Math.max(0, Math.min(n - 1, Math.floor(((p.x - b.cx) / b.w + 0.5) * n))), dir = j < 2 ? -1 : j > 2 ? 1 : hash(7) < 0.5 ? -1 : 1, d = 0.1 + Math.abs(j - 2) * -0.03 + hash(j) * 0.16 + 0.06, k = seg(t, d, d + 0.55), mid = b.cx + ((j + 0.5) / n - 0.5) * b.w;
@@ -207,7 +207,7 @@ export class Death2D {
     this.w = w + DEATH_PAD.x * 2; this.h = h + DEATH_PAD.top + DEATH_PAD.bottom;
     const r = rng(id.length * 97 + w), px: Px[] = [];
     let x0 = w, x1 = 0, y0 = h;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h - Math.round(sunk); y++) for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4; if (data[i + 3] < 128) continue;
       px.push({ x: x + DEATH_PAD.x, y: y + DEATH_PAD.top, c: (data[i] << 16) | (data[i + 1] << 8) | data[i + 2], r: r(), q: r(), i: 0, s: 9 });
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y);

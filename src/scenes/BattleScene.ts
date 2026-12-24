@@ -66,7 +66,7 @@ const ENEMY_X = 540;
 const ENEMY_Y = TABLE_TOP - 6;
 const ENEMY_SCALE = 3;
 /** Кто шире обычного кадра: король с троном занял бы весь экран и спрятал лицо за строкой HP. */
-const BIG: Record<string, number> = { snuffer: 2 };
+const BIG: Record<string, number> = { snuffer: 2, lich: 2 };
 /** Колонка врага (П91-5): центр и ширина строк, верх подсказки удара, ряд намерения и резист справа от него. */
 const COL_X = ENEMY_X + 2;
 const COL_W = 188;
@@ -88,7 +88,7 @@ const DRAG_LIFT = 24;
 /** Парящие враги висят над своей тенью. */
 const FLOATING = new Set(['wraith']);
 /** Великан стоит за краем стола глубже прочих: лицо ниже подписей. */
-const SINK: Record<string, number> = { snuffer: 32 };
+const SINK: Record<string, number> = { snuffer: 32, lich: 80 };
 /** Темнота боя с Гасителем по фазам. */
 const GLOOM = [0.3, 0.48, 0.76];
 interface Pose { x: number; y: number; s: number }
