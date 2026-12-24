@@ -23,6 +23,6 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
   await page.evaluate(() => { const s = window.__game.scene.getScene('Walk'); s.hero.x = s.stopX - 1; }); await sleep(900); await shot('walk');
   await page.evaluate(async () => { const { openDeck } = await import('/src/ui/deckOverlay.ts'); const g = window.__run; for (let i = 0; i < 5; i++) g.deck.push({ ...g.deck[i], uid: 9000 + i, power: 20 - (i >> 1), rarity: 'epic' }); openDeck(window.__game.scene.getScene('Walk')); }); await sleep(500); await shot('deck');
   await page.evaluate(async () => { const { openDeckPicker } = await import('/src/ui/deckPicker.ts'); const s = window.__game.scene.getScene('Walk'); openDeckPicker(s, 'Выбери руну', () => 0); }); await sleep(500); await shot('picker');
-  await start('Encounter', 'g.node=12; g.place=8; g.choice=2;'); await shot('event');
+  await start('Encounter', 'g.node=12; g.place=8; g.choice=1;'); await shot('event');
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
 })();

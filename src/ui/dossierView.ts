@@ -12,7 +12,7 @@ import { ELEMENT_COLOR } from '../visual/textures';
 import { fixToScreen } from './itemWindow';
 import { menuButton } from './menuButton';
 import { GLOW, bold, scorchHead, scorched } from './scorched';
-import { fullRect, vp } from './viewport';
+import { edgeLeft, fullRect, vp } from './viewport';
 import { FS, H, W, txt } from './widgets';
 
 const D = STR.dossier;
@@ -65,7 +65,7 @@ export function faceButton(scene: Phaser.Scene): { icon: Phaser.GameObjects.Imag
   });
   if (fresh) {
     // плашка с фоном: рядом с кнопкой «?» в бою, поверх подписей в других сценах
-    const x = vp().left + (scene.scene.key === 'Battle' ? 58 : 16), tx = txt(scene, 8, 0, D.news, FS.body, GLOW.gold, [0, 0.5]);
+    const x = scene.scene.key === 'Battle' ? edgeLeft(58) : Math.max(vp().left + 16, edgeLeft(4)), tx = txt(scene, 8, 0, D.news, FS.body, GLOW.gold, [0, 0.5]);
     const t = scene.add.container(x, 38, [scene.add.rectangle(0, 0, tx.width + 16, 20, 0x1a0c10, 0.94).setStrokeStyle(1, 0xc89a50).setOrigin(0, 0.5), tx]).setScrollFactor(0).setDepth(905).setAlpha(0);
     scene.tweens.add({ targets: t, alpha: 1, y: 36, duration: 300, delay: 700, hold: 3200, yoyo: true, onComplete: () => t.destroy() });
   }

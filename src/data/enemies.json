@@ -331,7 +331,7 @@
       "rage": {"from": 5, "step": 10},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "attack", "value": 460}, {"type": "charge", "value": 780, "turns": 2, "break": 18}, {"type": "silence", "value": 340}]
+        "list": [{"type": "attack", "value": 391}, {"type": "charge", "value": 663, "turns": 2, "break": 18}, {"type": "silence", "value": 289}]
       },
       "resists": ["fire", "earth", "air", "water"]
     },

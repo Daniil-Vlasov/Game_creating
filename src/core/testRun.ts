@@ -24,6 +24,8 @@ export interface BetaSetup {
   immortal: boolean;
   /** Любая Атака убивает врага: чтобы гулять по локации. */
   oneHit: boolean;
+  /** Сколько точек было в дороге: место со старой дороги сбрасывается на ворота. */
+  route: number;
 }
 
 const KEY = 'rune-trail.test.setup';
@@ -36,13 +38,13 @@ const gatesNode = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
 const at = (type: string): number => ROUTE_LAYERS.findIndex((l) => l[0].type === type);
 export const BETA_NODES = [gatesNode, gatesNode + 2, at('forge'), at('forge') + 1, at('stones'), at('stones') + 1, ROUTE_LAYERS.length - 1];
 
-export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], immortal: true, oneHit: true });
+export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], immortal: true, oneHit: true, route: ROUTE_LAYERS.length });
 
 function load(): BetaSetup {
   try {
     const d = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null') as Partial<BetaSetup> | null;
     const s = { ...freshSetup(), ...d };
-    return { ...s, spells: s.spells.filter((id) => SPELLS.some((x) => x.id === id)), curios: s.curios.filter((id) => CURIOS.some((x) => x.id === id)).slice(0, CURIO_SLOTS), node: BETA_NODES.includes(s.node) ? s.node : gatesNode };
+    return { ...s, spells: s.spells.filter((id) => SPELLS.some((x) => x.id === id)), curios: s.curios.filter((id) => CURIOS.some((x) => x.id === id)).slice(0, CURIO_SLOTS), node: d?.route === ROUTE_LAYERS.length && BETA_NODES.includes(s.node) ? s.node : gatesNode, route: ROUTE_LAYERS.length };
   } catch { return freshSetup(); }
 }
 export let beta: BetaSetup = load();

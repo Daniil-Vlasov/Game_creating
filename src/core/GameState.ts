@@ -123,7 +123,10 @@ export class GameState {
     const deep = this.node > ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
     if (deep) return { ...n, id: deepEvents(this.runSeed)[ROUTE_LAYERS.slice(0, this.node).filter((l) => l.some((x) => x.type === 'event')).length % DEEP_EVENTS.length] };
     // у точки может быть несколько мест на выбор: какое выпадет, решает сид забега
-    if (n.ids) n = { ...n, id: n.ids[hashStr(`place:${this.runSeed}:${this.node}`) % n.ids.length] };
+    if (n.ids) {
+      const not = n.not ?? {}, ids = n.ids.filter((id) => !this.visitedEvents.includes(not[id]));
+      n = { ...n, id: ids[hashStr(`place:${this.runSeed}:${this.node}`) % ids.length] };
+    }
     if (!this.visitedEvents.includes(n.id)) return n;
     const fresh = EVENTS.filter((e) => e.kind !== 'tavern' && !e.where && !this.visitedEvents.includes(e.id));
     if (fresh.length === 0) return { type: 'campfire', next: n.next };

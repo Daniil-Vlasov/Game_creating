@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ELEMENTS, ENEMIES, REACTIONS, SPELLS, STR, stepArgs } from '../core/data';
+import { ELEMENTS, ENEMIES, REACTIONS, SPELLS, STR, reached, stepArgs } from '../core/data';
 import { clock, fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
 import { profile, type RunRecord } from '../core/save';
@@ -82,8 +82,8 @@ export function openDiary(scene: Phaser.Scene): void {
     big(add, PAGE.lx + half, y, half, num(S.lantern), D.lantern, INK.gold);
     y += 62;
     add(txt(scene, PAGE.lx, y, D.far, FS.body, INK.main, [0, 0]));
-    add(txt(scene, PAGE.lx + PAGE.w, y, fmt(D.farVal, stepArgs(S.far)), FS.body, INK.red, [1, 0]));
-    trailMap(scene, add, PAGE.lx + 8, y + 52, PAGE.w - 22, S.far, game.routeLength);
+    add(txt(scene, PAGE.lx + PAGE.w, y, fmt(D.farVal, stepArgs(reached(S.far))), FS.body, INK.red, [1, 0]));
+    trailMap(scene, add, PAGE.lx + 8, y + 52, PAGE.w - 22, reached(S.far), game.routeLength);
     y = PAGE.y + 8;
     for (const [l, v] of [[D.lich, num(S.kills.lich ?? 0)], [D.avgTime, S.timed ? clock(S.ms / S.timed) : '-'], [D.fastWin, S.fastWin ? clock(S.fastWin) : '-'], [D.allTime, S.ms ? clock(S.ms) : '-'], [D.gold, num(S.gold)], [D.damage, num(S.damageTaken)], [D.healed, num(S.healed)], [D.turns, num(S.turns)], [D.events, num(S.events)], [D.rest, num(S.camp.rest)], [D.temper, num(S.camp.temper)]]) y = line(add, PAGE.rx, y, l, v) + 3;
     if (!S.runs) empty(add, PAGE.rx, y + 30, D.empty);
@@ -188,7 +188,7 @@ export function openDiary(scene: Phaser.Scene): void {
       else add(scene.add.image(x + 20, y + 30, r.end === 'win' ? 'icon-crown' : 'poi-sign').setScale(r.end === 'win' ? 3 : 1.5));
       add(txt(scene, x + 46, y, r.end === 'win' ? D.endWin : r.end === 'quit' ? D.endQuit : enemyName(r.killer), FS.body, r.end === 'win' ? INK.green : INK.main, [0, 0]));
       add(txt(scene, x + PAGE.w, y, date(r.at), FS.body, INK.dim, [1, 0]));
-      add(txt(scene, x + 46, y + 17, fmt(D.farVal, stepArgs(r.node)), FS.body, INK.red, [0, 0]));
+      add(txt(scene, x + 46, y + 17, fmt(D.farVal, stepArgs(reached(r.node))), FS.body, INK.red, [0, 0]));
       if (r.ms) add(txt(scene, x + PAGE.w, y + 17, clock(r.ms), FS.body, INK.dim, [1, 0]));
       if (r.lantern) add(scene.add.image(x + 54, y + 48, 'icon-lantern').setScale(1.5));
       r.artifacts.forEach((id, k) => { const s = SPELLS.find((v) => v.id === id); if (s) add(spellView(scene, x + PAGE.w - 13 - (r.artifacts.length - 1 - k) * 28, y + 48, s).setScale(0.65)); });

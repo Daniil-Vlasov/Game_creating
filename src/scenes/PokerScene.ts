@@ -180,8 +180,9 @@ export class PokerScene extends Phaser.Scene {
     registerTableware(this);
     const tint = ambientTint(d * 0.4);
     for (const m of TABLEWARE) this.add.image(m.x, m.y, m.key).setOrigin(0.5, 1).setScale(m.s).setFlipX(!!m.flip).setTint(tint).setDepth(4);
-    const candle = this.add.image(CANDLE_X, 146, 'icon-flame').setDepth(4);
-    const cg = this.add.image(CANDLE_X, 146, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.1).setAlpha(0.5).setDepth(4);
+    this.add.image(CANDLE_X, 162, 'tavern-candle').setOrigin(0.5, 1).setScale(1.5).setDepth(4);
+    const candle = this.add.image(CANDLE_X, 147, 'icon-flame').setOrigin(0.5, 1).setDepth(4);
+    const cg = this.add.image(CANDLE_X, 141, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(1.1).setAlpha(0.5).setDepth(4);
     this.tweens.add({ targets: [candle, cg], scaleY: '*=1.08', duration: 260, yoyo: true, repeat: -1 });
   }
 

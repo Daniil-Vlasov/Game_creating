@@ -937,7 +937,7 @@ function routeRuleViolations(): string[] {
     const n = L[li][ni].next?.filter((i) => i >= 0 && i < (L[li + 1]?.length ?? 0)) ?? [];
     return n.length || li === L.length - 1 ? n : L[li + 1].map((_, i) => i);
   };
-  const tavernLayer = (li: number): boolean => L[li].every((n) => n.type === 'gates' || n.type === 'event' && eventById(n.id).kind === 'tavern');
+  const tavernLayer = (li: number): boolean => L[li].every((n) => n.type === 'gates' || n.type === 'forge' || n.type === 'stones' || n.type === 'event' && eventById(n.id).kind === 'tavern');
   const reached = L.map((l) => l.map(() => false));
   const walk = (li: number, ni: number, path: number[]): void => {
     reached[li][ni] = true;

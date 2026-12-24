@@ -339,6 +339,14 @@ export const tavernTable = (id: TavernId): { felt: number; wood: number } => ({ 
 export function registerTableware(scene: Phaser.Scene): void {
   if (scene.textures.exists('tavern-mug')) return;
   canvasTexture(scene, 'tavern-crumbs', 16, 6, (p) => { for (const [x, y] of [[1, 2], [4, 4], [6, 1], [9, 3], [12, 5], [14, 2]] as const) { p.rect(x, y, 1, 1, 0xd8b478); p.rect(x, y + 1, 1, 1, 0x1a1410, 0.4); } });
+  // огарок на блюдце, пламя ставит сцена
+  rasterTexture(scene, 'tavern-candle', () => {
+    const r = new Raster(13, 11);
+    r.ellipse(6, 8.6, 6, 2, 0x8a7a5a); r.ellipse(6, 8, 4.6, 1.2, 0x5a4c38);
+    for (let y = 1; y < 9; y++) for (let x = 4; x < 9; x++) r.set(x, y, shade(0xe8dcb8, 0.1 - (x - 4) * 0.09));
+    r.rect(3, 4, 1, 4, 0xd8c8a0); r.rect(6, 0, 1, 1, 0x2a1c14);
+    return r.outlined();
+  });
   rasterTexture(scene, 'tavern-mug', () => {
     const r = new Raster(18, 19), c = 0x9a6436;
     for (let y = 5; y < 18; y++) for (let x = 0; x < 12; x++) { const hoop = y === 8 || y === 15; r.set(x, y, hoop ? shade(0x7a7a84, 0.3 - x * 0.06) : shade(c, (x % 3 === 0 ? -0.25 : 0.12) + 0.2 - x * 0.045)); }

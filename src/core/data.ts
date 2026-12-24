@@ -62,6 +62,8 @@ export function stepIn(done: number): { loc: LocationDef; n: number; t: number }
 }
 /** «Тракт, 7 из 10»: место и шаг в нем; done - сколько точек пройдено. */
 export const stepArgs = (done: number): { place: string; n: number; t: number } => { const { loc, n, t } = stepIn(done); return { place: loc.name, n, t }; };
+/** Точка, на которой забег остановился (node - ее слой; пройденная дорога - последняя точка). */
+export const reached = (node: number): number => Math.min(ROUTE_LAYERS.length, node + 1);
 /** Привал у ворот подземелья: доля лечения. */
 export const HALT = routeJson.halt;
 /** Кто встречается на какой части пути (route.json → pools). */

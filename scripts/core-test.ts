@@ -20,7 +20,7 @@ import { enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_L
 import { rollOption } from '../src/core/dice';
 import { masteryCardInfo } from '../src/core/economy';
 import { createDeck, deckRows } from '../src/core/deck';
-import { GameState, game } from '../src/core/GameState';
+import { GameState, game, placeAfter } from '../src/core/GameState';
 import * as save from '../src/core/save';
 import { detectReaction, runeCost } from '../src/core/scoring';
 import type { Card, ElementId, EnemyDef, Phase, SpellDef } from '../src/core/types';
@@ -852,6 +852,9 @@ for (let i = 0; i < 6000; i++) {
   for (const id of ['tavern_ferry', 'tavern_lantern', 'ford', 'crows', 'idol', 'altar', 'chapel']) ok(met.has(id), `встречается ${id}`);
   const first = [...new Set(Array.from({ length: 80 }, (_, i) => { game.reset(); game.runSeed = i * 991 + 1; game.node = LICH + 2; game.choice = 0; return game.enemy; }))].map((e) => e.hp);
   ok(Math.max(...first) <= 13000, `первый враг подземелья не толще 13 тысяч: ${Math.max(...first)}`);
+  // за тракт герой видит все семь мест, даже если ни разу не дрался; брод не выпадает после паромщика
+  for (const won of [true, false]) { let p = 0; const seen = new Set([0]); for (let i = 1; i <= LICH; i++) seen.add(p = placeAfter(p, i, won)); eq(seen.size, 7, 'все места тракта'); }
+  for (let i = 1; i <= 60; i++) { game.reset(); game.runSeed = i * 7717; game.visitedEvents = ['tavern_ferry']; game.node = 5; ok((game.optionNode(2) as { id?: string }).id !== 'ford', 'брод и паромщик в одном забеге'); }
   eq([0, 14, 15, 26, 27].map(save.shorterRoad).join(), '0,9,10,19,20', 'старая дорога на новой');
 }
 

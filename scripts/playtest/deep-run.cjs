@@ -27,7 +27,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const tapText = async (re, ms = 350) => { const l = (await labels()).filter((x) => re.test(x[0])).pop(); if (!l) return false; await tapAt(l[1], l[2], ms); return true; };
   await page.goto(`http://localhost:${opt('port', '5231')}/?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(800);
   const kit = require('../../src/data/testRuns.json').gates[0], runes = { fire: 0, air: 0, earth: 0, water: 0 }; for (const c of kit.deck) runes[c[0]]++;
-  await page.evaluate((d) => localStorage.setItem('rune-trail.test.setup', JSON.stringify(d)), { node: from || 10, spells: kit.spells, mastery: kit.mastery, runes, power: 1, curios: ['oil'], immortal: true, oneHit: opt('onehit', '1') === '1' });
+  await page.evaluate((d) => localStorage.setItem('rune-trail.test.setup', JSON.stringify(d)), { route: require('../../src/data/route.json').layers.length, node: from || 10, spells: kit.spells, mastery: kit.mastery, runes, power: 1, curios: ['oil'], immortal: true, oneHit: opt('onehit', '1') === '1' });
   await page.reload(); await scene('Title'); await sleep(800);
   await press('Новый забег'); await scene('Beta'); await sleep(400); await press('В путь');
   if (!from) { await scene('Walk'); await page.evaluate(() => { const g = window.__run, keep = [g.deck, g.spells, g.mastery]; g.reset(); [g.deck, g.spells, g.mastery] = keep; window.__game.scene.getScene('Walk').scene.restart(); }); await sleep(600); }
