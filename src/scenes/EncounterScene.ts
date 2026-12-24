@@ -470,52 +470,46 @@ export class EncounterScene extends Phaser.Scene {
     this.campMenu();
   }
 
-  /** Надпись и выбор: «Отдохнуть» / «Закалить руну» внизу, огонь не перекрыт. */
-  private campMenu(): void {
+  /** Отдых один раз, закалка за золото сколько угодно раз, «В путь» когда захочет. Огонь не перекрыт. */
+  private campMenu(note = STR.campfireText): void {
     this.layer.removeAll(true);
-    const heal = game.restHp(ROUTE_CFG.campfire.healPercent);
-    const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount);
-    this.layer.add(txt(this, W / 2, 40, STR.campfireText, FS.body, '#f4dcb0').setWordWrapWidth(520).setStroke('#120a08', 2));
-    // здоровому отдых не нужен; но если и закалять нечего, костер остается открытым, иначе от него не уйти
-    const healthy = game.hp >= game.maxHp && game.canTemper;
-    const rest = button(this, W / 2 - 128, CAMP_BTN_Y, 236, 30, healthy ? STR.healthy : `${STR.rest} (+${heal} HP)`, () => this.campRest(heal));
-    if (healthy) rest.setEnabled(false);
-    this.layer.add(rest);
-    const temper = button(this, W / 2 + 128, CAMP_BTN_Y, 236, 30, `${STR.temper} (+${amt})`, () => {
+    const heal = game.restHp(ROUTE_CFG.campfire.healPercent), cost = ROUTE_CFG.campfire.temperCost;
+    const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount), healthy = game.hp >= game.maxHp;
+    this.layer.add(txt(this, W / 2, 58, game.canTemper ? note : fmt(STR.runesAllCapped, { max: RULES.maxRunePower }), FS.body, '#f4dcb0').setWordWrapWidth(560).setStroke('#120a08', 2));
+    const rest = button(this, W / 2 - 200, CAMP_BTN_Y, 190, 30, game.eventDone ? STR.campRested : healthy ? STR.healthy : `${STR.rest} (+${heal} HP)`, () => this.campRest(heal));
+    if (healthy || game.eventDone) rest.setEnabled(false).setAlpha(0.7);
+    const temper = button(this, W / 2, CAMP_BTN_Y, 190, 30, fmt(STR.temperFor, { n: amt, c: cost }), () => {
       openDeckPicker(this, `${STR.temper}: +${amt} ${STR.power}`, (c) => this.campTemper(c.uid), { skipCapped: true });
     });
-    this.layer.add(temper);
-    if (!game.canTemper) {
-      temper.setEnabled(false);
-      this.layer.add(txt(this, W / 2, 56, fmt(STR.runesAllCapped, { max: RULES.maxRunePower }), FS.body, '#e8c8a0').setWordWrapWidth(520).setStroke('#120a08', 2));
-    }
+    if (!game.canTemper || game.gold < cost) temper.setEnabled(false);
+    this.layer.add([rest, temper, button(this, W / 2 + 200, CAMP_BTN_Y, 190, 30, STR.continue, () => { game.advance(); fadeTo(this, 'Walk'); })]);
   }
 
   private campRest(heal: number): void {
-    this.layer.removeAll(true);
     const d = game.heal(heal);
     game.tally.camp.rest++;
     this.settled();
     Sound.campfireUpgrade();
     this.fire?.flare(1);
     this.refreshBar();
+    this.campMenu();
     const t = txt(this, W / 2 - 130, CAMP_GROUND - 84, `+${d} HP`, FS.title, '#9ef08a').setStroke('#0a1408', 2);
     this.layer.add(t);
     const y0 = t.y, p = { t: 0 };
     this.tweens.add({ targets: p, t: 1, duration: 900, ease: 'Quad.easeOut', onUpdate: () => t.setY(Math.round((y0 - 24 * p.t) / 2) * 2) });
-    this.campResult(STR.rest, '');
   }
 
-  /** Закалка: настоящая карта руны опускается в огонь, раскаляется, выходит с насечкой и новой Силой. */
+  /** Закалка: настоящая карта руны опускается в огонь, раскаляется, выходит с насечкой и новой Силой. Потом можно еще. */
   private campTemper(uid: number): void {
     const card = game.deck.find((c) => c.uid === uid);
-    if (!card || !this.fire || game.atPowerCap(card)) return;
+    if (!card || !this.fire) return;
+    const before = card.power, level = game.campTemper(uid);
+    if (!level) return;
     this.layer.removeAll(true);
-    const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount);
-    const before = card.power;
-    const level = game.temperCard(uid, amt);
-    game.tally.camp.temper++;
-    this.settled();
+    this.campCard?.destroy();
+    saveRun('Encounter');
+    Sound.coin();
+    this.refreshBar();
     const v = cardView(this, W / 2, 440, { ...card, power: before, tempered: level - 1 });
     v.setDepth(30);
     this.campCard = v;
@@ -526,9 +520,8 @@ export class EncounterScene extends Phaser.Scene {
       level, restX, restY,
       onHot: () => { v.powerText.setText(String(card.power)); Sound.campfireUpgrade(); },
       onDone: () => {
-        const info = txt(this, restX, restY + 56, `${STR.power} ${before} > ${card.power}`, FS.body, '#ffd890').setStroke('#120a08', 2);
-        this.layer.add(info);
-        this.campResult(STR.temper, fmt(STR.runeTempered, { p: card.power }));
+        this.campMenu(fmt(STR.runeTempered, { p: card.power }));
+        this.layer.add(txt(this, restX, restY + 56, `${STR.power} ${before} > ${card.power}`, FS.body, '#ffd890').setStroke('#120a08', 2));
       },
     });
   }

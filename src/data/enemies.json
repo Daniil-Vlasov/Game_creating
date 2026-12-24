@@ -444,7 +444,7 @@
         },
         {
           "from": 0.66,
-          "title": "Глаза в темноте",
+          "title": "Каменные гости",
           "traits": ["dusk", "gloom", "crust"],
           "actions": {
             "mode": "cycle",

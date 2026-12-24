@@ -60,10 +60,9 @@ export class ShopScene extends Phaser.Scene {
     this.data.events.off('changedata-sellAsk').on('changedata-sellAsk', (_: unknown, on: boolean) => slots.setVisible(on));
     this.spellRow = new SpellRow(this, { x: W / 2, y: 303, mode: 'shop', onChanged: () => this.renderAll() });
 
-    this.rerollBtn = button(this, 82, 370, 150, 30, '', () => this.reroll());
-    button(this, 239, 370, 156, 30, `${STR.upgrade} (${SHOP.upgradeCost})`, () => this.upgrade());
-    button(this, 405, 370, 168, 30, `${STR.remove} (${SHOP.removeCost})`, () => this.remove());
-    this.leaveBtn = button(this, 563, 370, 140, 30, STR.continue, () => {
+    this.rerollBtn = button(this, 113, 370, 196, 30, '', () => this.reroll());
+    button(this, 320, 370, 196, 30, `${STR.remove} (${SHOP.removeCost})`, () => this.remove());
+    this.leaveBtn = button(this, 527, 370, 196, 30, STR.continue, () => {
       if (peeking(this)) return;
       if (game.current.type === 'gates') return fadeTo(this, 'Gates'); // лавка на привале: вернуться к воротам
       game.advance();
@@ -162,16 +161,6 @@ export class ShopScene extends Phaser.Scene {
     if (!game.rerollPacks()) return;
     Sound.coin();
     this.renderAll();
-  }
-
-  private upgrade(): void {
-    if (game.gold < SHOP.upgradeCost) return void this.pay(SHOP.upgradeCost);
-    openDeckPicker(this, `${STR.upgrade}: +${SHOP.upgradeAmount} ${STR.power}`, (c) => {
-      if (!this.pay(SHOP.upgradeCost)) return;
-      game.upgradeCard(c.uid, SHOP.upgradeAmount);
-      Sound.cast(2);
-      this.renderAll();
-    }, { skipCapped: true });
   }
 
   private remove(): void {

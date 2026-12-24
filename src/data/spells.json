@@ -47,8 +47,6 @@
     }
   },
   "shop": {
-    "upgradeCost": 3,
-    "upgradeAmount": 2,
     "removeCost": 3,
     "sellRatio": 0.5
   },
@@ -2933,7 +2931,7 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "makerMark",
-      "full": "Каждая руна, закаленная у костра: еще +8 Силы",
+      "full": "Каждая закаленная руна: еще +8 Силы",
       "where": "deep",
       "effect": [
         {

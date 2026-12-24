@@ -392,10 +392,15 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
   while (st.gold - reserve >= SHOP.removeCost) {
     const weak = st.deck.filter((c) => c.power <= 2).sort((a, b) => a.power - b.power)[0];
     if (weak && st.deck.length > RULES.handSize + 24) { st.gold -= SHOP.removeCost; st.removeCard(weak.uid); continue; }
-    const ar = attackRunes(st);
-    if (ar.length === 0 || st.gold - reserve < SHOP.upgradeCost) break;
-    st.gold -= SHOP.upgradeCost;
-    st.upgradeCard(ar[rint(ar.length)].uid, SHOP.upgradeAmount);
+    break;
+  }
+}
+
+/** Костер: все золото, кроме запаса на пак, - в слабые руны Атаки. */
+function campTemper(st: GameState): void {
+  for (let k = 0; k < 20 && st.gold - 5 >= ROUTE_CFG.campfire.temperCost; k++) {
+    const ar = attackRunes(st).filter((x) => !st.atPowerCap(x));
+    if (!ar.length || !st.campTemper(ar.reduce((a, b) => (b.power < a.power ? b : a)).uid)) break;
   }
 }
 
@@ -899,12 +904,8 @@ function runOnce(p: Policy, S: Stats): void {
       noteSpells();
       if (st.hp <= 0) { deathAt = `${layer}:event:${ev.id}`; S.eventDeaths++; break; }
     } else {
-      if (p.campfire(st) === 'rest') st.heal(st.restHp(ROUTE_CFG.campfire.healPercent));
-      else {
-        const ar = attackRunes(st).filter((x) => !st.atPowerCap(x));
-        const c = ar.length ? ar.reduce((a, b) => (b.power < a.power ? b : a)) : st.deck[0];
-        st.temperCard(c.uid, st.temperPower(ROUTE_CFG.campfire.upgradeAmount));
-      }
+      st.heal(st.restHp(ROUTE_CFG.campfire.healPercent));
+      campTemper(st);
     }
     if (!st.isLastNode) st.advance();
   }

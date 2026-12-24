@@ -2,7 +2,7 @@ import { rng } from './pixelArt';
 import { Raster, type Ramp } from './spriteKit';
 
 /**
- * Гаситель (v0.13.17, владелец): последний король гномов. Так и сидит на троне, а то, что подняли снизу, давно его доело.
+ * Гаситель (v0.13.17, владелец): последний король гномов. Так и сидит на троне, вокруг каменные гости, а болезнь дошла до его руки.
  * look: 1 - король под короной, тьма у него за спиной; 2 - из темноты смотрят его каменные гости, борода почернела;
  * 3 - забрало разошлось пастью, внутри весь проглоченный свет, каменные руки гостей тянутся к герою.
  */
@@ -20,12 +20,13 @@ const BLACKBEARD: Ramp = [0x050408, 0x0c0a12, 0x18141f, 0x2a2434, 0x443a50];
 const HOT = [0x8a2408, 0xe05a14, 0xffa830, 0xfff4c8] as const;
 type Pt = [number, number];
 
-/** Лицо окаменевшего гнома в темноте: лоб, пустые глаза, борода. */
+/** Лицо окаменевшего гнома в темноте: лоб, закрытые веки, широкий нос, борода лопатой. */
 function stoneFace(r: Raster, x: number, y: number, q: number): void {
   r.poly([[x - q, y], [x + q, y], [x + q * 0.8, y + q * 1.5], [x, y + q * 2.1], [x - q * 0.8, y + q * 1.5]] as Pt[], STONE, { bias: -0.2, round: 0.8 });
   r.ellipse(x, y - q * 0.1, q, q, STONE, { bias: -0.12 });
-  for (const d of [-1, 1]) { r.rect(Math.round(x + d * q * 0.45) - 1, Math.round(y - 0.5), 2, 2, 0x08070c); r.set(x + d * q * 0.45, y - 2, STONE[3]); }
-  r.line(x, y, x, y + q * 0.4, STONE[3]); r.line(x - 1, y + q * 0.8, x + 1, y + q * 0.8, 0x08070c); for (const d of [-0.5, 0, 0.5]) r.line(x + d * q, y + q * 1.1, x + d * q * 0.7, y + q * 1.7, STONE[0]);
+  r.line(x - q * 0.7, y - 2, x + q * 0.7, y - 2, STONE[4]);
+  for (const d of [-1, 1]) { const e = Math.round(x + d * q * 0.5) - 1; r.rect(e, Math.round(y) - 1, 2, 1, STONE[3]); r.rect(e, Math.round(y), 2, 1, STONE[1]); }
+  r.rect(x - 1, y, 2, Math.max(2, Math.round(q * 0.5)), STONE[4]); r.line(x - q * 0.6, y + q * 0.75, x + q * 0.6, y + q * 0.75, STONE[4]); for (const d of [-0.5, 0, 0.5]) r.line(x + d * q, y + q * 1.1, x + d * q * 0.7, y + q * 1.7, STONE[0]);
 }
 
 export function lastKing(look = 1): Raster {
@@ -72,7 +73,8 @@ r.poly([[X(28), 66], [X(33), 74], [X(28), 82], [X(23), 74]] as Pt[], GOLD, { bia
   // вторая рука окаменела; в третьей фазе из темноты тянутся руки гостей
   const claw = (sx: number, sy: number, ex: number, ey: number, s: number, k: number): void => {
     wisp([[sx, sy], [(sx + ex) / 2 + s * 7 * k, (sy + ey) / 2 - 5 * k], [ex, ey]], 6.5 * k, STONE); r.ellipse(ex, ey, 6 * k, 5 * k, STONE);
-    for (const [dx, dy] of [[-8, 9], [-3, 12], [3, 12], [8, 8]]) { r.poly([[ex + dx * 0.5 * k - 2, ey], [ex + dx * 0.5 * k + 2, ey], [ex + dx * k + 0.6, ey + dy * k], [ex + dx * k - 0.4, ey + dy * k]] as Pt[], STONE, { bias: 0.2 }); r.line(ex + dx * 0.5 * k - 1, ey + 2, ex + dx * k, ey + dy * k - 1, STONE[4]); }
+    // пальцы короткие и толстые, гномьи
+    for (const [dx, dy] of [[-6, 7], [-2, 9], [2, 9], [6, 7]]) { const a = ex + dx * k; r.poly([[a - 2, ey], [a + 2, ey], [a + 2, ey + dy * k], [a - 2, ey + dy * k]] as Pt[], STONE, { bias: 0.05, round: 0.6 }); r.line(a + 2, ey + 1, a + 2, ey + dy * k - 1, STONE[0]); r.rect(a - 1, ey + dy * k - 2, 2, 1, STONE[4]); }
   };
   claw(C + 24, 44, C + 32, 66, 1, 1.15);
   if (look === 3) { claw(C - 34, 30, C - 47, 68, -1, 1); claw(C + 36, 26, C + 49, 46, 1, 0.8); }

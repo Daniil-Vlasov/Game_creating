@@ -19,7 +19,7 @@ import { CURIOS, FORGE, curioById } from '../src/core/curios';
 import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
-import { enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
+import { enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, ROUTE_CFG, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
 import { rollOption } from '../src/core/dice';
 import { masteryCardInfo, victoryGoldLines } from '../src/core/economy';
 import { mulberry32 } from '../src/core/holdem';
@@ -560,6 +560,10 @@ for (let i = 0; i < 6000; i++) {
   const d = g.deck[1];
   d.power = max - 1;
   ok(g.temperCard(d.uid, 3) === 1 && d.power === max, 'руна ниже предела закаляется до предела');
+  // костер: за золото, сколько угодно раз, без золота и на пределе не берет ничего
+  { const { temperCost: k, upgradeAmount: n } = ROUTE_CFG.campfire, r = g.deck.find((x) => x.power <= 3)!, p = r.power; g.gold = k * 2 + 1;
+    ok(g.campTemper(r.uid) > 0 && g.campTemper(r.uid) > 0 && r.power === p + 2 * n && g.gold === 1, 'костер: две закалки подряд за золото'); ok(g.campTemper(r.uid) === 0 && r.power === p + 2 * n && g.gold === 1, 'костер: без золота нельзя');
+    g.gold = 50; r.power = max; ok(g.campTemper(r.uid) === 0 && g.gold === 50, 'костер: на пределе золото цело'); }
   // событие: единственная руна ниже предела получает усиление при любом броске
   for (let i = 0; i < 20; i++) {
     g.deck.forEach((x) => (x.power = max));

@@ -88,7 +88,7 @@ const DRAG_LIFT = 24;
 /** Парящие враги висят над своей тенью. */
 const FLOATING = new Set(['wraith']);
 /** Великан стоит за краем стола глубже прочих: лицо ниже подписей. */
-const SINK: Record<string, number> = { snuffer: 32, lich: 80 };
+const SINK: Record<string, number> = { snuffer: 48, lich: 90 };
 /** Темнота боя с Гасителем по фазам. */
 const GLOOM = [0.3, 0.48, 0.76];
 interface Pose { x: number; y: number; s: number }
@@ -2171,7 +2171,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyShieldBg.setVisible(sh > 0);
     this.enemyShieldBar.setVisible(sh > 0).width = Math.max(4, BAR_W * Math.min(1, sh / f.maxHp));
     this.enemyShieldText.setText(sh > 0 ? `${STR.shield} ${sh}` : '');
-    this.phaseText.setText(f.traits.length > 1 ? '' : f.phaseTitle ?? ''); // имена пассивок важнее, фаза есть в окне врага
+    this.phaseText.setText(f.traits.length > 1 || BIG[f.def.sprite] ? '' : f.phaseTitle ?? ''); // имена пассивок важнее, боссу строка закрывала бы голову; фаза есть в окне врага
     const parts: string[] = f.traits.map((t) => (f.risen && traitById(t)?.rule?.undying ? STR.foe.risen : traitById(t)?.name ?? t));
     for (const id of ENEMY_STATUS_ORDER) {
       const n = f.st(id);

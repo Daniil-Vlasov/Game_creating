@@ -440,8 +440,8 @@ export function loadRun(): RunScreen | null {
     game.resume = d.screen === 'Battle' && d.app === appVersion ? d.battle ?? null : null;
     screen = d.screen;
     if (d.route !== ROUTE_LAYERS.length) return moveToNewRoad(d.screen, d.route);
-    // исход события уже получен, оставалось нажать «Дальше»
-    if (d.screen === 'Encounter' && game.eventDone) { game.advance(); saveRun('Walk'); }
+    // исход события уже получен, оставалось нажать «Дальше»; у костра еще можно закаливать руны
+    if (d.screen === 'Encounter' && game.eventDone && game.current.type !== 'campfire') { game.advance(); saveRun('Walk'); }
     return screen;
   } catch {
     clearRun();

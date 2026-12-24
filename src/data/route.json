@@ -41,7 +41,7 @@
   "poi": {
     "stones": {"name": "Каменные кости", "sprite": "poi-sign"},
     "forge": {"name": "Кузница гномов", "sprite": "poi-fire"},
-    "gates": {"name": "Подвал башни", "sprite": "poi-sign"},
+    "gates": {"name": "Ворота Кхарадуна", "sprite": "poi-sign"},
     "event": {"name": "Событие", "sprite": "poi-sign"},
     "campfire": {"name": "Костер", "sprite": "poi-fire"},
     "enemy": {"name": "Враг", "sprite": "poi-skull"},
@@ -67,7 +67,7 @@
       "Тронный зал"
     ]
   },
-  "campfire": {"healPercent": 30, "upgradeAmount": 3},
+  "campfire": {"_doc": "Отдых один раз за привал, закалка сколько угодно раз за temperCost золота (владелец, 2026-12-24: руны улучшаем только у костра, за монеты). То же у костра перед воротами.", "healPercent": 30, "upgradeAmount": 3, "temperCost": 4},
   "locations": [{"id": "road", "name": "Тракт", "from": 0, "to": 11}, {"id": "depth", "name": "Кхарадун", "from": 12, "to": 23}],
   "halt": {"_doc": "v0.13: привал у ворот подземелья - сколько HP (в процентах от полного) возвращает костер. Один раз за привал.", "healPercent": 50}
 }

@@ -1,5 +1,5 @@
 import type { BattleSnap } from './battle';
-import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, eventById, locationOf, packById, traitById } from './data';
+import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_CFG, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, eventById, locationOf, packById, traitById } from './data';
 import { CURIO_DROP, CURIO_SLOTS, FORGE, curioById, rollCurios, type ForgeWork } from './curios';
 import type { StoneGame } from './stones';
 import { createDeck, nextUid } from './deck';
@@ -502,6 +502,15 @@ export class GameState {
     return c.tempered;
   }
 
+  /** Закалить руну в костре за золото, сколько угодно раз. Возвращает новый уровень закалки, 0 - не хватило золота или предел. */
+  campTemper(uid: number): number {
+    const { temperCost, upgradeAmount } = ROUTE_CFG.campfire;
+    if (this.gold < temperCost) return 0;
+    const level = this.temperCard(uid, this.temperPower(upgradeAmount));
+    if (level) { this.gold -= temperCost; this.tally.camp.temper++; }
+    return level;
+  }
+
   // ---------------------------------------------------------------- кузница и диковинки (v0.13.2)
 
   forgePrice(w: ForgeWork): number {
@@ -571,7 +580,7 @@ export class GameState {
   forgeTemper(uid: number): boolean {
     const c = this.deck.find((x) => x.uid === uid);
     if (!c || this.atPowerCap(c) || !this.payForge('temper')) return false;
-    this.upgradeCard(uid, this.temperPower(FORGE.temper.amount));
+    this.temperCard(uid, this.temperPower(FORGE.temper.amount));
     return true;
   }
 
