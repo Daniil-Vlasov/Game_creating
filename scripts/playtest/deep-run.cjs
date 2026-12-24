@@ -41,7 +41,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     if (++stuck > 90) { ok(false, `застрял: ${cur}: ${(await labels()).map((x) => x[0]).join(' | ').slice(0, 400)}`); await shot('stuck'); break; }
     if (k === 'Walk') {
       const s = await page.evaluate(() => { const s = window.__game.scene.getScene('Walk'); return { x: s.poiX - s.cameras.main.scrollX, guest: s.children.list.some((o) => o.depth === 700), fork: s.forkOpen, n: window.__run.options.length }; });
-      if (s.guest) { if (!(await tapText(/^Дальше$/))) { const d = await page.evaluate(async () => { const u = await import('/src/core/surprise.ts'); return u.SURPRISES.flatMap((x) => x.options.map((o) => o.label)); }); for (const t of d) if (await text(t)) { await press(t, 700); break; } } }
+      if (s.guest) { if (!(await tapText(/^(Дальше|К находке)$/))) { const d = await page.evaluate(async () => { const u = await import('/src/core/surprise.ts'); return u.SURPRISES.flatMap((x) => x.options.map((o) => o.label)); }); await tapText(new RegExp(`^(${d.join('|')})`), 700); } }
       else if (s.fork) { const cw = s.n > 2 ? 201 : 272, i = Math.min(fork, s.n - 1); await sleep(500); await shot(`fork-${node}`); await tapAt(320 - (s.n * cw + (s.n - 1) * 8) / 2 + cw / 2 + i * (cw + 8), 200, 500); }
       else await tapAt(s.x, 260, 500);
     } else if (k === 'Gates') { if (!(await tapText(/^Поднять фонарь$/))) await sleep(400);

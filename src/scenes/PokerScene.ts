@@ -152,8 +152,8 @@ export class PokerScene extends Phaser.Scene {
     this.events.off('spells-changed').on('spells-changed', () => this.refreshBar());
     const label = (x: number, y: number, color = '#f0e4cc', o: [number, number] = [0.5, 0.5]) =>
       txt(this, x, y, '', FS.body, color, o).setStroke('#000000', 2).setDepth(10);
-    // две короткие строки: на планшете не ложатся на голову левого соперника, на телефоне — у левого края экрана
-    this.info = pin(this, label(8, 30, '#f0e4cc', [0, 0]).setAlign('left'), 'left', 8);
+    // номер раздачи - над кнопкой «Комбинации»: слева он лежал на голове игрока
+    this.info = pin(this, label(576, 281, '#f0e4cc', [0.5, 1]), 'right', 64);
     // банк — горка из трёх фишек
     this.potIcon = this.add.container(0, 238, [
       this.add.image(-8, 3, 'icon-chipBlue').setScale(2), this.add.image(8, 3, 'icon-chipGreen').setScale(2), this.add.image(0, -4, 'icon-chip').setScale(2),
@@ -322,8 +322,8 @@ export class PokerScene extends Phaser.Scene {
     this.potIcon.setVisible(false);
     const layer = this.add.container(0, 0).setDepth(15);
     const text = lines.filter(Boolean).join('\n');
-    const t = txt(this, W / 2, 250, text, FS.body, uiPalette(game.darkness).text).setWordWrapWidth(400).setLineSpacing(6);
-    layer.add(panel(this, W / 2, 250, Math.max(300, Math.min(440, t.width + 40)), t.height + 30));
+    const t = txt(this, W / 2, 250, text, FS.body, uiPalette(game.darkness).text).setWordWrapWidth(352).setLineSpacing(6);
+    layer.add(panel(this, W / 2, 250, Math.max(300, Math.min(392, t.width + 36)), t.height + 30));
     layer.add(t);
     this.layer = layer;
   }
