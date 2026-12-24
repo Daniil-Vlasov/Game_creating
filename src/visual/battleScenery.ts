@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
+import { touchTexture } from './textureCare';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 import { depthBattleFar, depthDais, depthFloor, depthHaze, depthProps, depthWall } from './depthScenery';
 import { BLEED, type Scenery, depthMotes, drawClouds, drawSky, mirrorWings, skyEdgeTexture, skyEdges } from './scenery';
@@ -500,6 +501,7 @@ function battleTextures(scene: Phaser.Scene, o: BattleBackdropOpts): { set: Batt
   const set: BattleTextureSet = { keys, lamps: [], marks: [], pal, hasPlace, place };
   const cache = hasPlace ? battleCache.get(pre) : undefined;
   if (cache && scene.textures.exists(keys.props)) {
+    touchTexture(keys.props);
     set.lamps = cache.lamps;
     set.marks = cache.marks;
     return { set, steps: [] };
@@ -645,6 +647,7 @@ export function tableWings(scene: Phaser.Scene, darkness: number, top: number, b
   const ew = -BLEED.left;
   for (const [side, x0] of [['L', BLEED.left], ['R', TW]] as const) {
     const key = `table-wing-${side}-${Math.round(darkness * 20)}-${top}-${bottom}`;
+    touchTexture(key);
     if (!scene.textures.exists(key)) {
       canvasTexture(scene, key, ew, h, (px) => {
         for (let y = 0; y < h; y++) for (let lx = 0; lx < ew; lx++) {

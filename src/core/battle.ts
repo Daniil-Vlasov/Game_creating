@@ -1,4 +1,4 @@
-import { BURN_TURNS, ENERGY, MASTERY, PHASES, REFORGE, STR, actOf, statusById, traitById } from './data';
+import { ELEMENT_ORDER, BURN_TURNS, ENERGY, MASTERY, PHASES, REFORGE, STR, actOf, statusById, traitById } from './data';
 import { curioById, type CurioDef } from './curios';
 import { BattleDeck } from './deck';
 import { EnemyState, hitsOf, isDamaging, pickCurseTargets, type EnemyEvent, type PhaseEvent } from './enemyAI';
@@ -379,6 +379,12 @@ export class Battle {
     const [c] = this.hand.splice(from, 1);
     this.hand.splice(to, 0, c);
     return true;
+  }
+
+  /** Разложить руку: по Силе (сильные слева) или по стихиям (внутри стихии - тоже по Силе). Руны рубашкой вверх встают вместе со всеми. */
+  sortHand(by: 'power' | 'element'): void {
+    const el = (c: Card): number => ELEMENT_ORDER.indexOf(c.element);
+    this.hand.sort((a, b) => (by === 'power' ? b.power - a.power || el(a) - el(b) : el(a) - el(b) || b.power - a.power));
   }
 
   cost(cards: Card[]): number {

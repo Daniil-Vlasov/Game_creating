@@ -833,6 +833,17 @@ for (let i = 0; i < 6000; i++) {
   }
   eq(seen.size, 9, 'встречаются все девять');
   game.reset(); const got = game.applyOutcome({ curio: 1 }); ok(game.curios.length === 1 && got.length === 1, 'исход дал диковинку');
+  { // 0.13.13: места артефактов, находка при полных слотах, запасной слот, раскладка руки
+    const id = (g: GameState) => g.seats.map((x) => x ?? '-').join(' ');
+    const g = new GameState(); g.spells = SPELLS.slice(0, 5); const [a, b, c, d, e] = g.spells.map((s) => s.id), at = g.gold; g.seat();
+    g.applyOutcome({ spell: 'rare' }); const o = g.offer!, found = o.cards[0].kind === 'spell' ? o.cards[0].spell : null;
+    ok(!!o.found && g.spells.length === 5 && g.gold === at, 'слоты полны: находка ждет, а не пропадает');
+    ok(g.takeFromPack(o, 0, 1, true) && g.spare?.id === b && id(g) === `${a} ${found!.id} ${c} ${d} ${e}` && g.gold === at, 'старый ушел в запас, новый на его месте');
+    const price = g.sellPrice(g.spare!); g.enterShop(() => 0.3); ok(!g.spare && g.gold === at + price && g.spareSold!.gold === price, 'лавка купила запас');
+    g.spells.splice(2, 1); g.seat(); eq(id(g), `${a} ${found!.id} - ${d} ${e}`, 'проданный оставил пустое место');
+    ok(g.moveSpell(0, 1) && id(g) === `${found!.id} ${a} - ${d} ${e}`, 'сосед сдвигается на освободившееся');
+    ok(g.moveSpell(4, 2) && id(g) === `${found!.id} ${a} ${e} ${d} -` && g.spells.map((s) => s.id).join(' ') === `${found!.id} ${a} ${e} ${d}`, 'в пустой слот встает, порядок срабатывания тот же');
+    game.reset(); game.applyOutcome({}); }
   game.curios = ['oil', 'oil', 'oil']; const g0 = game.gold; game.applyOutcome({ curio: 1 }); ok(game.curios.length === 3 && game.gold === g0 + 5, 'слоты полны - золото');
   for (const e of EVENTS.filter((x) => x.where)) for (const o of e.options) for (let i = 0; i < 40; i++) { game.reset(); game.hp = 5; const r = rollOption(o, Math.random); game.applyOutcome(r.result); ok(game.hp >= 1 && !/[{}]/.test(r.outcome), 'исход: ' + r.outcome); }
   game.reset();

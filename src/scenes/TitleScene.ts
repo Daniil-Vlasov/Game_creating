@@ -14,6 +14,7 @@ import { menuButton } from '../ui/menuButton';
 import { nightCamp, type NightCamp } from '../ui/nightCamp';
 import { fullRect, pin, vp } from '../ui/viewport';
 import { FS, W, fadeTo, pinBuildLabel, setMusicOn, setSoundOn, txt } from '../ui/widgets';
+import { tidyTextures } from '../visual/textureCare';
 import { MENU } from '../visual/menuArt';
 
 const M = STR.menu;
@@ -35,6 +36,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    tidyTextures(this);
     this.leaving = false;
     this.toast = undefined;
     leaveRun();

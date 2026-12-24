@@ -11,8 +11,8 @@ import { spellView, type SpellView } from './views';
 import { fullRect } from './viewport';
 import { FS, H, W, button, panel, rarityChip, txt } from './widgets';
 
-/** shop — лавка, bag — сумка на прогулке (продажа по цене лавки), battle — бой (продажи нет). */
-export type ItemMode = 'shop' | 'bag' | 'battle' | 'look';
+/** shop — лавка, bag — сумка на прогулке (продажа по цене лавки), battle — бой (продажи нет), swap — кто уступит место новому. */
+export type ItemMode = 'shop' | 'bag' | 'battle' | 'look' | 'swap';
 
 const canSell = (m: ItemMode): boolean => m === 'shop' || m === 'bag';
 
@@ -53,7 +53,7 @@ export interface ItemWindowOpts {
  * кнопки «Продать (+N зол.)» (в бою — недоступна), «Закрыть». Закрывается касанием вне окна.
  */
 export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWindowOpts): Phaser.GameObjects.Container {
-  const spell = game.spells[index];
+  const spell = game.spells[index], seat = game.seat().indexOf(spell);
   const ui = uiPalette(game.darkness);
   const light = ui.style === 'light';
   const layer = scene.add.container(0, 0).setDepth(DEPTH);
@@ -81,13 +81,13 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
   const curseInk = light ? '#7a1020' : RARITIES.cursed.ink;
 
   // Шапка: слот с иконкой → имя (16 px) → плашка редкости → номер слота
-  box.add(spellView(scene, left + SLOT / 2, top + 16 + SLOT / 2, spell, index));
+  box.add(spellView(scene, left + SLOT / 2, top + 16 + SLOT / 2, spell, seat));
   const tx = left + SLOT + 12;
   box.add(txt(scene, tx, top + 22, spell.name, FS.title, ui.text, [0, 0.5]));
   const chip = rarityChip(scene, 0, top + 42, spell.rarity);
   chip.x = tx + chip.width / 2;
   box.add(chip);
-  box.add(txt(scene, tx, top + 60, fmt(STR.itemSlot, { n: index + 1, t: RULES.maxSpellSlots }), FS.body, ui.textDim, [0, 0.5]));
+  box.add(txt(scene, tx, top + 60, fmt(STR.itemSlot, { n: seat + 1, t: RULES.maxSpellSlots }), FS.body, ui.textDim, [0, 0.5]));
 
   // Описание: эффект, затем проклятие
   box.add(scene.add.rectangle(cx, top + 76, WIN_W - 28, 1, light ? 0x8a5a2b : 0x7a4a9a, 0.6));
@@ -111,18 +111,19 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
     box.add(ht);
     y = ht.y + ht.height + 6;
   }
+  const swap = opts.mode === 'swap';
   const orderY = Math.min(Math.max(y + 8, top + 110), top + WIN_H - 52);
-  box.add(txt(scene, cx, orderY, STR.itemOrder, FS.body, ui.textDim));
+  if (!swap) box.add(txt(scene, cx, orderY, STR.itemOrder, FS.body, ui.textDim));
 
   // Кнопки
   const by = orderY + 28;
   const winH = by + 26;
-  const sellLabel = canSell(opts.mode) ? fmt(STR.itemSell, { g: game.sellPrice(spell) }) : STR.itemSellShopOnly;
+  const sellLabel = swap ? STR.itemSwap : canSell(opts.mode) ? fmt(STR.itemSell, { g: game.sellPrice(spell) }) : STR.itemSellShopOnly;
   const sell = button(scene, cx - 101, by, 158, 28, sellLabel, () => {
     close();
     opts.onSell?.();
   });
-  if (!canSell(opts.mode) || !opts.onSell) sell.setEnabled(false);
+  if (!(swap || canSell(opts.mode)) || !opts.onSell) sell.setEnabled(false);
   if (opts.mode === 'look') sell.setVisible(false);
   const closeBtn = button(scene, opts.mode === 'look' ? cx : cx + 101, by, 158, 28, STR.itemClose, close);
   box.add([sell, closeBtn]);
@@ -145,6 +146,8 @@ export interface SpellRowOpts {
   depth?: number;
   /** Можно ли сейчас трогать слоты (в бою — не во время подсчёта). */
   canInteract?: () => boolean;
+  /** Режим swap: игрок решил, какой артефакт уступит место. */
+  onSwap?: (i: number) => void;
   /** Порядок или состав заклинаний изменился (перестановка/продажа). */
   onChanged?: () => void;
 }
@@ -158,7 +161,10 @@ const DRAG_START = 8;
  */
 export class SpellRow {
   readonly container: Phaser.GameObjects.Container;
+  /** Виды в порядке game.spells (бой обращается к ним по номеру артефакта). */
   slots: SpellView[] = [];
+  /** Те же виды и пустые места - по слотам слева направо. */
+  private cells: SpellView[] = [];
   private press: { i: number; view: SpellView; pointer: number; x0: number; y0: number; drag: boolean; moved: boolean } | null = null;
   private readonly gap: number;
   private readonly depth: number;
@@ -182,13 +188,15 @@ export class SpellRow {
     this.press = null;
     this.container.removeAll(true);
     this.slots = [];
+    this.cells = [];
+    const row = game.seat();
     // стрелки порядка между слотами (слева направо)
     for (let i = 0; i < RULES.maxSpellSlots - 1; i++) {
       const ax = Math.round((this.slotX(i) + this.slotX(i + 1)) / 2);
       this.container.add(this.scene.add.triangle(ax, this.opts.y, 0, 0, 0, 6, 3, 3, 0xd8a830).setAlpha(0.8));
     }
     for (let i = 0; i < RULES.maxSpellSlots; i++) {
-      const s = game.spells[i] ?? null;
+      const s = row[i];
       const v = spellView(this.scene, this.slotX(i), this.opts.y, s, i);
       if (s) {
         v.setInteractive({ useHandCursor: true });
@@ -199,10 +207,11 @@ export class SpellRow {
           const d = this.press;
           if (!d || d.view !== v || d.drag) return;
           this.press = null;
-          this.open(i);
+          this.open(this.slots.indexOf(v));
         });
       }
-      this.slots.push(v);
+      if (s) this.slots.push(v);
+      this.cells.push(v);
       this.container.add(v);
     }
     fixToScreen(this.container);
@@ -218,7 +227,7 @@ export class SpellRow {
     const mode = this.opts.mode;
     openItemWindow(this.scene, i, {
       mode,
-      onSell: canSell(mode) ? () => this.sell(i) : undefined,
+      onSell: mode === 'swap' ? () => this.opts.onSwap?.(i) : canSell(mode) ? () => this.sell(i) : undefined,
     });
   }
 
@@ -245,21 +254,26 @@ export class SpellRow {
     if (!this.allowed() || !d.view.active) { this.drop(); return; }
     if (!d.drag) {
       if (Math.hypot(p.worldX - d.x0, p.worldY - d.y0) < DRAG_START) return;
-      if (this.opts.mode === 'look' || game.spells.length < 2) { this.press = null; return; }
+      if (this.opts.mode === 'look' || this.opts.mode === 'swap') { this.press = null; return; }
       d.drag = true;
       this.container.setDepth(this.depth + 1).bringToTop(d.view);
       d.view.setScale(1.15);
       Sound.cardSelect(true);
     }
-    const last = game.spells.length - 1;
+    const last = RULES.maxSpellSlots - 1;
     const x = Phaser.Math.Clamp(p.worldX - d.x0 + this.slotX(d.i), this.slotX(0) - 12, this.slotX(last) + 12);
     d.view.setPosition(x, this.opts.y - 5);
-    const from = this.slots.indexOf(d.view);
+    const from = this.cells.indexOf(d.view);
     const to = Phaser.Math.Clamp(Math.round((x - this.slotX(0)) / this.gap), 0, last);
+    const before = game.seat();
     if (!game.moveSpell(from, to)) return;
     d.moved = true;
-    this.slots.splice(to, 0, ...this.slots.splice(from, 1));
-    this.slots.forEach((v, i) => { if (v !== d.view && game.spells[i]) this.scene.tweens.add({ targets: v, x: this.slotX(i), duration: 140, ease: 'Quad.easeOut' }); });
+    // виды едут за своими артефактами, пустые места занимают оставшиеся слоты
+    const was = new Map(before.map((s, i) => [s, this.cells[i]] as const)), empty = this.cells.filter((_, i) => !before[i]);
+    const now = game.seat();
+    this.cells = now.map((s) => (s ? was.get(s)! : empty.shift()!));
+    this.slots = this.cells.filter((_, i) => now[i]);
+    this.cells.forEach((v, i) => { if (v !== d.view) this.scene.tweens.add({ targets: v, x: this.slotX(i), duration: 140, ease: 'Quad.easeOut' }); });
     Sound.cardDeal(to);
   }
 

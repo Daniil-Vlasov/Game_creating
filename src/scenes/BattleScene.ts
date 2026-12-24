@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { betaOneHit } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
-import { PROGRESS, RARITIES, REFORGE, STR, elementById, statusById, traitById } from '../core/data';
+import { ELEMENTS, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
 import type { EnemyEvent, EnemyState, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
@@ -21,6 +21,7 @@ import { menuButton } from '../ui/menuButton';
 import { placeFrame } from '../ui/placeView';
 import { type Plaque, ScoreRow, scoreTier } from '../ui/scoreBoard';
 import { SpellRow } from '../ui/itemWindow';
+import { tidyTextures } from '../visual/textureCare';
 import { CRACK_AT } from '../visual/coalGiant';
 import { BATTLE_TABLE_TOP, backdrop, cardTable, cardView, decorateCard, setPairBadge, type CardView, type SpellView } from '../ui/views';
 import { SparkFx } from '../ui/sparkFx';
@@ -265,6 +266,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create(): void {
+    tidyTextures(this);
     this.blood = Promise.resolve();
     this.bled.clear();
     this.buildGen++;
@@ -385,9 +387,9 @@ export class BattleScene extends Phaser.Scene {
     });
     this.slots = this.spellRow.slots;
     // Вспышки слотов переиспользуются (по паре рамка + свечение на слот)
-    this.slotFx = this.slots.map((sl) => ({
-      frame: this.add.rectangle(sl.x, sl.y, SLOT, SLOT).setDepth(55).setVisible(false),
-      glow: this.add.image(sl.x, sl.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(54).setVisible(false),
+    this.slotFx = Array.from({ length: RULES.maxSpellSlots }, () => ({
+      frame: this.add.rectangle(0, 0, SLOT, SLOT).setDepth(55).setVisible(false),
+      glow: this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(54).setVisible(false),
     }));
 
     // Герой: Щит над капюшоном, под ним — статусы (Шипы, Застывший щит…)
@@ -503,6 +505,9 @@ export class BattleScene extends Phaser.Scene {
     this.reforgeBtn = button(this, 96, BTN_Y, 140, 28, STR.v2.reforge, () => this.onReforgeButton());
     this.skipBtn = button(this, 252, BTN_Y, 140, 28, STR.v2.skipPhase, () => void this.onSkip());
     this.confirmBtn = button(this, 470, BTN_Y, 176, 28, STR.v2.confirmAttack, () => void this.onConfirm());
+    // раскладка руки: по Силе и по стихиям
+    this.sortButton(300 - 17, 'power');
+    this.sortButton(300 + 17, 'element');
     this.turnText = txt(this, 36, 250, '', FS.body, '#fff4d0').setStroke('#000000', 2);
     // Справочник реакций (≥ 28px, левый верхний угол — там пусто)
     pin(this, button(this, 26, 46, 30, 30, STR.combosButton, () => {
@@ -759,6 +764,25 @@ export class BattleScene extends Phaser.Scene {
   private sortHand(): void {
     const order = new Map(this.b.hand.map((c, i) => [c.uid, i]));
     this.hand.sort((x, y) => (order.get(x.card.uid) ?? 0) - (order.get(y.card.uid) ?? 0));
+  }
+
+  /** Кнопка раскладки руки: столбики по убыванию (Сила) или четыре цвета стихий. */
+  private sortButton(y: number, by: 'power' | 'element'): void {
+    const x = W - 20;
+    const b = button(this, x, y, 30, 30, '', () => {
+      if (this.busy || this.b.over || this.press) return;
+      this.b.sortHand(by);
+      this.sortHand();
+      this.layoutHand();
+      this.armedSelf = false;
+      this.updatePreview();
+      this.settle();
+      this.hand.forEach((_, i) => { if (i < 4) Sound.cardDeal(i); });
+      this.texts.float(W / 2 + 20, HAND_Y - 62, STR.v2.sorted[by], '#fff4d0', 8);
+    });
+    if (by === 'power') [14, 10, 7, 4].forEach((h, i) => b.add(this.add.rectangle(-9 + i * 5, 7, 4, h, 0x3a2414).setOrigin(0, 1)));
+    else ELEMENTS.forEach((e, i) => b.add(this.add.rectangle(i % 2 ? 4 : -4, i < 2 ? -4 : 4, 7, 7, Phaser.Display.Color.HexStringToColor(e.color).color).setStrokeStyle(1, 0x2a1a10)));
+    pin(this, b, 'right', 20);
   }
 
   /** Высота карты руки по состоянию (единая точка истины: раскладка и «подпрыгивания» считают от неё). */
@@ -1439,6 +1463,7 @@ export class BattleScene extends Phaser.Scene {
     const fx = this.slotFx[this.slots.indexOf(slot)];
     if (fx) {
       this.tweens.killTweensOf(fx.glow);
+      fx.glow.setPosition(slot.x, slot.y);
       fx.glow.setTint(col).setScale(0.9).setAlpha(1).setVisible(true);
       this.tweens.add({ targets: fx.glow, scale: 1.8, alpha: 0, duration: 420, onComplete: () => fx.glow.setVisible(false) });
     }
@@ -1457,6 +1482,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: slot, scale: 1, angle: 0, duration: 200, ease: 'Back.easeOut' });
     const { frame, glow } = this.slotFx[this.slots.indexOf(slot)];
     this.tweens.killTweensOf([frame, glow]);
+    [frame, glow].forEach((o) => o.setPosition(slot.x, slot.y));
     frame.setStrokeStyle(2, color).setScale(1).setAlpha(1).setVisible(true);
     glow.setTint(color).setScale(0.6).setAlpha(1).setVisible(true);
     this.tweens.add({ targets: frame, scale: 1.6, alpha: 0, duration: 280, ease: 'Cubic.easeOut', onComplete: () => frame.setVisible(false) });
@@ -2212,13 +2238,13 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Полоса обугленного свитка во весь экран: над именем - кто, ниже - сами пассивки. */
-  private async traitBanner(ids: readonly string[], head: string, atShow?: () => Promise<void>): Promise<void> {
+  private async traitBanner(ids: readonly string[], head: string, atShow?: () => Promise<void>, hold = false): Promise<void> {
     const found = ids.map((id) => traitById(id)).filter((t) => t !== undefined);
     noteSeen(found.map((t) => traitSeen(t.id)));
     // пассивки у Лича кончились (выпало две на три фазы) - полоса без новой: крупно сама фаза
     const list: { name: string; desc: string; rule?: TraitDef['rule'] }[] = found.length ? found : [{ name: head, desc: STR.foe.noNewTrait }];
     const D = 150, left = VIEW_MAX.left, full = VIEW_MAX.right - VIEW_MAX.left;
-    const h = 44 + Math.max(1, list.length) * 48, cy = 196, top = cy - h / 2;
+    const h = 44 + Math.max(1, list.length) * 48 + (hold ? 20 : 0), cy = 196, top = cy - h / 2;
     this.startPlay();
     const dim = fullRect(this, 0x05020a, 0.55).setDepth(D).setAlpha(0);
     const strip = this.add.rectangle(left, cy, full, h, 0x1c0f10, 0.94).setOrigin(0, 0.5).setDepth(D).setScale(1, 0);
@@ -2243,7 +2269,7 @@ export class BattleScene extends Phaser.Scene {
       y += 48;
     }
     await atShow?.();
-    await this.wait(1100 + list.length * 500);
+    if (hold) all.push(await this.waitTap(top + h - 15)); else await this.wait(1100 + list.length * 500);
     await this.tweenP({ targets: all, alpha: 0, duration: 220 });
     all.forEach((o) => o.destroy());
     this.endPlay();
@@ -2251,9 +2277,21 @@ export class BattleScene extends Phaser.Scene {
     for (const t of found) if (t.rule?.maxRunes || t.rule?.mute) this.bleed(t.name);
   }
 
+  /** Ждать касания игрока; внизу полосы - подсказка. */
+  private async waitTap(y: number): Promise<Phaser.GameObjects.Text> {
+    this.endPlay();
+    await this.wait(250);
+    const t = txt(this, W / 2, y, STR.v2.tapNext, FS.body, '#fff4d0').setStroke('#000000', 2).setDepth(152);
+    this.tweens.add({ targets: t, alpha: 0.45, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    await new Promise<void>((ok) => this.input.once('pointerup', () => ok()));
+    Sound.click();
+    this.tweens.killTweensOf(t);
+    return t;
+  }
+
   /** Новая фаза босса: Лич открывает еще одну пассивку из своих. */
   private async phaseBanner(ev: PhaseEvent): Promise<void> {
-    await this.traitBanner(ev.traits, ev.traits.length ? `${ev.title} · ${STR.foe.newTrait}` : ev.title, async () => { for (const e of ev.events) await this.playEnemyEvent(e); });
+    await this.traitBanner(ev.traits, ev.traits.length ? `${ev.title} · ${STR.foe.newTrait}` : ev.title, async () => { for (const e of ev.events) await this.playEnemyEvent(e); }, true);
     this.updateMute();
   }
 

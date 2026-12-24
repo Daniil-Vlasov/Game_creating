@@ -118,6 +118,21 @@ export function installAutoFullscreen(): void {
   window.addEventListener('touchend', onTap, true);
 }
 
+/**
+ * Жест «назад» от края экрана (v0.13.13): в бою руну ведут от самого края, и Android принимал это за выход из игры.
+ * Держим в истории одну запись про запас: «назад» снимает ее, а не закрывает игру. Запись засчитывается
+ * браузером только после касания, поэтому ставится по касанию.
+ */
+export function installBackGuard(): void {
+  let armed = false;
+  window.addEventListener('popstate', () => { armed = false; });
+  window.addEventListener('pointerup', () => {
+    if (armed) return;
+    armed = true;
+    history.pushState({ guard: 1 }, '');
+  }, true);
+}
+
 // ------------------------------------------------------------------ диагностика экрана (v0.9.1, RE-2)
 
 /**

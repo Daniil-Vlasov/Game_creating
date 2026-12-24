@@ -446,6 +446,8 @@ export type PackCard =
 export interface PackOffer {
   pack: PackDef;
   cards: PackCard[];
+  /** Не пак, а находка с дороги: артефакт из события, которому не хватило слота. */
+  found?: boolean;
 }
 
 export interface EconomyDef {

@@ -16,6 +16,8 @@ import { VIEW_MAX, fullRect, vp } from '../ui/viewport';
 import { EventPanel, flyIcon, lineHeight, popIn, screenFlash, tintFlash, wrapLines } from '../ui/eventFx';
 import { SparkFx } from '../ui/sparkFx';
 import type { CardView } from '../ui/views';
+import { openPackOverlay } from '../ui/packOverlay';
+import { tidyTextures } from '../visual/textureCare';
 import { uiPalette } from '../visual/palette';
 import { ambientTint, generateSceneryTextures, type Scenery } from '../visual/scenery';
 import { addTavern, tavernOf, tavernPlan } from '../visual/tavernArt';
@@ -83,6 +85,7 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   create(data?: { poker?: PokerReturn }): void {
+    tidyTextures(this);
     this.cameras.main.fadeIn(300);
     ensureMinigameTextures(this);
     // Phaser хранит data сцены до следующего start с данными — итог покера забираем один раз
@@ -333,6 +336,7 @@ export class EncounterScene extends Phaser.Scene {
       mastery: { ...game.mastery },
     };
     const meet = game.meetGold; // прибавка артефакта за встречу - отдельной строкой, в текст исхода не входит
+    const had = new Set(game.spells);
     const log = game.applyOutcome(res);
     game.tally.events++;
     this.settled();
@@ -341,7 +345,7 @@ export class EncounterScene extends Phaser.Scene {
     else if ((res.gold ?? 0) > 0) Sound.coin();
     else if ((res.hp ?? 0) < 0 || (res.upgradeRandom ?? 0) < 0) Sound.hurt();
     const rune = game.deck.find((c) => before.power.has(c.uid) && before.power.get(c.uid) !== c.power);
-    const spell = game.spells.length > before.spells ? game.spells[game.spells.length - 1] : undefined;
+    const spell = game.spells.length > before.spells ? game.spells.find((s) => !had.has(s)) : game.offer?.found && game.offer.cards[0].kind === 'spell' ? game.offer.cards[0].spell : undefined;
     if (spell) noteSeen([spell.id]);
     const track = Object.keys(game.mastery).find((t) => masteryLevel(game.mastery, t) > masteryLevel(before.mastery, t));
     const actual: EventOutcome = { ...res };
@@ -555,6 +559,12 @@ export class EncounterScene extends Phaser.Scene {
    * Окно итога: заголовок (и кубик), текст исхода построчно, строки наград с эффектами,
    * сцена награды (руна под молотом, заклинание со вспышкой редкости, свиток мастерства), «Дальше».
    */
+  /** Дальше по тропе; найденному артефакту не хватило слота - сначала выбор, что уступит место. */
+  private leave(): void {
+    if (!game.offer?.found) { game.advance(); return void fadeTo(this, 'Walk'); }
+    openPackOverlay(this, game.offer, () => { game.offer = null; saveRun('Encounter'); this.leave(); });
+  }
+
   private done(title: string, text: string, log: string[], roll?: number, res?: EventOutcome, g?: Gains): void {
     const ui = uiPalette(game.darkness);
     const dead = game.hp <= 0;
@@ -656,7 +666,7 @@ export class EncounterScene extends Phaser.Scene {
     const by = y + 26;
     const b = dead
       ? button(this, W / 2, by, 200, 30, STR.ok, () => fadeTo(this, 'Result', { record: endRun('lose') }))
-      : button(this, W / 2, by, 200, 30, STR.ok, () => { game.advance(); fadeTo(this, 'Walk'); });
+      : button(this, W / 2, by, 200, 30, game.offer?.found ? STR.economy.foundPick : STR.ok, () => { b.setEnabled(false); this.leave(); });
     this.layer.add(b);
     steps.push({ objs: [b], gap: 0 });
     if (dead || !log.length) this.refreshBar();

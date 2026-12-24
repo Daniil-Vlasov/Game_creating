@@ -13,6 +13,7 @@ import { GLOW, scorched } from '../ui/scorched';
 import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
 import { cardView } from '../ui/views';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
+import { tidyTextures } from '../visual/textureCare';
 import { registerCampArt } from '../visual/campArt';
 import { FORGE_SCALE, MASTER, registerForgeArt } from '../visual/forgeArt';
 
@@ -43,6 +44,7 @@ export class ForgeScene extends Phaser.Scene {
   }
 
   create(): void {
+    tidyTextures(this);
     this.busy = false;
     this.eyes = [];
     game.enterForge();

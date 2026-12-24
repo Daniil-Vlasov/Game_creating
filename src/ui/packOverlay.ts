@@ -12,6 +12,7 @@ import { recipeOf } from './reactionsOverlay';
 import { cardView, decorateCard, spellView } from './views';
 import { FS, H, W, button, floatText, panel, rarityChip, txt } from './widgets';
 import { openBag, type BagHandle } from './bagOverlay';
+import { fixToScreen } from './itemWindow';
 import { openDeck } from './deckOverlay';
 import { VIEW_MAX, fullRect, pinCorner } from './viewport';
 import { shade, uiPalette } from '../visual/palette';
@@ -46,27 +47,24 @@ export function peeking(scene: Phaser.Scene): boolean {
 }
 
 /** Пока смотрят сквозь пак, в верхней полосе стоят «Мои руны» и «Сумка» (там же, где на тропе). Возвращает уборку. */
-function lookButtons(scene: Phaser.Scene, showBag = false): () => void {
+function lookButtons(scene: Phaser.Scene): () => void {
   let win: BagHandle | undefined;
   const make = (dx: number, key: string, open: () => BagHandle) => {
-    const icon = scene.add.image(W - dx, 12, key).setScale(2).setDepth(902);
-    const hit = tapZone(scene, W - dx, 12, 28, 24, () => { Sound.click(); win?.close(); win = open(); }).setDepth(901);
+    const icon = scene.add.image(W - dx, 12, key).setScale(2).setDepth(902).setScrollFactor(0);
+    const hit = tapZone(scene, W - dx, 12, 28, 24, () => { Sound.click(); win?.close(); win = open(); }).setDepth(901).setScrollFactor(0);
     return { icon, hit };
   };
   const changed = (): void => { scene.events.emit('spells-changed'); };
-  // открыли ради места: после продажи сумка сама закрывается, дальше - «К награде»
-  const sell = (): BagHandle => { const h: BagHandle = openBag(scene, { onGold: () => { changed(); if (showBag) scene.time.delayedCall(450, () => h.close()); }, onClose: changed }); return h; };
-  const bag = make(48, 'icon-bag', sell), deck = make(77, 'icon-deck', () => openDeck(scene));
+  const bag = make(48, 'icon-bag', () => openBag(scene, { onGold: changed, onClose: changed })), deck = make(77, 'icon-deck', () => openDeck(scene));
   pinCorner(scene, bag.icon, 'right', 48, 'top', null, { l: -9, r: 43, t: -9, b: 9 }, 'x', [{ obj: bag.hit, dx: 48 }, { obj: deck.icon, dx: 77 }, { obj: deck.hit, dx: 77 }]);
-  if (showBag) win = sell();
   return () => { win?.close(); [bag, deck].forEach((b) => { b.icon.destroy(); b.hit.destroy(); }); };
 }
 
-/** Слоты заняты: сверху просьба продать артефакт, после продажи - «готово». Возвращает уборку. */
+/** Лавка, слоты заняты: просьба продать артефакт, после продажи - «готово». Возвращает уборку. */
 function sellHint(scene: Phaser.Scene, name: string): () => void {
   const t = txt(scene, 0, 0, '', FS.body, '#ffe9b8');
   const bg = scene.add.rectangle(0, 0, 10, 28, 0x120a0e, 0.96).setStrokeStyle(2, 0xffc860);
-  const c = scene.add.container(W / 2, scene.scene.key === 'Shop' ? 250 : 38, [bg, t]).setDepth(935);
+  const c = scene.add.container(W / 2, 250, [bg, t]).setDepth(935);
   const n = game.spells.length;
   const set = (s: string, line: number): void => { t.setText(s).setWordWrapWidth(560); bg.setSize(t.width + 26, t.height + 10).setStrokeStyle(2, line).setOrigin(0.5); };
   set(fmt(E.packSellAsk, { name }), 0xffc860);
@@ -102,7 +100,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   // затемнение до краёв экрана (Р-9): касание за краем 640 не доходит до кнопок сцены под окном
   const blocker = fullRect(scene, 0x000000, 0.7).setInteractive();
   root.add([blocker, panel(scene, W / 2, H / 2 + 6, 620, 360)]);
-  root.add(txt(scene, W / 2, 44, offer.pack.name, FS.title, ui.text));
+  root.add(txt(scene, W / 2, 44, offer.found ? E.foundTitle : offer.pack.name, FS.title, ui.text));
   const hint = txt(scene, W / 2, 61, STR.tapToSpeedUp, FS.body, ui.textDim);
   root.add(hint);
   const fx = new SparkFx(scene, DEPTH + 5);
@@ -148,9 +146,29 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     return { c, x, rar, rc, glow, back, face };
   });
 
+  const inShop = scene.scene.key === 'Shop';
+  /** Слоты заняты вне лавки: игрок показывает, какой артефакт уступит место; тот уходит в запасной слот. */
+  const openSwap = (): void => {
+    const c = offer.cards[selected];
+    if (c.kind !== 'spell') return;
+    let taken = false;
+    const show = (on: boolean): void => { root.setVisible(on); eye.setVisible(on); eyeZone.setVisible(on); };
+    show(false);
+    const bag = openBag(scene, {
+      swap: { name: c.spell.name, onPick: (i) => {
+        if (!game.takeFromPack(offer, selected, i, true)) return;
+        taken = true;
+        noteSeen([c.spell.id]);
+        bag.close();
+        announce(scene, c);
+        close();
+      } },
+      onClose: () => { if (!taken) show(true); },
+    });
+  };
   const takeBtn = button(scene, 170, 331, 160, 30, E.packTake, () => {
     if (selected < 0) return;
-    if (game.needsReplace(offer, selected)) return setPeek(true);
+    if (game.needsReplace(offer, selected)) return inShop ? setPeek(true) : openSwap();
     const picked = offer.cards[selected];
     if (!game.takeFromPack(offer, selected)) return;
     if (picked.kind === 'mastery') return playScroll(picked);
@@ -158,10 +176,10 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     close();
   }, ui.good).setEnabled(false).setVisible(false);
   let skipArmed = false;
-  const skipBtn = button(scene, 430, 331, 264, 30, E.packSkip, () => {
+  const skipBtn = button(scene, 430, 331, 264, 30, offer.found ? E.foundSkip : E.packSkip, () => {
     if (!skipArmed) {
       skipArmed = true;
-      skipBtn.setLabel(E.packSkipSure);
+      skipBtn.setLabel(offer.found ? E.foundSkipSure : E.packSkipSure);
       return;
     }
     close();
@@ -183,9 +201,8 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     unlook?.();
     unlook = undefined;
     if (hide) {
-      const c = offer.cards[selected], full = selected >= 0 && c.kind === 'spell' && game.needsReplace(offer, selected);
-      // в лавке артефакты продаются прямо из ряда, за покерным столом и у круга - из сумки
-      const look = lookButtons(scene, full && scene.scene.key !== 'Shop');
+      const c = offer.cards[selected], full = inShop && selected >= 0 && c.kind === 'spell' && game.needsReplace(offer, selected);
+      const look = lookButtons(scene);
       const ask = full ? sellHint(scene, c.spell.name) : undefined;
       unlook = () => { look(); ask?.(); };
     }
@@ -262,7 +279,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   const finish = () => {
     revealed = true;
     setSpeed(1);
-    hint.setText(fmt(E.packPick, { m: offer.pack.pick, n }));
+    hint.setText(offer.found ? E.foundHint : fmt(E.packPick, { m: offer.pack.pick, n }));
     takeBtn.setVisible(true);
     skipBtn.setVisible(true);
     eye.setVisible(true);
@@ -278,6 +295,9 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
       zones.push(z);
       root.add(z);
     });
+    if (n === 1) ['pointerdown', 'pointerup'].forEach((e) => zones[0].emit(e));
+    // событие на тропе: камера уехала, окно стоит на экране
+    [root, eye, eyeZone, fx.emitter].forEach(fixToScreen);
   };
 
   // ---- переворот одной карты ----
@@ -309,6 +329,12 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   };
 
   // ---- таймлайн: пак дрожит → печать трескается → вспышка → карты выезжают → переворот по одной ----
+  if (offer.found) {
+    cards.forEach((k, i) => { k.back.setVisible(true).setAlpha(1).setX(k.x); k.glow.setVisible(true); flip(i); });
+    scene.time.delayedCall(320, finish);
+    fixToScreen(root);
+    return root;
+  }
   Sound.packOpen();
   playPackOpen(scene, px, cy - 10, kind, 2, () => {
     cards.forEach((k, i) => {
@@ -534,6 +560,6 @@ function announce(scene: Phaser.Scene, c: PackCard, quiet = false): void {
   else { text = fmt(E.packRuneGot, { name: `${elementById(c.card.element).name} ${c.card.power}` }); Sound.cast(1); }
   // в зазоре между паками (низ y=240) и панелью заклинаний (верх y=263): не наезжает на описание среднего пака
   // П91-6 6.3: на пергаменте — тёмные чернила (жёлтый остаётся только на тёмной палитре)
-  floatText(scene, W / 2, 252, text, uiPalette(game.darkness).style === 'light' ? '#2a6a1a' : '#ffd860', 8, 8);
+  floatText(scene, W / 2 + scene.cameras.main.scrollX, 252, text, uiPalette(game.darkness).style === 'light' ? '#2a6a1a' : '#ffd860', 8, 8);
 }
 

@@ -7,6 +7,7 @@ import { uiPalette } from '../visual/palette';
 import { SLOT } from '../visual/textures';
 import { SpellRow, fixToScreen } from './itemWindow';
 import { curioRow, openMyCurio } from './curioView';
+import { spellView } from './views';
 import { fullRect, pin } from './viewport';
 import { FS, W, button, panel, txt } from './widgets';
 
@@ -32,6 +33,8 @@ export interface BagOpts {
   /** Золото изменилось (продажа): обновить верхнюю полосу. */
   onGold?: () => void;
   onClose?: () => void;
+  /** Слоты заняты: выбрать, какой артефакт уступит место новому. */
+  swap?: { name: string; onPick: (i: number) => void };
 }
 
 export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
@@ -60,11 +63,16 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
   layer.add(dim);
   const top = WIN_Y - WIN_H / 2;
   layer.add(panel(scene, W / 2, WIN_Y, WIN_W, WIN_H).setInteractive()); // касание по окну не закрывает сумку
-  layer.add(txt(scene, W / 2, top + 18, STR.bag.title, FS.title, ui.text));
+  layer.add(txt(scene, W / 2, top + 18, opts.swap ? opts.swap.name : STR.bag.title, FS.title, ui.text));
   const hint = txt(scene, W / 2, top + 40, '', FS.body, ui.textDim).setWordWrapWidth(WIN_W - 32);
   layer.add(hint);
   const rowY = top + 50 + SLOT / 2 + 8;
-  layer.add(button(scene, W / 2, top + WIN_H - 24, 140, 28, STR.bag.close, close));
+  layer.add(button(scene, W / 2, top + WIN_H - 24, 140, 28, opts.swap ? STR.bag.back : STR.bag.close, close));
+
+  // запасной слот: артефакт, уступивший место, ждет здесь лавки
+  const spare = spellView(scene, W / 2 + 132, rowY, game.spare);
+  spare.setAlpha(game.spare ? 1 : 0.55);
+  layer.add([spare, txt(scene, W / 2 + 132, rowY + 30, STR.bag.spare, FS.body, ui.textDim)]);
 
   // диковинки: свой ряд под артефактами, касание открывает окно
   layer.add(txt(scene, W / 2, rowY + 42, STR.curio.title, FS.body, ui.textDim));
@@ -73,7 +81,7 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
 
   let lastGold = game.gold;
   const refresh = (): void => {
-    hint.setText(game.spells.length ? STR.bag.hint : game.curios.length ? '' : STR.bag.empty);
+    hint.setText(opts.swap ? STR.bag.swap : game.spells.length ? STR.bag.hint : game.curios.length ? '' : STR.bag.empty);
     const d = game.gold - lastGold;
     lastGold = game.gold;
     if (d > 0) {
@@ -85,7 +93,8 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
     }
   };
   row = new SpellRow(scene, {
-    x: W / 2, y: rowY, mode: 'bag', depth: DEPTH + 10,
+    x: W / 2 - 28, y: rowY, mode: opts.swap ? 'swap' : 'bag', depth: DEPTH + 10,
+    onSwap: (i) => opts.swap?.onPick(i),
     canInteract: () => isOpen,
     onChanged: refresh,
   });

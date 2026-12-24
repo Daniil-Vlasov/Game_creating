@@ -8,6 +8,7 @@ import type { PackOffer } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { SpellRow } from '../ui/itemWindow';
 import { openPackOverlay, packIconKey, packKindOf, peeking } from '../ui/packOverlay';
+import { tidyTextures } from '../visual/textureCare';
 import { PACK_GLOW } from '../visual/packArt';
 import { cardTable } from '../ui/views';
 import { FS, H, W, button, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
@@ -29,6 +30,7 @@ export class ShopScene extends Phaser.Scene {
   }
 
   create(): void {
+    tidyTextures(this);
     this.cameras.main.fadeIn(300);
     Sound.playTheme('tavern', Math.max(0, game.darkness - 0.25)); // в лавке уютно, как в таверне
     cardTable(this, game.darkness, 22, H);
@@ -60,6 +62,9 @@ export class ShopScene extends Phaser.Scene {
     }, uiPalette(game.darkness).good);
     this.events.off('spells-changed').on('spells-changed', () => this.renderAll());
     this.renderAll();
+    const sold = game.spareSold;
+    game.spareSold = null;
+    if (sold) this.time.delayedCall(500, () => { Sound.coin(); floatText(this, W / 2, 252, fmt(STR.bag.spareSold, { name: sold.name, g: sold.gold }), uiPalette(game.darkness).style === 'light' ? '#2a6a1a' : '#ffd860', 8, 8); });
     if (game.offer) this.openOffer(game.offer); // игру закрыли при открытом паке
   }
 

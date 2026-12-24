@@ -8,6 +8,7 @@ import { dialogOpen } from '../ui/dialog';
 import { menuButton } from '../ui/menuButton';
 import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
+import { tidyTextures } from '../visual/textureCare';
 import { addCampFire, registerCampArt } from '../visual/campArt';
 import { GLYPH } from '../visual/depthScenery';
 import { GRAB, LIFT, floorLamp, heroLift, liftLantern } from '../visual/heroLift';
@@ -44,6 +45,7 @@ export class GatesScene extends Phaser.Scene {
   }
 
   create(): void {
+    tidyTextures(this);
     this.busy = false;
     this.marks = [];
     saveRun('Gates');

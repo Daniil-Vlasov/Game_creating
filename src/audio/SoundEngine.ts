@@ -1305,9 +1305,11 @@ class SoundEngineImpl {
   /** Знак на воротах загорелся: стеклянная нота, чем дальше, тем выше. k 0..1. */
   glyph(k: number): void {
     if (!this.ctx || !this.gate('glyph', 0.05)) return;
-    const m = [74, 77, 79, 81, 84, 86, 89, 91][Math.min(7, Math.floor(k * 8))];
-    this.voice(NOTE(m), 1.5, 'sine', 0.05, { attack: 0.004 });
-    this.voice(NOTE(m + 12), 0.7, 'triangle', 0.014, { attack: 0.002, when: 0.02 });
+    // без удара и звона: низкий голос всплывает из тишины и гаснет, рядом проходит шепот; вместе знаки складываются в хор
+    const m = [38, 45, 50, 52, 53, 57, 58, 64][Math.min(7, Math.floor(k * 8))];
+    this.voice(NOTE(m), 2.8, 'sine', 0.075, { attack: 0.9, slideTo: NOTE(m) * 1.012 });
+    this.voice(NOTE(m) * 0.994, 2.4, 'sawtooth', 0.03, { attack: 1.1, filter: 420 + k * 260 });
+    this.noise(1.1, 0.03, 480 + k * 500, 0.1, 'bandpass', 260, 0.5, 6);
   }
 
   /** Удар молота по наковальне: лязг с долгим звоном, k 0..2 - чем дальше, тем звонче. */

@@ -806,6 +806,7 @@ function runOnce(p: Policy, S: Stats): void {
       const ev = (i: number): number => optionEV(st, sur.def.options[i], true);
       const pick = p.name.startsWith('smart') ? ok.reduce((a, i) => (ev(i) > ev(a) ? i : a), ok[0]) : ok[rint(ok.length)];
       resolveSurprise(st, sur, pick, Math.random);
+      if (st.offer) { if (p.name.startsWith('smart')) smartPick(st, st.offer, S); st.offer = null; }
       inc(SUR, `${sur.def.id}:${pick}`);
     }
     if (st.needsChoice) {
@@ -893,7 +894,8 @@ function runOnce(p: Policy, S: Stats): void {
       const o = ev.options[p.event(st, ev)];
       if (o.cost) st.gold -= o.cost;
       if (o.minigame?.type === 'poker') pokerVisit(st, o.minigame.table, S, layer);
-      st.applyOutcome(rollOption(o, Math.random).result); // Туман: исход по весам, числа из диапазонов — сидированный Math.random
+      st.applyOutcome(rollOption(o, Math.random).result);
+      if (st.offer) { if (p.name.startsWith('smart')) smartPick(st, st.offer, S); st.offer = null; } // Туман: исход по весам, числа из диапазонов — сидированный Math.random
       noteSpells();
       if (st.hp <= 0) { deathAt = `${layer}:event:${ev.id}`; S.eventDeaths++; break; }
     } else {

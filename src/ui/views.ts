@@ -3,6 +3,7 @@ import { RARITIES, STR, elementById, isAttackElement } from '../core/data';
 import { runeCost } from '../core/scoring';
 import type { Card, ElementId, Rarity, ReactionDef, SpellDef } from '../core/types';
 import { canvasTexture, Pix } from '../visual/pixelArt';
+import { touchTexture } from '../visual/textureCare';
 import { envPalette, shade } from '../visual/palette';
 import { placeDarkness } from '../visual/places';
 import { addVignette, buildScenery, placeSteps, type Scenery } from '../visual/scenery';
@@ -243,6 +244,7 @@ export function runPerFrame(scene: Phaser.Scene, steps: (() => void)[]): () => v
 /** Текстура стола (доски, сукно, гвозди) для darkness; генерируется один раз на ступень темноты. Возвращает ключ. */
 export function tableTexture(scene: Phaser.Scene, darkness: number, top: number, bottom = 400): string {
   const key = `table-${Math.round(darkness * 20)}-${top}-${bottom}`;
+  touchTexture(key);
   if (scene.textures.exists(key)) return key;
   const p = envPalette(darkness);
   const h = bottom - top;

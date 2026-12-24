@@ -346,10 +346,10 @@ function noteArts(): void {
 export function saveRun(where: RunScreen, battle?: Battle): void {
   screen = where;
   noteArts();
-  const { spells, packs, offer, runTrackPlays, resume: _r, ...rest } = { ...game } as GameState;
+  const { spells, packs, offer, runTrackPlays, resume: _r, spare, ...rest } = { ...game } as GameState;
   const state = {
-    ...rest, spells: spells.map((s) => s.id), packs: packs.map((p) => p?.id ?? null), runTrackPlays: [...runTrackPlays],
-    offer: offer && { pack: offer.pack.id, cards: offer.cards.map((c): SavedCard => (c.kind === 'spell' ? { kind: 'spell', id: c.spell.id } : c)) },
+    ...rest, spare: spare?.id ?? null, spells: spells.map((s) => s.id), packs: packs.map((p) => p?.id ?? null), runTrackPlays: [...runTrackPlays],
+    offer: offer && { pack: offer.pack.id, found: offer.found, cards: offer.cards.map((c): SavedCard => (c.kind === 'spell' ? { kind: 'spell', id: c.spell.id } : c)) },
   };
   const data: RunSave = { v: FORMAT, route: ROUTE_LAYERS.length, app: appVersion, at: Date.now(), screen: where, state, battle: battle?.snapshot() };
   storage.set(RUN_KEY, JSON.stringify(data));
@@ -397,8 +397,8 @@ export function loadRun(): RunScreen | null {
   const d = read<RunSave>(RUN_KEY);
   if (!d) return null;
   try {
-    const { spells, packs, offer, runTrackPlays, ...rest } = d.state as unknown as Record<string, never> & {
-      spells: string[]; packs: (PackId | null)[]; offer: { pack: PackId; cards: SavedCard[] } | null; runTrackPlays: [string, number][];
+    const { spells, packs, offer, runTrackPlays, spare, ...rest } = d.state as unknown as Record<string, never> & {
+      spells: string[]; packs: (PackId | null)[]; offer: { pack: PackId; cards: SavedCard[]; found?: boolean } | null; runTrackPlays: [string, number][]; spare?: string | null;
     };
     const spell = (id: string): SpellDef => {
       const s = SPELLS.find((x) => x.id === id);
@@ -407,8 +407,8 @@ export function loadRun(): RunScreen | null {
     };
     const cards = offer?.cards.map((c): PackCard => (c.kind === 'spell' ? { kind: 'spell', spell: spell(c.id) } : c));
     const next = {
-      ...rest, spells: spells.map(spell), packs: packs.map((p): PackDef | null => (p ? packById(p) : null)), runTrackPlays: new Map(runTrackPlays),
-      offer: offer && cards ? { pack: packById(offer.pack), cards } : null,
+      ...rest, spare: spare ? spell(spare) : null, spells: spells.map(spell), packs: packs.map((p): PackDef | null => (p ? packById(p) : null)), runTrackPlays: new Map(runTrackPlays),
+      offer: offer && cards ? { pack: packById(offer.pack), cards, found: offer.found } : null,
     };
     game.reset();
     Object.assign(game, next);

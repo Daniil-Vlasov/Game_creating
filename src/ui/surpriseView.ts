@@ -9,6 +9,7 @@ import { resolveSurprise, type SurpriseResult, type surpriseNow } from '../core/
 import { guestRaster } from '../visual/surpriseArt';
 import { screenFlash } from './eventFx';
 import { menuButton } from './menuButton';
+import { openPackOverlay } from './packOverlay';
 import { placeFrame } from './placeView';
 import { GLOW, bold, scorched } from './scorched';
 import { spellView } from './views';
@@ -88,7 +89,8 @@ export function openSurprise(scene: Phaser.Scene, now: Now, onChange: () => void
       scene.tweens.add({ targets: v, scale: 1, duration: 260, ease: 'Back.easeOut' });
     }
     scene.tweens.add({ targets: pic, angle: { from: hurt ? -2.5 : 2, to: 0 }, duration: 420, ease: 'Elastic.easeOut' });
-    button(bottom, S.next, () => { layer.destroy(); onDone(); }, true);
+    const wait = game.offer?.found ? game.offer : null;
+    button(bottom, wait ? STR.economy.foundPick : S.next, () => { layer.destroy(); if (wait) openPackOverlay(scene, wait, () => { game.offer = null; saveRun('Walk'); onChange(); onDone(); }); else onDone(); }, true);
   };
 
   layer.setScrollFactor(0, 0, true);

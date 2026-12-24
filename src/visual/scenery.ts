@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
+import { touchTexture } from './textureCare';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 import { PERCH_AX, PERCH_AY, PERCH_FRAMES, PERCH_H, PERCH_W, PLACES, type PlaceRef, depthOf, drawLandmark, landmarkPerches, marshPools, perchedCrow, placeDarkness, placeIndex, placePalette, riverBand } from './places';
 import { depthFar, depthFront, depthGround, depthHaze, depthMid, depthNear, depthWall } from './depthScenery';
@@ -574,7 +575,7 @@ export function generateSceneryTextures(scene: Phaser.Scene, o: SceneryOpts): Sc
     landmark: hasPlace ? pre + 'landmark' : null, near: pre + 'near', ground: pre + 'ground', fog: pre + 'fog', fg: pre + 'fg',
   };
   const cached = hasPlace ? placeLampCache.get(pre) : undefined;
-  if (cached && scene.textures.exists(keys.ground) && scene.textures.exists(keys.near)) return { keys, ...cached };
+  if (cached && scene.textures.exists(keys.ground) && scene.textures.exists(keys.near)) { touchTexture(keys.ground); return { keys, ...cached }; }
   const deep = depthOf(place);
   canvasTexture(scene, keys.sky, TW, G + 20, (p) => (deep ? depthWall(p, pal, deep, G) : drawSky(p, pal, d, G, rng(pseed))));
   canvasTexture(scene, keys.clouds, TW, Math.round(G * 0.55), (p) => (deep ? depthHaze(p, pal, rng(pseed + 1)) : drawClouds(p, pal, d, rng(pseed + 1))));

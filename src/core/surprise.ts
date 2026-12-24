@@ -85,5 +85,5 @@ export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: numb
   st.surpriseNode = st.node;
   st.tally.events++;
   const text = fmt(r.template, { item: item?.name ?? '', hp: Math.abs(st.hp - hp), gold: Math.abs(r.result.gold ? st.gold - gold - meet : 0), rune: Math.abs(r.result.upgradeRandom ?? 0) });
-  return { text, log, lost, gained: st.spells.find((x) => !had.has(x)), curio: st.curios.length > things ? st.curios[st.curios.length - 1] : undefined, worse: (r.result.swap ?? 0) < 0 };
+  return { text, log, lost, gained: st.spells.find((x) => !had.has(x)) ?? (st.offer?.found && st.offer.cards[0].kind === 'spell' ? st.offer.cards[0].spell : undefined), curio: st.curios.length > things ? st.curios[st.curios.length - 1] : undefined, worse: (r.result.swap ?? 0) < 0 };
 }

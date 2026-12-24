@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { touchTexture } from './textureCare';
 import { hex, lerpColor, shade } from './palette';
 
 export interface SpriteOpts {
@@ -75,6 +76,7 @@ export function canvasTexture(
   draw: (p: Pix) => void,
 ): void {
   if (scene.textures.exists(key)) scene.textures.remove(key);
+  touchTexture(key);
   const tex = scene.textures.createCanvas(key, w, h)!;
   const ctx = tex.getContext();
   ctx.imageSmoothingEnabled = false;

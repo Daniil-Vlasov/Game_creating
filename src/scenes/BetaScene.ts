@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { falls } from '../fallLog';
 import { Sound } from '../audio/SoundEngine';
 import { ELEMENTS, RARITIES, RULES, SPELLS, STR } from '../core/data';
 import { CURIOS, CURIO_SLOTS, curioText } from '../core/curios';
@@ -119,7 +120,12 @@ export class BetaScene extends Phaser.Scene {
       if (deckSize() < BETA.minDeck) para(add, PAGE.lx, y, fmt(B.few, { n: BETA.minDeck }), INK.red);
       y = pageHead(this, add, PAGE.rx, PAGE.y, B.power);
       step(add, PAGE.rx, y + 12, B.power, `+${beta.power}`, INK.main, beta.power > 0 ? put(() => { beta.power--; }) : null, beta.power < BETA.maxPower ? put(() => { beta.power++; }) : null);
-      para(add, PAGE.rx, y + 34, B.powerHint);
+      y = para(add, PAGE.rx, y + 34, B.powerHint) + 12;
+      // вылеты этого устройства: что было на экране, когда игра оборвалась
+      const list = falls();
+      y = pageHead(this, add, PAGE.rx, y, fmt(B.falls, { n: list.length })) + 4;
+      if (!list.length) para(add, PAGE.rx, y, B.fallsNone);
+      for (const f of list.slice(0, 3)) y = para(add, PAGE.rx, y, fmt(B.fall, { where: f.where, min: f.min, pics: f.pics ?? 0, app: f.app, err: f.err ? `. ${f.err.slice(0, 90)}` : '' })) + 4;
     };
 
     const start = (_p: number, add: Add, refresh: () => void): void => {

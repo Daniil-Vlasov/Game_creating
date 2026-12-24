@@ -19,7 +19,8 @@ import { FONT_FAMILY, SYMBOL_FAMILY } from './ui/widgets';
 import { initialBufferSize, installViewport, vp } from './ui/viewport';
 import { STR } from './core/data';
 import './assets/fonts/fonts.css';
-import { installAutoFullscreen } from './pwa';
+import { installAutoFullscreen, installBackGuard } from './pwa';
+import { installFallLog } from './fallLog';
 
 /**
  * Шрифт игры — Kurale (кириллица + латиница) и Trail Symbols (→ ≥ ≤ ★), файлы лежат в сборке — работает офлайн
@@ -45,6 +46,7 @@ function setupRotateHint(): void {
 save.setAppVersion(__APP_VERSION__);
 setupRotateHint();
 installAutoFullscreen();
+installBackGuard();
 
 void loadFonts().then(() => {
   // «Сцена до краёв»: буфер канваса — в физических px экрана, логика 640×400 — через зум камер (src/ui/viewport.ts)
@@ -64,6 +66,8 @@ void loadFonts().then(() => {
     scene: [BootScene, SplashScene, TitleScene, PrepareScene, WalkScene, GatesScene, ForgeScene, StonesScene, BetaScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene],
   });
   g.events.once(Phaser.Core.Events.READY, () => installViewport(g));
+  installFallLog(__APP_VERSION__, () => `${g.scene.getScenes(true).map((s) => s.scene.key).join('+')} ${runState.node + 1}`,
+    () => Math.round(Object.values(g.textures.list as Record<string, Phaser.Textures.Texture>).reduce((n, t) => n + t.source.reduce((a, s) => a + s.width * s.height * 4, 0), 0) / 1e6));
   // время забега - по часам: шаг движка сглажен и на медленном устройстве отстает
   let last = performance.now();
   g.events.on(Phaser.Core.Events.STEP, () => { const now = performance.now(); save.tickRun(now - last); last = now; });

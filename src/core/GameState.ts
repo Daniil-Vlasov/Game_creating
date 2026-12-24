@@ -68,6 +68,12 @@ export class GameState {
   tally: Tally = newTally();
   /** Открытый, но ещё не разобранный пак: после перезапуска игры лавка откроет его снова. */
   offer: PackOffer | null = null;
+  /** Где стоят артефакты: id по слотам, null - пусто. Порядок в spells всегда как в слотах (seat()). */
+  seats: (string | null)[] = [];
+  /** Запасной слот: сюда уходит артефакт, уступивший место; в лавке продается сам. */
+  spare: SpellDef | null = null;
+  /** Что продалось из запасного слота при входе в лавку. */
+  spareSold: { name: string; gold: number } | null = null;
   /** Исход события или костра уже получен (сохранение: событие не проходится второй раз). */
   eventDone = false;
   /** Незаконченный визит за покерный стол: «Продолжить» возвращает за него, в ту же раздачу. */
@@ -327,6 +333,11 @@ export class GameState {
 
   /** Выложить витрину при входе в лавку (если ещё не выложена на этом слое). */
   enterShop(rnd: () => number = Math.random): void {
+    if (this.spare) {
+      this.spareSold = { name: this.spare.name, gold: this.sellPrice(this.spare) };
+      this.gold += this.spareSold.gold;
+      this.spare = null;
+    }
     if (this.packsNode === this.node && this.packs.length > 0) return;
     this.rerolls = 0;
     this.packBought = false;
@@ -383,18 +394,22 @@ export class GameState {
   }
 
   /**
-   * Взять карту idx из открытого пака. Заклинание при полных слотах — только с replaceSlot:
-   * то заклинание продаётся по sellRatio, новое встаёт на его место. Возвращает false, если взять нельзя.
+   * Взять карту idx из открытого пака. Заклинание при полных слотах — только с replaceSlot: новое встаёт на его место,
+   * старое продаётся по sellRatio или (toSpare) уходит в запасной слот. Возвращает false, если взять нельзя.
    */
-  takeFromPack(o: PackOffer, idx: number, replaceSlot?: number): boolean {
+  takeFromPack(o: PackOffer, idx: number, replaceSlot?: number, toSpare = false): boolean {
     const c = o.cards[idx];
     if (!c) return false;
     if (c.kind === 'spell') {
       if (this.spells.length < RULES.maxSpellSlots) this.spells.push(c.spell);
       else {
         if (replaceSlot === undefined || replaceSlot < 0 || replaceSlot >= this.spells.length) return false;
-        this.gold += this.sellPrice(this.spells[replaceSlot]);
+        const old = this.spells[replaceSlot], seat = this.seat().indexOf(old);
+        const sold = toSpare ? this.spare : old;
+        if (sold) this.gold += this.sellPrice(sold);
+        if (toSpare) this.spare = old;
         this.spells[replaceSlot] = c.spell;
+        this.seats[seat] = c.spell.id;
       }
     } else if (c.kind === 'mastery') {
       this.mastery[c.track] = c.to;
@@ -417,16 +432,36 @@ export class GameState {
   }
 
   /**
-   * Перестановка заклинаний (порядок важен: срабатывают слева направо).
-   * to — занятый слот: заклинания меняются местами; to — пустой слот (≥ числа заклинаний): заклинание уходит в конец.
-   * Возвращает true, если порядок изменился.
+   * Артефакты по слотам. Проданный оставляет пустое место, остальные стоят, где стояли; новый встает в первое пустое.
+   * Заодно выстраивает spells в порядке слотов (массив тот же: на него смотрит бой).
+   */
+  seat(): (SpellDef | null)[] {
+    const left = [...this.spells];
+    const row = Array.from({ length: RULES.maxSpellSlots }, (_, i) => {
+      const k = left.findIndex((s) => s.id === this.seats[i]);
+      return k < 0 ? null : left.splice(k, 1)[0];
+    });
+    for (const s of left) { const k = row.indexOf(null); if (k >= 0) row[k] = s; else row.push(s); }
+    this.seats = row.map((s) => s?.id ?? null);
+    this.spells.splice(0, this.spells.length, ...row.filter((s): s is SpellDef => s !== null));
+    return row;
+  }
+
+  /**
+   * Перестановка артефакта из слота в слот (порядок важен: срабатывают слева направо). Пустой слот - просто встает туда;
+   * занятый - соседи сдвигаются к ближайшему пустому месту со стороны, откуда артефакт пришел.
    */
   moveSpell(from: number, to: number): boolean {
-    const n = this.spells.length;
-    if (from < 0 || from >= n || to < 0 || to === from) return false;
-    const at = Math.min(to, n - 1);
-    if (at === from) return false;
-    this.spells.splice(at, 0, ...this.spells.splice(from, 1));
+    const row = this.seat(), s = row[from];
+    if (!s || to < 0 || to >= row.length || to === from) return false;
+    row[from] = null;
+    const d = from < to ? -1 : 1;
+    let hole = to;
+    while (row[hole]) hole += d;
+    for (; hole !== to; hole -= d) row[hole] = row[hole - d];
+    row[to] = s;
+    this.seats = row.map((x) => x?.id ?? null);
+    this.seat();
     return true;
   }
 
@@ -620,7 +655,7 @@ export class GameState {
     if (o.spell) {
       const s = this.randomSpell(o.spell, rnd);
       if (s && this.spells.length < RULES.maxSpellSlots) { this.spells.push(s); log.push(fmt(STR.economy.packSpellGot, { name: s.name })); }
-      else if (s) { this.gold += s.price; log.push(`Слоты полны, получено ${s.price} золота`); }
+      else if (s) { this.offer = { pack: packById('spell'), cards: [{ kind: 'spell', spell: s }], found: true }; log.push(fmt(STR.economy.foundFull, { name: s.name })); }
     }
     if (o.curio) {
       if (this.curios.length < CURIO_SLOTS) { const id = rollCurios(1, this.curios, rnd)[0]; this.curios.push(id); log.push(fmt(STR.minigames.dice.curioGot, { name: curioById(id).name })); }

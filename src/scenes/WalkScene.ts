@@ -8,6 +8,8 @@ import { saveRun, touchRun } from '../core/save';
 import { dialogOpen } from '../ui/dialog';
 import type { RouteNode } from '../core/types';
 import { backdrop, collectAdded, preloadBattle } from '../ui/views';
+import { openPackOverlay } from '../ui/packOverlay';
+import { tidyTextures } from '../visual/textureCare';
 import { depthOf, placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { openReactionsOverlay } from '../ui/reactionsOverlay';
@@ -53,6 +55,8 @@ export class WalkScene extends Phaser.Scene {
   private shade!: Phaser.GameObjects.Rectangle;
   private poiX = 0;
   private walking = false;
+  /** Открыт выбор места для находки: по тропе не идем. */
+  private held = false;
   private fork = false;
   private mark!: Phaser.GameObjects.Container;
   private hint!: Phaser.GameObjects.Text;
@@ -86,12 +90,13 @@ export class WalkScene extends Phaser.Scene {
   }
 
   create(): void {
+    tidyTextures(this);
     this.arrived = false;
     this.forkOpen = false;
     this.battlePreload = null;
     this.overlay = null;
     this.walkTime = 0;
-    this.walking = false;
+    this.walking = this.held = false;
     this.surprise = surpriseNow(game);
     this.guest = null;
     saveRun('Walk');
@@ -162,6 +167,11 @@ export class WalkScene extends Phaser.Scene {
 
     // Прогресс-бар сегмента
     this.progressBg = this.add.rectangle(W / 2, 62, 300, 6, 0x000000, 0.5).setScrollFactor(0);
+    // игру закрыли, пока находка ждала места
+    if (game.offer?.found) {
+      this.held = true;
+      openPackOverlay(this, game.offer, () => { game.offer = null; this.held = false; saveRun('Walk'); refreshBar(); });
+    }
     this.progressFill = this.add.rectangle(W / 2 - 149, 62, 1, 4, 0xffd860).setOrigin(0, 0.5).setScrollFactor(0);
   }
 
@@ -213,7 +223,7 @@ export class WalkScene extends Phaser.Scene {
     z.on('pointerup', () => {
       if (!down) return;
       down = false;
-      if (this.arrived || this.forkOpen || this.guest || this.overlay?.open || dialogOpen()) return;
+      if (this.arrived || this.forkOpen || this.held || this.guest || this.overlay?.open || dialogOpen()) return;
       if (this.hero.x < this.stopX - 1) {
         if (this.walking) return;
         this.walking = true;
