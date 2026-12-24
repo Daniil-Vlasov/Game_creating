@@ -84,11 +84,13 @@ export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: numb
   const lost = r.result.lose && item ? item : undefined;
   if (lost) st.spells.splice(s.grab, 1);
   // лечить нечего - доброта не пропадает: четверть лечения отдают золотом (Сила рун растет только у костра)
+  // в подземелье гости каменные, монет дать некому
+  const deepGuest = s.def.where === 'deep';
   const full = (r.result.hp ?? 0) > 0 && st.hp >= st.maxHp;
-  if (full) r.result = { ...r.result, hp: undefined, gold: r.result.gold ?? Math.max(2, Math.round(r.result.hp! / 4)) };
+  if (full) r.result = { ...r.result, hp: undefined, gold: deepGuest ? r.result.gold : r.result.gold ?? Math.max(2, Math.round(r.result.hp! / 4)) };
   const meet = st.meetGold;
   const log = st.applyOutcome(r.result, rnd).map((l) => (l === '0 золота' ? STR.surprise.empty : l));
-  if (full) log.unshift(STR.surprise.full);
+  if (full) log.unshift(deepGuest ? STR.gates.full : STR.surprise.full);
   st.surprised.push(s.def.id);
   st.surpriseNode = st.node;
   st.tally.events++;

@@ -88,7 +88,7 @@ const DRAG_LIFT = 24;
 /** Парящие враги висят над своей тенью. */
 const FLOATING = new Set(['wraith']);
 /** Великан стоит за краем стола глубже прочих: лицо ниже подписей. */
-const SINK: Record<string, number> = { snuffer: 48, lich: 90 };
+const SINK: Record<string, number> = { snuffer: 56, lich: 90 };
 /** Темнота боя с Гасителем по фазам. */
 const GLOOM = [0.3, 0.48, 0.76];
 interface Pose { x: number; y: number; s: number }

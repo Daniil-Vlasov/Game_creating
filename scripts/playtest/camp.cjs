@@ -23,7 +23,7 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
   for (let i = 1; i <= 3; i++) { await tap('^Закалить'); if (i === 1) await shot('pick'); ok(await pick(), `закалка ${i}`); await shot(`temper-${i}`); }
   ok(await run('g.gold') === 1 && await run(total) === p0 + 9, `три закалки: золото ${await run('g.gold')}, Сила +${await run(total) - p0}`);
   await tap('^Закалить'); ok(!(await find('^Отмена')), 'без золота выбор не открывается'); ok(await find('^В путь'), 'есть «В путь»');
-  await start('Gates', 'g.node=12; g.place=8; g.hp=60; g.gold=20;'); await shot('gate-0'); await tap('^Закалить'); ok(await pick(), 'закалка у ворот'); await sleep(600); await shot('gate-1'); ok(await run('g.gold') === 16, 'у ворот тоже 4 золота');
+  await start('Gates', 'g.node=12; g.place=8; g.hp=60; g.gold=20;'); await shot('gate-0'); await tap('^Сила'); ok(await pick(), 'закалка у ворот'); await sleep(600); await shot('gate-1'); ok(await run('g.gold') === 16, 'у ворот тоже 4 золота');
   await start('Shop', 'g.node=4; g.choice=0; g.gold=30;'); await sleep(900); await shot('shop'); ok(!(await find('Улучшить')), 'в лавке руны не улучшают');
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
 })();

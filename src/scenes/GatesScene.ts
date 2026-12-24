@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { ROUTE_CFG, RULES, STR } from '../core/data';
+import { HALT, ROUTE_CFG, RULES, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { profile, saveRun } from '../core/save';
@@ -103,21 +103,21 @@ export class GatesScene extends Phaser.Scene {
     this.ui.removeAll(true);
     const free = (fn: () => void) => () => { if (!this.busy && !dialogOpen()) fn(); };
     const rest = game.eventDone || game.hp >= game.maxHp;
-    const b = menuButton(this, 0, BTN_Y, 112, 34, game.eventDone ? G.rested : G.rest, free(() => this.rest()), { locked: rest });
-    pin(this, b, 'left', 66);
+    const b = menuButton(this, 0, BTN_Y, 136, 34, game.eventDone ? G.rested : fmt(G.restFor, { n: game.restHp(HALT.healPercent) }), free(() => this.rest()), { locked: rest });
+    pin(this, b, 'left', 74);
     const cost = game.temperCost;
-    const temper = menuButton(this, 0, BTN_Y, 112, 34, fmt(G.temper, { c: cost }), free(() => this.pickTemper()), { locked: game.gold < cost || !game.canTemper });
-    pin(this, temper, 'left', 182);
-    const shop = menuButton(this, 0, BTN_Y, 142, 34, G.shop, free(() => { this.busy = true; fadeTo(this, 'Shop'); }));
+    const temper = menuButton(this, 0, BTN_Y, 136, 34, fmt(cost ? G.temper : G.temperFree, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount), c: cost }), free(() => this.pickTemper()), { locked: game.gold < cost || !game.canTemper });
+    pin(this, temper, 'left', 214);
+    const shop = menuButton(this, 0, BTN_Y, 108, 34, G.shop, free(() => { this.busy = true; fadeTo(this, 'Shop'); }));
     pin(this, shop, 'right', 84);
-    this.ui.add([b, temper, shop, menuButton(this, W / 2 + 16, BTN_Y, 170, 36, G.lift, free(() => this.open()), { hot: true })]);
+    this.ui.add([b, temper, shop, menuButton(this, W / 2 + 54, BTN_Y, 172, 36, G.lift, free(() => this.open()), { hot: true })]);
   }
 
   /** Закалить руну в костре у ворот: те же правила, что на любом привале. */
   private pickTemper(): void {
     if (!game.canTemper) return this.say(fmt(STR.runesAllCapped, { max: RULES.maxRunePower }));
     if (game.gold < game.temperCost) return this.say(STR.noGold);
-    openDeckPicker(this, `${STR.temper}: +${game.temperPower(ROUTE_CFG.campfire.upgradeAmount)} ${STR.power}`, (c) => {
+    openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => {
       const before = c.power, level = game.campTemper(c.uid);
       if (!level) return;
       this.busy = true;
@@ -125,13 +125,16 @@ export class GatesScene extends Phaser.Scene {
       Sound.coin();
       this.refreshBar();
       this.card?.destroy();
+      // касание ускоряет показ
+      const z = fullRect(this, 0x000000, 0.001).setDepth(60).setInteractive();
+      z.on('pointerup', () => { this.time.timeScale = this.tweens.timeScale = 4; });
       const v = cardView(this, 164, 440, { ...c, power: before, tempered: level - 1 }).setDepth(30);
       this.card = v;
       this.time.delayedCall(560, () => Sound.campfireRuneBurn());
       playRuneInFire(this, this.fire, v, {
         level, restX: 232, restY: 190,
         onHot: () => { v.powerText.setText(String(c.power)); Sound.campfireUpgrade(); },
-        onDone: () => { this.busy = false; this.say(fmt(STR.runeTempered, { p: c.power })); this.renderUi(); },
+        onDone: () => { z.destroy(); this.time.timeScale = this.tweens.timeScale = 1; this.busy = false; this.say(fmt(STR.runeTempered, { p: c.power })); this.renderUi(); },
       });
     }, { skipCapped: true });
   }

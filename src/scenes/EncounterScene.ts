@@ -27,7 +27,6 @@ import { placeDarkness } from '../visual/places';
 import { CAMP_SCALE, PAPER_H, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { lerpColor } from '../visual/palette';
 import { cardView, spellView } from '../ui/views';
-import { floatText } from '../ui/widgets';
 import { masteryStrip } from '../ui/packOverlay';
 import { MASTERY, RARITIES } from '../core/data';
 import { masteryLevel, trackTitle } from '../core/economy';
@@ -202,7 +201,7 @@ export class EncounterScene extends Phaser.Scene {
     let y = body.y + 30;
     const btns = ev.options.map((opt, i) => {
       const cost = opt.temper ? game.temperCost : opt.cost;
-      const label = cost ? fmt(STR.minigames.dice.optionCost, { label: opt.label, c: cost }) : opt.label;
+      const label = opt.temper ? fmt(cost ? STR.temperFor : STR.temperFree, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount), c: cost ?? 0 }) : cost ? fmt(STR.minigames.dice.optionCost, { label: opt.label, c: cost }) : opt.label;
       const b = button(this, W / 2, y, 344, 30, label, () => this.choose(id, i));
       if ((cost && game.gold < cost) || (opt.temper && !game.canTemper)) b.setEnabled(false);
       // платить за еду и ночлег здоровому незачем
@@ -247,7 +246,7 @@ export class EncounterScene extends Phaser.Scene {
 
   /** Закалить руну в печи события: правила костра, событие после этого продолжается. */
   private eventTemper(eventId: string): void {
-    openDeckPicker(this, `${STR.temper}: +${game.temperPower(ROUTE_CFG.campfire.upgradeAmount)} ${STR.power}`, (c) => {
+    openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => {
       const before = c.power;
       if (!game.campTemper(c.uid)) return;
       saveRun('Encounter');
@@ -255,7 +254,11 @@ export class EncounterScene extends Phaser.Scene {
       Sound.campfireUpgrade();
       this.refreshBar();
       this.showEvent(eventId);
-      floatText(this, W / 2, PANEL_TOP + 6, `${STR.power} ${before} > ${c.power}`, '#ffd890', 14);
+      // закаленная руна остается висеть над печью, пока игрок не выберет дальше
+      const x = vp().right - 112, v = cardView(this, x, 128, c);
+      const t = txt(this, x, 182, `${STR.power} ${before} > ${c.power}`, FS.body, '#ffd890').setStroke('#120a08', 3);
+      this.layer.add([v, t]);
+      popIn(this, v);
     }, { skipCapped: true });
   }
 
@@ -496,7 +499,7 @@ export class EncounterScene extends Phaser.Scene {
     const rest = button(this, W / 2 - 200, CAMP_BTN_Y, 190, 30, game.eventDone ? STR.campRested : healthy ? STR.healthy : `${STR.rest} (+${heal} HP)`, () => this.campRest(heal));
     if (healthy || game.eventDone) rest.setEnabled(false).setAlpha(0.7);
     const temper = button(this, W / 2, CAMP_BTN_Y, 190, 30, fmt(cost ? STR.temperFor : STR.temperFree, { n: amt, c: cost }), () => {
-      openDeckPicker(this, `${STR.temper}: +${amt} ${STR.power}`, (c) => this.campTemper(c.uid), { skipCapped: true });
+      openDeckPicker(this, fmt(STR.temperPick, { n: amt }), (c) => this.campTemper(c.uid), { skipCapped: true });
     });
     if (!game.canTemper || game.gold < cost) temper.setEnabled(false);
     this.layer.add([rest, temper, button(this, W / 2 + 200, CAMP_BTN_Y, 190, 30, STR.continue, () => { game.advance(); fadeTo(this, 'Walk'); })]);
@@ -530,6 +533,7 @@ export class EncounterScene extends Phaser.Scene {
     const v = cardView(this, W / 2, 440, { ...card, power: before, tempered: level - 1 });
     v.setDepth(30);
     this.campCard = v;
+    this.busy(true); // касание ускоряет показ
     Sound.campfireStoneTap();
     const restX = W / 2 + 150, restY = 196;
     this.time.delayedCall(560, () => Sound.campfireRuneBurn());
@@ -537,7 +541,8 @@ export class EncounterScene extends Phaser.Scene {
       level, restX, restY,
       onHot: () => { v.powerText.setText(String(card.power)); Sound.campfireUpgrade(); },
       onDone: () => {
-        this.campMenu(fmt(STR.runeTempered, { p: card.power }));
+        this.busy(false);
+        this.campMenu();
         this.layer.add(txt(this, restX, restY + 56, `${STR.power} ${before} > ${card.power}`, FS.body, '#ffd890').setStroke('#120a08', 2));
       },
     });

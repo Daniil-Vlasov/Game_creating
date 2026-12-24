@@ -522,7 +522,7 @@ export class GameState {
   // ---------------------------------------------------------------- кузница и диковинки (v0.13.2)
 
   forgePrice(w: ForgeWork): number {
-    return Math.max(1, FORGE[w].base + FORGE[w].step * this.forged[w] - roadSum(this.spells, 'forgeCheaper'));
+    return Math.max(1, FORGE[w].base + FORGE[w].step * this.forged[w] - (w === 'temper' ? 0 : roadSum(this.spells, 'forgeCheaper'))); // закалка везде стоит одинаково
   }
 
   /** Выложить полку при входе в кузницу. */
