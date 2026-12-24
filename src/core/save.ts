@@ -236,6 +236,12 @@ export function hearSong(moods: SongMood[], rnd: () => number = Math.random): { 
   return { song, fresh };
 }
 
+/** Герой поговорил с тем, кто о нем расскажет: идет в счет записей досье. */
+export function noteTalk(id: string): void {
+  bump(profile.stats.places, id);
+  saveProfile();
+}
+
 /** Встреча запомнилась: в следующем забеге человек встретит иначе. */
 export function rememberMeeting(id: string, choice: number): void {
   profile.met[id] = choice;

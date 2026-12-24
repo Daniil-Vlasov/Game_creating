@@ -19,7 +19,7 @@ export function placeGains(n: RouteNode, st: GameState): PlaceGains {
     const e = st.enemyOf(n);
     return { good: e.elite ? ['gold', 'spell'] : ['gold'], risk: true, gold: Math.round(e.reward * ECONOMY.battleGold.rewardMult), elite: e.elite };
   }
-  if (n.type === 'gates') return { good: ['heal'], risk: false };
+  if (n.type === 'gates') return { good: ['heal', 'rune'], risk: false };
   if (n.type === 'stones') return { good: ['gold', 'curio'], risk: false };
   if (n.type === 'forge') return { good: ['rune', 'curio'], risk: false };
   if (n.type === 'campfire') return { good: ['heal', 'rune'], risk: false };

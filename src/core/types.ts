@@ -411,6 +411,8 @@ export interface EventOption {
   minigame?: { type: 'poker'; table: string };
   /** Огонь, в котором герой закаляет руны: как у костра, за золото и сколько угодно раз; событие не кончается. */
   temper?: boolean;
+  /** Разговор за этим вариантом: id для записи досье (when.events). */
+  met?: string;
 }
 
 export interface EventDef {
@@ -430,6 +432,8 @@ export type PackId = 'spell' | 'spellRare' | 'mastery' | 'rune';
 export interface PackDef {
   id: PackId;
   name: string;
+  /** Как зовут этот пак люди: о рунах они не знают (владелец, 2026-12-24). */
+  nameRoad?: string;
   icon: string;
   price: number;
   show: number;

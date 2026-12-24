@@ -100,7 +100,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   // затемнение до краёв экрана (Р-9): касание за краем 640 не доходит до кнопок сцены под окном
   const blocker = fullRect(scene, 0x000000, 0.7).setInteractive();
   root.add([blocker, panel(scene, W / 2, H / 2 + 6, 620, 360)]);
-  root.add(txt(scene, W / 2, 44, offer.found ? E.foundTitle : offer.pack.name, FS.title, ui.text));
+  root.add(txt(scene, W / 2, 44, offer.found ? E.foundTitle : game.packName(offer.pack), FS.title, ui.text));
   const hint = txt(scene, W / 2, 61, STR.tapToSpeedUp, FS.body, ui.textDim);
   root.add(hint);
   const fx = new SparkFx(scene, DEPTH + 5);

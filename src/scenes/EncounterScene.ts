@@ -5,7 +5,7 @@ import { EVENT_UI, ROUTE_CFG, RULES, STR, eventById } from '../core/data';
 import { fillOutcome, rollOption, type OptionRoll } from '../core/dice';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { endRun, hearSong, noteRoll, noteSeen, saveRun } from '../core/save';
+import { endRun, hearSong, noteRoll, noteSeen, noteTalk, saveRun } from '../core/save';
 import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { ensureMinigameTextures } from '../ui/minigameViews';
@@ -238,6 +238,7 @@ export class EncounterScene extends Phaser.Scene {
       this.songLine = fmt(fresh ? STR.songs.fresh : STR.songs.plays, { name: song.name });
       Sound.playSong(song.id);
     }
+    if (opt.met) noteTalk(opt.met);
     const r = rollOption(opt, Math.random);
     if (r.roll !== undefined) noteRoll(r.roll);
     if (opt.dice && r.roll !== undefined) this.showRoll(opt, r);

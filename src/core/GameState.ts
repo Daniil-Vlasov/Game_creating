@@ -172,6 +172,24 @@ export class GameState {
     });
   }
 
+  /** У башни Лича, у ворот и внизу людей нет: торгует гномья машина. */
+  get noPeople(): boolean {
+    return this.node >= GATES - 1;
+  }
+
+  /** Имя пака: люди не знают, что продают руны. */
+  packName(p: PackDef): string {
+    return this.noPeople ? p.name : p.nameRoad ?? p.name;
+  }
+
+  /** Что откроется на развилке после этой точки (для лавки): те же места, забег не меняется. */
+  get ahead(): RouteNode[] {
+    if (this.isLastNode) return [];
+    const next = Object.assign(new GameState(), this, { visitedEvents: [...this.visitedEvents], met: [...this.met] });
+    next.advance();
+    return next.options.map((i) => next.optionNode(i));
+  }
+
   /** Нужно ли выбирать путь на развилке перед текущим слоем. */
   get needsChoice(): boolean {
     return this.choice < 0 && this.options.length > 1;

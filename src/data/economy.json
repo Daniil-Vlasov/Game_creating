@@ -79,6 +79,7 @@
     {
       "id": "mastery",
       "name": "Пак мастерства",
+      "nameRoad": "Свиток со знаками",
       "icon": "pack-mastery",
       "price": 7,
       "show": 3,
@@ -89,6 +90,7 @@
     {
       "id": "rune",
       "name": "Пак рун",
+      "nameRoad": "Камни с царапинами",
       "icon": "pack-rune",
       "price": 4,
       "show": 4,

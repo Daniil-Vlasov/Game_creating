@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { GATES_AT, RULES, SHOP, STR } from '../core/data';
+import { RULES, SHOP, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { saveRun, touchRun } from '../core/save';
@@ -10,6 +10,7 @@ import { SpellRow } from '../ui/itemWindow';
 import { openPackOverlay, packIconKey, packKindOf, peeking } from '../ui/packOverlay';
 import { tidyTextures } from '../visual/textureCare';
 import { PACK_GLOW } from '../visual/packArt';
+import { placeMini } from '../ui/placeView';
 import { cardTable } from '../ui/views';
 import { FS, H, W, button, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
@@ -35,7 +36,7 @@ export class ShopScene extends Phaser.Scene {
     tidyTextures(this);
     this.cameras.main.fadeIn(300);
     Sound.playTheme('tavern', Math.max(0, game.darkness - 0.25)); // в лавке уютно, как в таверне
-    const deep = game.node >= GATES_AT - 1; // у башни Лича и у ворот людей уже нет
+    const deep = game.noPeople;
     cardTable(this, game.darkness, 22, H, deep);
     this.refreshBar = topBar(this, deep ? STR.shopTitleDeep : STR.shopTitle);
     // внизу людей нет: товар выдает гномья машина
@@ -52,6 +53,7 @@ export class ShopScene extends Phaser.Scene {
     this.ownedLayer.add(txt(this, W / 2, 274, STR.sellHint, FS.body, uiPalette(game.darkness).textDim));
     this.deckLabel = txt(this, W / 2, 333, '', FS.body, uiPalette(game.darkness).text);
     this.ownedLayer.add(this.deckLabel);
+    this.showAhead();
     this.data.set('peek', false);
     // слоты заняты, награда ждет: ряд артефактов подсвечен
     const slots = this.add.rectangle(W / 2, 303, 5 * 48 + 8, 46).setStrokeStyle(2, 0xffc860).setDepth(49).setVisible(false);
@@ -76,6 +78,15 @@ export class ShopScene extends Phaser.Scene {
     if (game.offer) this.openOffer(game.offer); // игру закрыли при открытом паке
   }
 
+  /** Что впереди: видно, стоит ли беречь золото на закалку у костра. */
+  private showAhead(): void {
+    const next = game.ahead, x = 557;
+    if (!next.length) return;
+    panel(this, x, 304, 138, 82);
+    txt(this, x, 274, STR.shopAhead, FS.body, uiPalette(game.darkness).textDim);
+    next.forEach((n, i) => placeMini(this, x + (i - (next.length - 1) / 2) * 44, 302, 38, 38, n));
+  }
+
   private renderAll(): void {
     // награда ждет под глазом: купить, обновить и уйти нельзя, касание объясняет почему
     this.dim = this.data.get('peek') ? 0.45 : 1;
@@ -97,7 +108,7 @@ export class ShopScene extends Phaser.Scene {
       if (p && game.packOnSale(i)) {
         items.push(
           this.packIcon(x, y - 61, p.icon),
-          txt(this, x, y - 14, p.name, FS.body, ui.text).setWordWrapWidth(180),
+          txt(this, x, y - 14, game.packName(p), FS.body, ui.text).setWordWrapWidth(180),
           txt(this, x, y + 6, p.desc, FS.body, ui.textDim, [0.5, 0]).setWordWrapWidth(176),
           button(this, x, y + 76, 168, 28, fmt(STR.economy.packBuy, { p: game.packPrice(p) }), () => this.buyPack(i)).setEnabled(game.gold >= game.packPrice(p)).setAlpha(game.gold >= game.packPrice(p) ? this.dim : 0.45),
         );

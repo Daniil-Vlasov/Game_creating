@@ -191,6 +191,23 @@ export function placeFrame(scene: Phaser.Scene, x: number, y: number, w: number,
   return c;
 }
 
+/** Маленькая картинка места с пользой под ней: что впереди, в лавке. Без живых деталей. */
+export function placeMini(scene: Phaser.Scene, x: number, y: number, w: number, h: number, n: RouteNode): Phaser.GameObjects.Container {
+  const key = placeId(n), src = scene.textures.get(key).getSourceImage(), g = placeGains(n, game);
+  const c = scene.add.container(x, y);
+  c.add([
+    scene.add.rectangle(0, 0, w + 3, h + 3, isElite(n) ? 0xb060e0 : 0xb08038),
+    scene.add.image(0, 0, vistaTexture(scene, w, h, 1, 0.8, 0.12)).setDisplaySize(w, h),
+    scene.add.image(0, h / 2 - 2, key).setOrigin(0.5, 1).setScale(Math.min(1, (w - 2) / src.width, (h - 4) / src.height)),
+  ]);
+  const icons = [...g.good.map((k) => GAIN_ICON[k]), ...(g.risk ? ['icon-skull'] : [])].slice(0, 3);
+  icons.forEach((k, i) => {
+    const img = scene.add.image((i - (icons.length - 1) / 2) * 13, h / 2 + 10, k);
+    c.add(img.setScale(Math.min(1.2, 11 / img.width)));
+  });
+  return c;
+}
+
 /** Польза и риск места значками со словом, строками по ширине w. Возвращает контейнер с верхом в (x, y) и его высоту. */
 export function gainRow(scene: Phaser.Scene, x: number, y: number, n: RouteNode, w: number): { box: Phaser.GameObjects.Container; h: number } {
   const g = placeGains(n, game), T = STR.gains;

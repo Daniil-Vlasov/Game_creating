@@ -710,7 +710,8 @@ for (let i = 0; i < 6000; i++) {
   save.resetProgress(); game.reset();
   eq(save.openRecords(game), 1, 'досье: одна запись с самого начала');
   game.visitedEvents.push('ford'); game.tally.kills = { slime: 5, wolf: 3 };
-  eq(save.openRecords(game), 2, 'досье: встреча со стариком и 8 побед в идущем забеге');
+  eq(save.openRecords(game), 1, 'досье: 8 побед в идущем забеге, а у брода мало постоять'); save.noteTalk('ford_boat');
+  eq(save.openRecords(game), 1, 'досье: паромщик расскажет, если герой сел в лодку');
   ok(save.dossierNews(), 'досье: есть непрочитанное');
   game.tally.kills.lich = 1; game.tally.ms = 60000; save.endRun('win');
   ok(save.profile.dossier.open.includes('ash') && save.profile.stats.places.ford === 1, 'досье: Лич повержен, встреча в статистике');
@@ -1013,6 +1014,20 @@ ok([1, 4, 5, 14, 15, 99].map(Tavern.suspicion).join() === '0,0,1,1,2,2' && Taver
   for (const l of Object.values(Story.LAST).flat()) ok(!/[ё—]/.test(l) && l.length <= 80, `последние слова: ${l}`);
   let total = 0; for (let i = 0; i < 300; i++) { game.reset(); const said = ['goblin', 'robber', 'slime', 'wolf', 'drowned', 'wraith', 'guard', 'ringer', 'golem'].map((id) => Story.lastWords(game, id)).filter(Boolean); ok(said.length <= 2 && new Set(said).size === said.length, 'не больше двух'); total += said.length; }
   ok(total / 300 > 1 && total / 300 < 2, `последних слов за забег: ${(total / 300).toFixed(2)}`); game.reset(); save.profile.heard = {};
+}
+// Значки в лавке показывают ровно то, что потом на развилке, и сам забег не трогают
+{
+  for (let seed = 1; seed <= 120; seed++) {
+    game.reset(); game.runSeed = seed * 7919;
+    for (let n = 0; n < 24; n++) {
+      const o = game.options; game.choose(o[(seed + n) % o.length]);
+      const was = [game.node, game.choice, game.visitedEvents.join(), game.met.join()].join('|'), seen = JSON.stringify(game.ahead);
+      ok(was === [game.node, game.choice, game.visitedEvents.join(), game.met.join()].join('|'), 'взгляд вперед не меняет забег');
+      if (game.isLastNode) { ok(seen === '[]', 'в конце впереди пусто'); break; }
+      game.advance(); ok(seen === JSON.stringify(game.options.map((i) => game.optionNode(i))), `впереди то же, что на развилке: точка ${n}`);
+    }
+  }
+  game.reset(); ok(game.packName(packById('rune')) === 'Камни с царапинами', 'люди не знают про руны'); game.node = 12; ok(game.packName(packById('rune')) === 'Пак рун', 'гномья машина знает'); game.reset();
 }
 // Бета-тест для разраба: любая настройка дает целый забег, готовые наборы - живые артефакты
 for (let i = 0; i < 16; i++) {
