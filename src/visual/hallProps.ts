@@ -1,6 +1,6 @@
 import { type EnvPalette, lerpColor, shade } from './palette';
 import { Pix } from './pixelArt';
-import { BRONZE, EMBER, hash } from './depthScenery';
+import { BRONZE, hash } from './depthScenery';
 
 /**
  * Обстановка залов павшего королевства (v0.13.17): по ней видно, как гномы жили и как бежали.
@@ -116,7 +116,7 @@ export function table(p: Pix, pal: EnvPalette, x: number, base: number, w: numbe
     const k = hash(i * 3, seed);
     if (k < 0.34) mug(R, a, T + 1, pew, hash(i, seed + 4) < 0.4);
     else if (k < 0.6) { R(a, T + 2, 9, 1.4, pew); R(a + 1, T + 5, 6, 3, tone(0x8a4a2a, pal, 0.15)); R(a + 1, T + 5, 6, 1, tone(0xb87040, pal, 0.1)); R(a + 7, T + 5, 4, 1, tone(BONE, pal, 0.1)); }
-    else if (k < 0.8) { const lit = hash(i, seed + 9) < 0.45; R(a + 1, T + 7, 2, 6, 0xd8ccb0); R(a, T + 2, 4, 1.4, tone(BRONZE, pal, 0.1)); if (lit) { R(a + 1, T + 10, 2, 3, pal.lampGlow); R(a + 1.4, T + 9, 1, 2, 0xfff4c0); } }
+    else if (k < 0.8) { const lit = hash(i, seed + 9) < 0.45; const bz = tone(BRONZE, pal, 0.1); R(a, T + 2, 5, 1.6, bz); R(a + 0.6, T + 7, 4, 5, lit ? 0xffc460 : 0x2a2c34); if (lit) R(a + 1.6, T + 6.4, 2, 3.4, 0xfff4c0); R(a, T + 8.4, 5, 1.6, shade(bz, 0.2)); R(a + 1.8, T + 10, 1.4, 1.6, bz); }
     else { R(a, T + 5, 7, 4, tone(0xb08a50, pal, 0.15)); R(a + 1, T + 6, 5, 1, tone(0xd8b070, pal, 0.1)); }
   }
 }
@@ -162,19 +162,19 @@ export function cart(p: Pix, pal: EnvPalette, x: number, base: number, s = 1, lo
   for (const k of [-8, 8]) { p.circle(Math.round(x + k * s), Math.round(base - 4 * s), Math.round(4 * s), shade(c, -0.45)); p.circle(Math.round(x + k * s), Math.round(base - 4 * s), Math.round(2 * s), c); }
   for (let i = 0; i < 7; i++) p.circle(Math.round(x + (-10 + i * 3.4) * s), Math.round(base - (19 + (i % 3)) * s), Math.max(1, Math.round(2 * s)), i % 3 === 0 ? load : shade(c, 0.1));
 }
-/** Черный корень с искрами: то, что поднялось снизу. Растет от (x, y) вверх по дуге. */
+/** Серая жила болезни: ползет от (x, y) вверх по дуге, в изломах искра. */
 export function root(p: Pix, x: number, y: number, len: number, lean: number, w: number, seed: number, tile = false): void {
   let a = -Math.PI / 2 + lean, px = x, py = y;
   for (let i = 0; i < len; i++) {
     const k = i / len, r = w * (1 - k) + 0.6;
-    for (let d = -r; d <= r; d++) { const X = tile ? ((Math.round(px + d) % p.w) + p.w) % p.w : px + d; p.px(X, py, d < -r * 0.4 ? 0x2a1c30 : 0x07040c); }
-    if (w > 1.6 && i % 9 === seed % 9) p.px(tile ? ((Math.round(px) % p.w) + p.w) % p.w : px, py, i % 2 ? EMBER : 0xffb050);
-    a += (hash(i, seed) - 0.5) * 0.7 - lean * 0.012; px += Math.cos(a); py += Math.sin(a) * 0.95;
+    for (let d = -r; d <= r; d++) { const X = tile ? ((Math.round(px + d) % p.w) + p.w) % p.w : px + d; p.px(X, py, d < -r * 0.45 ? 0x8d929d : d > r * 0.5 ? 0x2c2e36 : 0x5c606a); }
+    if (w > 2 && i % 17 === seed % 17) p.px(tile ? ((Math.round(px) % p.w) + p.w) % p.w : px, py, 0xd4e6f4);
+    if (i % 5 === 0) a += (hash(i, seed) - 0.5) * 1.5 - lean * 0.06; px += Math.cos(a); py += Math.sin(a) * 0.95;
     if (w > 2 && i % 23 === 17) root(p, px, py, Math.round(len * 0.32), lean + (hash(seed, i) - 0.5) * 2, w * 0.45, seed + i, tile);
   }
 }
 
-/** Стела 50×46 с резьбой: что случилось с королевством. 0 копают, 1 нашли, 2 несут в горн, 3 пьют за находку, 4 король один, 5 король и тьма. */
+/** Стела 50×46 с резьбой: что случилось с королевством. 0 копают, 1 нашли, 2 несут в горн, 3 пьют за находку, 4 король один, 5 король во тьме среди каменных гостей. */
 export function mural(p: Pix, pal: EnvPalette, x: number, base: number, n: number, s = 1): void {
   const R = (a: number, b: number, w: number, h: number, c: number): void => p.rect(Math.round(x + a * s), Math.round(base - b * s), Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s)), c);
   const st = pal.stone, bg = shade(pal.stoneDark, -0.35), hi = lerpColor(shade(st, 0.45), 0xe8dcc0, 0.35), lo = shade(st, -0.05), bz = tone(BRONZE, pal, 0.1), BLK = 0x030206;
@@ -188,20 +188,20 @@ export function mural(p: Pix, pal: EnvPalette, x: number, base: number, n: numbe
     if (o.arms === 'up') { R(a + d * 4 - 0.5, b + 14, 1.4, 6, c); R(a - d * 4 - 0.5, b + 14, 1.4, 6, c); }
     if (o.arms === 'fwd') R(d > 0 ? a + 3 : a - 8, b + 8, 5, 1.4, c);
   };
-  /** Черное пламя с жаром по краю. */
-  const black = (a: number, b: number, r: number): void => { for (let y = -r; y <= r * 1.5; y++) { const w = y > 0 ? r * (1 - y / (r * 1.6)) : Math.sqrt(Math.max(0, r * r - y * y)); R(a - w - 1, b + y + 1, w * 2 + 2, 1, 0xa03a14); R(a - w, b + y + 1, w * 2, 1, BLK); } };
+  /** Кусок серой жилы с искрами. */
+  const black = (a: number, b: number, r: number): void => { for (let y = -r; y <= r * 1.5; y++) { const w = y > 0 ? r * (1 - y / (r * 1.6)) : Math.sqrt(Math.max(0, r * r - y * y)); R(a - w - 1, b + y + 1, w * 2 + 2, 1, 0x2a2c34); R(a - w, b + y + 1, w * 2, 1, y > r * 0.4 ? 0xb4bac6 : 0x7c818c); } R(a - r * 0.4, b + 2, 1, 1, 0xf0f8ff); R(a + r * 0.3, b + r * 0.7, 1, 1, 0xf0f8ff); };
   R(-21, 11, 42, 1, lo);
   if (n === 0) { man(-10, 11, { arms: 'fwd' }); man(8, 11, { arms: 'fwd', d: -1 }); for (const [a, d] of [[-10, 1], [8, -1]]) { R(a + d * 7, 27, 1, 9, lo); R(a + d * 7 - 3, 28, 7, 1.4, hi); } for (let i = 0; i < 8; i++) R(-6 + i * 0.6, 10 - i * 0.3, 1, 1, lo); R(-3, 20, 5, 9, BLK); for (const [a, b] of [[-16, 40], [0, 38], [14, 41]]) { R(a, b, 1, 3, lo); R(a - 1, b - 2, 3, 3, 0xffc860); } }
-  if (n === 1) { black(0, 20, 7); man(-14, 11, { arms: 'up' }); man(14, 11, { arms: 'up' }); for (let i = 0; i < 10; i++) { const q = (i / 10) * 6.28; R(Math.cos(q) * 13, 24 + Math.sin(q) * 12, 1, 1, 0xffb050); } }
+  if (n === 1) { black(0, 20, 7); man(-14, 11, { arms: 'up' }); man(14, 11, { arms: 'up' }); for (let i = 0; i < 10; i++) { const q = (i / 10) * 6.28; R(Math.cos(q) * 13, 24 + Math.sin(q) * 12, 1, 1, 0xd8ecff); } }
   if (n === 2) { R(4, 40, 15, 29, st); R(7, 28, 9, 17, BLK); R(8, 18, 7, 6, 0xc04a18); man(-14, 11, { arms: 'fwd' }); man(-5, 11, { arms: 'fwd' }); black(1, 21, 3); R(9, 45, 5, 5, st); }
   if (n === 3) { R(-19, 20, 38, 3, hi); for (const a of [-15, 12]) R(a, 17, 2, 6, lo); for (const a of [-14, 14]) man(a, 20, { arms: 'up' }); man(0, 20, { king: true, arms: 'up' }); black(-6, 40, 2); black(20, 38, 2); black(8, 40, 2); }
   if (n === 4) { for (let y = 0; y < 34; y++) for (let k = 0; k < 42; k++) if ((k < 6 + y * 0.2 || k > 36 - y * 0.2) && Pix.bayer(k, y) < 0.8) R(-21 + k, 45 - y, 1, 1, BLK); R(-7, 30, 14, 19, st); R(-7, 30, 14, 1, hi); man(0, 13, { king: true }); for (const a of [-15, 15]) { R(a, 24, 1, 13, lo); R(a - 1, 27, 3, 3, a < 0 ? 0xffc860 : 0x3a3038); } }
-  if (n === 5) { for (let y = 0; y < 24; y++) { const w = 20 - y * 0.35 + Math.sin(y * 0.8) * 2; R(-w, 45 - y, w * 2, 1, BLK); } for (const [a, b] of [[-10, 39], [8, 40], [-3, 35], [13, 33], [-15, 32]]) { R(a, b, 3, 1, 0xff8a30); } man(0, 11, { king: true, arms: 'up', c: lerpColor(hi, 0x201020, 0.35) }); for (const a of [-14, 14]) { R(a, 19, 1, 8, lo); R(a - 1, 20, 3, 1, 0x3a3038); } }
+  if (n === 5) { for (let y = 0; y < 24; y++) { const w = 20 - y * 0.35 + Math.sin(y * 0.8) * 2; R(-w, 45 - y, w * 2, 1, BLK); } for (const a of [-14, 14]) man(a, 11, { c: 0x8a8f9a }); man(0, 11, { king: true, arms: 'up', c: lerpColor(hi, 0x201020, 0.35) }); }
 }
-/** Люстра: обод со свечами на цепи, почти все погасли. */
+/** Люстра: обод со стеклянными лампами на цепи, почти все разбиты. */
 export function chandelier(p: Pix, pal: EnvPalette, x: number, y: number, r: number, lit: number, wrapX = false): void {
   const m = tone(BRONZE, pal, 0.35), X = (a: number): number => (wrapX ? ((Math.round(x + a) % p.w) + p.w) % p.w : x + a);
   for (let k = 0; k < y; k++) if (k % 4 < 3) p.px(X(0), k, shade(m, -0.3));
   for (let a = -r; a <= r; a++) { p.px(X(a), y + Math.round(Math.sqrt(Math.max(0, 1 - (a / r) ** 2)) * r * 0.28), m); p.px(X(a), y - Math.round(Math.sqrt(Math.max(0, 1 - (a / r) ** 2)) * r * 0.2), shade(m, -0.3)); if (Math.abs(a) < r) p.px(X(a * 0.9), y - Math.round((1 - Math.abs(a) / r) * r * 0.7), shade(m, -0.2)); }
-  for (let i = 0; i < 5; i++) { const a = -r + (i * r) / 2, yy = y + Math.round(Math.sqrt(Math.max(0, 1 - (a / r) ** 2)) * r * 0.28); for (let k = 1; k < 5; k++) p.px(X(a), yy - k, 0xb8ac94); if (i < lit) { p.px(X(a), yy - 5, 0xfff0b0); p.px(X(a), yy - 6, pal.lampGlow); p.px(X(a), yy - 7, pal.lampGlow, 0.6); } }
+  for (let i = 0; i < 5; i++) { const a = -r + (i * r) / 2, yy = y + Math.round(Math.sqrt(Math.max(0, 1 - (a / r) ** 2)) * r * 0.28); for (const [dx, k, c] of [[0, 1, m], [-1, 2, 0xffc460], [0, 2, 0xfff4c0], [1, 2, 0xffc460], [-1, 3, 0xffc460], [0, 3, 0xfff4c0], [1, 3, 0xffc460], [0, 4, m]] as const) p.px(X(a + dx), yy - k, i < lit || c === m ? c : 0x2a2c34); }
 }

@@ -117,13 +117,28 @@ export function stoneKing(p: Pix, cx: number, base: number, h: number, c: number
   for (let y = 0; y < o.h - 1; y++) for (let x = 0; x < o.w; x++) { const v = o.get(x, y); if (v >= 0) p.px(x0 + x, y0 + y, v); }
 }
 
-/** Чаша с огнем на цепях или на ноге: теплый свет под землей. */
+/** Каменная болезнь: серая жила с искрой. Цвет точки (x, y); k - светлее или темнее. */
+export function veinTone(x: number, y: number, k = 0): number {
+  // граненый камень: ближайший осколок дает тон, на стыке темный шов
+  const Q = 9, gx = Math.floor(x / Q), gy = Math.floor(y / Q); let d1 = 1e9, d2 = 1e9, id = 0, lx = 0, ly = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const cx = (gx + i + hash(gx + i, gy + j)) * Q, cy = (gy + j + hash(gy + j, gx + i + 7)) * Q, d = Math.hypot(x - cx, (y - cy) * 0.7);
+    if (d < d1) { d2 = d1; d1 = d; id = hash(gx + i + 3, gy + j + 5); lx = x - cx; ly = y - cy; } else if (d < d2) d2 = d;
+  }
+  if (d2 - d1 < 0.9) return shade(0x3a3d46, k * 0.5);
+  if (id > 0.86 && Math.round(lx) === -1 && Math.round(ly) === -1) return 0xe4f2ff;
+  return shade(lerpColor(0x5e626c, 0xa6abb6, Math.min(1, Math.max(0, id * 0.7 + (lx + ly < 0 ? 0.3 : 0)))), k);
+}
+
+/** Гномья лампа на ноге: стекло в бронзовой клетке, светит ровно и не гаснет сама. */
 export function brazier(p: Pix, pal: EnvPalette, x: number, base: number, s = 1): void {
   const R = (a: number, b: number, w: number, h: number, c: number): void => p.rect(x + a * s, base - b * s, Math.max(1, w * s), Math.max(1, h * s), c);
   const m = lerpColor(BRONZE, pal.stoneDark, 0.35), dk = shade(m, -0.4);
   R(-1, 16, 3, 16, dk); R(-5, 2, 11, 2, m); R(-3, 4, 7, 2, dk);
-  R(-6, 20, 13, 2, shade(m, 0.25)); R(-5, 18, 11, 2, m); R(-3, 16, 7, 1, dk);
-  R(-4, 24, 9, 4, 0xd04a1a); R(-3, 28, 6, 5, 0xff8a2a); R(-1, 31, 3, 5, pal.lampGlow); R(0, 26, 2, 4, 0xfff0b0);
+  R(-5, 18, 11, 2, shade(m, 0.25)); R(-4, 16, 9, 1, dk);
+  R(-4, 29, 9, 11, 0xd89038); R(-3, 28, 7, 9, 0xffc460); R(-2, 27, 5, 7, 0xffe8a0); R(-1, 26, 3, 5, 0xfffbe4); R(-4, 29, 1, 11, 0xffe0a0);
+  R(-5, 30, 1.4, 12, m); R(4, 30, 1.4, 12, dk); R(-0.5, 30, 1, 12, shade(m, -0.15));
+  R(-6, 31, 13, 2, shade(m, 0.25)); R(-4, 33, 9, 2, m); R(-1, 35, 3, 2, dk);
 }
 
 export function chain(p: Pix, x: number, y0: number, y1: number, c: number, tile = false): void {

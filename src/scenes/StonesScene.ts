@@ -55,10 +55,10 @@ export class StonesScene extends Phaser.Scene {
     this.add.image(VIEW_MAX.left, VIEW_MAX.top, 'stones-room').setOrigin(0).setScale(STONES_SCALE).setDepth(0);
     for (const s of [-1, 1]) {
       const f = this.add.image(W / 2 + s * 292, SLAB.top - 26, 'glow').setBlendMode(ADD).setTint(0xff9a40).setScale(3.4).setAlpha(0.45).setDepth(2);
-      this.time.addEvent({ delay: 130 + s * 11, loop: true, callback: () => f.setAlpha(0.36 + Math.random() * 0.16) });
+      this.tweens.add({ targets: f, alpha: 0.36, duration: 2100 + s * 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     this.figure = this.add.image(W / 2, SLAB.top + 6, `stones-${this.foe.id}`).setOrigin(0.5, 1).setScale(2).setDepth(3);
-    if (this.foe.id === 'miner') this.add.image(W / 2, SLAB.top - 70, 'glow').setBlendMode(ADD).setTint(0x7ac0f0).setScale(4.6).setAlpha(0.3).setDepth(2);
+    if (this.foe.id === 'miner') this.add.image(W / 2, SLAB.top - 106, 'glow').setBlendMode(ADD).setTint(0xffc460).setScale(1.6).setAlpha(0.5).setDepth(4);
     this.tweens.add({ targets: this.figure, y: SLAB.top + 3, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     this.refreshBar = topBar(this, T.title);

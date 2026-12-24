@@ -68,7 +68,7 @@ export class GatesScene extends Phaser.Scene {
       this.marks.push({ img, glow });
     }
     const torch = this.add.image(GATE.x + 156, GATE.ground - 36, 'glow').setBlendMode(ADD).setTint(0xff9a40).setScale(2.4).setAlpha(0.45).setDepth(5);
-    this.time.addEvent({ delay: 140, loop: true, callback: () => torch.setAlpha(0.38 + Math.random() * 0.14) });
+    this.tweens.add({ targets: torch, alpha: 0.36, duration: 2100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     addCampFire(this, 164, 352, 10);
     const warm = this.add.image(164, 300, 'glow').setBlendMode(ADD).setTint(0xb04a14).setScale(5, 4).setAlpha(0.3).setDepth(9);
     this.time.addEvent({ delay: 130, loop: true, callback: () => warm.setAlpha(0.24 + Math.random() * 0.1) });

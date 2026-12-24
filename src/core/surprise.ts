@@ -44,6 +44,9 @@ function planned(rnd: () => number, PLAN: Plan): number[] {
   return out.sort((a, b) => a - b);
 }
 
+/** С какой точки пути начинается подземелье. */
+export const DEEP_FROM: number = json.deep.from;
+
 /** Герой только что вышел из таверны. */
 export function afterTavern(st: GameState): boolean {
   const prev = ROUTE_LAYERS[st.node - 1]?.[Math.max(0, st.prevChoice)];
@@ -54,7 +57,7 @@ export function afterTavern(st: GameState): boolean {
 export function surpriseNow(st: GameState): { def: SurpriseDef; grab: number } | null {
   if (st.surpriseNode === st.node || !surpriseNodes(st).includes(st.node)) return null;
   const tavern = afterTavern(st);
-  const deep = st.node >= json.deep.from;
+  const deep = st.node >= DEEP_FROM;
   const fits = (d: SurpriseDef): boolean =>
     (d.where === 'deep') === deep && (!d.places || d.places.includes(st.place)) && !st.surprised.includes(d.id) && (!d.after || tavern) && (d.need !== 'spell' || st.spells.length > 0) && (d.need !== 'gold' || st.gold >= (d.min ?? 1));
   let pool = SURPRISES.filter(fits);

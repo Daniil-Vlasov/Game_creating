@@ -1,6 +1,6 @@
 import { type EnvPalette, lerpColor, shade } from './palette';
 import { Pix } from './pixelArt';
-import { BRONZE, EMBER, banner, blocks, brazier, chain, hash, pillar, rubble, stoneKing, wrap } from './depthScenery';
+import { BRONZE, EMBER, banner, blocks, brazier, chain, hash, pillar, rubble, stoneKing, veinTone, wrap } from './depthScenery';
 import { anvil, barrel, bench, bones, cart, chandelier, chest, hoard, lamp, mural, pick, root, table, timber, stoneDwarf } from './hallProps';
 
 /**
@@ -83,7 +83,7 @@ export function depthWall(p: Pix, pal: EnvPalette, id: DepthId, G: number, ox = 
     }
   }
   if (id === 'throne') each(213.34, (cx, k) => {
-    // стрельчатые проемы без света, черные корни с жаром ползут по столбам
+    // стрельчатые проемы без света, серая жила ползет по столбам
     for (let y = 6; y < G + 12; y++) { p.px(cx, y, dim(shade(wall, 0.05), y)); p.px(cx + 1, y, dim(shade(wall, -0.3), y)); }
     root(p, cx + 107, G + 10, 130 + hash(k, 1) * 60, (hash(k, 2) - 0.5) * 0.5, 5, mod(k, 3) * 7 + 3); root(p, cx + 84, G + 10, 80, -0.3, 3.4, mod(k, 3) * 5 + 2);
   });
@@ -167,7 +167,7 @@ export function depthMid(p: Pix, pal: EnvPalette, id: DepthId, r: () => number):
     chest(p, pal, 176, H - 10, 1.1); chest(p, pal, 420, H - 10, 1.1, false);
     return;
   }
-  // тронный: широкие ступени, по ним вверх идут черные корни
+  // тронный: широкие ступени, по ним вверх идет серая жила
   for (let k = 0; k < 4; k++) for (let x = 0; x < TW; x++) for (let y = H - 40 + k * 10; y < H - 30 + k * 10; y++) { const yy = y - H + 40 - k * 10; p.px(x, y, yy === 0 ? shade(c, 0.3 - k * 0.03) : yy === 9 ? dk : (x + k * 21) % 64 === 0 ? dk : c); }
   for (let i = 0; i < 7; i++) root(p, 40 + i * 92 + r() * 30, H, 46 + r() * 34, (r() - 0.5) * 1.2, 3.4, i + 2, true);
 }
@@ -176,7 +176,7 @@ export function depthMid(p: Pix, pal: EnvPalette, id: DepthId, r: () => number):
 export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, B: number, r: () => number): Mark[] {
   const c = lerpColor(pal.stone, pal.stoneDark, 0.3), dk = shade(c, -0.3);
   if (id === 'mines') {
-    // пролом: дыра, которую не надо было копать. Крепь лопнула, цепи уходят в черноту
+    // пролом: та самая жила, которую не надо было копать. Крепь лопнула, серый камень полез наружу
     const cy = B - 50, R = (a: number): number => 44 + Math.sin(a * 5) * 2.5 + Math.sin(a * 11 + 1) * 1.6;
     for (let y = B - 106; y <= B; y++) for (let x = -120; x <= 120; x++) {
       const lim = 112 - (B - y) * 0.35 + Math.sin(y * 0.3) * 4; if (Math.abs(x) > lim) continue;
@@ -185,28 +185,27 @@ export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, 
     for (let y = -52; y <= 52; y++) for (let x = -52; x <= 52; x++) {
       const d = Math.hypot(x, y), a = Math.atan2(y, x), q = R(a); if (d > q + 5 || cy + y > B) continue;
       if (d > q) { p.px(ox + x, cy + y, Math.floor(a * 9) % 2 ? shade(0x6a4a32, -0.1) : shade(0x6a4a32, 0.15)); continue; }
-      p.px(ox + x, cy + y, d > q - 2 ? 0x7a2a12 : Pix.bayer(ox + x, cy + y) < Math.max(0, (d / q - 0.72) * 1.6) ? 0x3a1410 : 0x020104);
+      p.px(ox + x, cy + y, d > q - 2 ? 0x15161c : veinTone(ox + x, cy + y, -0.1 - Math.max(0, (d / q - 0.45) * 0.8)));
     }
-    for (const [x, y] of [[-14, -8], [12, -16], [4, 12], [-22, 14], [24, 6]] as const) { p.rect(ox + x, cy + y, 3, 1, EMBER); p.rect(ox + x + 6, cy + y, 3, 1, EMBER); }
+    for (const [x, y] of [[-14, -8], [12, -16], [4, 12], [-22, 14], [24, 6]] as const) { p.rect(ox + x - 1, cy + y, 3, 1, 0xf0f8ff); p.rect(ox + x, cy + y - 1, 1, 3, 0xf0f8ff); }
     for (const x of [-20, 6, 26]) chain(p, ox + x, 0, cy + 6 + (x & 7) * 2, 0x4e4a54);
     for (let i = 0; i < 5; i++) root(p, ox - 36 + i * 18, B, 26 + i * 4, (i - 2) * -0.35, 2.6, i + 4);
     timber(p, pal, ox - 86, B, 40, 52, { lit: true }); timber(p, pal, ox + 88, B, 40, 52, { broken: true });
     rubble(p, ox + 60, B, 9, c, r); rubble(p, ox - 58, B, 6, c, r); pick(p, pal, ox - 52, B, 0.8); pick(p, pal, ox + 34, B, 0.8, true);
-    return [[ox - 80, B - 40], [ox, cy]];
+    return [[ox - 80, B - 40]];
   }
   if (id === 'forges') {
-    // большой горн с лицом зева, перед ним наковальня в рост дома: на ней черный ком треснул ее до пола
+    // большой горн с лицом зева, перед ним наковальня в рост дома: на ней серый ком треснул ее до пола
     blocks(p, ox - 84, B - 104, 168, 105, c, 16, 8, (x, y) => { const d = Math.abs(x - ox); return y > B - 50 ? d < 54 : d * d + (y - B + 50) ** 2 * 1.5 < 54 * 54; });
     for (let y = B - 94; y <= B; y++) for (let x = -53; x < 54; x++) if (y > B - 50 || x * x + (y - B + 50) ** 2 * 1.5 < 54 * 54) p.px(ox + x, y, Pix.bayer(ox + x, y) < Math.max(0, 0.75 - (B - y) / 60) ? 0x6a2410 : 0x0c0708);
     p.rect(ox - 88, B - 108, 176, 5, shade(c, 0.12)); p.rect(ox - 88, B - 103, 176, 1, dk);
     for (const x of [-70, 70]) { pillar(p, ox + x * 1.5, -4, B, 9, c, { bands: 30 }); chain(p, ox + x * 1.12, 0, B - 52, 0x4e4a54); p.rect(ox + x * 1.12 - 7, B - 52, 16, 11, 0x3a363e); p.rect(ox + x * 1.12 - 7, B - 52, 16, 1, 0x6a6470); }
     const m = 0x3e3a44, q = (x: number, y: number, w: number, h: number, k = 0): void => { p.rect(ox + x, B - y - h, w, h, shade(m, k)); p.rect(ox + x, B - y - h, w, 1, shade(m, 0.35 + k)); };
     q(-24, 0, 48, 10, -0.15); q(-13, 10, 26, 14); q(-32, 24, 64, 16); q(-48, 30, 17, 9, 0.05);
-    p.line(ox + 4, B - 40, ox - 3, B - 22, EMBER); p.line(ox - 3, B - 22, ox + 4, B - 8, 0xc0401a); p.line(ox + 4, B - 8, ox + 1, B, 0x8a2c14);
-    for (let y = -9; y <= 9; y++) for (let x = -12; x <= 12; x++) { const d = Math.hypot(x / 12, y / 9); if (d < 1) p.px(ox + x, B - 48 + y, d > 0.86 ? 0xa83a14 : 0x040308); }
-    p.rect(ox - 5, B - 50, 3, 1, 0xffb040); p.rect(ox + 3, B - 50, 3, 1, 0xffb040);
+    p.line(ox + 4, B - 40, ox - 3, B - 22, 0xc4cad6); p.line(ox - 3, B - 22, ox + 4, B - 8, 0x9aa0ac); p.line(ox + 4, B - 8, ox + 1, B, 0x70757f);
+    for (let y = -9; y <= 9; y++) for (let x = -12; x <= 12; x++) { const d = Math.hypot(x / 12, y / 9); if (d < 1) p.px(ox + x, B - 48 + y, d > 0.86 ? 0x23252c : veinTone(ox + x, B - 48 + y, 0.12 - y * 0.03)); }
     rubble(p, ox + 62, B, 8, c, r); anvil(p, pal, ox - 116, B, 0.9); bones(p, pal, ox + 100, B, 0.9);
-    return [[ox, B - 48], [ox, B - 10]];
+    return [[ox, B - 10]];
   }
   if (id === 'feast') {
     // королевский стол на помосте: камин в треть стены, пустое место короля
@@ -218,8 +217,8 @@ export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, 
     p.circle(ox, B - 84, 5, 0xa89878); p.rect(ox - 3, B - 85, 2, 2, 0x120c10); p.rect(ox + 2, B - 85, 2, 2, 0x120c10);
     for (const x of [-104, 104]) { pillar(p, ox + x, -4, B, 9, c, { bands: 28 }); banner(p, ox + x - (x < 0 ? -14 : 30), B - 100, 16, 56, x < 0 ? 0x7a2a30 : 0x3c4a6a); }
     for (let k = 0; k < 2; k++) { p.rect(ox - 96 + k * 8, B - 4 - k * 5, 192 - k * 16, 6, k ? c : shade(c, -0.08)); p.rect(ox - 96 + k * 8, B - 4 - k * 5, 192 - k * 16, 1, shade(c, 0.28)); }
-    // кресло короля пустует, в нем черный след
-    p.rect(ox - 11, B - 44, 22, 36, 0x4a3024); p.rect(ox - 11, B - 44, 22, 1, 0x8a6040); p.rect(ox - 8, B - 41, 16, 22, 0x6a2428); for (let i = 0; i < 40; i++) p.px(ox - 6 + r() * 12, B - 40 + r() * 20, 0x08050a); p.rect(ox - 12, B - 47, 3, 4, lerpColor(BRONZE, c, 0.1)); p.rect(ox + 9, B - 47, 3, 4, lerpColor(BRONZE, c, 0.1));
+    // кресло короля пустует, на нем серая пыль
+    p.rect(ox - 11, B - 44, 22, 36, 0x4a3024); p.rect(ox - 11, B - 44, 22, 1, 0x8a6040); p.rect(ox - 8, B - 41, 16, 22, 0x6a2428); for (let i = 0; i < 40; i++) p.px(ox - 6 + r() * 12, B - 40 + r() * 20, 0x8a8f9a); p.rect(ox - 12, B - 47, 3, 4, lerpColor(BRONZE, c, 0.1)); p.rect(ox + 9, B - 47, 3, 4, lerpColor(BRONZE, c, 0.1));
     table(p, pal, ox, B - 9, 150, 1, 5); bench(p, pal, ox - 60, B - 1, 26, 1, true); bones(p, pal, ox + 74, B - 1, 0.8, { lying: true });
     return [[ox, B - 20], [ox - 30, B - 34]];
   }
@@ -228,7 +227,7 @@ export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, 
     blocks(p, ox - 90, B - 106, 180, 107, c, 15, 8);
     const cy = B - 48;
     for (let y = -50; y <= 48; y++) for (let x = -50; x <= 50; x++) { const d = Math.hypot(x, y); if (d < 48) p.px(ox + x, cy + y, d > 42 ? (Math.floor(Math.atan2(y, x) * 5) % 2 ? lerpColor(BRONZE, c, 0.2) : lerpColor(BRONZE, c, 0.45)) : Pix.bayer(ox + x, cy + y) < Math.max(0, (y + 10) / 60) ? 0x7a5418 : 0x070506); }
-    // сама дверь повернута на петле, вспорота когтями
+    // сама дверь повернута на петле, иссечена топорами
     for (let y = -40; y <= 40; y++) { const w = Math.sqrt(1600 - y * y) * 0.42; for (let x = -w; x <= w; x++) { const t = x / Math.max(1, w); p.px(ox - 58 + x, cy + y, Math.abs(t) > 0.86 ? shade(BRONZE, -0.2) : Math.hypot(x / 0.42, y) < 12 ? lerpColor(BRONZE, 0xffffff, 0.12) : shade(0x5e5c6a, t * -0.35 + (y % 13 === 0 ? -0.25 : 0))); } }
     for (let i = 0; i < 4; i++) p.line(ox - 70 + i * 5, cy - 22, ox - 62 + i * 5, cy + 20, 0x0a080c);
     hoard(p, pal, ox + 12, B, 88, 44, 7); hoard(p, pal, ox + 60, B, 70, 18, 9); chest(p, pal, ox + 92, B, 1); hoard(p, pal, ox - 26, B, 44, 14, 3);
@@ -236,18 +235,18 @@ export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, 
     bones(p, pal, ox - 86, B, 0.8, { lying: true, flip: true }); bones(p, pal, ox + 34, B - 30, 0.7);
     return [[ox + 12, B - 40], [ox + 60, B - 14]];
   }
-  // тронный зал: стена за троном раскрыта до скалы, из разлома вышло то, что внизу; два каменных предка по сторонам
+  // тронный зал: стена за троном раскрыта до скалы, из разлома выперла серая жила; два каменных предка по сторонам
   blocks(p, ox - 78, B - 107, 156, 108, c, 16, 8);
-  for (let y = 0; y < 107; y++) { const w = 7 + (y / 107) * 20 + Math.sin(y * 0.33) * 5 + Math.sin(y * 0.9) * 2, m = Math.sin(y * 0.07) * 7; for (let x = -w - 3; x <= w + 3; x++) { const a = Math.abs(x); p.px(ox + m + x, B - 107 + y, a > w + 1 ? 0x6a2412 : a > w ? EMBER : Pix.bayer(ox + x, y) < Math.max(0, a / w - 0.6) ? 0x3a1210 : 0x020104); } }
-  for (const [x, y] of [[-4, 24], [5, 40], [-9, 58], [8, 74], [-2, 88]] as const) { p.rect(ox + x - 3, B - 107 + y, 3, 1, 0xffa040); p.rect(ox + x + 3, B - 107 + y, 3, 1, 0xffa040); }
+  for (let y = 0; y < 107; y++) { const w = 7 + (y / 107) * 20 + Math.sin(y * 0.33) * 5 + Math.sin(y * 0.9) * 2, m = Math.sin(y * 0.07) * 7; for (let x = -w - 3; x <= w + 3; x++) { const a = Math.abs(x); p.px(ox + m + x, B - 107 + y, a > w ? 0x16171d : veinTone(ox + Math.round(m + x), y, -0.05 - (a / w) * 0.3)); } }
+  for (const [x, y] of [[-4, 24], [5, 40], [-9, 58], [8, 74], [-2, 88]] as const) { p.rect(ox + x - 1, B - 107 + y, 3, 1, 0xf0f8ff); p.rect(ox + x, B - 108 + y, 1, 3, 0xf0f8ff); }
   p.rect(ox - 82, B - 109, 60, 5, shade(c, 0.15)); p.rect(ox + 24, B - 109, 58, 5, shade(c, 0.15));
   for (const s of [-1, 1]) { banner(p, ox + s * 56 - 9, B - 100, 18, 66, 0x3a2030); stoneKing(p, ox + s * 104, B, 100, shade(c, 0.04), s > 0); for (let i = 0; i < 3; i++) root(p, ox + s * (24 + i * 14), B, 44 - i * 9, s * (0.5 + i * 0.2), 3.4, i * 3 + (s > 0 ? 5 : 2)); }
   for (let k = 0; k < 3; k++) { p.rect(ox - 72 + k * 9, B - 3 - k * 4, 144 - k * 18, 5, k % 2 ? c : shade(c, -0.08)); p.rect(ox - 72 + k * 9, B - 3 - k * 4, 144 - k * 18, 1, shade(c, 0.28)); }
   brazier(p, pal, ox - 68, B); rubble(p, ox + 66, B, 7, c, r);
-  return [[ox - 68, B - 27], [ox, B - 50]];
+  return [[ox - 68, B - 27]];
 }
 
-/** Ближний план. Возвращает X огней (жаровни, свечи). */
+/** Ближний план. Возвращает X огней (гномьи лампы). */
 export function depthNear(p: Pix, pal: EnvPalette, id: DepthId, r: () => number): number[] {
   const base = p.h - 1, c = pal.stoneDark, lamps: number[] = [];
   const post = (x: number, br = false): void => { pillar(p, x, br ? base - 56 : -10, base, 11, c, { broken: br, tile: true, bands: 46 }); rubble(p, x + 22, base, br ? 7 : 3, c, r, true); };
@@ -299,7 +298,7 @@ export function depthGround(p: Pix, pal: EnvPalette, id: DepthId, r: () => numbe
   const hot = id === 'forges' ? 0.55 : id === 'throne' ? 0.7 : 0;
   for (let i = 0; i < 26; i++) {
     let x = r() * TW, y = 5 + r() * (H - 10); const n = 5 + Math.floor(r() * (id === 'throne' ? 26 : 12)), h = r() < hot;
-    for (let k = 0; k < n; k++) { p.px(wrap(x), y, h ? (k % 3 ? 0xa83a16 : EMBER) : shade(c, -0.55)); x += 1; y += Math.round((r() - 0.45) * 2); }
+    for (let k = 0; k < n; k++) { p.px(wrap(x), y, h ? (id === 'throne' ? (k % 3 ? 0x8a8f9a : 0xe4f2ff) : k % 3 ? 0xa83a16 : EMBER) : shade(c, -0.55)); x += 1; y += Math.round((r() - 0.45) * 2); }
   }
   for (let i = 0; i < (id === 'treasury' ? 110 : 30); i++) { const x = Math.floor(r() * TW), y = 4 + Math.floor(r() * (id === 'treasury' ? H - 8 : 6)); if (id === 'treasury') { p.rect(x, y, 3, 2, 0xb8862c); p.px(x, y, 0xffe8a0); } else { p.rect(x, y, 2 + Math.floor(r() * 3), 2, shade(c, 0.1)); p.px(x, y, shade(c, 0.4)); } }
 }
@@ -352,7 +351,7 @@ export function depthFloor(p: Pix, pal: EnvPalette, id: DepthId, r: () => number
   const hotK = id === 'forges' ? 0.5 : id === 'throne' ? 0.75 : 0;
   for (let i = 0; i < 40; i++) {
     const y = Math.floor(8 + r() * (p.h - 10)), s = (y + top - horizon) / (bottom - horizon); let x = r() * TW, yy = y; const hot = r() < hotK;
-    for (let k = 0; k < 4 + s * (id === 'throne' ? 34 : 16); k++) { p.px(x, yy, hot ? (k % 3 ? 0xa83a16 : EMBER) : shade(c0, -0.5)); x += 1; if (r() < 0.35) yy += r() < 0.5 ? 1 : -1; }
+    for (let k = 0; k < 4 + s * (id === 'throne' ? 34 : 16); k++) { p.px(x, yy, hot ? (id === 'throne' ? (k % 3 ? 0x8a8f9a : 0xe4f2ff) : k % 3 ? 0xa83a16 : EMBER) : shade(c0, -0.5)); x += 1; if (r() < 0.35) yy += r() < 0.5 ? 1 : -1; }
   }
   for (let i = 0; i < (id === 'treasury' ? 170 : 60); i++) { const y = Math.floor(6 + r() * (p.h - 8)), s = (y + top - horizon) / (bottom - horizon), x = Math.floor(r() * TW), gold = id === 'treasury'; if (!gold && Math.abs((x - 320) / Math.max(0.05, s)) < 140) continue; const w = Math.max(1, Math.round(1 + s * (gold ? 3 : 5) * r())); p.rect(x, y, w, Math.max(1, Math.round(w * 0.6)), gold ? 0xb0802a : shade(c0, 0.12)); p.rect(x, y, w, 1, gold ? 0xf0cc70 : shade(c0, 0.35)); }
 }

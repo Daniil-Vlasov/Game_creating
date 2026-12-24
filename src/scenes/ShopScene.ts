@@ -4,6 +4,7 @@ import { RULES, SHOP, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { saveRun, touchRun } from '../core/save';
+import { DEEP_FROM } from '../core/surprise';
 import type { PackOffer } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { SpellRow } from '../ui/itemWindow';
@@ -13,6 +14,8 @@ import { PACK_GLOW } from '../visual/packArt';
 import { cardTable } from '../ui/views';
 import { FS, H, W, button, fadeTo, floatText, panel, topBar, txt } from '../ui/widgets';
 import { uiPalette } from '../visual/palette';
+import { vendorRaster } from '../visual/stonesArt';
+import { rasterTexture } from '../visual/tavernArt';
 
 /** Лавка после победы (economy-v0.6.md, 4.4): бустер-паки, обновление витрины, улучшение и удаление рун; продажа и порядок — через окно предмета. */
 export class ShopScene extends Phaser.Scene {
@@ -34,7 +37,14 @@ export class ShopScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300);
     Sound.playTheme('tavern', Math.max(0, game.darkness - 0.25)); // в лавке уютно, как в таверне
     cardTable(this, game.darkness, 22, H);
-    this.refreshBar = topBar(this, STR.shopTitle);
+    const deep = game.node >= DEEP_FROM;
+    this.refreshBar = topBar(this, deep ? STR.shopTitleDeep : STR.shopTitle);
+    // внизу людей нет: товар выдает гномья машина
+    if (deep) {
+      const key = rasterTexture(this, 'shop-vendor', vendorRaster), x = 104, y = 344;
+      this.add.image(x - 2, y - 66, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(3.4, 2.2).setAlpha(0.22);
+      this.add.image(x, y, key).setOrigin(0.5, 1).setScale(1.4);
+    }
     game.enterShop();
     saveRun('Shop');
     this.offerLayer = this.add.container(0, 0);

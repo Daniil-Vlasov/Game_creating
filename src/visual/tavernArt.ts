@@ -439,7 +439,7 @@ function flame(f: number): Raster {
   return r;
 }
 
-function rasterTexture(scene: Phaser.Scene, key: string, r: () => Raster): string {
+export function rasterTexture(scene: Phaser.Scene, key: string, r: () => Raster): string {
   if (!scene.textures.exists(key)) { const t = r(), tex = scene.textures.createCanvas(key, t.w, t.h)!; t.drawTo(tex.getContext()); tex.refresh(); }
   return key;
 }
