@@ -8,6 +8,7 @@ import { bump, newTally, type Counts, type Tally } from './tally';
 import { earnedRecords } from './dossier';
 import { pickSong, type SongDef, type SongMood } from './songs';
 import type { BossMemory } from './story';
+import type { RivalMemory } from './tavern';
 import type { PhaseScore } from './scoring';
 import type { Card, PackCard, PackDef, PackId, SpellDef, VictoryResult } from './types';
 
@@ -108,13 +109,17 @@ export interface Profile {
   bosses: Record<string, BossMemory>;
   /** Увиденные алые слова: id из story.json → hints. */
   hints: string[];
+  /** Игроки за столом: сколько встреч, кто взял верх, сколько глав своей истории рассказано. */
+  rivals: Record<string, RivalMemory>;
+  /** Сколько строк уже прозвучало из каждого списка голосов таверн. */
+  heard: Record<string, number>;
 }
 
 const newProfile = (): Profile => ({
   v: FORMAT, route: ROUTE_LAYERS.length, lantern: { points: 0, charged: false }, seen: [],
   stats: { ...newTally(), runs: 0, wins: 0, quits: 0, far: 0, deaths: {}, artifactRuns: {}, artifactWins: {}, places: {}, timed: 0, fastWin: 0 }, runHistory: [],
   dossier: { open: [], seen: 0 },
-  arts: [...PROGRESS.startArts], songs: [], met: {}, bosses: {}, hints: [],
+  arts: [...PROGRESS.startArts], songs: [], met: {}, bosses: {}, hints: [], rivals: {}, heard: {},
 });
 
 /** Дополнить старое сохранение полями, которых в нём ещё не было. */

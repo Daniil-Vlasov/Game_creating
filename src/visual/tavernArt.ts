@@ -50,6 +50,13 @@ const PLANS: Record<TavernView, Record<TavernId, Plan>> = {
     crypt: { ground: 144, bar: [236, 404], barBase: 156, keeperX: 320, heat: 'bowl', fires: [{ x: 206, y: 104, s: 0.7 }, { x: 434, y: 104, s: 0.7 }], guests: [[640, 184], [-60, 190]], hero: 0, windows: [] },
   },
 };
+/** Где в зале висит чужая реплика: у стола гостей, в стороне от окна события. */
+export const HALL_VOICE: Record<TavernId, { x: number; y: number; side: 'bottom' | 'left'; width: number; tail?: number }> = {
+  griffin: { x: 492, y: 310, side: 'left', width: 216 },
+  oar: { x: 558, y: 310, side: 'left', width: 164 },
+  lantern: { x: 488, y: 262, side: 'bottom', width: 292, tail: 460 },
+  crypt: { x: 490, y: 262, side: 'bottom', width: 292, tail: 556 },
+};
 export function tavernPlan(id: TavernId, view: TavernView, seats = 2): Plan & { barTop: number } {
   const p = PLANS[view][id], mid = view === 'table' && seats > 2 && p.keeperX === 320; // третий игрок садится посередине
   return { ...p, barTop: p.barBase - BAR_H * 2, keeperX: mid ? 254 : p.keeperX };

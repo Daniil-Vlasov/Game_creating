@@ -16,7 +16,9 @@ import { openPokerHelpOverlay } from '../ui/pokerHelpOverlay';
 import { ensureMinigameTextures, opponentPortrait, playingCard, type PlayingCardView, type Portrait } from '../ui/minigameViews';
 
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
-import { fullRect, pin } from '../ui/viewport';
+import { fullRect, pin, vp } from '../ui/viewport';
+import { RIVALS, rivalGreet, rivalsDone, tableTalk } from '../core/tavern';
+import { sayPlaque, type Plaque } from '../ui/speech';
 import { HAND_EDGE, HAND_H, HAND_LAMP, HAND_W } from '../visual/pokerSprites';
 import { uiPalette } from '../visual/palette';
 import { ambientTint } from '../visual/scenery';
@@ -81,6 +83,8 @@ export class PokerScene extends Phaser.Scene {
   private tableId = '';
   /** Соперники за столом по местам 1..n (раскладка забега, Р-6). */
   private opps: string[] = [];
+  private chatGen = 0;
+  private plaque: Plaque | null = null;
   private buyInGold = 0;
   private payout = 0;
   private refreshBar!: () => void;
@@ -110,6 +114,8 @@ export class PokerScene extends Phaser.Scene {
     this.data0 = saved ? { table: saved.visit.tableId, eventId: saved.eventId, optionIndex: saved.optionIndex } : data;
     ensureMinigameTextures(this);
     this.returned = false;
+    this.plaque = null;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.chatGen++; this.plaque = null; });
     this.v = null;
     this.h = null;
     this.seats = [];
@@ -238,19 +244,30 @@ export class PokerScene extends Phaser.Scene {
     return seat === 0 ? P.you : HOLDEM.opponents[this.opps[seat - 1]]?.name ?? '';
   }
 
-  /** Реплика соперника: случайная из pools.<стиль>.<key> → lines.<стиль> → voices.<id>. */
+  /** Реплика соперника: у каждого свои слова; встречая, он помнит, кто взял верх в прошлый раз. */
   private voice(seat: number, key: 'greet' | 'tell' | 'win' | 'lose'): string {
-    const id = this.opps[seat - 1];
-    if (!id) return '';
-    const S = P as unknown as {
-      pools?: Record<string, Record<string, string[]>>;
-      lines?: Record<string, Record<string, string>>;
-      voices?: Record<string, Record<string, string>>;
-    };
-    const style = HOLDEM.opponents[id].style;
-    const pool = S.pools?.[style]?.[key];
-    if (pool && pool.length > 0) return pool[Math.floor(Math.random() * pool.length)];
-    return S.lines?.[style]?.[key] ?? S.voices?.[id]?.[key] ?? '';
+    const id = this.opps[seat - 1], r = RIVALS[id];
+    if (!r) return '';
+    return key === 'tell' ? r.tell : `«${key === 'greet' ? rivalGreet(id) : r[key]}»`;
+  }
+
+  /** Стол закрыт: разговоры кончились. */
+  private hush(): void {
+    this.chatGen++;
+    this.plaque?.close();
+    this.plaque = null;
+  }
+
+  /** Разговор за столом в начале раздачи: плашки у говорящих по очереди, карты на столе не закрывают (третий игрок говорит слева). */
+  private async chatter(): Promise<void> {
+    const v = this.v!, gen = ++this.chatGen;
+    const seats = this.opps.map((id, i) => ({ seat: i + 1, id })).filter((s) => v.stacks[s.seat] > 0);
+    for (const s of tableTalk(v.handsPlayed + 1, seats)) {
+      if (gen !== this.chatGen || !this.sys.isActive()) return;
+      const pos = this.seats[s.seat], mid = pos.x === W / 2, x = mid ? 118 : Phaser.Math.Clamp(pos.x, vp().left + 116, vp().right - 116), miner = this.opps[s.seat - 1] === 'miner';
+      this.plaque = sayPlaque(this, x, 182, s.line, miner ? 'dwarf' : 'man', { side: 'top', tail: pos.x, width: 220, depth: 19, name: this.nameOf(s.seat) });
+      await this.plaque.done;
+    }
   }
 
   // ---------------------------------------------------------------- служебное
@@ -456,7 +473,7 @@ export class PokerScene extends Phaser.Scene {
         this.flyIn(c, seat === 0 ? 70 : -30);
       });
     }
-    this.wait(ms('deal') * i + 200, () => this.step());
+    this.wait(ms('deal') * i + 200, () => { this.step(); if (!replay) void this.chatter(); });
   }
 
   /** Гость, которого выбил сам герой: остается за столом и злится. */
@@ -771,6 +788,7 @@ export class PokerScene extends Phaser.Scene {
 
   /** Выбитый гость лезет в драку: стол закрыт, исход решает кубик. */
   private startBrawl(seat: number): void {
+    this.hush();
     const B = HOLDEM.brawl;
     const pt = this.seats[seat].portrait;
     Sound.holdemAllIn();
@@ -819,6 +837,7 @@ export class PokerScene extends Phaser.Scene {
 
   /** Расчет за визит: золото, HP и счетчики меняются и сохраняются сразу; возвращает показ окна итога. */
   private settle(reason: Visit['ended'], die = 0): () => void {
+    this.hush();
     const v = this.v!;
     this.clearRow();
     const chips = v.stacks[0];
@@ -842,6 +861,7 @@ export class PokerScene extends Phaser.Scene {
     if (fight?.hp) { game.heal(-fight.hp); game.tally.damageTaken += fight.hp; }
     const T = game.tally.poker;
     T.net += net;
+    rivalsDone(this.opps, net);
     T.best = Math.max(T.best, net);
     T.trophies += v.trophies.length;
     game.eventDone = true;

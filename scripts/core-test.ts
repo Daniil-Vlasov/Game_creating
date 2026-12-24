@@ -3,6 +3,7 @@ import { bars, compileSong, stepsPerBar } from '../src/audio/bard';
 import { giftChoices, giftTotal, giveArtifact, givePack } from '../src/core/gifts';
 import * as Story from '../src/core/story';
 import * as War from '../src/core/war';
+import * as Tavern from '../src/core/tavern';
 import { SURPRISES, greeting, resolveSurprise, surpriseNodes, surpriseNow } from '../src/core/surprise';
 import * as H from '../src/core/holdem';
 /**
@@ -971,6 +972,21 @@ for (let seed = 1; seed <= 60; seed++) {
 ok(War.DECREES.every((d) => !/[ё—]/.test(d.text + d.head + d.sign) && d.text.length <= 110), 'указы без ё, тире и длиннот');
 game.reset();
 
+// Таверны: у каждого из двадцати свои слова, обрывки по кругу, подозрение растет, память о прошлой игре, история по главе за встречу
+{
+  ok(Object.keys(H.HOLDEM.opponents).filter((k) => k !== '_doc').every((id) => Tavern.RIVALS[id]?.chat.length === 2), 'слова есть у всех игроков');
+  const all = [...Object.values(Tavern.HALL).flat(), ...Tavern.SUSPICION.flat(), ...Tavern.DUO.flat(), ...Object.values(Tavern.TALES).flat(2), ...Object.values(Tavern.RIVALS).flatMap((r) => [r.greet, r.won, r.lost, r.tell, r.win, r.lose, ...r.chat])];
+  for (const t of all) ok(!/[ё—]/.test(t) && t.replace(/\[\w+:|\]/g, '').length <= 106, `слова таверны: ${t}`);
+  const profile = save.profile; profile.heard = {}; profile.rivals = {}; const K = profile.stats.kills, R = profile.stats.runs;
+  profile.stats.kills = {}; profile.stats.runs = 0; ok(Tavern.suspicion(game) === 0 && Tavern.hallTalk('griffin', game).length === 1, 'новичка не обсуждают');
+  profile.stats.runs = 3; const heard = new Set(Array.from({ length: Tavern.HALL.oar.length }, () => Tavern.hallTalk('oar', game)[0])); ok(heard.size === Tavern.HALL.oar.length, 'обрывки не повторяются, пока не кончатся');
+  profile.stats.kills = { slime: 40 }; ok(Tavern.suspicion(game) === 1, 'удачлив'); profile.stats.kills = { lich: 1 }; ok(Tavern.suspicion(game) === 2, 'убил Лича'); profile.stats.kills = { snuffer: 1 }; ok(Tavern.suspicion(game) === 3, 'вышел из-под земли');
+  profile.stats.kills = K; profile.stats.runs = R;
+  ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.greet, 'первая встреча'); Tavern.rivalsDone(['miner'], 5); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.won, 'помнит проигрыш'); Tavern.rivalsDone(['miner'], -5); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.lost, 'помнит выигрыш');
+  const seats = [{ seat: 1, id: 'smith' }, { seat: 2, id: 'miner' }], told = Tavern.TALES.miner.map(() => Tavern.tableTalk(2, seats)[0].line);
+  ok(told.join() === Tavern.TALES.miner.flat().join(), 'история по порядку'); ok(!Tavern.TALES.miner.flat().includes(Tavern.tableTalk(2, seats)[0].line), 'рассказал все - просто играет');
+  ok(Tavern.tableTalk(4, seats).length === 2 && !/[{}]/.test(Tavern.tableTalk(4, seats).map((x) => x.line).join()) && !Tavern.tableTalk(3, seats).length && !Tavern.tableTalk(2, []).length, 'перебранка двоих');
+}
 // Бета-тест для разраба: любая настройка дает целый забег, готовые наборы - живые артефакты
 for (let i = 0; i < 16; i++) {
   test.randomSetup(() => (i + 0.5) / 16); test.beta.node = test.BETA_NODES[i % 7]; test.startBeta(game);

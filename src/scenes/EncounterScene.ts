@@ -20,7 +20,9 @@ import { openPackOverlay } from '../ui/packOverlay';
 import { tidyTextures } from '../visual/textureCare';
 import { uiPalette } from '../visual/palette';
 import { ambientTint, generateSceneryTextures, type Scenery } from '../visual/scenery';
-import { addTavern, tavernOf, tavernPlan } from '../visual/tavernArt';
+import { HALL_VOICE, addTavern, tavernOf, tavernPlan } from '../visual/tavernArt';
+import { hallTalk } from '../core/tavern';
+import { sayPlaque } from '../ui/speech';
 import { placeDarkness } from '../visual/places';
 import { CAMP_SCALE, PAPER_H, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { lerpColor } from '../visual/palette';
@@ -116,7 +118,18 @@ export class EncounterScene extends Phaser.Scene {
 
     if (node.type === 'event' && poker && poker.eventId === node.id) this.pokerDone(node.id, poker);
     else if (node.type === 'event') this.showEvent(node.id);
+    if (tavern && !poker) void this.overhear((node as { id: string }).id);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.blocker = undefined; this.setSpeed(1); this.fx?.emitter.destroy(); this.fx = undefined; });
+  }
+
+  /** Чужие разговоры: одна-две реплики над столом гостей. */
+  private async overhear(id: string): Promise<void> {
+    const t = tavernOf(id), at = HALL_VOICE[t];
+    await new Promise<void>((ok) => this.time.delayedCall(1500, () => ok()));
+    for (const line of hallTalk(t, game)) {
+      await sayPlaque(this, at.x, at.y, line, 'man', { side: at.side, width: at.width, tail: at.tail, depth: 18 }).done;
+      await new Promise<void>((ok) => this.time.delayedCall(700, () => ok()));
+    }
   }
 
   update(time: number): void {

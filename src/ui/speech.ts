@@ -87,8 +87,8 @@ export function typeOut(scene: Phaser.Scene, s: SayText, voice: Voice, cps = CPS
   let n = 0, over = false, end!: () => void;
   const done = new Promise<void>((ok) => { end = ok; });
   s.reveal(0);
-  const stop = (): void => { if (over) return; over = true; ev.remove(); s.reveal(s.length); end(); };
-  const ev = scene.time.addEvent({ delay: 1000 / cps, loop: true, callback: () => { n++; s.reveal(n); if (n % 2) Sound.mutter(voice); if (n >= s.length) stop(); } });
+  const stop = (): void => { if (over) return; over = true; ev.remove(); if (s.parts[0]?.active) s.reveal(s.length); end(); };
+  const ev = scene.time.addEvent({ delay: 1000 / cps, loop: true, callback: () => { if (!s.parts[0]?.active) { over = true; ev.remove(); end(); return; } n++; s.reveal(n); if (n % 2) Sound.mutter(voice); if (n >= s.length) stop(); } });
   return { finish: stop, done };
 }
 
@@ -166,4 +166,38 @@ export async function battleSay(scene: Phaser.Scene, who: string, line: string, 
   await new Promise<void>((ok) => scene.tweens.add({ targets: root, alpha: 0, duration: 200, onComplete: () => ok() }));
   s.parts.forEach((t) => scene.tweens.killTweensOf(t));
   root.destroy();
+}
+
+export interface Plaque { root: Phaser.GameObjects.Container; done: Promise<void>; close: () => void }
+/**
+ * Плашка с чужой репликой: темная подложка, хвостик к говорящему, печать. Гаснет сама, касаний не ловит.
+ * x - середина плашки, y - ее верх (или низ, если up), tail - куда указывает хвостик по горизонтали.
+ */
+export function sayPlaque(scene: Phaser.Scene, x: number, y: number, line: string, voice: Voice,
+  o: { width?: number; tail?: number; side?: 'top' | 'bottom' | 'left'; depth?: number; up?: boolean; hold?: number; name?: string } = {}): Plaque {
+  const root = scene.add.container(0, 0).setDepth(o.depth ?? 19), width = o.width ?? 220, top = o.name ? 16 : 4;
+  const s = sayText(scene, x, y + top, width - 18, line, { center: true, color: '#fbeed0', scarlet: SCARLET.light, leading: 15 });
+  const h = s.bottom - y + 5, dy = o.up ? -h : 0;
+  s.parts.forEach((t) => t.setY(t.y + dy));
+  const l = Math.min(...s.parts.map((t) => t.x)), r = Math.max(...s.parts.map((t) => t.x + t.width)), name = o.name ? txt(scene, x, y + 10 + dy, o.name, FS.body, GLOW.gold) : null;
+  const half = Math.max((r - l) / 2, (name?.width ?? 0) / 2) + 10, g = scene.add.graphics(), tail = Math.max(x - half + 12, Math.min(x + half - 12, o.tail ?? x)), Y = y + dy;
+  g.fillStyle(0x120b0e, 0.9).fillRoundedRect(x - half, Y, half * 2, h, 4).lineStyle(1, 0x9a7430, 0.75).strokeRoundedRect(x - half, Y, half * 2, h, 4);
+  g.fillStyle(0x120b0e, 0.95);
+  if (o.side === 'top') g.fillTriangle(tail - 5, Y + 1, tail + 5, Y + 1, tail, Y - 6);
+  else if (o.side === 'left') g.fillTriangle(x - half + 1, Y + h / 2 - 5, x - half + 1, Y + h / 2 + 5, x - half - 7, Y + h / 2);
+  else g.fillTriangle(tail - 5, Y + h - 1, tail + 5, Y + h - 1, tail, Y + h + 6);
+  root.add(name ? [g, name, ...s.parts] : [g, ...s.parts]).setAlpha(0);
+  scene.tweens.add({ targets: root, alpha: 1, duration: 180 });
+  const typing = typeOut(scene, s, voice, 38);
+  let end!: () => void, over = false;
+  const done = new Promise<void>((ok) => { end = ok; });
+  const close = (): void => {
+    if (over) return;
+    over = true;
+    typing.finish();
+    if (!root.active) return end();
+    scene.tweens.add({ targets: root, alpha: 0, duration: 220, onComplete: () => { scene.tweens.killTweensOf(s.parts); root.destroy(); end(); } });
+  };
+  void typing.done.then(() => { if (!over && root.active) scene.time.delayedCall(o.hold ?? 1800 + line.length * 35, close); });
+  return { root, done, close };
 }
