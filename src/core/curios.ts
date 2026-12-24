@@ -18,7 +18,7 @@ export const curioById = (id: string): CurioDef => {
 };
 export const curioText = (c: CurioDef): string => fmt(c.text, { v: c.value });
 /** Диковинке нужна руна из колоды. */
-export const picksRune = (c: CurioDef): boolean => c.do === 'temper' || c.do === 'copy' || c.do === 'remove';
+export const picksRune = (c: CurioDef): boolean => c.do === 'copy' || c.do === 'remove';
 
 /** n разных диковинок, которых нет в have; если таких мало - любые. */
 export function rollCurios(n: number, have: readonly string[], rnd: () => number): string[] {

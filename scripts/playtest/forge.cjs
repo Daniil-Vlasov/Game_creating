@@ -39,7 +39,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     await sleep(3600); await shot('done'); await tapAt(320, 200, 700); await free('Forge');
     ok(await run('g.deck.length') === n0 - 1 && await run('g.gold') === gold0 - 10, 'колода на одну меньше, золото списано');
     await press('Сменить стихию: 6'); await tapAt(130, 92); await shot('element'); await press('Выковать', 200); await sleep(6500); await tapAt(320, 200, 700); await free('Forge');
-    await press('Поднять Силу: 5'); await tapAt(130, 92); await shot('temper'); await press('Отмена'); await shot('after');
+    await press('Поднять Силу: 4'); await tapAt(130, 92); await shot('temper'); await press('Отмена'); await shot('after');
     ok(await run('g.gold') === gold0 - 16, 'отмена бесплатна');
   }
   if (parts.includes('fight')) {
@@ -56,8 +56,8 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     await go(17, 'Walk'); await page.evaluate(() => { const s = window.__game.scene.getScene('Walk'); }); 
     const bag = await page.evaluate(() => { const s = window.__game.scene.getScene('Walk'); const b = s.children.list.find((o) => o.texture && o.texture.key === 'icon-bag' && o.scrollFactorX === 0); return b ? [b.x, b.y] : null; });
     if (bag) { await tapAt(bag[0], bag[1], 500); await shot('bag'); } else ok(false, 'нет сумки');
-    await tapAt(270, 251, 500); await shot('bag-window'); await press('Применить'); await shot('bag-pick'); await tapAt(130, 92, 500); await shot('bag-done');
-    ok(await run('g.curios.length') === 0, 'горн потрачен');
+    await tapAt(270, 251, 500); await shot('bag-window'); ok(!!(await text('Сработает сам')), 'горн ждет костра'); await shot('bag-pick');
+    ok(await run('g.curios.length') === 1 && await run('g.temperCost') === 0, 'горн цел, закалка у костра даром');
   }
   if (parts.includes('look')) {
     await page.evaluate(() => { window.__save.profile.seen.push('curio:barrel', 'curio:whetstone', 'curio:slab', 'curio:wedge', 'curio:oil'); });

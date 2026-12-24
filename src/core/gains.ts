@@ -25,6 +25,7 @@ export function placeGains(n: RouteNode, st: GameState): PlaceGains {
   if (n.type === 'campfire') return { good: ['heal', 'rune'], risk: false };
   const ev = eventById(n.id), good = new Set<Gain>();
   let risk = false;
+  if (ev.options.some((o) => o.temper)) good.add('rune');
   for (const o of ev.options) for (const x of o.outcomes ?? []) {
     if (x.hp) { if (x.hp[1] > 0) good.add('heal'); else risk = true; }
     if (x.gold && x.gold[1] > 0) good.add('gold');

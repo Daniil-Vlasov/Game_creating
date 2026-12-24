@@ -35,14 +35,14 @@ export class ShopScene extends Phaser.Scene {
     tidyTextures(this);
     this.cameras.main.fadeIn(300);
     Sound.playTheme('tavern', Math.max(0, game.darkness - 0.25)); // в лавке уютно, как в таверне
-    const deep = game.node > GATES_AT;
+    const deep = game.node >= GATES_AT - 1; // у башни Лича и у ворот людей уже нет
     cardTable(this, game.darkness, 22, H, deep);
     this.refreshBar = topBar(this, deep ? STR.shopTitleDeep : STR.shopTitle);
     // внизу людей нет: товар выдает гномья машина
     if (deep) {
       const key = rasterTexture(this, 'shop-vendor', vendorRaster), x = 104, y = 344;
       this.add.image(x - 2, y - 66, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(3.4, 2.2).setAlpha(0.22);
-      this.add.image(x, y, key).setOrigin(0.5, 1).setScale(1.4);
+      this.add.image(x, y, key).setOrigin(0.5, 1).setScale(2);
     }
     game.enterShop();
     saveRun('Shop');

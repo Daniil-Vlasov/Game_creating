@@ -502,12 +502,20 @@ export class GameState {
     return c.tempered;
   }
 
+  /** Цена закалки у костра; Ручной горн делает одну бесплатной. */
+  get temperCost(): number {
+    return this.freeTemper < 0 ? ROUTE_CFG.campfire.temperCost : 0;
+  }
+  private get freeTemper(): number {
+    return this.curios.findIndex((id) => curioById(id).do === 'temper');
+  }
+
   /** Закалить руну в костре за золото, сколько угодно раз. Возвращает новый уровень закалки, 0 - не хватило золота или предел. */
   campTemper(uid: number): number {
-    const { temperCost, upgradeAmount } = ROUTE_CFG.campfire;
-    if (this.gold < temperCost) return 0;
-    const level = this.temperCard(uid, this.temperPower(upgradeAmount));
-    if (level) { this.gold -= temperCost; this.tally.camp.temper++; }
+    const cost = this.temperCost, free = this.freeTemper;
+    if (this.gold < cost) return 0;
+    const level = this.temperCard(uid, this.temperPower(ROUTE_CFG.campfire.upgradeAmount));
+    if (level) { this.gold -= cost; this.tally.camp.temper++; if (free >= 0) this.curios.splice(free, 1); }
     return level;
   }
 
@@ -588,19 +596,19 @@ export class GameState {
   curioOnRoad(slot: number, charged: boolean): boolean {
     const id = this.curios[slot], c = id ? curioById(id) : null;
     if (!c || c.where === 'fight') return false;
-    return c.do === 'heal' ? this.hp < this.maxHp : c.do === 'oil' ? !charged : c.do === 'temper' ? this.canTemper : c.do === 'remove' ? this.canThin : true;
+    return c.do === 'heal' ? this.hp < this.maxHp : c.do === 'oil' ? !charged : c.do === 'temper' ? false : c.do === 'remove' ? this.canThin : true;
   }
 
   /** Применить диковинку на тропе (масло фонаря доливает save.ts → oilLantern). Возвращает руну, которую она изменила. */
   useCurio(slot: number, uid?: number): Card | null {
     const c = curioById(this.curios[slot]), card = this.deck.find((x) => x.uid === uid) ?? null;
-    if (c.do === 'temper' || c.do === 'copy' || c.do === 'remove') {
-      if (!card || (c.do === 'temper' && this.atPowerCap(card)) || (c.do === 'remove' && !this.canThin)) return null;
+    if (c.do === 'temper') return null; // горн работает сам, у костра
+    if (c.do === 'copy' || c.do === 'remove') {
+      if (!card || (c.do === 'remove' && !this.canThin)) return null;
     }
     this.curios.splice(slot, 1);
     this.gold += roadSum(this.spells, 'curioGold');
     if (c.do === 'heal') this.heal(c.value);
-    if (c.do === 'temper') this.upgradeCard(card!.uid, c.value);
     if (c.do === 'remove') this.removeCard(card!.uid);
     if (c.do === 'copy') { const made = { ...card!, uid: nextUid() }; this.deck.push(made); return made; }
     return card;

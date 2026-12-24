@@ -709,11 +709,11 @@ for (let i = 0; i < 6000; i++) {
   // Досье: первая запись сразу, остальные за вехи и встречи; время забега
   save.resetProgress(); game.reset();
   eq(save.openRecords(game), 1, 'досье: одна запись с самого начала');
-  game.visitedEvents.push('hermit'); game.tally.kills = { slime: 5, wolf: 3 };
+  game.visitedEvents.push('ford'); game.tally.kills = { slime: 5, wolf: 3 };
   eq(save.openRecords(game), 2, 'досье: встреча со стариком и 8 побед в идущем забеге');
   ok(save.dossierNews(), 'досье: есть непрочитанное');
   game.tally.kills.lich = 1; game.tally.ms = 60000; save.endRun('win');
-  ok(save.profile.dossier.open.includes('ash') && save.profile.stats.places.hermit === 1, 'досье: Лич повержен, встреча в статистике');
+  ok(save.profile.dossier.open.includes('ash') && save.profile.stats.places.ford === 1, 'досье: Лич повержен, встреча в статистике');
   ok(save.profile.stats.fastWin === 60000 && save.profile.stats.timed === 1 && save.profile.runHistory[0].ms === 60000, 'время забега в статистике');
   game.reset(); for (let i = 0; i < 15; i++) save.endRun('quit');
   save.reloadProfile();
@@ -799,7 +799,8 @@ for (let i = 0; i < 6000; i++) {
   // тропа
   game.reset(); const road = (id: string, uid?: number) => { game.curios = [id]; const r = game.useCurio(0, uid); return r; }, u = game.deck.find((x) => x.power < 5)!, p1 = u.power, len = game.deck.length;
   game.curios = ['bandage']; ok(!game.curioOnRoad(0, false), 'здоровому бинты не нужны'); game.hp = 10; road('bandage'); eq(game.hp, 10 + curioById('bandage').value, 'бинты');
-  road('brazier', u.uid); eq(u.power, p1 + curioById('brazier').value, 'горн'); const twin = road('copper', u.uid)!; ok(twin.uid !== u.uid && twin.power === u.power && game.deck.length === len + 1, 'копия');
+  { game.gold = 0; ok(road('brazier', u.uid) === null && u.power === p1 && game.curios.length === 1, 'горн на тропе не работает'); ok(game.temperCost === 0 && game.campTemper(u.uid) > 0 && u.power === p1 + ROUTE_CFG.campfire.upgradeAmount && !game.curios.length, 'горн: одна закалка у костра даром'); ok(game.temperCost > 0 && !game.campTemper(u.uid), 'дальше снова за золото'); game.gold = 30; }
+  const twin = road('copper', u.uid)!; ok(twin.uid !== u.uid && twin.power === u.power && game.deck.length === len + 1, 'копия');
   road('pliers', u.uid); ok(game.deck.length === len && !game.deck.includes(u), 'клещи'); eq(game.curios.length, 0, 'все разовые');
   save.profile.lantern.charged = false; save.profile.lantern.points = PROGRESS.lantern.need - 1; ok(save.oilLantern(5) && save.profile.lantern.charged, 'масло зажгло фонарь');
   // бой: каждая боевая диковинка срабатывает один раз и ход не тратит

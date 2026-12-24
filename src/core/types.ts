@@ -409,6 +409,8 @@ export interface EventOption {
   result?: EventOutcome;
   outcome?: string;
   minigame?: { type: 'poker'; table: string };
+  /** Огонь, в котором герой закаляет руны: как у костра, за золото и сколько угодно раз; событие не кончается. */
+  temper?: boolean;
 }
 
 export interface EventDef {

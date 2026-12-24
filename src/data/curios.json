@@ -11,7 +11,7 @@
     { "id": "frost", "name": "Ледяная соль", "price": 7, "where": "fight", "do": "calm", "value": 0, "text": "Враг теряет накопленную Ярость и прибавку к ударам." },
     { "id": "seal", "name": "Свинцовая пломба", "price": 9, "where": "fight", "do": "hush", "value": 1, "text": "Пассивки врага не работают до конца хода." },
     { "id": "glass", "name": "Закопченное стекло", "price": 7, "where": "fight", "do": "bare", "value": 3, "text": "Враг теряет устойчивость к стихиям. Ходов: {v}." },
-    { "id": "brazier", "name": "Ручной горн", "price": 9, "where": "road", "do": "temper", "value": 4, "text": "Выбранная руна получает +{v} к Силе." },
+    { "id": "brazier", "name": "Ручной горн", "price": 3, "where": "road", "do": "temper", "value": 1, "text": "Следующая закалка у костра бесплатная." },
     { "id": "copper", "name": "Жидкая медь", "price": 12, "where": "road", "do": "copy", "value": 1, "text": "Отливает копию выбранной руны. Копия остается в колоде." },
     { "id": "pliers", "name": "Кузнечные клещи", "price": 5, "where": "road", "do": "remove", "value": 1, "text": "Убирает выбранную руну из колоды." },
     { "id": "oil", "name": "Осколок гномьей лампы", "price": 8, "where": "road", "do": "oil", "value": 5, "text": "Заряд фонаря +{v}." }

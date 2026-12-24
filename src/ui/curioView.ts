@@ -78,15 +78,15 @@ function roadWhy(slot: number): string {
 export function openMyCurio(scene: Phaser.Scene, slot: number, done: (text: string) => void): void {
   const c = curioById(game.curios[slot]);
   const use = (card?: Card): void => {
-    const hp = game.hp, power = card?.power ?? 0;
+    const hp = game.hp;
     const made = game.useCurio(slot, card?.uid);
     if (picksRune(c) && !made) return;
     if (c.do === 'oil') { if (oilLantern(c.value)) Sound.lanternLit(); else Sound.campfireStoneTap(); } else Sound.campfireUpgrade();
-    done(c.do === 'heal' ? `HP +${game.hp - hp}` : c.do === 'temper' ? `${STR.power} ${power} > ${made!.power}` : C.done[c.do as keyof typeof C.done] ?? '');
+    done(c.do === 'heal' ? `HP +${game.hp - hp}` : C.done[c.do as keyof typeof C.done] ?? '');
   };
   openCurio(scene, c, {
     label: C.use, why: roadWhy(slot) || undefined,
-    fn: () => { if (picksRune(c)) openDeckPicker(scene, C.pick[c.do as keyof typeof C.pick], use, { skipCapped: c.do === 'temper' }); else use(); },
+    fn: () => { if (picksRune(c)) openDeckPicker(scene, C.pick[c.do as keyof typeof C.pick], use); else use(); },
   });
 }
 

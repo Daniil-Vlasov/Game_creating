@@ -27,6 +27,7 @@ import { placeDarkness } from '../visual/places';
 import { CAMP_SCALE, PAPER_H, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { lerpColor } from '../visual/palette';
 import { cardView, spellView } from '../ui/views';
+import { floatText } from '../ui/widgets';
 import { masteryStrip } from '../ui/packOverlay';
 import { MASTERY, RARITIES } from '../core/data';
 import { masteryLevel, trackTitle } from '../core/economy';
@@ -200,9 +201,10 @@ export class EncounterScene extends Phaser.Scene {
     const body = this.textBlock(ev.text, FS.body, title.y + title.height + 12, ui.text);
     let y = body.y + 30;
     const btns = ev.options.map((opt, i) => {
-      const label = opt.cost ? fmt(STR.minigames.dice.optionCost, { label: opt.label, c: opt.cost }) : opt.label;
+      const cost = opt.temper ? game.temperCost : opt.cost;
+      const label = cost ? fmt(STR.minigames.dice.optionCost, { label: opt.label, c: cost }) : opt.label;
       const b = button(this, W / 2, y, 344, 30, label, () => this.choose(id, i));
-      if (opt.cost && game.gold < opt.cost) b.setEnabled(false);
+      if ((cost && game.gold < cost) || (opt.temper && !game.canTemper)) b.setEnabled(false);
       // платить за еду и ночлег здоровому незачем
       const heals = !!opt.cost && !!opt.outcomes?.length && opt.outcomes.every((o) => Object.keys(o).every((k) => ['weight', 'outcome', 'hp'].includes(k)) && (o.hp?.[0] ?? 0) > 0);
       if (heals && game.hp >= game.maxHp) b.setLabel(`${opt.label} · ${STR.healthy.toLowerCase()}`).setEnabled(false);
@@ -221,6 +223,7 @@ export class EncounterScene extends Phaser.Scene {
 
   private choose(eventId: string, index: number): void {
     const opt = eventById(eventId).options[index];
+    if (opt.temper) return this.eventTemper(eventId);
     if (opt.minigame?.type === 'poker') {
       fadeTo(this, 'Poker', { table: opt.minigame.table, eventId, optionIndex: index });
       return;
@@ -240,6 +243,20 @@ export class EncounterScene extends Phaser.Scene {
     if (r.roll !== undefined) noteRoll(r.roll);
     if (opt.dice && r.roll !== undefined) this.showRoll(opt, r);
     else this.applyAndShow(r);
+  }
+
+  /** Закалить руну в печи события: правила костра, событие после этого продолжается. */
+  private eventTemper(eventId: string): void {
+    openDeckPicker(this, `${STR.temper}: +${game.temperPower(ROUTE_CFG.campfire.upgradeAmount)} ${STR.power}`, (c) => {
+      const before = c.power;
+      if (!game.campTemper(c.uid)) return;
+      saveRun('Encounter');
+      Sound.coin();
+      Sound.campfireUpgrade();
+      this.refreshBar();
+      this.showEvent(eventId);
+      floatText(this, W / 2, PANEL_TOP + 6, `${STR.power} ${before} > ${c.power}`, '#ffd890', 14);
+    }, { skipCapped: true });
   }
 
   /** Окно броска: подпись выбранного варианта и кубик на «столе»; после появления — бросок (исход уже выбран ядром). */
@@ -473,12 +490,12 @@ export class EncounterScene extends Phaser.Scene {
   /** Отдых один раз, закалка за золото сколько угодно раз, «В путь» когда захочет. Огонь не перекрыт. */
   private campMenu(note = STR.campfireText): void {
     this.layer.removeAll(true);
-    const heal = game.restHp(ROUTE_CFG.campfire.healPercent), cost = ROUTE_CFG.campfire.temperCost;
+    const heal = game.restHp(ROUTE_CFG.campfire.healPercent), cost = game.temperCost;
     const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount), healthy = game.hp >= game.maxHp;
     this.layer.add(txt(this, W / 2, 58, game.canTemper ? note : fmt(STR.runesAllCapped, { max: RULES.maxRunePower }), FS.body, '#f4dcb0').setWordWrapWidth(560).setStroke('#120a08', 2));
     const rest = button(this, W / 2 - 200, CAMP_BTN_Y, 190, 30, game.eventDone ? STR.campRested : healthy ? STR.healthy : `${STR.rest} (+${heal} HP)`, () => this.campRest(heal));
     if (healthy || game.eventDone) rest.setEnabled(false).setAlpha(0.7);
-    const temper = button(this, W / 2, CAMP_BTN_Y, 190, 30, fmt(STR.temperFor, { n: amt, c: cost }), () => {
+    const temper = button(this, W / 2, CAMP_BTN_Y, 190, 30, fmt(cost ? STR.temperFor : STR.temperFree, { n: amt, c: cost }), () => {
       openDeckPicker(this, `${STR.temper}: +${amt} ${STR.power}`, (c) => this.campTemper(c.uid), { skipCapped: true });
     });
     if (!game.canTemper || game.gold < cost) temper.setEnabled(false);
