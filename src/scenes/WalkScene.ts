@@ -10,6 +10,9 @@ import type { RouteNode } from '../core/types';
 import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { openPackOverlay } from '../ui/packOverlay';
 import { tidyTextures } from '../visual/textureCare';
+import { warNow, type WarKind } from '../core/war';
+import { openDecree } from '../ui/decree';
+import { FALLEN, fallenKey } from '../visual/fallen';
 import { depthOf, placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { openReactionsOverlay } from '../ui/reactionsOverlay';
@@ -148,6 +151,8 @@ export class WalkScene extends Phaser.Scene {
       this.placeZone(h + 24);
     } else this.buildPoi(game.current);
 
+    this.layFallen();
+    this.layWar();
     this.lantern = lanternGlow(this, 60, 330, 1.6, 0.35 + this.dStart * 0.4);
     this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(this.tStart));
     // Камера за героем — вручную (follow/setBounds Phaser не совместимы с зумом viewport.ts): герой на x≈240 зоны
@@ -173,6 +178,54 @@ export class WalkScene extends Phaser.Scene {
       openPackOverlay(this, game.offer, () => { game.offer = null; this.held = false; saveRun('Walk'); refreshBar(); });
     }
     this.progressFill = this.add.rectangle(W / 2 - 149, 62, 1, 4, 0xffd860).setOrigin(0, 0.5).setScrollFactor(0);
+  }
+
+  /** Павшие у Пепельной башни: на погосте чем ближе к Личу, тем гуще; за обочиной и у края дороги. */
+  private layFallen(): void {
+    if (this.place !== 6) return;
+    const near = Math.max(0, Math.min(3, game.node - 8)), n = [2, 4, 6, 9][near];
+    for (let i = 0; i < n; i++) {
+      const k = i + near * 3, back = i % 3 !== 2, x = 130 + ((i + 0.2 + ((k * 37) % 10) / 25) * 640) / n;
+      // у самого места стоит враг или картинка: там чисто
+      if (Math.abs(x - this.poiX) < 95) continue;
+      // у ближнего края - только лежачие: стоячее закрыло бы героя
+      const id = back ? FALLEN[k % FALLEN.length] : (['guardLie', 'seekerLie', 'knightLie'] as const)[k % 9 / 3 | 0];
+      this.add.image(x, back ? 326 + (k % 2) * 5 : 390, fallenKey(this, id)).setOrigin(0.5, 1)
+        .setScale(back ? 1.6 : 2.3).setFlipX(k % 5 > 2).setTint(ambientTint(Math.min(1, this.tEnd * (back ? 0.8 : 0.6)))).setDepth(back ? 0 : 20);
+    }
+  }
+
+  /** Война у дороги: застава, повозка, рогатки, солдаты, доска с указами (ее можно прочесть касанием). */
+  private layWar(): void {
+    const war = this.place < 6 ? warNow(game) : null;
+    if (!war) return;
+    const tint = ambientTint(this.tEnd * 0.6), put = (id: WarKind, x: number, s: number, flip = false): Phaser.GameObjects.Image => this.add.image(x, 334, fallenKey(this, id)).setOrigin(0.5, 1).setScale(s).setFlipX(flip).setTint(tint);
+    const x = 300;
+    if (war.kind === 'soldier') {
+      [[x - 26, false], [x + 34, true]].forEach(([sx, flip], i) => {
+        const man = put('soldier', sx as number, 1.9, flip as boolean);
+        this.tweens.add({ targets: man, scaleY: 1.94, duration: 1300 + i * 210, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      });
+      return;
+    }
+    const img = put(war.kind, x, war.kind === 'post' ? 1.9 : 2);
+    if (!war.decree) return;
+    const decree = war.decree, z = this.add.zone(x, 334 - img.displayHeight / 2, 100, img.displayHeight + 16).setInteractive({ useHandCursor: true });
+    const spark = this.add.image(x, 334 - img.displayHeight - 8, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd860).setScale(0.5);
+    this.tweens.add({ targets: spark, alpha: 0.35, duration: 800, yoyo: true, repeat: -1 });
+    let down = false;
+    z.on('pointerdown', () => { down = true; });
+    z.on('pointerout', () => { down = false; });
+    z.on('pointerup', () => {
+      if (!down) return;
+      down = false;
+      if (this.arrived || this.forkOpen || this.held || this.guest || this.overlay?.open || dialogOpen()) return;
+      const go = this.walking;
+      this.walking = false;
+      this.held = true;
+      Sound.click();
+      openDecree(this, decree, () => { this.held = false; this.walking = go; });
+    });
   }
 
   private poiKind(n: RouteNode): PoiKind {

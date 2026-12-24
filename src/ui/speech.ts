@@ -29,18 +29,24 @@ export function sayText(scene: Phaser.Scene, x: number, y: number, width: number
   const bar = probe.setText('||').width, w = (s: string): number => probe.setText(`|${s}|`).width - bar; // края строки текст обрезает
   // строки из кусков; слово не рвется, даже если его часть алая
   type Bit = { text: string; hint?: string };
-  const rows: Bit[][] = [[]];
-  let used = 0;
   const words: Bit[][] = [[]];
   for (const p of pieces(line)) p.text.split(/( )/).forEach((s) => { if (s === ' ') words.push([{ text: ' ', hint: p.hint }], []); else if (s) words[words.length - 1].push({ text: s, hint: p.hint }); });
-  for (const word of words) {
-    const len = word.reduce((a, b) => a + w(b.text), 0), space = word.length === 1 && word[0].text === ' ';
-    if (!space && used + len > width && used > 0) { rows.push([]); used = 0; }
-    if (space && used === 0) continue;
-    const row = rows[rows.length - 1];
-    for (const b of word) { const last = row[row.length - 1]; if (last && last.hint === b.hint) last.text += b.text; else row.push({ ...b }); }
-    used += len;
-  }
+  const layout = (max: number): Bit[][] => {
+    const rows: Bit[][] = [[]];
+    let used = 0;
+    for (const word of words) {
+      const len = word.reduce((a, b) => a + w(b.text), 0), space = word.length === 1 && word[0].text === ' ';
+      if (!space && used + len > max && used > 0) { rows.push([]); used = 0; }
+      if (space && used === 0) continue;
+      const row = rows[rows.length - 1];
+      for (const b of word) { const last = row[row.length - 1]; if (last && last.hint === b.hint) last.text += b.text; else row.push({ ...b }); }
+      used += len;
+    }
+    return rows;
+  };
+  let rows = layout(width);
+  // по центру строки ровняются: последнее слово не висит одно
+  if (o.center) for (let m = width - 20; rows.length > 1 && m > width * 0.5; m -= 20) { const t = layout(m); if (t.length > rows.length) break; rows = t; }
   const chunks: Chunk[] = [], step = o.leading ?? (size >= FS.title ? 24 : 16);
   for (const row of rows) {
     const total = row.reduce((a, b) => a + w(b.text), 0);

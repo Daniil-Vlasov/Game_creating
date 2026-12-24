@@ -16,6 +16,7 @@ import { trackTitle } from '../core/economy';
 import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef, TraitDef } from '../core/types';
 import { PORTRAIT_W, type StatePortrait, type StateRow, type StateSection, openReactionsOverlay, openStateOverlay } from '../ui/reactionsOverlay';
 import { GLOW, bold, scorched, waxSeal } from '../ui/scorched';
+import { FALLEN, fallenKey } from '../visual/fallen';
 import { battleSay, bossTalk, voiceOf } from '../ui/speech';
 import { vsPoster } from '../ui/vsPoster';
 import { bossEnd, bossLine, hasTalk, meetBoss } from '../core/story';
@@ -326,6 +327,12 @@ export class BattleScene extends Phaser.Scene {
     // v0.8: фон боя — текущее место прогулки (тот же кэш текстур, что и при предзагрузке в WalkScene)
     this.scenery = backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
     const pd = placeDarkness(game.place, d);
+    // У Пепельной башни поле боя усеяно павшими (v0.13.20): дальние мельче и бледнее
+    if (game.place === 6) {
+      for (const [k, x, y, s, flip] of [[3, 226, 166, 1, 0], [0, 420, 164, 0.9, 1], [5, 268, 186, 1.2, 0], [4, 452, 186, 1.3, 1], [2, 60, 196, 1.5, 0], [1, 24, 226, 2.1, 0], [7, 610, 228, 2, 1], [6, 640, 192, 1.4, 1]] as const) {
+        this.add.image(x, y, fallenKey(this, FALLEN[k])).setOrigin(0.5, 1).setScale(s).setFlipX(!!flip).setTint(ambientTint(Math.min(1, pd * (y < 190 ? 1 : 0.8))));
+      }
+    }
     // Герой и враг рисуются до стола: низ героя уходит за край стола (камера за плечом)
     this.heroPose = { x: HERO_X, y: HERO_Y, s: HERO_SCALE };
     this.foeScale = BIG[this.b.enemy.def.sprite] ?? ENEMY_SCALE;

@@ -52,6 +52,37 @@ export function bones(p: Pix, pal: EnvPalette, x: number, base: number, s = 1, o
   R(-3, 13.5, 6, 5, be); R(-2, 9, 4, 3, be); R(-1, 6, 2, 2, shade(be, -0.2));
   R(5, 5, 9, 2, b); R(13, 5, 3, 5, d); R(-13, 9, 8, 1.6, b); R(-14, 9, 1.6, 7, b);
 }
+/** Каменный гном за своим делом: болезнь застала на полуслове. pick - бьет породу, forge - молот над наковальней, feast - с кружкой за столом, door - ключ в двери, court - стоит на колене перед троном. */
+export function stoneDwarf(p: Pix, pal: EnvPalette, x: number, base: number, s: number, job: 'pick' | 'forge' | 'feast' | 'door' | 'court', flip = false): void {
+  // сперва собрать фигуру, потом темный контур по краю и сама фигура поверх
+  const parts: [number, number, number, number, number][] = [], drop = job === 'court' ? 4 : 0, R: Put = (a, b, w, h, k) => { parts.push([a, b - drop, w, h, k]); };
+  const c = lerpColor(0x84828e, pal.stone, 0.25), hi = shade(c, 0.34), lo = shade(c, -0.32), dk = 0x18161e, tool = tone(WOOD, pal, 0.25), bz = tone(BRONZE, pal, 0.25);
+  const bow = job === 'court', L = bow ? 1 : 0; // на колене, голова опущена
+  // ноги, сапоги
+  if (bow) { R(-11, 8, 9, 4, lo); R(-11, 8, 9, 1, c); R(3, 11, 7, 7, c); R(3, 11, 7, 1.4, hi); R(8, 10, 3, 6, lo); }
+  else if (job !== 'feast') for (const a of [-6, 1]) { R(a, 8, 5, 8, lo); R(a, 8, 1, 8, c); R(a - 1, 3, 7, 3, a < 0 ? c : lo); R(a - 1, 3, 7, 1, hi); }
+  // тело бочонком, пояс, наплечники
+  for (let y = 0; y < 13; y++) { const w = 7.4 + Math.sin((y / 13) * Math.PI) * 1.6; R(-w + (y > 6 ? L * 0.5 : 0), 7 + y, w * 2, 1.2, c); R(-w + (y > 6 ? L * 0.5 : 0), 7 + y, 2, 1.2, hi); R(w - 3 + (y > 6 ? L * 0.5 : 0), 7 + y, 3, 1.2, lo); }
+  R(-8, 11, 17, 2, dk); R(-1, 12, 3, 3, bz);
+  const h = bow ? 30 : 32; // верх шлема
+  const X = L * 2;
+  R(-5 + X, h - 6, 10, 6, c); R(-5 + X, h - 6, 2, 6, hi); R(3 + X, h - 6, 2, 6, lo);
+  R(-4 + X, h - 6.6, 8, 2.4, dk); R(-3 + X, h - 7, 1.6, 1.4, lo); R(2 + X, h - 7, 1.6, 1.4, lo); R(0 + X, h - 8, 2, 3, hi);
+  for (let y = 0; y < 5; y++) R(-6 + y * 0.6 + X, h - 5 + y, 12 - y * 1.2, 1.2, y === 1 ? hi : c); R(-7 + X, h - 5, 14, 1.4, lo); R(-0.6 + X, h + 2, 1.6, 6, hi);
+  // борода лопатой до пояса
+  for (let y = 0; y < 11; y++) { const w = 5.4 - Math.max(0, y - 4) * 0.62; R(-w + X * (1 - y / 11) + 0.5, h - 10 - y, w * 2, 1.2, y % 3 === 2 ? c : shade(c, 0.26)); R(-w * 0.3 + X * (1 - y / 11), h - 10 - y, 1, 1.2, lo); }
+  const arm = (x0: number, y0: number, x1: number, y1: number, k: number): void => { for (let i = 0; i <= 8; i++) R(x0 + ((x1 - x0) * i) / 8 - 2, y0 + ((y1 - y0) * i) / 8 + 2, 4.4, 4, k); R(x1 - 2.4, y1 + 2.4, 5, 5, shade(k, 0.12)); };
+  if (job === 'pick') { arm(-7, 18, 4, 30, lo); arm(7, 18, 11, 27, c); for (let i = 0; i < 24; i++) R(-3 + i * 0.95, 26 + i * 0.5, 2, 2, tool); for (let i = -8; i <= 8; i++) R(20 - Math.abs(i) * 0.3, 38 + i, 3, 1.6, lerpColor(0x8c90a0, c, 0.4)); }
+  else if (job === 'forge') { arm(-8, 18, -2, 14, c); arm(7, 19, 12, 33, c); for (let i = 0; i < 14; i++) R(8 + i, 35 + i * 0.3, 2, 2, tool); R(19, 45, 6, 10, lo); R(19, 45, 6, 1.6, hi); }
+  else if (job === 'feast') { arm(-8, 18, -13, 15, c); arm(8, 18, 13, 27, c); R(11, 36, 6, 7, bz); R(11, 36, 6, 1.4, shade(bz, 0.4)); R(17, 34, 2, 4, bz); }
+  else if (job === 'door') { arm(-8, 18, -9, 9, lo); arm(7, 18, 16, 21, c); R(17, 23, 7, 2, bz); R(22, 21, 1.4, 3, bz); R(24, 21, 1.4, 2, bz); }
+  else { arm(8, 18, 8, 10, c); arm(-8, 18, -1, 16, c); }
+  // трещины и пыль на плечах
+  R(-4, 16, 1, 4, dk); R(-3, 13, 1, 3, dk); R(5, 18, 1, 5, dk); R(-7, 20, 5, 1, shade(hi, 0.3)); R(3, 20, 4, 1, shade(hi, 0.3));
+  const F = from(p, x, base, s, flip), e = 1 / s;
+  for (const [a, b, w, h2] of parts) F(a - e, b + e, w + 2 * e, h2 + e, 0x100e16);
+  for (const q of parts) F(...q);
+}
 /** Бочка; fallen - лежит на боку, из нее вытекло. */
 export function barrel(p: Pix, pal: EnvPalette, x: number, base: number, s = 1, fallen = false): void {
   const R = from(p, x, base, s), w = tone(0x74502f, pal, 0.25), m = tone(IRON, pal, 0.3);

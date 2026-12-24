@@ -2,6 +2,7 @@ import { SONGS, pickSong } from '../src/core/songs';
 import { bars, compileSong, stepsPerBar } from '../src/audio/bard';
 import { giftChoices, giftTotal, giveArtifact, givePack } from '../src/core/gifts';
 import * as Story from '../src/core/story';
+import * as War from '../src/core/war';
 import { SURPRISES, greeting, resolveSurprise, surpriseNodes, surpriseNow } from '../src/core/surprise';
 import * as H from '../src/core/holdem';
 /**
@@ -960,6 +961,15 @@ for (const id of ['lich', 'snuffer']) {
   ok(lines.every((l) => !/[ё—{]/.test(l) && l.replace(/\[\w+:|\]/g, '').length <= 115), 'строки без ё, тире и длиннот');
 }
 save.profile.bosses = {}; save.profile.hints = [];
+
+// Война на тракте: от сида, две доски за забег с разными указами, под землей и на погосте ничего
+for (let seed = 1; seed <= 60; seed++) {
+  game.reset(); game.runSeed = seed; const got: string[] = [], decrees: string[] = [];
+  for (let n = 0; n < 24; n++) { game.node = n; const w = War.warNow(game); ok(JSON.stringify(w) === JSON.stringify(War.warNow(game)), 'у дороги то же от сида'); if (w) { got.push(w.kind); ok(n >= 1 && n <= 8, 'только на тракте'); if (w.decree) decrees.push(w.decree.text); } }
+  ok(got.length === 6 && decrees.length === 2 && decrees[0] !== decrees[1], `у дороги: ${got.join()}`);
+}
+ok(War.DECREES.every((d) => !/[ё—]/.test(d.text + d.head + d.sign) && d.text.length <= 110), 'указы без ё, тире и длиннот');
+game.reset();
 
 // Бета-тест для разраба: любая настройка дает целый забег, готовые наборы - живые артефакты
 for (let i = 0; i < 16; i++) {
