@@ -53,7 +53,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   }
   if (has('boss')) {
     await fight('ringer'); await ready();
-    await act("const g=window.__run; g.hp=57; Object.defineProperty(g,'isLastNode',{configurable:true,get:()=>true}); s.b.enemy.def={...s.b.enemy.def,name:'Павший король: Шимелл 15',boss:true}; s.b.enemy.hp=0; s.victory();");
+    await act("const g=window.__run; g.hp=57; Object.defineProperty(g,'isLastNode',{configurable:true,get:()=>true}); s.b.enemy.def={...s.b.enemy.def,name:'Павший король: Шимелл 3',boss:true}; s.b.enemy.hp=0; s.victory();");
     await wait(() => { let hit = false; const s = window.__game.scene.getScene('Battle'); const walk = (o) => { if (o.type === 'Text' && o.text === 'Дальше') hit = true; (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return hit; });
     await sleep(500); await shot('boss-win'); ok(await label('Итого'), 'золото по строкам'); await press('Дальше'); await scene('Result'); ok(true, 'дальше итог забега');
   }

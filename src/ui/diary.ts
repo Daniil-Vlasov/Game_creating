@@ -19,7 +19,7 @@ type Add = <T extends Phaser.GameObjects.GameObject>(o: T) => T;
 
 const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const signed = (n: number): string => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '0');
-/** «Павший король: Шимелл 15» -> «Шимелл 15»: в списках на титул нет места. */
+/** «Павший король: Шимелл 3» -> «Шимелл 3»: в списках на титул нет места. */
 const ownName = (n: string): string => n.split(': ').pop()!;
 
 export const enemyName = (id: string | null): string => ENEMIES.find((e) => e.id === id)?.name ?? '-';
