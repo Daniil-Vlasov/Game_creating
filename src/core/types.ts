@@ -129,6 +129,8 @@ export interface TraitRule {
   dark?: { n: number; light: ElementId };
   /** Каждая руна Атаки сверх over снимает с героя hp. */
   scorch?: { over: number; hp: number };
+  /** Гаснущий зал: огней turns, каждый ход гаснет один; погас последний - смерть. back - сколько зажигает фонарь, когда поднимает героя. */
+  dusk?: { turns: number; back: number };
 }
 
 /** Сменный резист (enemies.json → resist): руны этой стихии дают powerMult Силы, реакцию дают как обычно. */

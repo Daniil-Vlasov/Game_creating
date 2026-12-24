@@ -3,7 +3,7 @@ import { Pix, canvasTexture, rng } from './pixelArt';
 import { touchTexture } from './textureCare';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 import { PERCH_AX, PERCH_AY, PERCH_FRAMES, PERCH_H, PERCH_W, PLACES, type PlaceRef, depthOf, drawLandmark, landmarkPerches, marshPools, perchedCrow, placeDarkness, placeIndex, placePalette, riverBand } from './places';
-import { depthFar, depthFront, depthGround, depthHaze, depthMid, depthNear, depthWall } from './depthScenery';
+import { depthFar, depthFront, depthGround, depthHaze, depthMid, depthNear, depthWall } from './hallScenery';
 import { battleTextureSteps, buildBattleBackdrop } from './battleScenery';
 
 /**
@@ -644,7 +644,7 @@ export function depthMotes(scene: Phaser.Scene, id: string, G: number, bottom: n
     x: { min: L, max: R }, y: { min: 30, max: bottom - 20 }, lifespan: 6000, speedX: { min: -5, max: 5 }, speedY: { min: -4, max: 5 },
     scale: { min: 0.4, max: 0.9 }, alpha: { start: 0, end: 0, ease: (t: number) => Math.sin(t * Math.PI) * 0.8 }, tint: 0xa8bcd4, frequency: 260 * k,
   }).setScrollFactor(scroll);
-  if (id === 'deep') scene.add.particles(0, 0, 'px', {
+  if (id === 'forges' || id === 'throne') scene.add.particles(0, 0, 'px', {
     x: { min: L, max: R }, y: G + 20, lifespan: 5200, speedY: { min: -46, max: -16 }, speedX: { min: -8, max: 10 },
     scale: { start: 1, end: 0.3 }, alpha: { start: 0.9, end: 0 }, tint: [0xff7030, 0xffb040, 0xd04020], blendMode: 'ADD', frequency: 170 * k,
   }).setScrollFactor(scroll);

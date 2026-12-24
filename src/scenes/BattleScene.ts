@@ -24,7 +24,8 @@ import { placeFrame } from '../ui/placeView';
 import { type Plaque, ScoreRow, scoreTier } from '../ui/scoreBoard';
 import { SpellRow } from '../ui/itemWindow';
 import { tidyTextures } from '../visual/textureCare';
-import { CRACK_AT } from '../visual/coalGiant';
+import { CRACK_AT } from '../visual/lastKing';
+import { HallLights } from '../ui/hallLights';
 import { BATTLE_TABLE_TOP, backdrop, cardTable, cardView, decorateCard, setPairBadge, type CardView, type SpellView } from '../ui/views';
 import { SparkFx } from '../ui/sparkFx';
 import { TextPool } from '../ui/textPool';
@@ -61,6 +62,8 @@ const LANTERN_DY = -50;
 const ENEMY_X = 540;
 const ENEMY_Y = TABLE_TOP - 6;
 const ENEMY_SCALE = 3;
+/** Кто шире обычного кадра: король с троном занял бы весь экран и спрятал лицо за строкой HP. */
+const BIG: Record<string, number> = { snuffer: 2 };
 /** Колонка врага (П91-5): центр и ширина строк, верх подсказки удара, ряд намерения и резист справа от него. */
 const COL_X = ENEMY_X + 2;
 const COL_W = 188;
@@ -82,7 +85,7 @@ const DRAG_LIFT = 24;
 /** Парящие враги висят над своей тенью. */
 const FLOATING = new Set(['wraith']);
 /** Великан стоит за краем стола глубже прочих: лицо ниже подписей. */
-const SINK: Record<string, number> = { snuffer: 24 };
+const SINK: Record<string, number> = { snuffer: 32 };
 /** Темнота боя с Гасителем по фазам. */
 const GLOOM = [0.3, 0.48, 0.76];
 interface Pose { x: number; y: number; s: number }
@@ -249,6 +252,8 @@ export class BattleScene extends Phaser.Scene {
   private crack: Phaser.GameObjects.Image | null = null;
   private candle: Phaser.GameObjects.Image[] = [];
   private gloomPhase = -1;
+  /** Огни зала у Гасителя: свечи на краю стола, гаснут по одной. */
+  private hallLights?: HallLights;
   /** Спрятанные руны, которые игрок уже видит спрятанными. */
   private darkShown = new Set<number>();
   private readonly darkMarks = new Map<CardView, Phaser.GameObjects.GameObject[]>();
@@ -258,6 +263,7 @@ export class BattleScene extends Phaser.Scene {
   /** После победы/поражения позы не применяются — работают финальные твины. */
   private posesLocked = false;
   private enemyLift = 0;
+  private foeScale = ENEMY_SCALE;
   /** П91-4: время последней вспышки фигуры (game.loop.time, реальные мс) — не чаще FIG.flashGapMs. */
   private lastFlash = { hero: -1e9, enemy: -1e9 };
   /** Номер сборки сцены: отложенные кадры create() прежнего запуска не трогают новый. */
@@ -320,7 +326,8 @@ export class BattleScene extends Phaser.Scene {
     const pd = placeDarkness(game.place, d);
     // Герой и враг рисуются до стола: низ героя уходит за край стола (камера за плечом)
     this.heroPose = { x: HERO_X, y: HERO_Y, s: HERO_SCALE };
-    this.enemyPose = { x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE };
+    this.foeScale = BIG[this.b.enemy.def.sprite] ?? ENEMY_SCALE;
+    this.enemyPose = { x: ENEMY_X, y: ENEMY_Y, s: this.foeScale };
     this.posesLocked = false;
     this.lastFlash = { hero: -1e9, enemy: -1e9 };
     const enemyKey = `enemy-${e.sprite}`;
@@ -331,11 +338,11 @@ export class BattleScene extends Phaser.Scene {
     this.darkMarks.clear();
     this.darkShown = new Set(this.b.dark);
     if (e.looks) this.gloom = fullRect(this, 0x05030a, 1).setAlpha(0);
-    this.enemyShadow = this.add.image(ENEMY_X, ENEMY_Y, shadowTexture(this, this.textures.get(enemyKey).getSourceImage().width)).setScale(ENEMY_SCALE);
+    this.enemyShadow = this.add.image(ENEMY_X, ENEMY_Y, shadowTexture(this, this.textures.get(enemyKey).getSourceImage().width)).setScale(this.foeScale);
     this.enemyAura = this.add.image(ENEMY_X, ENEMY_Y - 48, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(e.looks ? 0xff6a20 : e.boss ? 0xb040ff : 0xff5050).setScale(2.8).setAlpha(0.16 + d * 0.3);
     this.tweens.add({ targets: this.enemyAura, alpha: this.enemyAura.alpha * 0.6, duration: 1200, yoyo: true, repeat: -1 });
     this.windLight = this.add.image(ENEMY_X, ENEMY_Y - 58, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a20).setVisible(false);
-    this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(ENEMY_SCALE).setTint(ambientTint(pd * 0.6));
+    this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(this.foeScale).setTint(ambientTint(pd * 0.6));
     if (e.looks) this.crack = this.add.image(ENEMY_X, ENEMY_Y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa040).setAlpha(0.6);
     this.hero = this.add.image(HERO_X, HERO_Y, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(pd * 0.85));
     this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 1.5, 0.45 + d * 0.4);
@@ -474,7 +481,7 @@ export class BattleScene extends Phaser.Scene {
     const top = hpC - (HP_H + 4) / 2;
     const bottom = this.enemyStatusText.text ? y + this.enemyStatusText.height : y;
     this.enemyColBottom = bottom;
-    const figureTop = ENEMY_Y - this.enemy.height * ENEMY_SCALE;
+    const figureTop = ENEMY_Y - this.enemy.height * this.foeScale;
     const over = [this.phaseText, this.enemyStatusText].filter((t) => t.text && t.y + t.height > figureTop + 4);
     this.fitPlate(this.enemyPlate, over);
     this.enemyStatusZone.setPosition(COL_X, Math.round((top + bottom) / 2)).setSize(COL_W, Math.max(28, bottom - top));
@@ -511,6 +518,8 @@ export class BattleScene extends Phaser.Scene {
     this.sortButton(300 - 17, 'power');
     this.sortButton(300 + 17, 'element');
     this.turnText = txt(this, 36, 250, '', FS.body, '#fff4d0').setStroke('#000000', 2);
+    const hall = this.b.lights;
+    this.hallLights = hall ? new HallLights(this, W / 2, 256, hall.of, hall.left) : undefined;
     // Справочник реакций (≥ 28px, левый верхний угол — там пусто)
     pin(this, button(this, 26, 46, 30, 30, STR.combosButton, () => {
       if (!this.busy) openReactionsOverlay(this); // оверлей не перекрывает анимацию подсчёта
@@ -564,10 +573,17 @@ export class BattleScene extends Phaser.Scene {
     const e = this.enemyPose;
     const bob = this.enemyLift > 0 ? Math.round(Math.sin(time * 0.0024) * 3) : Math.round((Math.sin(time * 0.0035) + 1) * 0.8);
     this.enemy.setPosition(Math.round(e.x), Math.round(e.y - this.enemyLift - bob)).setScale(e.s);
-    const sk = e.s / ENEMY_SCALE;
+    const sk = e.s / this.foeScale;
     this.enemyShadow.setPosition(Math.round(e.x), Math.round(e.y + (sk - 1) * 20)).setScale(e.s * (this.enemyLift > 0 ? 0.8 - bob * 0.02 : 1));
     this.enemyAura.setPosition(Math.round(e.x), Math.round(e.y - this.enemyLift - 48 * sk));
     this.crack?.setPosition(this.enemy.x + (CRACK_AT.x - 0.5) * this.enemy.displayWidth, this.enemy.y - (1 - CRACK_AT.y) * this.enemy.displayHeight);
+  }
+
+  /** Мрак зала: от фазы и от того, сколько огней уже погасло. */
+  private shade(ms = 700): void {
+    if (!this.gloom) return;
+    const l = this.b.lights, k = l ? 1 - l.left / l.of : 0;
+    this.tweens.add({ targets: this.gloom, alpha: Math.min(0.9, (GLOOM[Math.max(0, this.gloomPhase)] ?? 0.6) + k * 0.34), duration: ms });
   }
 
   /** Гаситель: с каждой фазой темнее, на третьей гаснет и свеча на столе, а трещина светит сильнее. */
@@ -576,7 +592,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.gloom || !this.crack || ph === this.gloomPhase) return;
     const first = this.gloomPhase < 0;
     this.gloomPhase = ph;
-    this.tweens.add({ targets: this.gloom, alpha: GLOOM[ph] ?? 0.6, duration: first ? 1 : 900 });
+    this.shade(first ? 1 : 900);
     this.tweens.killTweensOf(this.crack);
     this.crack.setAlpha(0.35 + ph * 0.12).setScale(0.9 + ph * 0.45);
     this.tweens.add({ targets: this.crack, alpha: 0.6 + ph * 0.15, scale: 1.1 + ph * 0.55, duration: 900 - ph * 180, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -691,7 +707,10 @@ export class BattleScene extends Phaser.Scene {
     return { h: 212, draw: (add, x, y) => {
       const w = PORTRAIT_W, cx = x + w / 2;
       add(placeFrame(this, cx, y + 62, w - 8, 118, e.looks ? packTexture(this.b.enemy, 1) : `enemy-${e.sprite}`, { elite: e.elite, seed: 2 }));
-      const name = add2(bold(txt(this, cx, y + 138, e.name, FS.title, GLOW.main), GLOW.main));
+      // «Титул: Имя» - титул мелкой строкой, имя крупно
+      const [title, own] = e.name.includes(': ') ? e.name.split(': ') : ['', e.name], dy = title ? 14 : 0;
+      if (title) add2(txt(this, cx, y + 134, title, FS.body, GLOW.dim));
+      const name = add2(bold(txt(this, cx, y + 138 + dy, own, FS.title, GLOW.main), GLOW.main));
       if (name.width > w) name.setScale(w / name.width);
       if (e.elite) add2(txt(this, cx, y + 13, STR.foe.elite, FS.body, '#e0b0ff').setStroke('#1a0820', 3));
       const bar = (by: number, frac: number, col: number, text: string): void => {
@@ -699,7 +718,7 @@ export class BattleScene extends Phaser.Scene {
         add2(this.add.rectangle(x + 4, by, Math.max(1, (w - 8) * Math.min(1, frac)), 11, col).setOrigin(0, 0.5));
         add2(txt(this, cx, by + 1, text, FS.body, '#ffffff').setStroke('#000000', 2));
       };
-      let by = y + 160;
+      let by = y + 160 + dy;
       bar(by, f.hp / f.maxHp, 0xb82a34, `${Math.max(0, f.hp)}/${f.maxHp}`);
       if (f.shield > 0) bar((by += 19), f.shield / f.maxHp, 0x3a6ab0, `${STR.shield} ${f.shield}`);
       const sub = [`${STR.turn} ${this.b.turn}`, f.phaseTitle ?? ''].filter(Boolean).join(' · ');
@@ -1680,6 +1699,14 @@ export class BattleScene extends Phaser.Scene {
         this.texts.float(W / 2, HAND_Y - 60, STR.cursedRune, CURSE_COLOR, 16);
         await this.bloodName(STR.curse);
         break;
+      case 'dusk': {
+        this.hallLights?.set(ev.left);
+        if (ev.back) Sound.lightUp(); else Sound.snuffOut();
+        this.shade();
+        this.texts.float(W / 2, HAND_Y - 60, ev.left > 0 ? fmt(ev.back ? STR.foe.duskBack : STR.foe.dusk, { n: ev.left }) : STR.foe.duskEnd, ev.left > 3 ? '#ffc060' : '#ff6a4a', 16);
+        await this.wait(ev.left > 0 ? 620 : 1100);
+        break;
+      }
       case 'dark': {
         const had = this.darkShown.size > 0;
         this.darkShown = new Set(ev.uids);
@@ -1853,9 +1880,9 @@ export class BattleScene extends Phaser.Scene {
     }
     const a = Math.min(FIG.recoilMax, amp);
     this.tweens.add({
-      targets: this.enemyPose, x: ENEMY_X + Math.round(a / 2), y: ENEMY_Y - a, s: ENEMY_SCALE * (1 - a * 0.004),
+      targets: this.enemyPose, x: ENEMY_X + Math.round(a / 2), y: ENEMY_Y - a, s: this.foeScale * (1 - a * 0.004),
       duration: FIG.recoilMs, yoyo: true, ease: 'Cubic.easeOut',
-      onComplete: () => { this.enemyPose.x = ENEMY_X; this.enemyPose.y = ENEMY_Y; this.enemyPose.s = ENEMY_SCALE; },
+      onComplete: () => { this.enemyPose.x = ENEMY_X; this.enemyPose.y = ENEMY_Y; this.enemyPose.s = this.foeScale; },
     });
   }
 
@@ -1902,14 +1929,14 @@ export class BattleScene extends Phaser.Scene {
       if (this.speed !== 1) this.startPlay(this.speedHint.y > 299);
     }
     const side = ev.index % 2 ? -1 : 1;
-    const back = { targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE };
+    const back = { targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: this.foeScale };
     if (multi) {
       this.seriesCaption(fmt(STR.v2.hitNo, { n: ev.index + 1, m: ev.hits }), '#ffe0a0');
       await this.tweenP({ ...back, x: ENEMY_X + 14 * side, y: ENEMY_Y - 8, duration: 130, ease: 'Quad.easeOut' }); // замах
     }
     // П91-4: выпад врага «на камеру» (≤ 24 px, чуть крупнее) — экран стоит; цикл серии ≥ 340 мс (вспышки ≤ 3 раз/с)
     await this.tweenP({
-      targets: this.enemyPose, x: ENEMY_X + FIG.lungeX * side, y: ENEMY_Y + FIG.lungeY, s: ENEMY_SCALE * FIG.lungeScale,
+      targets: this.enemyPose, x: ENEMY_X + FIG.lungeX * side, y: ENEMY_Y + FIG.lungeY, s: this.foeScale * FIG.lungeScale,
       duration: multi ? 120 : 160, ease: 'Cubic.easeIn',
     });
     // удар целиком в Щит - одна надпись «Заблокировано», без числа поверх нее
@@ -1965,10 +1992,10 @@ export class BattleScene extends Phaser.Scene {
     Sound.explosion('steam', 1);
     const puff = this.add.image(this.hero.x + 60, this.hero.y - 60, 'glow').setTint(0xdce8f0).setDepth(45).setScale(1.2).setAlpha(0.8);
     this.tweens.add({ targets: puff, scale: 2.6, alpha: 0, duration: 700, onComplete: () => puff.destroy() });
-    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X - 24, y: ENEMY_Y - 4, s: ENEMY_SCALE * 1.04, duration: 170, ease: 'Cubic.easeIn' });
+    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X - 24, y: ENEMY_Y - 4, s: this.foeScale * 1.04, duration: 170, ease: 'Cubic.easeIn' });
     this.texts.float(this.hero.x + 30, this.hero.y - 88, STR.v2.miss, FOG_COLOR, 20);
     this.setMist(false);
-    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE, duration: 240, ease: 'Cubic.easeOut' });
+    await this.tweenP({ targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: this.foeScale, duration: 240, ease: 'Cubic.easeOut' });
     this.updateFog(0);
     if (hits > 1) {
       this.seriesCaption(fmt(STR.v2.missAll, { m: hits }), FOG_COLOR);
@@ -1993,7 +2020,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'block':
         this.texts.float(ex, ey - 110, `${STR.shield} ${ev.shield}`, DEF_COLOR, 16);
-        this.tweens.add({ targets: this.enemyPose, s: ENEMY_SCALE * 1.06, duration: 120, yoyo: true });
+        this.tweens.add({ targets: this.enemyPose, s: this.foeScale * 1.06, duration: 120, yoyo: true });
         this.updateEnemyUi();
         await this.wait(380);
         break;
@@ -2072,7 +2099,7 @@ export class BattleScene extends Phaser.Scene {
       this.intentBox.setScale(1).setAngle(0);
       this.tweens.add({ targets: this.intentBox, angle: 8, scale: announce ? 1.25 : 1, duration: 140, yoyo: true, ease: 'Sine.easeOut', onComplete: () => this.intentBox.setAngle(0) });
       if (announce && !this.posesLocked) {
-        this.tweens.add({ targets: this.enemyPose, y: ENEMY_Y - 6, s: ENEMY_SCALE * 1.04, duration: 160, yoyo: true, ease: 'Sine.easeOut' });
+        this.tweens.add({ targets: this.enemyPose, y: ENEMY_Y - 6, s: this.foeScale * 1.04, duration: 160, yoyo: true, ease: 'Sine.easeOut' });
       }
     }
     this.windGlow();
@@ -2305,7 +2332,7 @@ export class BattleScene extends Phaser.Scene {
     const sprite = this.b.enemy.def.sprite;
     Sound.mobDeath(sprite);
     this.crack?.setVisible(false);
-    const dying = playDeath(this, this.enemy, sprite, Math.max(0, -this.enemyLift) / ENEMY_SCALE);
+    const dying = playDeath(this, this.enemy, sprite, Math.max(0, -this.enemyLift) / this.foeScale);
     this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 1400 });
     const reward = winBattle(this.b);
     this.refreshBar();

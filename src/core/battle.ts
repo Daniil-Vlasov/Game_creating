@@ -55,6 +55,8 @@ export type BEvent =
   | { k: 'curse'; uids: number[] }
   /** Темнота спрятала руны; пусто - руна Огня их открыла. */
   | { k: 'dark'; uids: number[]; by: string }
+  /** Огней в зале осталось left; back - зажег фонарь. */
+  | { k: 'dusk'; left: number; back?: boolean }
   | { k: 'enemy'; ev: EnemyEvent }
   | { k: 'action'; type: EnemyActionType; by: string[] }
   /** Вечный дозор: враг встал; подготовка удара сорвана; пассивка name сработала. */
@@ -228,6 +230,8 @@ export class Battle {
   private readonly curses = new Map<number, number>();
   /** Руны, спрятанные темнотой в этом ходу (uid): видна только цена. */
   dark: number[] = [];
+  /** Сколько огней зала уже погасло. */
+  burnt = 0;
   private readonly turnCount = new Map<string, number>();
   private readonly battleCount = new Map<string, number>();
   private readonly firing = new Set<string>();
@@ -430,8 +434,24 @@ export class Battle {
     this.syncBoost();
     ev.push({ k: 'turnStart', turn: this.turn, energy: this.energy });
     this.fire('onTurnStart', ev, { cond: { enemy: this.enemy.status, turn: this.turn } });
+    this.fade(ev);
     this.checkEnd(ev, 'start');
     this.dim(ev);
+  }
+
+  /** Огни зала (враг с правилом dusk): сколько горит. null - у врага такого нет. */
+  get lights(): { left: number; of: number } | null {
+    const d = this.enemy.rules.dusk;
+    return d ? { left: Math.max(0, d.v.turns - this.burnt), of: d.v.turns } : null;
+  }
+
+  /** Гаснущий зал: с каждым новым ходом на огонь меньше, без последнего герою не жить. */
+  private fade(ev: BEvent[]): void {
+    const d = this.enemy.rules.dusk;
+    if (!d || this.turn < 2 || this.hero.hp <= 0 || this.enemy.isDead) return;
+    this.burnt++;
+    ev.push({ k: 'dusk', left: this.lights!.left });
+    if (this.burnt >= d.v.turns) this.loseHp(this.hero.hp, ev);
   }
 
   /** Темнота: в начале хода прячет случайные руны руки. */
@@ -1027,6 +1047,8 @@ export class Battle {
     const at = this.lostAt;
     this.lost = false;
     this.dark = []; // фонарь светит до следующего хода
+    const hall = this.enemy.rules.dusk;
+    if (hall && this.burnt > 0) { this.burnt = Math.max(0, Math.min(this.burnt, hall.v.turns) - hall.v.back); ev.push({ k: 'dusk', left: this.lights!.left, back: true }); }
     this.syncBoost();
     if (at === 'start') { this.phase = 'atk'; return ev; }
     if (at === 'atk' || at === 'def') { this.nextPhase(at, ev); return ev; }

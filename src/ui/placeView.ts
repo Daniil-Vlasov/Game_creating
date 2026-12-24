@@ -6,7 +6,7 @@ import { game } from '../core/GameState';
 import type { RouteNode } from '../core/types';
 import { RIVERSIDE, placeArts, riverRaster, type PlaceFx } from '../visual/placeArt';
 import { registerCurioIcons } from '../visual/curioIcons';
-import { depthVista } from '../visual/depthScenery';
+import { depthVista } from '../visual/hallScenery';
 import { depthOf, placeDarkness, placePalette } from '../visual/places';
 import { lerpColor } from '../visual/palette';
 import { canvasTexture, rng } from '../visual/pixelArt';

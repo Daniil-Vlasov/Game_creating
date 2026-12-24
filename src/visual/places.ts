@@ -1,5 +1,5 @@
 import { Pix } from './pixelArt';
-import { type DepthId, depthLandmark } from './depthScenery';
+import { type DepthId, depthLandmark } from './hallScenery';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 
 /**
@@ -30,15 +30,19 @@ export const PLACES: readonly PlaceDef[] = [
   { id: 'marsh', minLayer: 10, maxLayer: 10, dark: [0.68, 0.8], fog: 0.4 },
   { id: 'graveyard', minLayer: 11, maxLayer: 14, dark: [0.8, 1], fog: 0.15 },
   { id: 'tower', minLayer: 15, maxLayer: 15, dark: [0.86, 0.92], fog: 0.1 },
-  { id: 'stairs', minLayer: 16, maxLayer: 18, dark: [0.7, 0.8], fog: 0.05 },
-  { id: 'halls', minLayer: 19, maxLayer: 22, dark: [0.78, 0.9], fog: 0.05 },
-  { id: 'deep', minLayer: 23, maxLayer: 26, dark: [0.9, 1], fog: 0.1 },
+  // залы под землей: порядок всегда один (v0.13.17)
+  { id: 'mines', minLayer: 13, maxLayer: 15, dark: [0.7, 0.8], fog: 0.05 },
+  { id: 'forges', minLayer: 16, maxLayer: 17, dark: [0.76, 0.84], fog: 0.05 },
+  { id: 'feast', minLayer: 18, maxLayer: 19, dark: [0.76, 0.84], fog: 0 },
+  { id: 'treasury', minLayer: 20, maxLayer: 21, dark: [0.8, 0.9], fog: 0.05 },
+  { id: 'throne', minLayer: 22, maxLayer: 23, dark: [0.9, 1], fog: 0.1 },
 ];
 
-/** Место под землей: вместо неба, гор и поля - слои depthScenery.ts. null - обычное место. */
+const FIRST_HALL = PLACES.findIndex((p) => p.id === 'mines');
+/** Место под землей: вместо неба, гор и поля - слои hallScenery.ts. null - обычное место. */
 export function depthOf(place: number): DepthId | null {
   const id = PLACES[place]?.id;
-  return id === 'stairs' || id === 'halls' || id === 'deep' ? id : null;
+  return place >= FIRST_HALL && id ? (id as DepthId) : null;
 }
 
 export type PlaceRef = number | PlaceId;
@@ -99,26 +103,20 @@ export function placePalette(place: PlaceRef, d: number): EnvPalette {
       mix('path', 0x5a585e, 0.6); mix('pathLight', 0x787680, 0.6); mix('hill', 0x20222e, 0.7); mix('cloudLight', 0x343a52, 0.8); mix('cloudShadow', 0x1a1e2e, 0.8);
       mix('mountainLit', 0x2c3246, 0.7); mix('mountainShadow', 0x1a1e2c, 0.7);
       break;
-    case 'stairs':
-      Object.assign(pal, {
-        skyTop: 0x05070c, skyMid: 0x141b28, skyBottom: 0x283648, horizonGlow: 0x5a7898, haze: 0x35465c, fog: 0x6c84a0,
-        mountainLit: 0x3c4c62, mountainShadow: 0x202a38, hill: 0x2a3546, stone: 0x7c8898, stoneDark: 0x444f60, path: 0x586474, pathDark: 0x36404e, pathLight: 0x8290a2,
-        grassLight: 0x5c6878, grassMid: 0x424c5a, grassDark: 0x28303c, silhouette: 0x04060a, lampGlow: 0xffb050,
-      });
+    case 'mines':
+      Object.assign(pal, { skyTop: 0x07080c, skyMid: 0x1a1c22, skyBottom: 0x2e3036, horizonGlow: 0x7a6a4a, haze: 0x3a3c44, fog: 0x74767e, mountainLit: 0x4c4a4c, mountainShadow: 0x2a2a2e, hill: 0x35342f, stone: 0x7c7a78, stoneDark: 0x4a4846, path: 0x5c5448, pathDark: 0x3a342c, pathLight: 0x7e7464, grassLight: 0x6a645a, grassMid: 0x4a463e, grassDark: 0x2c2a26, silhouette: 0x050506, lampGlow: 0xffb850 });
       break;
-    case 'halls':
-      Object.assign(pal, {
-        skyTop: 0x08070c, skyMid: 0x1c1a26, skyBottom: 0x383444, horizonGlow: 0x7a6c78, haze: 0x443e4e, fog: 0x80788e,
-        mountainLit: 0x524a5c, mountainShadow: 0x2a2632, hill: 0x36303c, stone: 0x8a8088, stoneDark: 0x504856, path: 0x6a5e60, pathDark: 0x443a40, pathLight: 0x948688,
-        grassLight: 0x6a6068, grassMid: 0x4c444e, grassDark: 0x2e2834, silhouette: 0x060408, lampGlow: 0xffae48,
-      });
+    case 'forges':
+      Object.assign(pal, { skyTop: 0x0a0506, skyMid: 0x221416, skyBottom: 0x40221c, horizonGlow: 0xc05a20, haze: 0x40282a, fog: 0x7a5048, mountainLit: 0x5a3a36, mountainShadow: 0x2c1c1e, hill: 0x3c282a, stone: 0x86706c, stoneDark: 0x4c3c40, path: 0x5e4a48, pathDark: 0x382a2c, pathLight: 0x86706a, grassLight: 0x6a5450, grassMid: 0x463638, grassDark: 0x281e20, silhouette: 0x060304, lampGlow: 0xff9440 });
       break;
-    case 'deep':
-      Object.assign(pal, {
-        skyTop: 0x040204, skyMid: 0x140a0c, skyBottom: 0x34130e, horizonGlow: 0xb04418, haze: 0x3a1c18, fog: 0x6a3a34,
-        mountainLit: 0x4a2c28, mountainShadow: 0x1e1214, hill: 0x281a1c, stone: 0x6a5c5e, stoneDark: 0x3c3236, path: 0x4c4044, pathDark: 0x2c2428, pathLight: 0x6e5e60,
-        grassLight: 0x504246, grassMid: 0x382e32, grassDark: 0x20181c, silhouette: 0x040204, lampGlow: 0xff8a38,
-      });
+    case 'feast':
+      Object.assign(pal, { skyTop: 0x0a0706, skyMid: 0x241a16, skyBottom: 0x46301f, horizonGlow: 0xc8843c, haze: 0x463628, fog: 0x8a745a, mountainLit: 0x6a5440, mountainShadow: 0x32261e, hill: 0x443226, stone: 0x9a8468, stoneDark: 0x5a4838, path: 0x7a4038, pathDark: 0x4a2a28, pathLight: 0xa07058, grassLight: 0x7a6248, grassMid: 0x54402e, grassDark: 0x32261c, silhouette: 0x060403, lampGlow: 0xffb450 });
+      break;
+    case 'treasury':
+      Object.assign(pal, { skyTop: 0x060807, skyMid: 0x161d1a, skyBottom: 0x2a342c, horizonGlow: 0x9a8a3c, haze: 0x303c34, fog: 0x6a7a68, mountainLit: 0x4a5a4c, mountainShadow: 0x222c26, hill: 0x2c3830, stone: 0x7e8a7c, stoneDark: 0x46524a, path: 0x5a6458, pathDark: 0x363e36, pathLight: 0x80907e, grassLight: 0x66705c, grassMid: 0x444e40, grassDark: 0x28302a, silhouette: 0x040605, lampGlow: 0xffc858 });
+      break;
+    case 'throne':
+      Object.assign(pal, { skyTop: 0x030308, skyMid: 0x0e0e1a, skyBottom: 0x1e1c30, horizonGlow: 0x6a3c4c, haze: 0x28243c, fog: 0x5a5474, mountainLit: 0x443e58, mountainShadow: 0x1c1a2a, hill: 0x282438, stone: 0x6c667c, stoneDark: 0x3a3648, path: 0x484258, pathDark: 0x2a2636, pathLight: 0x6c647c, grassLight: 0x504a5e, grassMid: 0x36323f, grassDark: 0x1e1c26, silhouette: 0x020206, lampGlow: 0xff8a38 });
       break;
   }
   return pal;
@@ -693,7 +691,7 @@ function tower(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: () 
 }
 
 const depth = (id: DepthId) => (p: Pix, pal: EnvPalette, _d: number, ox: number, B: number, r: () => number): LampPos[] => depthLandmark(p, pal, id, ox, B, r);
-const LANDMARKS = [road, mill, bridge, barrows, ruins, marsh, graveyard, tower, depth('stairs'), depth('halls'), depth('deep')];
+const LANDMARKS = [road, mill, bridge, barrows, ruins, marsh, graveyard, tower, depth('mines'), depth('forges'), depth('feast'), depth('treasury'), depth('throne')];
 
 /** Крупный объект места с основанием на линии B и центром ox. Возвращает позиции тёплых огней. */
 export function drawLandmark(p: Pix, pal: EnvPalette, place: PlaceRef, d: number, ox: number, B: number, r: () => number): LampPos[] {

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { touchTexture } from './textureCare';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
-import { depthBattleFar, depthDais, depthFloor, depthHaze, depthProps, depthWall } from './depthScenery';
+import { depthBattleFar, depthDais, depthFloor, depthHaze, depthProps, depthWall } from './hallScenery';
 import { BLEED, type Scenery, depthMotes, drawClouds, drawSky, mirrorWings, skyEdgeTexture, skyEdges } from './scenery';
 import { PLACES, depthOf, drawLandmark, hazePalette, marshPools, placeIndex, placePalette, riverBand, waterColors } from './places';
 

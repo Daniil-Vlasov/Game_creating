@@ -19,6 +19,9 @@ type Add = <T extends Phaser.GameObjects.GameObject>(o: T) => T;
 
 const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const signed = (n: number): string => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '0');
+/** «Павший король: Шимелл 15» -> «Шимелл 15»: в списках на титул нет места. */
+const ownName = (n: string): string => n.split(': ').pop()!;
+
 export const enemyName = (id: string | null): string => ENEMIES.find((e) => e.id === id)?.name ?? '-';
 const date = (at: number): string => {
   const d = new Date(at), p = (n: number): string => String(n).padStart(2, '0');
@@ -98,7 +101,7 @@ export function openDiary(scene: Phaser.Scene): void {
       const img = add(enemyIcon(scene, e.id, x + 34, y + 78));
       img.setScale(Math.min(1.5, 62 / img.width, 76 / img.height));
       if (!k && !d) img.setTintFill(0x5a4028).setAlpha(0.55);
-      add(txt(scene, x + 72, y + 4, e.name, FS.body, INK.main, [0, 0]));
+      add(txt(scene, x + 72, y + 4, ownName(e.name), FS.body, INK.main, [0, 0]));
       const w = PAGE.w - 72;
       const pair = (yy: number, l: string, n: number, c: number): void => {
         add(txt(scene, x + 72, yy, l, FS.body, INK.dim, [0, 0]));
@@ -186,7 +189,7 @@ export function openDiary(scene: Phaser.Scene): void {
       if (i % RUNS_PER) add(scene.add.rectangle(x, y - 4, PAGE.w, 1, 0x3a2414, 0.3).setOrigin(0, 0));
       if (r.killer) { const img = add(enemyIcon(scene, r.killer, x + 20, y + 50)); img.setScale(Math.min(1, 38 / img.width, 42 / img.height)); }
       else add(scene.add.image(x + 20, y + 30, r.end === 'win' ? 'icon-crown' : 'poi-sign').setScale(r.end === 'win' ? 3 : 1.5));
-      add(txt(scene, x + 46, y, r.end === 'win' ? D.endWin : r.end === 'quit' ? D.endQuit : enemyName(r.killer), FS.body, r.end === 'win' ? INK.green : INK.main, [0, 0]));
+      add(txt(scene, x + 46, y, r.end === 'win' ? D.endWin : r.end === 'quit' ? D.endQuit : ownName(enemyName(r.killer)), FS.body, r.end === 'win' ? INK.green : INK.main, [0, 0]));
       add(txt(scene, x + PAGE.w, y, date(r.at), FS.body, INK.dim, [1, 0]));
       add(txt(scene, x + 46, y + 17, fmt(D.farVal, stepArgs(reached(r.node))), FS.body, INK.red, [0, 0]));
       if (r.ms) add(txt(scene, x + PAGE.w, y + 17, clock(r.ms), FS.body, INK.dim, [1, 0]));

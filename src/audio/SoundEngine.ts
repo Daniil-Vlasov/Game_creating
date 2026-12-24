@@ -177,6 +177,17 @@ const THEMES: Record<ThemeId, ThemeDef> = {
   },
 };
 
+/**
+ * Песня гномов о потерянном доме (v0.13.17, владелец: «гулкая, низкая, низкий бас, грустная и показывающая былое величие»).
+ * Такт - восемь восьмых: [полутоны от тоники, длина]. Третье четверостишие - о славе: выше и в полный голос.
+ */
+const DIRGE: readonly (readonly (readonly [number, number])[])[] = [
+  [[0, 4], [3, 2], [2, 2]], [[0, 3], [-2, 1], [-5, 4]], [[-4, 3], [0, 3], [-2, 2]], [[-5, 8]],
+  [[0, 4], [3, 2], [5, 2]], [[7, 4], [5, 2], [3, 2]], [[2, 3], [3, 1], [-2, 4]], [[0, 8]],
+  [[7, 3], [8, 1], [7, 4]], [[5, 3], [7, 1], [3, 4]], [[3, 3], [2, 1], [0, 4]], [[-2, 4], [2, 4]],
+  [[0, 4], [3, 2], [2, 2]], [[0, 3], [-2, 1], [-5, 4]], [[-4, 4], [-2, 4]], [[0, 8]],
+];
+
 const LOOKAHEAD = 0.12;   // с, окно планирования
 const TICK_MS = 25;       // мс, период планировщика
 const MAX_VOICES: Record<Pool, number> = { sfx: 28, music: 36 };
@@ -2036,58 +2047,69 @@ class SoundEngineImpl {
     if (inBar === 0 && bar % 4 === 3) this.mBell(p.shadow, NOTE(p.root + 6 + 12), t, 0.04, 3);
   }
 
-  private themeDeep(p: Player, s: StepCtx): void {
-    const st = p.def.stepSec, { t, inBar, bar, pp } = s;
-    if (inBar === 0) {
-      // хор дышит через такт, в середине формы раскрывается до «о»
-      const long = st * 8 + 0.9, open = pp === 2 ? 1 : 0.3;
-      if (pp !== 0 || bar % 2 === 0) {
-        this.mChoir(p.main, NOTE(s.chord(0)), t, long, 0.13, open);
-        this.mChoir(p.main, NOTE(s.chord(2)), t + st * 0.5, long - st * 0.5, 0.08, open);
+  /**
+   * Песня гномов: низкие голоса ведут ее в унисон, подголосок держит квинту, октавой выше - тень, чтобы напев был слышен и в телефоне.
+   * scale - во сколько раз растянута запись (бой быстрее, песня в нем вдвое длиннее). Возвращает true, пока поют.
+   */
+  private dirge(p: Player, s: StepCtx, stretch: number, rest: number, vol: number, flat = false): boolean {
+    const total = 8 * stretch, bars = DIRGE.length + rest, step = p.step % (bars * total), at = Math.floor(step / total) - rest;
+    if (at < 0) return false;
+    let from = 0; const pos = step % total, st = p.def.stepSec, open = at >= 8 && at < 12 ? 1 : 0.45;
+    for (const [n, len] of DIRGE[at]) {
+      if (pos === from * stretch) {
+        const semi = flat && n === 2 ? 1 : n, dur = len * stretch * st + (from + len === 8 ? 0.7 : 0.3), low = p.root + semi;
+        this.mChoir(p.main, NOTE(low), s.t, dur, vol, open);
+        this.mChoir(p.main, NOTE(low + 12), s.t + 0.04, dur, vol * (open === 1 ? 0.5 : 0.24), open);
+        if (len >= 4 || open === 1) this.mChoir(p.main, NOTE(low + 7), s.t + 0.03, dur, vol * 0.42, open);
       }
-      if (bar % 2 === 0) this.mDrone(p.shadow, NOTE(s.chord(0) - 12), t, st * 16 + 1.5, 0.06, 260);
+      from += len;
     }
-    // далекий молот: не каждый такт и не ровно, будто кто-то еще работает
-    if ((inBar === 2 && bar % 4 === 1) || (inBar === 6 && bar % 4 === 1 && p.variant > 0) || (inBar === 2 && bar % 8 === 6)) this.mHammer(p.shadow, t, 0.05);
-    // верхний голос отвечает одной нотой
-    if (pp === 3 && inBar === 4) this.mChoir(p.main, NOTE(s.chord(1) + 12), t, st * 5, 0.045, 0.6);
-    if (pp === 2 && s.mn && rnd() < 0.5) this.mPluck(p.main, this.melodyFreq(p, s, 1), t, 0.06, 1.6, 0.6);
+    return true;
+  }
+
+  private themeDeep(p: Player, s: StepCtx): void {
+    const st = p.def.stepSec, { t, inBar, bar } = s;
+    const sing = this.dirge(p, s, 1, 6, 0.15);
+    // гул камня под песней не смолкает
+    if (inBar === 0 && bar % 2 === 0) { this.mDrone(p.shadow, NOTE(p.root - 12), t, st * 16 + 2, 0.07, 240); this.mDrone(p.shadow, NOTE(p.root - 5), t + 0.4, st * 15 + 2, 0.03, 300); }
+    // большие барабаны: редкая поступь, перед песней чаще
+    if (inBar === 0) this.mDrum(p.main, 'kick', t, sing ? 0.26 : 0.2);
+    if (inBar === 1 && bar % 2 === 1) this.mDrum(p.main, 'kick', t, 0.12);
+    if (inBar === 6 && bar % 4 === 3) this.mDrum(p.main, 'tom', t, 0.1);
+    // далекий молот: не ровно, будто кто-то еще работает
+    if (!sing && ((inBar === 2 && bar % 2 === 1) || (inBar === 5 && bar % 3 === 0))) this.mHammer(p.shadow, t, 0.05);
+    if (!sing && inBar === 0 && bar % 3 === 0) this.mChoir(p.main, NOTE(p.root), t, st * 8 + 1, 0.08, 0.1);
   }
 
   private themeDeepBattle(p: Player, s: StepCtx): void {
     const st = p.def.stepSec, { t, inBar, bar, pp } = s;
     const pat = p.variant === 0 ? [0, 0, 0, 7, 0, 0, 10, 7] : p.variant === 1 ? [0, 0, 12, 0, 0, 7, 0, 10] : [0, 0, 7, 0, 0, 0, 12, 10];
-    this.mBass(p.main, NOTE(s.chord(0) - 12 + pat[inBar]), t, st * 0.9, 0.15);
-    if (inBar === 0 || inBar === 3 || (inBar === 6 && bar % 2 === 1)) this.mDrum(p.main, 'kick', t, 0.24);
-    if (inBar === 4) this.mDrum(p.main, 'tom', t, 0.14);
+    const sing = this.dirge(p, s, 2, 2, 0.13);
+    // под песней бас стоит на тонике, иначе он спорит с напевом
+    this.mBass(p.main, NOTE((sing ? p.root : s.chord(0)) - 12 + (sing ? [0, 0, 0, 0, 0, 0, 0, 7][inBar] : pat[inBar])), t, st * 0.9, 0.15);
+    if (inBar === 0 || inBar === 3 || (inBar === 6 && bar % 2 === 1)) this.mDrum(p.main, 'kick', t, 0.27);
+    if (inBar === 4) this.mDrum(p.main, 'tom', t, 0.16);
     if (inBar % 2 === 1) this.mDrum(p.main, 'tap', t, 0.018);
     // молот держит слабую долю
     if (inBar === 4 && (bar % 2 === 1 || pp === 2)) this.mHammer(p.main, t, 0.045, false);
-    if (inBar === 0) {
-      this.mChoir(p.shadow, NOTE(s.chord(0)), t, st * 8 + 0.35, 0.11, 0.6);
-      if (pp > 0) this.mChoir(p.shadow, NOTE(s.chord(2)), t, st * 8 + 0.35, 0.07, 0.6);
-    }
-    if (s.mn && pp !== 2) this.mPluck(p.main, this.melodyFreq(p, s, 1), t, 0.085, 0.28, 1.1);
+    if (!sing && s.mn) this.mPluck(p.main, this.melodyFreq(p, s, 1), t, 0.085, 0.28, 1.1);
   }
 
   private themeDeepBoss(p: Player, s: StepCtx): void {
-    const st = p.def.stepSec, { t, inBar, bar, pp } = s;
-    // поступь великана: удар, ответ, пауза
-    if (inBar === 0) { this.mDrum(p.main, 'kick', t, 0.34); this.mBass(p.main, NOTE(s.chord(0) - 12), t, st * 3.6, 0.2); }
+    const st = p.def.stepSec, { t, inBar, bar } = s;
+    // та же песня, спетая у трона: ниже, вторая ступень понижена, под ней тяжелая поступь
+    const sing = this.dirge(p, s, 1, 2, 0.17, true);
+    if (inBar === 0) { this.mDrum(p.main, 'kick', t, 0.36); this.mBass(p.main, NOTE(p.root - 12), t, st * 3.6, 0.2); }
     if (inBar === 3) this.mDrum(p.main, 'tom', t, 0.2);
-    if (inBar === 4) { this.mDrum(p.main, 'kick', t, 0.24); this.mBass(p.main, NOTE(s.chord(0) - 12), t, st * 2.6, 0.15); }
-    if (inBar === 6 && bar % 2 === 1) this.mDrum(p.main, 'tom', t, 0.16);
+    if (inBar === 4) { this.mDrum(p.main, 'kick', t, 0.26); this.mBass(p.main, NOTE(p.root - 12), t, st * 2.6, 0.15); }
+    if (inBar === 6 && bar % 2 === 1) this.mDrum(p.main, 'tom', t, 0.17);
     if (inBar === 7 && bar % 4 === 3) this.mDrum(p.main, 'tom', t, 0.2);
     if (inBar === 2 && bar % 2 === 0) this.mHammer(p.shadow, t, 0.075);
     if (inBar === 0) {
-      const long = st * 8 + 0.5;
-      this.mChoir(p.main, NOTE(s.chord(0) + 12), t, long, 0.13, pp === 2 ? 1 : 0.5);
-      this.mChoir(p.main, NOTE(s.chord(2) + 12), t, long, 0.08, pp === 2 ? 1 : 0.5);
-      // малая секунда сверху в конце фразы
-      if (bar % 4 === 3) this.mChoir(p.shadow, NOTE(p.root + 25), t, long, 0.05, 1);
-      this.mDrone(p.shadow, NOTE(s.chord(0)), t, st * 8 + 0.8, 0.045, 300);
+      this.mDrone(p.shadow, NOTE(p.root), t, st * 8 + 0.8, 0.05, 300);
+      // малая секунда поверх: тьма подпевает
+      if (bar % 4 === 3) this.mChoir(p.shadow, NOTE(p.root + 13), t, st * 8 + 0.5, sing ? 0.045 : 0.09, 1);
     }
-    if ((pp === 1 || pp === 3) && s.mn) this.mPluck(p.main, this.melodyFreq(p, s, 1), t, 0.09, 1, 0.7);
   }
 
   private themeDark(p: Player, s: StepCtx): void {

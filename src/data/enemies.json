@@ -419,9 +419,9 @@
     },
     {
       "id": "snuffer",
-      "name": "Гаситель",
+      "name": "Павший король: Шимелл 15",
       "traits": [],
-      "hp": 37000,
+      "hp": 40000,
       "reward": 30,
       "sprite": "snuffer",
       "boss": true,
@@ -430,8 +430,8 @@
       "phases": [
         {
           "from": 1.0,
-          "title": "Черная корка",
-          "traits": ["gloom"],
+          "title": "Король на троне",
+          "traits": ["dusk", "gloom"],
           "actions": {
             "mode": "cycle",
             "list": [
@@ -444,8 +444,8 @@
         },
         {
           "from": 0.66,
-          "title": "Жар под коркой",
-          "traits": ["gloom", "crust"],
+          "title": "Глаза в темноте",
+          "traits": ["dusk", "gloom", "crust"],
           "actions": {
             "mode": "cycle",
             "list": [
@@ -459,7 +459,7 @@
         {
           "from": 0.33,
           "title": "Последний свет",
-          "traits": ["crust", "blackout"],
+          "traits": ["dusk", "crust", "blackout"],
           "actions": {
             "mode": "cycle",
             "list": [

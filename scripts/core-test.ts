@@ -904,10 +904,17 @@ for (let i = 0; i < 6000; i++) {
   b = mk(); const r = b.commit([put('fire')])!; eq(b.dark.length, 0, 'Огонь открывает руны'); ok(r.events.some((e) => e.k === 'dark' && !e.uids.length), 'событие света');
   b = mk(); const gone = [...b.dark]; b.reforge(gone); eq(b.dark.length, 0, 'Переплавка меняет спрятанные'); eq(b.hand.length, b.handSize, 'рука полна');
   b = mk(); b.enemy.hp = Math.floor(b.enemy.maxHp * 0.6); b.skip(); b.skip(); game.hp = 1000; b.finishTurn();
-  eq(b.enemy.phase, 1, 'вторая фаза'); eq(b.enemy.traits.join(), 'gloom,crust', 'пассивки второй фазы'); eq(b.dark.length, 2, 'все еще две');
+  eq(b.enemy.phase, 1, 'вторая фаза'); eq(b.enemy.traits.join(), 'dusk,gloom,crust', 'пассивки второй фазы'); eq(b.dark.length, 2, 'все еще две');
   const cheap = [...b.hand].sort((x, y) => runeCost(x) - runeCost(y)).slice(0, 3); for (const c of cheap) (c as { element: string }).element = 'water';
   eq(b.preview(cheap.map((c) => c.uid))!.hpLoss, 3, 'три руны - ожог 3 HP'); const h0 = game.hp; b.commit(cheap.map((c) => c.uid)); eq(game.hp, h0 - 3, 'ожог снял 3 HP');
   b = mk(); b.enemy.hp = Math.floor(b.enemy.maxHp * 0.3); b.skip(); b.skip(); game.hp = 1000; b.finishTurn(); eq(b.enemy.phase, 2, 'третья фаза'); eq(b.dark.length, 4, 'спрятаны четыре');
+  // Гаснущий зал (v0.13.17): огонь за ход, без последнего - смерть, фонарь возвращает часть
+  b = mk(); const L = b.lights!; eq(L.left, L.of, 'сначала горят все');
+  const pass = (): BEvent[] => { b.enemy.hp = b.enemy.maxHp; game.hp = 100; b.heroShield = 1e9; b.skip(); b.skip(); game.hp = 1e9; return b.finishTurn(); };
+  for (let i = 1; i < L.of; i++) { pass(); eq(b.lights!.left, L.of - i, 'погас один'); ok(!b.over, 'пока горит - бой идет'); }
+  eq(Battle.restore(game, boss, JSON.parse(JSON.stringify(b.snapshot()))).lights!.left, 1, 'снимок помнит огни');
+  const end = pass(); ok(end.some((e) => e.k === 'dusk' && e.left === 0) && game.hp <= 0 && b.over, 'последний погас - смерть');
+  game.hp = 1; b.revive(); eq(b.lights!.left, 3, 'фонарь зажег три'); ok(!b.over && game.hp === 1, 'бой продолжается');
   game.reset();
 }
 
