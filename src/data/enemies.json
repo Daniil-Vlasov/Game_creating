@@ -189,7 +189,7 @@
       "phases": [
         {
           "from": 1.0,
-          "title": "Шепот праха",
+          "title": "Проклятия",
           "actions": {
             "mode": "cycle",
             "list": [
@@ -202,7 +202,7 @@
         },
         {
           "from": 0.66,
-          "title": "Пепельный гнев",
+          "title": "Тяжелый посох",
           "actions": {
             "mode": "cycle",
             "list": [
