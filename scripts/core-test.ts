@@ -1,6 +1,7 @@
 import { SONGS, pickSong } from '../src/core/songs';
 import { bars, compileSong, stepsPerBar } from '../src/audio/bard';
 import { giftChoices, giftTotal, giveArtifact, givePack } from '../src/core/gifts';
+import * as Story from '../src/core/story';
 import { SURPRISES, greeting, resolveSurprise, surpriseNodes, surpriseNow } from '../src/core/surprise';
 import * as H from '../src/core/holdem';
 /**
@@ -940,6 +941,25 @@ for (let i = 0; i < 6000; i++) {
   ok(foes.size === 3 && wins > 10 && wins < 50, `соперники разные, побед ${wins} из 60`);
   game.reset(); game.gold = 3; ok(!St.sitDown(game, 2) && game.gold === 3, 'без запаса золота за плиту не садятся'); game.reset(); save.clearRun();
 }
+
+// Разговоры с боссами: память, порядок, алые слова, фразы не забегают вперед
+for (const id of ['lich', 'snuffer']) {
+  save.profile.bosses = {}; save.profile.hints = [];
+  const seen: string[] = [], lines: string[] = []; let prev = '';
+  for (let i = 0; i < 40; i++) {
+    const talk = Story.meetBoss(id); lines.push(...talk);
+    ok(talk.length >= 3 && talk.length <= 5, `${id}: разговор ${i + 1}, строк ${talk.length}`);
+    const key = talk[talk.length - 1]; ok(key !== prev, 'разговор не повторяется подряд'); prev = key; if (i < 12) seen.push(key);
+    for (let k = 0; k < 12; k++) for (const l of [Story.bossLine(id, 'phase', 1), Story.bossLine(id, 'phase', 2), Story.bossLine(id, 'lantern'), Story.bossLine(id, 'death')]) { ok(!!l && !/[|\[{]/.test(l), `${id}: фраза боя «${l}»`); if (i < 3) ok(!/домой|откр|подним|обрадуется/.test(l!), `рано: ${l}`); }
+    Story.bossEnd(id, i % 2 ? 'lost' : 'beaten');
+  }
+  ok(new Set(seen).size === 12, 'двенадцать разных разговоров');
+  const ids = new Set(lines.flatMap((l) => Story.pieces(l).flatMap((p) => p.hint ?? [])));
+  for (const h of Story.HINTS.filter((h) => h.from === id)) ok(ids.has(h.id) && Story.noteHint(h.id) && !Story.noteHint(h.id), `алое слово ${h.id} звучит и пишется один раз`);
+  ok([...ids].every((h) => Story.HINTS.some((q) => q.id === h)), 'каждое алое слово есть в дневнике');
+  ok(lines.every((l) => !/[ё—{]/.test(l) && l.replace(/\[\w+:|\]/g, '').length <= 115), 'строки без ё, тире и длиннот');
+}
+save.profile.bosses = {}; save.profile.hints = [];
 
 // Бета-тест для разраба: любая настройка дает целый забег, готовые наборы - живые артефакты
 for (let i = 0; i < 16; i++) {

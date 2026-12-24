@@ -16,7 +16,9 @@ import { trackTitle } from '../core/economy';
 import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef, TraitDef } from '../core/types';
 import { PORTRAIT_W, type StatePortrait, type StateRow, type StateSection, openReactionsOverlay, openStateOverlay } from '../ui/reactionsOverlay';
 import { GLOW, bold, scorched, waxSeal } from '../ui/scorched';
+import { battleSay, bossTalk, voiceOf } from '../ui/speech';
 import { vsPoster } from '../ui/vsPoster';
+import { bossEnd, bossLine, hasTalk, meetBoss } from '../core/story';
 import { curioById } from '../core/curios';
 import { curioSlot, openCurio } from '../ui/curioView';
 import { menuButton } from '../ui/menuButton';
@@ -281,7 +283,7 @@ export class BattleScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300);
     const e = game.enemy;
     const d = game.darkness;
-    Sound.playTheme(game.isDeep ? (e.boss ? 'deepBoss' : 'deepBattle') : e.boss ? 'boss' : 'battle', d);
+    if (hasTalk(e.id) && !game.resume) Sound.playTheme('hush', d); else this.battleMusic();
     this.hand = [];
     this.slots = [];
     this.busy = true; // до конца вступительных событий
@@ -1218,7 +1220,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.b.over) saveRun('Battle', this.b);
     else if (this.b.lost && this.record === undefined) {
       const ev = reviveInBattle(this.b);
-      if (ev) { this.revival = ev; this.settle(); } else this.record = loseBattle(this.b);
+      if (ev) { this.revival = ev; this.settle(); } else { this.record = loseBattle(this.b); bossEnd(this.b.enemy.def.id, 'lost'); }
     }
   }
 
@@ -2256,11 +2258,28 @@ export class BattleScene extends Phaser.Scene {
     this.fitPlate(this.heroPlate, lines.length ? [this.heroStatusText] : []);
   }
 
+  private battleMusic(): void {
+    const boss = game.enemy.boss;
+    Sound.playTheme(game.isDeep ? (boss ? 'deepBoss' : 'deepBattle') : boss ? 'boss' : 'battle', game.darkness);
+  }
+
+  /** Босс говорит посреди боя (смена фазы, фонарь поднял героя, перед смертью). */
+  private async bossSays(at: 'phase' | 'lantern' | 'death', phase?: number): Promise<void> {
+    const e = this.b.enemy.def, line = bossLine(e.id, at, phase);
+    if (!line) return;
+    const hint = this.speedHint.visible;
+    this.speedHint.setVisible(false);
+    await battleSay(this, e.name, line, voiceOf(e.id));
+    this.speedHint.setVisible(hint);
+  }
+
   /** Вступление боя: постер «Странник VS моб» и правило его пассивки; касание пропускает. */
   private async intro(): Promise<void> {
     if (this.resumed) return;
     const ids = this.b.enemy.traits;
     noteSeen(ids.map(traitSeen));
+    const talk = meetBoss(this.b.enemy.def.id);
+    if (talk.length) { await bossTalk(this, this.b.enemy.def, talk); this.battleMusic(); }
     await vsPoster(this, this.b.enemy.def, ids);
     // эти действуют на героя сразу, а не с его первого хода рунами
     for (const t of ids.map((id) => traitById(id))) if (t?.rule?.maxRunes || t?.rule?.mute) this.bleed(t.name);
@@ -2320,6 +2339,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Новая фаза босса: Лич открывает еще одну пассивку из своих. */
   private async phaseBanner(ev: PhaseEvent): Promise<void> {
+    await this.bossSays('phase', ev.index);
     await this.traitBanner(ev.traits, ev.traits.length ? `${ev.title} · ${STR.foe.newTrait}` : ev.title, async () => { for (const e of ev.events) await this.playEnemyEvent(e); }, true);
     this.updateMute();
   }
@@ -2330,10 +2350,14 @@ export class BattleScene extends Phaser.Scene {
     this.endPlay();
     this.posesLocked = true;
     const sprite = this.b.enemy.def.sprite;
-    Sound.mobDeath(sprite);
-    this.crack?.setVisible(false);
-    const dying = playDeath(this, this.enemy, sprite, Math.max(0, -this.enemyLift) / this.foeScale);
-    this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 1400 });
+    bossEnd(this.b.enemy.def.id, 'beaten');
+    // сперва последние слова, потом смерть
+    const dying = this.bossSays('death').then(() => {
+      Sound.mobDeath(sprite);
+      this.crack?.setVisible(false);
+      this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 1400 });
+      return playDeath(this, this.enemy, sprite, Math.max(0, -this.enemyLift) / this.foeScale);
+    });
     const reward = winBattle(this.b);
     this.refreshBar();
     this.busy = true;
@@ -2439,6 +2463,7 @@ export class BattleScene extends Phaser.Scene {
     this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, glow.y, 1.5, glow.alpha * 0.5).setDepth(this.hero.depth);
     this.refreshBar();
     this.posesLocked = false;
+    await this.bossSays('lantern');
     this.startPlay();
     await this.runEvents(next);
     this.afterEvents();

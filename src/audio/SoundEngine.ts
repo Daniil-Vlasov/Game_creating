@@ -34,7 +34,7 @@ const MODES = {
 } as const;
 type Scale = readonly number[];
 
-export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark' | 'deep' | 'deepBattle' | 'deepBoss';
+export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark' | 'deep' | 'deepBattle' | 'deepBoss' | 'hush';
 
 type Pool = 'sfx' | 'music';
 interface Voice {
@@ -174,6 +174,14 @@ const THEMES: Record<ThemeId, ThemeDef> = {
     scale: () => MODES.phrygian, root: () => 40,
     progs: () => [[0, 1, 0, 6], [0, 0, 1, 1], [0, 5, 1, 0], [0, 3, 1, 0]],
     motifDensity: 0.25,
+  },
+  // Разговор с боссом: музыка стихла, остался один гул
+  hush: {
+    spb: 8, stepSec: 60 / 56 / 2, swing: 0, reverb: 0.6, level: 0.9,
+    main: () => 1, shadow: () => 1,
+    scale: () => MODES.phrygian, root: () => 38,
+    progs: () => [[0]],
+    motifDensity: 0,
   },
 };
 
@@ -1312,6 +1320,22 @@ class SoundEngineImpl {
     [0, 0.2, 0.38, 0.54, 0.68, 0.8, 0.9, 0.98, 1.05].forEach((w, i) => this.voice(NOTE([57, 62, 64, 69][i % 4] + (i >> 2) * 5), 0.4, 'triangle', 0.045, { when: w, attack: 0.02 }));
   }
 
+  /** Голос под печатающийся текст: слог за слогом. lich - шепот и рокот, king - камень и глухая медь, man - бормотание. */
+  mutter(who: 'lich' | 'king' | 'man' | 'dwarf'): void {
+    if (!this.ctx || !this.gate('mutter', who === 'man' || who === 'dwarf' ? 0.085 : 0.11)) return;
+    const k = rnd();
+    if (who === 'lich') { this.voice(NOTE(33 + pick([0, 1, 3])), 0.16, 'sawtooth', 0.085, { filter: 420 + k * 260, attack: 0.02 }); this.noise(0.12, 0.05, 1500 + k * 900, 0, 'bandpass', 700, 0.03, 2); }
+    else if (who === 'king') { this.voice(NOTE(29 + pick([0, 2, 5])), 0.24, 'triangle', 0.17, { attack: 0.02, filter: 500 }); this.voice(NOTE(41 + pick([0, 2, 5])), 0.2, 'sawtooth', 0.04, { attack: 0.03, filter: 360 }); this.noise(0.1, 0.03, 260, 0, 'lowpass', 120, 0.01, 0.8); }
+    else this.voice((who === 'dwarf' ? 88 : 125) * (0.9 + k * 0.35), 0.075, 'sawtooth', 0.035, { attack: 0.012, filter: 520 + rnd() * 500 });
+  }
+
+  /** Алое слово показалось впервые: уголь вздохнул. */
+  scarlet(): void {
+    if (!this.ctx || !this.gate('scarlet', 0.4)) return;
+    this.noise(0.9, 0.05, 500, 0, 'bandpass', 2200, 0.35, 0.9);
+    [57, 58, 65].forEach((m, i) => this.voice(NOTE(m), 1.6, 'sine', 0.05, { when: i * 0.09, attack: 0.15 }));
+  }
+
   /** Падение героя: 0 - шатнуло, 1 - фонарь о пол, 2 - колено, 3 - фонарь разгорается, 4 - круг, 5 - второй круг уносит. */
   heroFall(k: number): void {
     if (!this.ctx || !this.gate(`fall${k}`, 0.2)) return;
@@ -1956,6 +1980,10 @@ class SoundEngineImpl {
       case 'deep': this.themeDeep(p, s); break;
       case 'deepBattle': this.themeDeepBattle(p, s); break;
       case 'deepBoss': this.themeDeepBoss(p, s); break;
+      case 'hush':
+        if (s.inBar === 0 && s.bar % 2 === 0) { this.mDrone(p.shadow, NOTE(p.root), t, p.def.stepSec * 16 + 2.5, 0.09, 260); this.mDrone(p.shadow, NOTE(p.root + 7), t, p.def.stepSec * 16 + 2.5, 0.03, 300); }
+        if (s.inBar === 0 && s.bar % 4 === 2) this.mDrum(p.main, 'frame', t, 0.06);
+        break;
     }
   }
 

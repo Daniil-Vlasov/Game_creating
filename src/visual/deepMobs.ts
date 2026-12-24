@@ -193,7 +193,7 @@ export function shade(): Raster {
   return r;
 }
 
-/** Король без головы: сошел с трона. Плащ, корона в руке, на месте головы синий огонь. */
+/** Воевода без головы. Плащ, пустой шлем в руке, на месте головы синий огонь. */
 export function king(): Raster {
   const r = new Raster(50, 40), cx = 25, stone = P(0x8a8a94), cape = P(0x4a2434);
   r.poly([[cx - 12, 11], [cx + 12, 11], [cx + 19, 39.5], [cx - 19, 39.5]], cape, { round: 0.9, bias: -0.05 });
@@ -206,9 +206,9 @@ export function king(): Raster {
   // обломанная шея и огонь над ней
   r.poly([[cx - 4, 13], [cx - 4, 9], [cx - 2, 10.5], [cx, 8.5], [cx + 2, 10], [cx + 4, 8], [cx + 4, 13]], stone, { bias: 0.1 });
   r.poly([[cx - 4.5, 9], [cx - 4, 4], [cx - 1.6, 5.4], [cx - 0.5, -0.5], [cx + 2, 4.6], [cx + 3.6, 2.4], [cx + 4.5, 9]], 0x3a78c8); r.poly([[cx - 3, 9], [cx - 2, 5.6], [cx, 3], [cx + 1.6, 6], [cx + 3, 5.4], [cx + 3, 9]], 0x90d0ff); r.poly([[cx - 1.4, 9], [cx, 6], [cx + 1.4, 9]], 0xf0fbff);
-  // в левой руке корона, в правой каменный молот
+  // в левой руке пустой шлем, в правой каменный молот
   r.poly([[cx - 15, 16], [cx - 10, 17], [cx - 13, 27], [cx - 18, 25]], stone, { bias: 0.03 });
-  r.ellipse(cx - 17, 28, 5, 1.8, GOLD); r.rect(cx - 22, 24, 10, 4, GOLD[2]); for (const x of [-22, -19, -16, -13]) { r.set(cx + x, 23, GOLD[3]); r.set(cx + x, 22, GOLD[4]); } r.ellipse(cx - 17, 27.8, 3.4, 1, DARK); r.set(cx - 18, 26, 0x70c0ff); r.ellipse(cx - 13.5, 27, 2, 2, stone);
+  r.ellipse(cx - 17, 25, 5.4, 6, stone, { bias: 0.08, clip: (_x, y) => y < 29 }); r.rect(cx - 22, 24, 11, 2, GOLD[2]); r.rect(cx - 22, 24, 6, 1, GOLD[4]); r.rect(cx - 21, 26, 9, 2, DARK); r.rect(cx - 17, 23, 1, 7, GOLD[3]); r.rect(cx - 17, 18, 1, 3, GOLD[2]); r.rect(cx - 21, 29, 3, 2, stone[1]); r.rect(cx - 15, 29, 3, 2, stone[0]); r.ellipse(cx - 12.5, 27, 2, 2, stone);
   r.line(cx + 17, 9, cx + 17, 38, 0x5a4030); r.line(cx + 18, 9, cx + 18, 38, 0x3a2820); r.poly([[cx + 12, 3], [cx + 23.5, 3], [cx + 23.5, 12], [cx + 12, 12]], stone, { round: 0.6, bias: 0.05 }); r.rect(cx + 12, 7, 12, 1, GOLD[2]);
   r.poly([[cx + 10, 17], [cx + 15, 16], [cx + 18, 23], [cx + 14, 25]], stone, { bias: -0.08 }); r.ellipse(cx + 17, 24, 2.6, 2.4, stone);
   return r;

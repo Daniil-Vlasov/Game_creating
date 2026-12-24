@@ -3,6 +3,7 @@ import { ELEMENTS, ENEMIES, REACTIONS, SPELLS, STR, reached, stepArgs } from '..
 import { clock, fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
 import { profile, type RunRecord } from '../core/save';
+import { HINTS } from '../core/story';
 import { SONGS, SONG_MOODS, type SongMood } from '../core/songs';
 import { Sound } from '../audio/SoundEngine';
 import type { Counts } from '../core/tally';
@@ -10,6 +11,7 @@ import { ELEMENT_COLOR } from '../visual/textures';
 import { ensureMinigameTextures } from './minigameViews';
 import { recipeOf } from './reactionsOverlay';
 import { INK, PAGE, inkBar, openSpread, pageHead } from './spread';
+import { SCARLET, sayText } from './speech';
 import { spellView } from './views';
 import { FS, txt } from './widgets';
 
@@ -181,6 +183,19 @@ export function openDiary(scene: Phaser.Scene): void {
     add(txt(scene, PAGE.rx + PAGE.w / 2, 214, STR.songs.hint, FS.body, INK.dim).setWordWrapWidth(PAGE.w - 40));
   };
 
+  /** Алые слова: что герой услышал о себе, по порядку истории; чего нет - видно, у кого искать. */
+  const words = (p: number, add: Add): void => {
+    const T = STR.story;
+    if (p) add(txt(scene, PAGE.rx + PAGE.w / 2, 230, fmt(T.count, { n: profile.hints.length, t: HINTS.length }), FS.body, INK.red).setWordWrapWidth(PAGE.w - 30));
+    HINTS.slice(p * 6, p * 6 + 6).forEach((h, i) => {
+      const x = i < 3 ? PAGE.lx : PAGE.rx, y = PAGE.y + 6 + (i % 3) * 88, open = profile.hints.includes(h.id);
+      if (i % 3) add(scene.add.rectangle(x, y - 8, PAGE.w, 1, 0x3a2414, 0.3).setOrigin(0, 0));
+      add(txt(scene, x, y, open ? h.who : T.unknown, FS.body, open ? INK.red : INK.dim, [0, 0]));
+      if (open) sayText(scene, x, y + 17, PAGE.w, h.text, { color: INK.main, scarlet: SCARLET.ink }).parts.forEach((t) => add(t));
+      else add(txt(scene, x, y + 17, T.where[h.from as keyof typeof T.where], FS.body, INK.dim, [0, 0]).setWordWrapWidth(PAGE.w).setAlign('left'));
+    });
+  };
+
   const runs = (p: number, add: Add): void => {
     const list = profile.runHistory.slice(p * RUNS_PER * 2, (p + 1) * RUNS_PER * 2);
     if (!list.length) { empty(add, PAGE.lx, 170, D.empty); return; }
@@ -204,6 +219,7 @@ export function openDiary(scene: Phaser.Scene): void {
     { label: D.tabs.runes, pages: () => 1, render: runes },
     { label: D.tabs.artifacts, pages: () => 1, render: artifacts },
     { label: D.tabs.games, pages: () => 1, render: games },
+    { label: D.tabs.words, pages: () => Math.ceil(HINTS.length / 6), render: words },
     { label: D.tabs.songs, pages: () => 2, render: songs },
     { label: D.tabs.runs, pages: () => Math.max(1, Math.ceil(profile.runHistory.length / (RUNS_PER * 2))), render: runs },
   ], () => Sound.stopSong());

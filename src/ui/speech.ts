@@ -1,0 +1,163 @@
+import Phaser from 'phaser';
+import { Sound } from '../audio/SoundEngine';
+import { STR } from '../core/data';
+import { noteHint, pieces } from '../core/story';
+import type { EnemyDef } from '../core/types';
+import { posterMob } from '../visual/posterArt';
+import { menuButton } from './menuButton';
+import { GLOW } from './scorched';
+import { VIEW_MAX, fullRect, pinCorner, vp } from './viewport';
+import { posterTex } from './vsPoster';
+import { FS, W, txt } from './widgets';
+
+/** Алое: light - на темном, ink - на бумаге дневника. */
+export const SCARLET = { light: '#ff4a36', ink: '#c81408' } as const;
+export type Voice = Parameters<typeof Sound.mutter>[0];
+export const voiceOf = (id: string): Voice => (id === 'lich' ? 'lich' : 'king');
+
+interface Chunk { t: Phaser.GameObjects.Text; full: string; hint?: string }
+export interface SayText { parts: Phaser.GameObjects.Text[]; bottom: number; length: number; reveal: (n: number) => void }
+
+/**
+ * Реплика с алыми словами: перенос по словам, каждый кусок - свой текст. Алое тлеет.
+ * reveal(n) - показать первые n букв (печать); без вызова виден весь текст. center - строки по центру x.
+ */
+export function sayText(scene: Phaser.Scene, x: number, y: number, width: number, line: string,
+  o: { color?: string; scarlet?: string; size?: number; center?: boolean; stroke?: number; leading?: number } = {}): SayText {
+  const size = o.size ?? FS.body, color = o.color ?? GLOW.main, red = o.scarlet ?? SCARLET.light;
+  const probe = txt(scene, 0, 0, '', size, color).setVisible(false);
+  const bar = probe.setText('||').width, w = (s: string): number => probe.setText(`|${s}|`).width - bar; // края строки текст обрезает
+  // строки из кусков; слово не рвется, даже если его часть алая
+  type Bit = { text: string; hint?: string };
+  const rows: Bit[][] = [[]];
+  let used = 0;
+  const words: Bit[][] = [[]];
+  for (const p of pieces(line)) p.text.split(/( )/).forEach((s) => { if (s === ' ') words.push([{ text: ' ', hint: p.hint }], []); else if (s) words[words.length - 1].push({ text: s, hint: p.hint }); });
+  for (const word of words) {
+    const len = word.reduce((a, b) => a + w(b.text), 0), space = word.length === 1 && word[0].text === ' ';
+    if (!space && used + len > width && used > 0) { rows.push([]); used = 0; }
+    if (space && used === 0) continue;
+    const row = rows[rows.length - 1];
+    for (const b of word) { const last = row[row.length - 1]; if (last && last.hint === b.hint) last.text += b.text; else row.push({ ...b }); }
+    used += len;
+  }
+  const chunks: Chunk[] = [], step = o.leading ?? (size >= FS.title ? 24 : 16);
+  for (const row of rows) {
+    const total = row.reduce((a, b) => a + w(b.text), 0);
+    let cx = o.center ? x - total / 2 : x;
+    for (const b of row) {
+      const lead = b.text.length - b.text.trimStart().length;
+      if (lead) { cx += w(b.text.slice(0, lead)); b.text = b.text.slice(lead); }
+      const t = txt(scene, cx, y, b.text, size, b.hint ? red : color, [0, 0]);
+      if (o.stroke) t.setStroke('#0a0406', o.stroke);
+      if (b.hint) {
+        if (!o.color) t.setShadow(0, 0, '#ff1a08', 9, true, true);
+        scene.tweens.add({ targets: t, alpha: { from: 1, to: o.color ? 0.78 : 0.62 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+      chunks.push({ t, full: b.text, hint: b.hint });
+      cx += w(b.text);
+    }
+    y += step;
+  }
+  probe.destroy();
+  const shown = new Set<string>();
+  return {
+    parts: chunks.map((c) => c.t), bottom: y, length: chunks.reduce((a, c) => a + c.full.length, 0),
+    reveal: (n) => {
+      for (const c of chunks) {
+        const k = Math.max(0, Math.min(c.full.length, n));
+        if (c.t.text.length !== k || k === 0) c.t.setText(c.full.slice(0, k));
+        c.t.setVisible(k > 0);
+        n -= c.full.length;
+        if (c.hint && k === c.full.length && !shown.has(c.hint)) { shown.add(c.hint); if (noteHint(c.hint)) Sound.scarlet(); }
+      }
+    },
+  };
+}
+
+const CPS = 34; // букв в секунду
+/** Печать реплики. Возвращает finish - дописать сразу, и обещание конца печати. */
+export function typeOut(scene: Phaser.Scene, s: SayText, voice: Voice, cps = CPS): { finish: () => void; done: Promise<void> } {
+  let n = 0, over = false, end!: () => void;
+  const done = new Promise<void>((ok) => { end = ok; });
+  s.reveal(0);
+  const stop = (): void => { if (over) return; over = true; ev.remove(); s.reveal(s.length); end(); };
+  const ev = scene.time.addEvent({ delay: 1000 / cps, loop: true, callback: () => { n++; s.reveal(n); if (n % 2) Sound.mutter(voice); if (n >= s.length) stop(); } });
+  return { finish: stop, done };
+}
+
+const D = 1490;
+/**
+ * Разговор с боссом перед постером (v0.13.19): экран темнеет, босс крупно, слова внизу печатаются.
+ * Касание дописывает фразу, следующее - листает; «Пропустить» закрывает все.
+ */
+export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly string[]): Promise<void> {
+  const L = VIEW_MAX.left, FW = VIEW_MAX.right - L, B = VIEW_MAX.bottom, root = scene.add.container(0, 0).setDepth(D);
+  const dim = fullRect(scene, 0x050208, 1).setInteractive();
+  const aura = scene.add.image(W / 2, 150, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(foe.id === 'lich' ? 0x3aa060 : 0xb06a24).setScale(15, 9).setAlpha(0.8);
+  const face = scene.add.image(W / 2, 6, posterTex(scene, `poster-${foe.sprite}`, () => posterMob(foe.sprite))).setOrigin(0.5, 0).setScale(2);
+  // низ картинки уходит во тьму, на ней слова
+  const fade = scene.add.graphics();
+  for (let i = 0; i < 26; i++) fade.fillStyle(0x050208, Math.min(1, (i + 1) / 20)).fillRect(L, 212 + i * 3, FW, 3);
+  fade.fillStyle(0x050208, 1).fillRect(L, 290, FW, B - 290);
+  const name = txt(scene, W / 2, 288, foe.name, FS.body, GLOW.gold);
+  const rule = scene.add.rectangle(W / 2, 299, 200, 1, 0x9a7430, 0.8);
+  const more = txt(scene, W / 2, 386, STR.story.next, FS.body, GLOW.dim).setAlpha(0);
+  root.add([dim, aura, face, fade, name, rule, more]);
+  // угли у ног
+  for (let i = 0; i < 14; i++) {
+    const e = scene.add.rectangle(L + ((i * 131) % 100) / 100 * FW, 300, 2 + (i % 2), 2 + (i % 2), foe.id === 'lich' ? 0x8affb0 : 0xffa040).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    root.add(e);
+    scene.tweens.add({ targets: e, y: 40 + (i * 47) % 120, x: e.x + 30 - (i * 23) % 60, alpha: { from: 0.8, to: 0 }, duration: 3200 + (i * 211) % 2400, delay: (i * 317) % 2600, repeat: -1 });
+  }
+  root.setAlpha(0);
+  scene.tweens.add({ targets: root, alpha: 1, duration: 420 });
+  scene.tweens.add({ targets: face, scale: 2.16, duration: 16000, ease: 'Sine.easeOut' });
+  scene.tweens.add({ targets: aura, alpha: 0.5, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  return new Promise((ok) => {
+    let k = -1, cur: SayText | null = null, typing: ReturnType<typeof typeOut> | null = null, over = false;
+    const close = (): void => {
+      if (over) return;
+      over = true;
+      typing?.finish();
+      const kids = [...root.list];
+      scene.tweens.add({ targets: root, alpha: 0, duration: 260, onComplete: () => { scene.tweens.killTweensOf(kids); root.destroy(); ok(); } });
+    };
+    const next = (): void => {
+      if (over) return;
+      cur?.parts.forEach((t) => { scene.tweens.killTweensOf(t); t.destroy(); });
+      scene.tweens.killTweensOf(more);
+      more.setAlpha(0);
+      if (++k >= lines.length) return close();
+      cur = sayText(scene, W / 2, 310, 560, lines[k], { size: FS.title, center: true });
+      root.add(cur.parts);
+      const mine = typing = typeOut(scene, cur, voiceOf(foe.id));
+      void mine.done.then(() => { if (over || typing !== mine) return; typing = null; scene.tweens.add({ targets: more, alpha: 0.85, duration: 500, delay: 250 }); });
+    };
+    dim.on('pointerup', () => { if (typing) typing.finish(); else next(); });
+    const skip = menuButton(scene, 0, 0, 116, 28, STR.story.skip, close);
+    root.add(skip);
+    pinCorner(scene, skip, 'right', 70, 'top', 24, { l: -58, r: 58, t: -14, b: 14 });
+    scene.time.delayedCall(380, next);
+  });
+}
+
+/** Слова врага посреди боя: темная полоса внизу, печать; касание ускоряет, дальше бой идет сам. */
+export async function battleSay(scene: Phaser.Scene, who: string, line: string, voice: Voice, y = 268): Promise<void> {
+  const L = VIEW_MAX.left, FW = VIEW_MAX.right - L, root = scene.add.container(0, 0).setDepth(170);
+  const s = sayText(scene, W / 2, y + 22, Math.min(540, vp().right - vp().left - 60), line, { size: FS.title, center: true, stroke: 3 });
+  const h = s.bottom - y + 10, g = scene.add.graphics();
+  for (let i = 0; i < 8; i++) g.fillStyle(0x050208, 0.11).fillRect(L, y - 12 + i * 2, FW, h + 24 - i * 4);
+  g.fillStyle(0x050208, 0.5).fillRect(L, y, FW, h);
+  const name = txt(scene, W / 2, y + 10, who, FS.body, GLOW.gold).setStroke('#0a0406', 3);
+  const zone = fullRect(scene, 0, 0.001).setInteractive();
+  root.add([zone, g, name, ...s.parts]).setAlpha(0);
+  scene.tweens.add({ targets: root, alpha: 1, duration: 180 });
+  const typing = typeOut(scene, s, voice, 40);
+  zone.on('pointerup', typing.finish);
+  await typing.done;
+  await new Promise<void>((ok) => { zone.on('pointerup', () => ok()); scene.time.delayedCall(700 + line.length * 22, () => ok()); });
+  await new Promise<void>((ok) => scene.tweens.add({ targets: root, alpha: 0, duration: 200, onComplete: () => ok() }));
+  s.parts.forEach((t) => scene.tweens.killTweensOf(t));
+  root.destroy();
+}

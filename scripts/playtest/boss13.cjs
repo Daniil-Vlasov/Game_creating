@@ -26,7 +26,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     await page.evaluate((extra) => {
       const g = window.__run; g.reset(); while (!g.isLastNode) g.node++; g.place = g.prevPlace = 12; g.gold = 30; g.choice = 0;
       new Function('g', extra)(g); window.__game.scene.getScenes(true)[0].scene.start('Battle');
-    }, extra); await sleep(150); await scene('Battle');
+    }, extra); await sleep(150); await scene('Battle'); await sleep(1100); await press('Пропустить', 500); // разговор с боссом (v0.13.19) проверяет talk.cjs
   };
   const ready = () => wait(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy && s.b.phase === 'atk'; });
   const S = (f, a) => page.evaluate(([f, a]) => new Function('s', 'a', `return (async () => { ${f} })()`)(window.__game.scene.getScene('Battle'), a), [f, a]);
