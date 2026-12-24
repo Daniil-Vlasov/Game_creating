@@ -56,7 +56,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     await go(17, 'Walk'); await page.evaluate(() => { const s = window.__game.scene.getScene('Walk'); }); 
     const bag = await page.evaluate(() => { const s = window.__game.scene.getScene('Walk'); const b = s.children.list.find((o) => o.texture && o.texture.key === 'icon-bag' && o.scrollFactorX === 0); return b ? [b.x, b.y] : null; });
     if (bag) { await tapAt(bag[0], bag[1], 500); await shot('bag'); } else ok(false, 'нет сумки');
-    await tapAt(270, 251, 500); await shot('bag-window'); ok(!!(await text('Сработает сам')), 'горн ждет костра'); await shot('bag-pick');
+    await tapAt(270, 251, 500); await shot('bag-window'); ok(!!(await text('Сработает сам, у костра.')), 'горн ждет костра'); await shot('bag-pick');
     ok(await run('g.curios.length') === 1 && await run('g.temperCost') === 0, 'горн цел, закалка у костра даром');
   }
   if (parts.includes('look')) {
