@@ -20,7 +20,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const press = async (t, ms = 500) => { for (let i = 0; i < 80; i++) { const p = await text(t); if (p) return tap(p, ms); await sleep(200); } ok(false, `нет «${t}»`); };
   const prof = (f) => page.evaluate(`import('/src/core/save.ts').then(({ profile }) => { ${f} })`);
   await page.goto(`http://localhost:${opt('port', '5231')}/?adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(900);
-  const fight = async () => { await page.evaluate((boss) => { const g = window.__run; g.reset(); g.node = boss === 'lich' ? 11 : 23; g.choice = 0; g.gold = 30; g.place = g.prevPlace = boss === 'lich' ? 7 : 12; window.__game.scene.getScenes(true)[0].scene.start('Battle'); }, boss); await sleep(200); await scene('Battle'); };
+  const fight = async () => { await page.evaluate((boss) => { const g = window.__run; g.reset(); g.node = boss === 'lich' ? 11 : 23; g.choice = 0; g.gold = 30; g.place = g.prevPlace = boss === 'lich' ? 6 : 12; window.__game.scene.getScenes(true)[0].scene.start('Battle'); }, boss); await sleep(200); await scene('Battle'); };
   const ready = () => wait(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy && s.b.phase === 'atk'; });
   const act = (f) => page.evaluate((f) => { new Function('s', f)(window.__game.scene.getScene('Battle')); }, f);
   if (parts.includes('talk')) {

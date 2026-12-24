@@ -7,7 +7,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), [w, h] = opt('only'
   const b = await chromium.launch({ args: ['--enable-precise-memory-info', '--js-flags=--expose-gc'] });
   const page = await (await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: Number(opt('dpr', 1)), hasTouch: true, isMobile: true })).newPage();
   let bad = 0; page.on('pageerror', (e) => { bad++; console.log('pageerror', e.stack); });
-  await page.goto('http://localhost:5231/?adapt=0'); await page.waitForFunction(() => window.__game && window.__game.scene.isActive('Title')); await sleep(800);
+  await page.goto(`http://localhost:${(process.argv.find((a) => a.startsWith('--port=')) || '--port=5231').slice(7)}/?adapt=0`); await page.waitForFunction(() => window.__game && window.__game.scene.isActive('Title')); await sleep(800);
   const stat = () => page.evaluate(() => { if (window.gc) window.gc(); const g = window.__game, by = {}; let mb = 0, n = 0; for (const [k, t] of Object.entries(g.textures.list)) for (const s of t.source) { const v = (s.width * s.height * 4) / 1e6; mb += v; n++; const p = k.replace(/[-_.:]?\d.*$/, '').slice(0, 22); by[p] = (by[p] || 0) + v; }
     return { mb: Math.round(mb), n, heap: Math.round(performance.memory.usedJSHeapSize / 1e6), gl: g.renderer.glTextureWrappers ? g.renderer.glTextureWrappers.length : 0, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', ') }; });
   let peak = 0; const log = async (t) => { const s = await stat(); peak = Math.max(peak, s.mb); console.log(`${t.padEnd(16)} картинки ${s.mb} МБ (${s.n} шт, gl ${s.gl}), куча ${s.heap} МБ | ${s.top}`); };
