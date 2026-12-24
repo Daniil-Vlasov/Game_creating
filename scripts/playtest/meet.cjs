@@ -42,18 +42,18 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     await page.evaluate(() => { const g = window.__run; g.reset(); g.place = 8; g.runSeed = 5; g.gold = 30; g.node = 15; g.prevChoice = 1; g.choice = -1; g.surpriseNode = 21; }); await start('Walk'); await scene('Walk'); await sleep(700); await shot('sign'); await tapAt(543, 322, 200); await sleep(5500); await shot('fork'); await page.evaluate(() => { const g = window.__run; g.node = 15; g.prevChoice = 0; g.choice = 0; }); await start('Walk'); await sleep(900); await shot('camp');
   }
   if (part.includes('guests')) {
-    for (const id of pick(['mole', 'cook', 'driver', 'armor'])) {
+    for (const id of pick(['thief', 'soldier', 'guard', 'monk', 'collector', 'coffins', 'wake', 'healer', 'surveyor', 'stew', 'convict', 'squire'])) {
       const found = await page.evaluate(async (id) => {
-        const { surpriseNow } = await import('/src/core/surprise.ts'); const g = window.__run; g.reset(); g.place = 8; g.gold = 20; g.hp = 60; g.choice = 0; g.prevChoice = 0;
-        for (let s = 1; s < 6000; s++) { g.runSeed = s * 7919; g.node = 11; const n = surpriseNow(g); if (n && n.def.id === id) { g.prevChoice = 0; return true; } } return false;
+        const { surpriseNow } = await import('/src/core/surprise.ts'), { SPELLS: S } = await import('/src/core/data.ts'), DEEP = ['surveyor', 'stew', 'convict', 'squire']; const g = window.__run; g.reset(); g.place = 8; g.gold = 20; g.hp = 60; g.choice = 0; g.prevChoice = 0;
+        for (let s = 1; s < 6000; s++) { g.runSeed = s * 7919; g.node = DEEP.includes(id) ? 14 + (s % 9) : 2 + (s % 9); g.prevChoice = s % 3; g.place = DEEP.includes(id) ? 8 : 3; g.spells = [S[0]]; const n = surpriseNow(g); if (n && n.def.id === id) return true; } return false;
       }, id);
-      ok(found, 'гость в подземелье: ' + id); await start('Walk'); await scene('Walk');
+      ok(found, 'встреча: ' + id); if (opt('met', '')) await page.evaluate(async ([id, k]) => { const { profile } = await import('/src/core/save.ts'); profile.met[id] = k; }, [id, Number(opt('met', '0'))]); await start('Walk'); await scene('Walk');
       await sleep(700); await tapAt(543, 322, 200); // касание отправляет героя в путь
       const open = () => page.evaluate(() => window.__game.scene.getScene('Walk').children.list.some((o) => o.depth === 700));
-      let seen = false; for (let k = 0; k < 40 && !(seen = await open()); k++) await sleep(200); ok(seen, 'окно гостя открылось');
-      await sleep(900); await shot(`guest-${id}`);
+      if (opt("walk", "")) { for (let k = 0; k < 60 && !(await page.evaluate(() => window.__game.scene.getScene('Walk').guest)); k++) await sleep(60); await sleep(Number(opt('walk', 0))); await shot(`stand-${id}`); } let seen = false; for (let k = 0; k < 40 && !(seen = await open()); k++) await sleep(200); ok(seen, 'окно гостя открылось');
+      await sleep(700); await shot(`guest-${id}`);
     }
-    if (pick(['armor']).length) { await press('Показать, что тесно', 900); await shot('guest-out'); await press('Дальше', 500); }
+    if (pick(['squire']).length) { await press('Показать, что тесно', 900); await shot('guest-out'); await press('Дальше', 500); }
   }
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
 })();

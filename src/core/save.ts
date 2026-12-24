@@ -101,13 +101,15 @@ export interface Profile {
   arts: string[];
   /** Песни барда, которые игрок услышал: их можно включить в дневнике. */
   songs: string[];
+  /** Люди дороги: что герой выбрал при последней встрече (id - номер ответа). */
+  met: Record<string, number>;
 }
 
 const newProfile = (): Profile => ({
   v: FORMAT, route: ROUTE_LAYERS.length, lantern: { points: 0, charged: false }, seen: [],
   stats: { ...newTally(), runs: 0, wins: 0, quits: 0, far: 0, deaths: {}, artifactRuns: {}, artifactWins: {}, places: {}, timed: 0, fastWin: 0 }, runHistory: [],
   dossier: { open: [], seen: 0 },
-  arts: [...PROGRESS.startArts], songs: [],
+  arts: [...PROGRESS.startArts], songs: [], met: {},
 });
 
 /** Дополнить старое сохранение полями, которых в нём ещё не было. */
@@ -222,6 +224,12 @@ export function hearSong(moods: SongMood[], rnd: () => number = Math.random): { 
   const song = pickSong(profile.songs, moods, (profile.stats.places.bard ?? 0) + 1, rnd), fresh = !profile.songs.includes(song.id);
   if (fresh) { profile.songs.push(song.id); saveProfile(); }
   return { song, fresh };
+}
+
+/** Встреча запомнилась: в следующем забеге человек встретит иначе. */
+export function rememberMeeting(id: string, choice: number): void {
+  profile.met[id] = choice;
+  saveProfile();
 }
 
 export const dossierNews = (): boolean => profile.dossier.open.length > profile.dossier.seen;

@@ -388,13 +388,13 @@ export class WalkScene extends Phaser.Scene {
     this.arrive(); // выбор сделан — место загружается сразу
   }
 
-  /** Неожиданное событие: герой замирает, гость влетает в кадр и встает перед ним, открывается окно. */
+  /** Неожиданное событие: герой замирает, человек выходит из-за края и встает перед ним, открывается окно. */
   private burstIn(): void {
     const now = this.surprise!;
     this.surprise = null;
     this.walking = false;
     this.overlay?.close();
-    const s = 1.5, fly = !!now.def.fly, x1 = this.hero.x + 98, x0 = this.cameras.main.scrollX + vp().right + 80, ground = 353;
+    const s = 0.8, x1 = this.hero.x + 84, x0 = this.cameras.main.scrollX + vp().right + 80, ground = 353;
     const g = this.guest = this.add.image(x0, ground, guestTexture(this, now.def.id)).setOrigin(0.5, 1).setScale(s).setDepth(30).setTint(ambientTint(this.tEnd * 0.4));
     const bang = txt(this, this.hero.x + 2, this.hero.y - 73, '!', FS.huge, '#ffd040').setStroke('#5a0a10', 6).setDepth(31).setScale(0);
     this.tweens.add({ targets: bang, scale: 1, duration: 160, ease: 'Back.easeOut', hold: 620, yoyo: true, onComplete: () => bang.destroy() });
@@ -405,18 +405,18 @@ export class WalkScene extends Phaser.Scene {
       this.tweens.add({
         targets: o, t: 1, duration: ms, delay, ease: 'Linear', onComplete: done,
         onUpdate: () => {
-          const k = o.t * 5, near = to === x1 ? 1 - o.t : o.t;
-          g.setPosition(from + (to - from) * o.t, fly ? ground - 26 - 150 * near * near : ground - Math.abs(Math.sin(k * Math.PI)) * 13);
-          g.setAngle(fly ? near * 14 : Math.sin(k * Math.PI * 2) * 5);
-          if (!fly && Math.floor(k) !== step) { step = Math.floor(k); Sound.footstep(); }
+          const k = o.t * 5;
+          g.setPosition(from + (to - from) * o.t, ground - Math.abs(Math.sin(k * Math.PI)) * 5);
+          g.setAngle(Math.sin(k * Math.PI * 2) * 2);
+          if (Math.floor(k) !== step) { step = Math.floor(k); Sound.footstep(); }
         },
       });
     };
-    hop(x0, x1, 620, 180, () => {
+    hop(x0, x1, 1000, 180, () => {
       g.setAngle(0);
       this.time.delayedCall(260, () => openSurprise(this, now, () => this.refreshBar(), () => {
         g.setFlipX(true);
-        hop(x1, x0 + 40, 700, 0, () => { g.destroy(); this.guest = null; });
+        hop(x1, x0 + 40, 1100, 0, () => { g.destroy(); this.guest = null; });
         this.walking = true;
       }));
     });

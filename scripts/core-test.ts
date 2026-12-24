@@ -1,7 +1,7 @@
 import { SONGS, pickSong } from '../src/core/songs';
 import { bars, compileSong, stepsPerBar } from '../src/audio/bard';
 import { giftChoices, giftTotal, giveArtifact, givePack } from '../src/core/gifts';
-import { SURPRISES, resolveSurprise, surpriseNodes, surpriseNow } from '../src/core/surprise';
+import { SURPRISES, greeting, resolveSurprise, surpriseNodes, surpriseNow } from '../src/core/surprise';
 import * as H from '../src/core/holdem';
 /**
  * Постоянные тесты ядра (v0.10.0): npm run core-test. Без Phaser.
@@ -753,7 +753,8 @@ for (let i = 0; i < 6000; i++) {
   }
   ok(most <= 4 && sum / 1500 > 1.8 && sum / 1500 < 2.8, `событий за забег: в среднем ${sum / 1500}, не больше ${most}`);
   ok(met.size === 12 && Math.min(...met.values()) > 60, 'встречаются все двенадцать: ' + JSON.stringify([...met]));
-  game.reset(); game.hp = 3; ok(resolveSurprise(game, { def: SURPRISES.find((d) => d.id === 'goose')!, grab: -1 }, 1, () => 0).log.length > 0 && game.hp === 1, 'гусь не убивает');
+  game.reset(); game.hp = 3; ok(resolveSurprise(game, { def: SURPRISES.find((d) => d.id === 'guard')!, grab: -1 }, 1, () => 0).log.length > 0 && game.hp === 1, 'дозорный не убивает');
+  ok(SURPRISES.every((d) => d.again.length === d.options.length && [d.text, ...d.again].every((t) => t.length <= 175 && !/[ёЁ—–]/.test(t)) && greeting(d, {}) === d.text && greeting(d, { [d.id]: 1 }) === d.again[1]), 'люди помнят выбор');
   console.log('события:', JSON.stringify([...met]), 'в среднем', (sum / 1500).toFixed(2));
   save.resetProgress(); game.reset();
 }

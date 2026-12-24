@@ -4,8 +4,8 @@ import { curioById, curioText } from '../core/curios';
 import { RARITIES, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { noteSeen, saveRun } from '../core/save';
-import { resolveSurprise, type SurpriseResult, type surpriseNow } from '../core/surprise';
+import { noteSeen, profile, rememberMeeting, saveRun } from '../core/save';
+import { greeting, resolveSurprise, type SurpriseResult, type surpriseNow } from '../core/surprise';
 import { guestRaster } from '../visual/surpriseArt';
 import { screenFlash } from './eventFx';
 import { menuButton } from './menuButton';
@@ -32,7 +32,7 @@ export function guestTexture(scene: Phaser.Scene, id: string): string {
   return key;
 }
 
-/** Окно неожиданного события: слева гость крупно, справа что он творит и ответы; потом исход и «Дальше». */
+/** Окно неожиданного события: слева человек крупно, справа что он творит и ответы; потом исход и «Дальше». */
 export function openSurprise(scene: Phaser.Scene, now: Now, onChange: () => void, onDone: () => void): void {
   const { def, grab } = now;
   const layer = scene.add.container(0, 0).setDepth(DEPTH);
@@ -58,14 +58,14 @@ export function openSurprise(scene: Phaser.Scene, now: Now, onChange: () => void
   const bottom = top + PH - 42;
 
   const item = game.spells[grab]?.name ?? '';
-  para(fmt(def.text, { item }), top + 54, GLOW.main);
+  para(fmt(greeting(def, profile.met), { item }), top + 54, GLOW.main);
   const n = def.options.length;
   let done = false;
   def.options.forEach((o, i) => {
     const can = !o.cost || game.gold >= o.cost;
     const D = STR.minigames.dice, bill = (o.outcomes ?? []).flatMap((x) => (x.gold ?? []).filter((g) => g < 0).map((g) => -g));
     const label = o.cost ? fmt(D.optionCost, { label: o.label, c: o.cost }) : o.tell ? fmt(o.tell === 'pay' ? D.optionPay : D.optionFine, { label: o.label, lo: Math.min(...bill), hi: Math.max(...bill) }) : o.label;
-    const b = button(bottom - (n - 1 - i) * 38, label, () => { if (!done && can) { done = true; finish(resolveSurprise(game, now, i)); } });
+    const b = button(bottom - (n - 1 - i) * 38, label, () => { if (!done && can) { done = true; rememberMeeting(def.id, i); finish(resolveSurprise(game, now, i)); } });
     if (!can) b.setAlpha(0.45);
   });
 

@@ -16,8 +16,8 @@ export interface SurpriseDef {
   where?: 'deep';
   need?: 'spell' | 'gold';
   min?: number;
-  /** Прилетает сверху, а не выбегает. */
-  fly?: boolean;
+  /** Чем встречает в следующих забегах: строка на каждый прошлый выбор. */
+  again: string[];
   options: EventOption[];
 }
 export const SURPRISES = json.events as unknown as SurpriseDef[];
@@ -64,6 +64,9 @@ export function surpriseNow(st: GameState): { def: SurpriseDef; grab: number } |
   const def = pool[Math.floor(rnd() * pool.length)];
   return { def, grab: def.need === 'spell' ? Math.floor(rnd() * st.spells.length) : -1 };
 }
+
+/** Слова встречи: знакомый помнит, что герой выбрал в прошлый раз. */
+export const greeting = (def: SurpriseDef, met: Record<string, number>): string => def.again[met[def.id]] ?? def.text;
 
 export interface SurpriseResult { text: string; log: string[]; lost?: SpellDef; gained?: SpellDef; /** Подаренная диковинка (id). */ curio?: string; /** Стало хуже: подмена на слабую руну. */ worse?: boolean }
 
