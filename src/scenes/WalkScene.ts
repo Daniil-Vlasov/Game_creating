@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { ROUTE_CFG, ROUTE_PLACES, STR, eventById, stepArgs } from '../core/data';
+import { ROUTE_CFG, ROUTE_PLACES, STR, eventById, stepArgs, traitById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { lanternGlow } from '../ui/lantern';
@@ -339,7 +339,15 @@ export class WalkScene extends Phaser.Scene {
       const name = bold(txt(this, 0, ty, this.nodeName(node), FS.title, ink), ink);
       if (name.width > cw - 38) name.setScale((cw - 38) / name.width);
       card.add(name);
-      card.add(gainRow(this, 0, ty + 13, node, cw - 36).box);
+      const gains = gainRow(this, 0, ty + 13, node, cw - 36);
+      card.add(gains.box);
+      // чем опасен враг: та же строка, что на постере боя; у элиты две особенности, на них места нет - только имена
+      const tr = foe ? (game.enemyOf(node).traits ?? []).flatMap((id) => traitById(id) ?? []) : [];
+      if (tr.length) {
+        const t = txt(this, 0, ty + 15 + gains.h, tr.length > 1 ? tr.map((x) => x.name).join(', ') : tr[0].poster ?? '', FS.body, GLOW.dim, [0.5, 0]).setAlign('center').setLineSpacing(-3);
+        if (tr.length > 1) t.setScale(Math.min(1, (cw - 34) / t.width)); else t.setWordWrapWidth(cw - 38);
+        card.add(t);
+      }
       card.setSize(cw, FORK.h).setInteractive({ useHandCursor: true });
       let armed = false;
       card.on('pointerdown', () => {

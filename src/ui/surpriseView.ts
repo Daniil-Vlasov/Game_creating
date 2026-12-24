@@ -62,7 +62,8 @@ export function openSurprise(scene: Phaser.Scene, now: Now, onChange: () => void
   let done = false;
   def.options.forEach((o, i) => {
     const can = !o.cost || game.gold >= o.cost;
-    const label = o.cost ? fmt(STR.minigames.dice.optionCost, { label: o.label, c: o.cost }) : o.label;
+    const D = STR.minigames.dice, bill = (o.outcomes ?? []).flatMap((x) => (x.gold ?? []).filter((g) => g < 0).map((g) => -g));
+    const label = o.cost ? fmt(D.optionCost, { label: o.label, c: o.cost }) : o.tell ? fmt(o.tell === 'pay' ? D.optionPay : D.optionFine, { label: o.label, lo: Math.min(...bill), hi: Math.max(...bill) }) : o.label;
     const b = button(bottom - (n - 1 - i) * 38, label, () => { if (!done && can) { done = true; finish(resolveSurprise(game, now, i)); } });
     if (!can) b.setAlpha(0.45);
   });

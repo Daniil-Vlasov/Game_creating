@@ -6,9 +6,9 @@
     "rewardMult": 0.6,
     "_rewardMult": "База = round(enemies.json → reward × rewardMult): слизень 4, гоблин 4, волк 5, призрак 6. Лич — последний бой, золото не нужно.",
     "tempo": {
-      "_doc": "Темп (связан с Яростью врага): max(0, max − rageStacks × perStack). rageStacks — сколько раз за бой выросла Ярость врага (enemy.rageStacks; Увяз не даёт прироста и не считается).",
-      "max": 3,
-      "perStack": 1
+      "_doc": "v0.13.12 (владелец: «за каждые 4 ярости одну монетку»): min(max, floor(Ярость врага в конце боя / per)). Ярость та же, что видна над врагом.",
+      "max": 4,
+      "per": 4
     },
     "unhurt": {
       "_doc": "Невредимость: max(0, max − floor(damageTaken / step)). damageTaken — потеря HP героя за бой (удары, Кровь, Кровавый пакт, Факел).",

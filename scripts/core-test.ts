@@ -18,7 +18,8 @@ import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
 import { enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
 import { rollOption } from '../src/core/dice';
-import { masteryCardInfo } from '../src/core/economy';
+import { masteryCardInfo, victoryGoldLines } from '../src/core/economy';
+import { mulberry32 } from '../src/core/holdem';
 import { createDeck, deckRows } from '../src/core/deck';
 import { GameState, game, placeAfter } from '../src/core/GameState';
 import * as save from '../src/core/save';
@@ -477,7 +478,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
     J('honestScales', G('honestScales').sellPrice(SPELLS[0]) === G('').sellPrice(SPELLS[0]) + num('honestScales', 'value'));
     { const g = G('roadBook'); const log = g.applyOutcome({ gold: -10 }); J('roadBook', g.gold === 94 && log.length === 2 && G('').applyOutcome({ gold: -10 }).length === 1); }
     J('workMitten', G('workMitten', 19).forgePrice('merge') === FORGE.merge.base - num('workMitten', 'value') && G('workMitten', 19).forgePrice('temper') >= 1);
-    { const g = G('sieve', 16), h = G('', 16), s1 = { rageStacks: 0, damageTaken: 0, enemyMaxHp: 1, overkill: 0, distinctReactions: 0, turns: 1, trackPlays: new Map() } as unknown as Parameters<GameState['applyVictory']>[0]; g.applyVictory(s1, () => 0.99); h.applyVictory(s1, () => 0.99); J('sieve', g.enemy.boss || (g.curios.length === 1 && h.curios.length === 0)); }
+    { const g = G('sieve', 16), h = G('', 16), s1 = { rage: 0, damageTaken: 0, enemyMaxHp: 1, overkill: 0, distinctReactions: 0, turns: 1, trackPlays: new Map() } as unknown as Parameters<GameState['applyVictory']>[0]; g.applyVictory(s1, () => 0.99); h.applyVictory(s1, () => 0.99); J('sieve', g.enemy.boss || (g.curios.length === 1 && h.curios.length === 0)); }
     // только в подземелье: наверху такие артефакты не выпадают ни из пака, ни из исхода, ни в дар
     const deepIds = SPELLS.filter((s) => s.where === 'deep').map((s) => s.id), up = new Set<string>(), down = new Set<string>();
     for (let i = 0; i < 3000; i++) { const a = G('').randomSpell(), c = G('', 20).randomSpell(); if (a) up.add(a.id); if (c) down.add(c.id); }
@@ -807,7 +808,8 @@ for (let i = 0; i < 6000; i++) {
   }
   const lb = new Battle({ ...hero(), curios: ['brazier'] }, ENEMIES[0], new BattleRng(1)); lb.start(); eq(lb.useCurio(0).length, 0, 'горн в бою не работает');
   // находки: только в подземелье, элита - всегда, полные слоты - золото
-  const win = () => game.applyVictory({ turns: 4, damageTaken: 0, rageStacks: 0, overkill: 0, enemyMaxHp: 100, distinctReactions: 1, trackPlays: new Map() }, () => 0.01);
+  for (const [rage, gold] of [[0, 0], [3, 0], [8, 2], [9, 2], [16, 4], [40, 4]]) eq(victoryGoldLines(0, 0, [], { rage, damageTaken: 999, enemyMaxHp: 1, overkill: 0, distinctReactions: 0, turns: 1, trackPlays: new Map() }).find((l) => l.key === 'tempo')?.gold ?? 0, gold, `Ярость ${rage}`);
+  const win = () => game.applyVictory({ turns: 4, damageTaken: 0, rage: 0, overkill: 0, enemyMaxHp: 100, distinctReactions: 1, trackPlays: new Map() }, () => 0.01);
   const at = (layer: number, elite: boolean) => { game.reset(); game.node = layer; const n = game.layer.findIndex((x) => x.type === 'enemy' && !!x.elite === elite); game.choice = Math.max(0, n); return n >= 0; };
   let top = 0, deep = 0;
   for (let l = 0; l < game.routeLength; l++) for (const e of [true, false]) if (at(l, e) && !game.enemy.boss) { const r = win(); if (l <= LICH) top += r.curio ? 1 : 0; else { deep++; ok(!!r.curio && game.curios[0] === r.curio, `находка на слое ${l}`); game.curios = ['oil', 'oil', 'oil']; ok(win().lines.some((x) => x.key === 'curio' && x.gold > 0), 'полные слоты - золото'); } }
@@ -855,6 +857,25 @@ for (let i = 0; i < 6000; i++) {
   // за тракт герой видит все семь мест, даже если ни разу не дрался; брод не выпадает после паромщика
   for (const won of [true, false]) { let p = 0; const seen = new Set([0]); for (let i = 1; i <= LICH; i++) seen.add(p = placeAfter(p, i, won)); eq(seen.size, 7, 'все места тракта'); }
   for (let i = 1; i <= 60; i++) { game.reset(); game.runSeed = i * 7717; game.visitedEvents = ['tavern_ferry']; game.node = 5; ok((game.optionNode(2) as { id?: string }).id !== 'ford', 'брод и паромщик в одном забеге'); }
+  // враги: 200 дорог случайным выбором - соседние развилки не повторяются, на тракте почти нет второй встречи с тем же врагом
+  {
+    let again = 0, third = 0;
+    for (let i = 1; i <= 200; i++) {
+      game.reset(); game.runSeed = i * 7717; const rnd = mulberry32(i); const fought: string[] = []; let last: string[] = [];
+      while (game.node < LICH) {
+        const opts = game.options, foes = opts.map((k) => game.optionNode(k)).filter((n) => n.type === 'enemy').map((n) => (n as { id: string }).id);
+        eq(new Set(foes).size, foes.length, 'на развилке разные враги');
+        if (game.node === 7) ok(!foes.every((f) => last.includes(f)), 'развилка 8 не копия прошлой');
+        if (foes.length) last = foes;
+        if (game.node === 4) { const ev = opts.map((k) => game.optionNode(k)).find((n) => n.type === 'event') as { id: string } | undefined; eq(!!ev, game.fought, 'третий путь только после боя'); if (ev) { third++; ok(['mushrooms', 'smith'].includes(ev.id), 'событие третьего пути'); } }
+        game.choose(opts[Math.floor(rnd() * opts.length)]);
+        const n = game.current; if (n.type === 'enemy') { fought.push(n.id); eq((game.current as { id: string }).id, n.id, 'враг не меняется на точке'); }
+        game.advance();
+      }
+      if (new Set(fought).size < fought.length) again++;
+    }
+    ok(again <= 10, `повтор врага на тракте: ${again} из 200`); ok(third > 80, `третий путь: ${third} из 200`);
+  }
   eq([0, 14, 15, 26, 27].map(save.shorterRoad).join(), '0,9,10,19,20', 'старая дорога на новой');
 }
 

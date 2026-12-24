@@ -1,5 +1,5 @@
 import type { BattleSnap } from './battle';
-import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, locationOf, packById, traitById } from './data';
+import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, eventById, locationOf, packById, traitById } from './data';
 import { CURIO_DROP, CURIO_SLOTS, FORGE, curioById, rollCurios, type ForgeWork } from './curios';
 import type { StoneGame } from './stones';
 import { createDeck, nextUid } from './deck';
@@ -49,6 +49,11 @@ export class GameState {
   runTrackPlays = new Map<string, number>();
   /** id событий, уже пройденных в этом забеге (каждое событие — не чаще раза за забег). */
   visitedEvents: string[] = [];
+  /** Враги этого забега, до которых герой уже дошел, и те, кого показала прошлая развилка: их пул берет в последнюю очередь. */
+  met: string[] = [];
+  offered: string[] = [];
+  /** На прошлой развилке герой выбрал бой (таверны не в счет). */
+  fought = true;
   /** Сид забега для детерминированной подмены повторных событий (новый при reset()). */
   runSeed = Math.floor(Math.random() * 0x7fffffff);
   /** Р-6 (v0.9.1): соперники холдема забега — стол → id по местам; 20 из пула без повторов, от сида забега (новый состав при reset()). */
@@ -103,7 +108,8 @@ export class GameState {
     const layer = this.layer;
     const prev = this.node > 0 && this.prevChoice >= 0 ? ROUTE_LAYERS[this.node - 1]?.[this.prevChoice] : undefined;
     const idx = prev?.next?.filter((i) => i >= 0 && i < layer.length) ?? [];
-    return idx.length > 0 ? idx : layer.map((_, i) => i);
+    const all = idx.length > 0 ? idx : layer.map((_, i) => i);
+    return this.fought ? all : all.filter((i) => !layer[i].afterFight);
   }
 
   /** Точка i текущего слоя — уже с подменой повторного события (её и показывать на развилке). */
@@ -117,7 +123,7 @@ export class GameState {
    * Таверны (kind: tavern) в подмене не участвуют: вторая таверна не возникнет вместо другого события.
    */
   resolve(n: RouteNode, slot: number): RouteNode {
-    if (n.type === 'enemy') { const id = this.rolledFoes[this.node]?.[slot]; return id ? { ...n, id } : n; }
+    if (n.type === 'enemy') { const id = this.rolledFoes[slot]; return id ? { ...n, id } : n; }
     if (n.type !== 'event') return n;
     // подземелье: свои события, какое на какой точке - от сида, поэтому повторов нет
     const deep = this.node > ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
@@ -134,28 +140,21 @@ export class GameState {
     return { type: 'event', id: fresh[h % fresh.length].id, next: n.next };
   }
 
-  /** Враги всего маршрута на этот забег (зависят только от его сида): в слое без повторов и по возможности не как слоем раньше. */
-  private get rolledFoes(): (string | undefined)[][] {
-    if (foes.seed === this.runSeed) return foes.rows;
-    let before: string[] = [];
-    foes.rows = ROUTE_LAYERS.map((layer, node) => {
-      const band = ENEMY_POOLS.find((p) => node >= p.from && node <= p.to);
-      const used: string[] = [];
-      const row = layer.map((n, slot) => {
-        if (n.type !== 'enemy' || !band || enemyById(n.id).boss) return undefined;
-        const pool = n.elite && band.elites ? band.elites : band.ids;
-        const free = pool.filter((id) => !used.includes(id));
-        const fresh = free.filter((id) => !before.includes(id));
-        const from = fresh.length ? fresh : free.length ? free : pool;
-        const id = from[hashStr(`foe:${this.runSeed}:${node}:${slot}`) % from.length];
-        used.push(id);
-        return id;
-      });
-      if (used.length) before = used;
-      return row;
+  /** Враги точек этого слоя: от сида забега, без повторов в слое, сначала те, кого герой в забеге еще не видел. */
+  private get rolledFoes(): (string | undefined)[] {
+    const key = `${this.runSeed}:${this.node}:${this.met.join()}:${this.offered.join()}`;
+    if (foes.key === key) return foes.row;
+    const band = ENEMY_POOLS.find((p) => this.node >= p.from && this.node <= p.to), used: string[] = [];
+    const seen = (id: string): number => (this.met.includes(id) ? 2 : 0) + (this.offered.includes(id) ? 1 : 0);
+    foes.key = key;
+    return foes.row = this.layer.map((n, slot) => {
+      if (n.type !== 'enemy' || !band || enemyById(n.id).boss) return undefined;
+      const pool = n.elite && band.elites ? band.elites : band.ids, free = pool.filter((id) => !used.includes(id)), all = free.length ? free : pool;
+      const least = Math.min(...all.map(seen)), from = all.filter((id) => seen(id) === least);
+      const id = from[hashStr(`foe:${this.runSeed}:${this.node}:${slot}`) % from.length];
+      used.push(id);
+      return id;
     });
-    foes.seed = this.runSeed;
-    return foes.rows;
   }
 
   /** Нужно ли выбирать путь на развилке перед текущим слоем. */
@@ -253,6 +252,10 @@ export class GameState {
   advance(): void {
     const cur = this.current;
     if (cur.type === 'event' && !this.visitedEvents.includes(cur.id)) this.visitedEvents.push(cur.id);
+    if (cur.type === 'enemy') this.met.push(cur.id);
+    const foes = this.rolledFoes.filter((id): id is string => !!id);
+    if (foes.length) this.offered = foes;
+    if (cur.type !== 'event' || eventById(cur.id).kind !== 'tavern') this.fought = cur.type === 'enemy';
     this.prevChoice = this.choice >= 0 ? this.choice : this.options[0];
     this.choice = -1;
     this.node++;
@@ -643,7 +646,7 @@ const DEEP_EVENTS = EVENTS.filter((e) => e.where === 'deep').map((e) => e.id);
 const deepEvents = (seed: number): string[] => [...DEEP_EVENTS].sort((a, b) => hashStr(`deep:${seed}:${a}`) - hashStr(`deep:${seed}:${b}`));
 
 const RARITY_ORDER = Object.keys(RARITIES) as Rarity[];
-const foes: { seed: unknown; rows: (string | undefined)[][] } = { seed: undefined, rows: [] };
+const foes: { key: string; row: (string | undefined)[] } = { key: '', row: [] };
 
 /** Враг на слое node: записанные числа, помноженные на рост пути (enemies.json → growth). */
 export function grown(def: EnemyDef, node: number): EnemyDef {

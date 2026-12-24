@@ -283,7 +283,7 @@ export interface WonBattle extends VictoryResult { lit: boolean; record?: RunRec
 export function winBattle(b: Battle, st: GameState = game): WonBattle {
   const boss = st.enemy.boss;
   const r = st.applyVictory({
-    turns: b.turn, damageTaken: b.damageTaken, rageStacks: b.enemy.rageStacks, overkill: b.overkill, enemyMaxHp: b.enemy.maxHp,
+    turns: b.turn, damageTaken: b.damageTaken, rage: b.enemy.rage, overkill: b.overkill, enemyMaxHp: b.enemy.maxHp,
     distinctReactions: b.reactionsPlayed.size, trackPlays: b.trackPlays, trackLast: b.trackLast,
   });
   const lit = chargeLantern(boss);

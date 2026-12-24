@@ -41,7 +41,7 @@ export function victoryGoldLines(goldBefore: number, enemyReward: number, spells
   const bg = ECONOMY.battleGold;
   const lines: GoldLine[] = [];
   lines.push({ key: 'reward', gold: Math.round(enemyReward * bg.rewardMult) });
-  lines.push({ key: 'tempo', n: s.rageStacks, gold: Math.max(0, bg.tempo.max - s.rageStacks * bg.tempo.perStack) });
+  lines.push({ key: 'tempo', n: s.rage, gold: Math.min(bg.tempo.max, Math.floor(s.rage / bg.tempo.per)) });
   lines.push({ key: 'unhurt', n: s.damageTaken, gold: Math.max(0, bg.unhurt.max - Math.floor(s.damageTaken / bg.unhurt.step)) });
   const okStep = Math.max(1, s.enemyMaxHp * bg.overkill.step);
   lines.push({ key: 'overkill', n: s.overkill, gold: Math.min(bg.overkill.max, Math.floor(s.overkill / okStep)) });

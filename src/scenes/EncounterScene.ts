@@ -18,7 +18,7 @@ import { SparkFx } from '../ui/sparkFx';
 import type { CardView } from '../ui/views';
 import { uiPalette } from '../visual/palette';
 import { ambientTint, generateSceneryTextures, type Scenery } from '../visual/scenery';
-import { addTavern, tavernOf } from '../visual/tavernArt';
+import { addTavern, tavernOf, tavernPlan } from '../visual/tavernArt';
 import { placeDarkness } from '../visual/places';
 import { CAMP_SCALE, PAPER_H, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { lerpColor } from '../visual/palette';
@@ -90,7 +90,7 @@ export class EncounterScene extends Phaser.Scene {
     if (data) delete data.poker;
     const d = game.darkness;
     const node = game.current, tavern = isTavern(node);
-    if (tavern) addTavern(this, tavernOf((node as { id: string }).id), 'hall');
+    if (tavern) addTavern(this, tavernOf((node as { id: string }).id), 'hall', { place: game.place, dark: d });
     this.scenery = tavern ? undefined : backdrop(this, d, 300, { seed: 3 + game.node * 5, place: game.place });
     if (!poker) saveRun('Encounter');
     if (tavern) Sound.playTheme('tavern', d);
@@ -103,7 +103,7 @@ export class EncounterScene extends Phaser.Scene {
       return;
     }
     if (!tavern) roadPlace(this, vp().right - 112, 354, placeId(node), { scale: 2.9, tint: ambientTint(placeDarkness(game.place, d) * 0.4) });
-    this.add.image(tavern ? 150 : W / 2 - 230, tavern ? 362 : 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(tavern ? 0.2 : placeDarkness(game.place, d)));
+    this.add.image(tavern ? tavernPlan(tavernOf((node as { id: string }).id), 'hall').hero : W / 2 - 230, tavern ? 362 : 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(tavern ? 0.2 : placeDarkness(game.place, d)));
     this.refreshBar = topBar(this, eventById((node as { id: string }).id).title);
     this.layer = this.add.container(0, 0).setDepth(21);
     this.box = new EventPanel(this, W / 2, PANEL_TOP, PANEL_W, 20);

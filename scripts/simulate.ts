@@ -851,7 +851,7 @@ function runOnce(p: Policy, S: Stats): void {
       }
       const b = out.b;
       const vr = st.applyVictory({
-        turns: b.turn, damageTaken: b.damageTaken, rageStacks: b.enemy.rageStacks, overkill: b.overkill, enemyMaxHp: b.enemy.maxHp,
+        turns: b.turn, damageTaken: b.damageTaken, rage: b.enemy.rage, overkill: b.overkill, enemyMaxHp: b.enemy.maxHp,
         distinctReactions: b.reactionsPlayed.size, trackPlays: b.trackPlays, trackLast: b.trackLast,
       });
       if (vr.practice) S.practiceUp++;
@@ -954,7 +954,9 @@ function routeRuleViolations(): string[] {
       }
       return;
     }
-    for (const j of nextOf(li, ni)) walk(li + 1, j, p);
+    // точка afterFight закрыта, если на прошлой развилке боя не было
+    let back = li; while (back > 0 && tavernLayer(back)) back--;
+    for (const j of nextOf(li, ni)) if (!L[li + 1][j].afterFight || back === 0 || L[back][p[back]].type === 'enemy') walk(li + 1, j, p);
   };
   L[0].forEach((_, ni) => walk(0, ni, []));
   reached.forEach((l, li) => l.forEach((r, ni) => { if (!r) bad.push(`точка ${li}:${ni} недостижима`); }));

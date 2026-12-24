@@ -94,8 +94,6 @@ export class EnemyState {
   buff = 0;
   /** Накопленная ярость (прибавляется к каждому удару). */
   rage = 0;
-  /** Сколько раз за бой Ярость действительно выросла (Увяз не считается) — для Темпа (economy.json → battleGold.tempo). */
-  rageStacks = 0;
   /** Число выполненных действий = номер последнего хода игрока. */
   turn = 0;
   /** Индекс активной фазы (только у боссов с phases). */
@@ -443,7 +441,6 @@ export class EnemyState {
     }
     if (this.turn >= this.rageDef.from && this.rageDef.step > 0) {
       this.rage += this.rageDef.step;
-      this.rageStacks++;
       events.push({ kind: 'rage', added: this.rageDef.step, total: this.rage });
     }
     return events;

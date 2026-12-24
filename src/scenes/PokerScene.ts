@@ -167,7 +167,7 @@ export class PokerScene extends Phaser.Scene {
   // ---------------------------------------------------------------- фон и места
 
   private drawRoom(seats: number): void {
-    addTavern(this, tavernOf(this.data0.eventId), 'table', seats);
+    addTavern(this, tavernOf(this.data0.eventId), 'table', { seats, place: game.place, dark: game.darkness });
   }
 
   /** Стол - трапеция в перспективе: дерево, сукно своего цвета в каждой таверне, свеча, кружки и крошки. */

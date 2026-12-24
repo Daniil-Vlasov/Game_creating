@@ -358,7 +358,7 @@ export type RouteNodeBase =
 
 /** Точка маршрута-графа: next — индексы точек следующего слоя, куда можно пойти. */
 /** ids - несколько мест на выбор для точки-события: какое выпадет, решает сид забега; not - это место не выпадет, если в забеге уже было то. */
-export type RouteNode = RouteNodeBase & { next?: number[]; ids?: string[]; not?: Record<string, string> };
+export type RouteNode = RouteNodeBase & { next?: number[]; ids?: string[]; not?: Record<string, string>; /** Точка есть, только если на прошлой развилке герой дрался. */ afterFight?: boolean };
 
 export interface EventOutcome {
   gold?: number;
@@ -400,6 +400,8 @@ export interface EventOption {
   cost?: number;
   /** Туман: набор исходов, выбирается один по весам. Нет — опция без исхода (уход, покер): result/outcome. */
   outcomes?: FogOutcome[];
+  /** Гость на дороге называет цену на кнопке: плата или возможный штраф (вилка берется из outcomes). */
+  tell?: 'pay' | 'fine';
   /** Бросок кубика после выбора — только анимация (грань не несёт смысла). */
   dice?: boolean;
   result?: EventOutcome;
@@ -450,7 +452,7 @@ export interface EconomyDef {
   startGold: number;
   battleGold: {
     rewardMult: number;
-    tempo: { max: number; perStack: number };
+    tempo: { max: number; per: number };
     unhurt: { max: number; step: number };
     overkill: { max: number; step: number };
     variety: { max: number; per: number };
@@ -475,7 +477,8 @@ export interface EconomyDef {
 export interface BattleStats {
   turns: number;
   damageTaken: number;
-  rageStacks: number;
+  /** Ярость врага в конце боя. */
+  rage: number;
   overkill: number;
   enemyMaxHp: number;
   distinctReactions: number;

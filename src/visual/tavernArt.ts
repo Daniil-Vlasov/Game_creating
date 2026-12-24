@@ -1,11 +1,12 @@
 import type Phaser from 'phaser';
-import { lerpColor, shade } from './palette';
+import { lerpColor, shade, type EnvPalette } from './palette';
+import { placeDarkness, placePalette } from './places';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { BLEED } from './scenery';
 import { Raster, ramp, type Ramp } from './spriteKit';
 
 /**
- * Залы таверн (v0.13.9): у каждой свой. Один зал рисуется в двух видах: 'table' - дальняя стена за покерным столом,
+ * Залы таверн (v0.13.9): у каждой свой, с v0.13.12 и расстановка своя: где стойка, чем греются, что у стен. Один зал рисуется в двух видах: 'table' - дальняя стена за покерным столом,
  * 'hall' - событие таверны, герой стоит в зале. Сначала предметы в полном цвете, потом общий проход света от очага и свечей.
  * Один пиксель арта = 2 пикселя раскладки.
  */
@@ -29,14 +30,33 @@ const LOOKS: Record<TavernId, Look> = {
   crypt: { wall: 0x5e6678, beam: 0x3a4050, bar: 0x6a7080, floor: 0x4a5060, amb: 0.2, dark: 0x080a12, warm: 0xffb060, felt: 0x2a3a40, rim: 0x3e3438 },
 };
 
-/** Где что стоит, в раскладке. keeper - середина хозяина и верх стойки; fire - низ огня очага. */
-interface Plan { ground: number; bar: [number, number]; barBase: number; hearth: number; guests: [number, number][]; shelf: [number, number, number] }
-export function tavernPlan(view: TavernView, seats = 2): Plan & { keeperX: number; barTop: number } {
-  const p: Plan = view === 'table'
-    ? { ground: 150, bar: [186, 454], barBase: 152, hearth: 14, guests: [[626, 178], [-76, 186]], shelf: [204, 436, 62] }
-    : { ground: 296, bar: [470, 780], barBase: 318, hearth: 34, guests: [[320, 346]], shelf: [500, 760, 172] };
-  return { ...p, barTop: p.barBase - BAR_H * 2, keeperX: view === 'hall' ? 584 : seats > 2 ? 254 : 320 };
+/** Чем греется зал: камин в стене, беленая печь, открытый очаг посреди пола, каменные чаши. */
+type FireKind = 'hearth' | 'stove' | 'pit' | 'bowl';
+/** Живой огонь: низ пламени и размер, в раскладке. */
+interface Fire { x: number; y: number; s: number }
+/** Где что стоит, в раскладке. bar - края стойки, fires - где горит огонь, hero - место героя в зале, windows - левый верх окна и ширина в пикселях арта. */
+interface Plan { ground: number; bar: [number, number]; barBase: number; keeperX: number; heat: FireKind; fires: Fire[]; guests: [number, number][]; hero: number; windows: [number, number, number][] }
+const PLANS: Record<TavernView, Record<TavernId, Plan>> = {
+  hall: {
+    griffin: { ground: 296, bar: [470, 780], barBase: 318, keeperX: 584, heat: 'hearth', fires: [{ x: 34, y: 294, s: 1 }], guests: [[320, 346]], hero: 150, windows: [[-112, 120, 34], [700, 60, 34]] },
+    oar: { ground: 296, bar: [-170, 142], barBase: 318, keeperX: 62, heat: 'stove', fires: [{ x: 588, y: 286, s: 0.8 }], guests: [[418, 350]], hero: 250, windows: [[664, 96, 46]] },
+    lantern: { ground: 286, bar: [572, 780], barBase: 312, keeperX: 610, heat: 'pit', fires: [{ x: 320, y: 336, s: 1.15 }], guests: [[470, 372], [-60, 364]], hero: 178, windows: [[-20, 70, 34]] },
+    crypt: { ground: 290, bar: [226, 418], barBase: 352, keeperX: 322, heat: 'bowl', fires: [{ x: 184, y: 292, s: 0.8 }, { x: 460, y: 292, s: 0.8 }], guests: [[566, 356], [-56, 356]], hero: 84, windows: [] },
+  },
+  table: {
+    griffin: { ground: 150, bar: [186, 454], barBase: 152, keeperX: 320, heat: 'hearth', fires: [{ x: 14, y: 148, s: 1 }], guests: [[626, 178], [-76, 186]], hero: 0, windows: [[-120, 56, 34], [684, 56, 34]] },
+    oar: { ground: 150, bar: [-170, 66], barBase: 154, keeperX: 28, heat: 'stove', fires: [{ x: 632, y: 142, s: 0.8 }], guests: [[-90, 200]], hero: 0, windows: [[200, 44, 56], [330, 44, 56]] },
+    lantern: { ground: 140, bar: [580, 790], barBase: 158, keeperX: 616, heat: 'pit', fires: [{ x: 214, y: 146, s: 1 }], guests: [[-70, 196]], hero: 0, windows: [[366, 40, 26]] },
+    crypt: { ground: 144, bar: [236, 404], barBase: 156, keeperX: 320, heat: 'bowl', fires: [{ x: 206, y: 104, s: 0.7 }, { x: 434, y: 104, s: 0.7 }], guests: [[640, 184], [-60, 190]], hero: 0, windows: [] },
+  },
+};
+export function tavernPlan(id: TavernId, view: TavernView, seats = 2): Plan & { barTop: number } {
+  const p = PLANS[view][id], mid = view === 'table' && seats > 2 && p.keeperX === 320; // третий игрок садится посередине
+  return { ...p, barTop: p.barBase - BAR_H * 2, keeperX: mid ? 254 : p.keeperX };
 }
+
+/** Небо за окном - то же, что на дороге. */
+interface Sky { pal: EnvPalette; d: number }
 
 // ---------------------------------------------------------------- стены
 
@@ -44,7 +64,7 @@ const noise = (a: number, b: number): number => { const n = Math.sin(a * 53.1 + 
 
 function walls(r: Raster, id: TavernId, L: Look, G: number): void {
   for (let y = 0; y < G; y++) for (let x = 0; x < W; x++) {
-    let q: number;
+    let q = L.wall;
     if (id === 'crypt') { // кладка склепа
       const row = Math.floor((G - y) / 11), off = (row % 2) * 13, col = Math.floor((x + off) / 26), fx = (x + off) % 26, fy = (G - y) % 11, k = noise(col, row);
       q = k < 0.3 ? shade(L.wall, -0.14) : k > 0.8 ? shade(L.wall, 0.1) : L.wall;
@@ -52,11 +72,17 @@ function walls(r: Raster, id: TavernId, L: Look, G: number): void {
     } else if (id === 'griffin') { // побелка в деревянном каркасе, снизу доски
       if (y > G - 26) { const c = Math.floor(x / 9), fx = x % 9; q = shade(L.bar, -0.12 + noise(c, 3) * 0.18); if (fx === 0) q = shade(L.bar, -0.5); if (y === G - 25) q = shade(L.bar, 0.35); if (y === G - 22) q = shade(L.bar, -0.4); }
       else { const k = noise(Math.floor(x / 3), Math.floor(y / 2)); q = k > 0.93 ? shade(L.wall, -0.12) : k < 0.06 ? shade(L.wall, 0.12) : L.wall; }
-    } else { // доски внахлест
-      const row = Math.floor((G - y) / 9), fy = (G - y) % 9, off = Math.floor(noise(row, 1) * 60), col = Math.floor((x + off) / 64), k = noise(col, row);
-      q = shade(L.wall, (k - 0.5) * 0.24);
-      if (fy === 0 || (x + off) % 64 === 0) q = shade(L.wall, -0.5); else if (fy === 8) q = shade(q, 0.16);
-      if (noise(Math.floor(x / 7), y) > 0.94) q = shade(q, -0.18);
+    } else if (id === 'lantern') { // сруб: круглые бревна, пакля в щелях
+      const row = Math.floor((G - y) / 11), fy = (G - y) % 11, k = noise(Math.floor((x + row * 37) / 90), row);
+      q = shade(L.wall, (k - 0.5) * 0.16 + (fy < 2 ? -0.5 : fy < 4 ? -0.24 : fy > 8 ? 0.16 : fy > 6 ? 0.08 : 0));
+      if (fy === 0) q = noise(Math.floor(x / 4), row) > 0.6 ? 0x7a6a4a : shade(L.wall, -0.6);
+      else if (noise(Math.floor(x / 9), y) > 0.93) q = shade(q, -0.16);
+    } else { // борт старой лодки: широкие доски стоймя, гвозди
+      const c = Math.floor(x / 13), fx = x % 13, k = noise(c, 4);
+      q = shade(L.wall, (k - 0.5) * 0.26 + (y > G - 14 ? -0.2 * Pix.bayer(x, y) : 0));
+      if (fx === 0) q = shade(L.wall, -0.55); else if (fx === 1) q = shade(q, 0.16);
+      if ((fx === 4 || fx === 9) && (y + c * 5) % 46 === 0) q = 0x3a4448;
+      if (noise(fx + c * 13, Math.floor(y / 9)) > 0.93) q = shade(q, -0.16);
     }
     r.set(x, y, q);
   }
@@ -68,9 +94,9 @@ function walls(r: Raster, id: TavernId, L: Look, G: number): void {
     return;
   }
   // стойки каркаса, раскосы и потолочная балка
-  for (let x = X(320) - 4 * 62 + 31; x < W; x += 62) {
+  if (id === 'griffin') for (let x = X(320) - 4 * 62 + 31; x < W; x += 62) {
     for (let y = 0; y < G; y++) for (let i = 0; i < 6; i++) r.set(x + i, y, shade(L.beam, i === 0 ? 0.28 : i === 5 ? -0.45 : noise(i, Math.floor(y / 5)) > 0.8 ? -0.18 : 0));
-    if (id === 'griffin') for (let i = 0; i < 17; i++) for (const s of [-1, 1]) for (let w = 0; w < 4; w++) r.set(x + 3 + s * (3 + i), Y(40) + 18 - i + w, shade(L.beam, w === 0 ? 0.25 : w === 3 ? -0.4 : 0));
+    for (let i = 0; i < 17; i++) for (const s of [-1, 1]) for (let w = 0; w < 4; w++) r.set(x + 3 + s * (3 + i), Y(40) + 18 - i + w, shade(L.beam, w === 0 ? 0.25 : w === 3 ? -0.4 : 0));
   }
   const by = Y(26);
   for (let y = 0; y < by + 9; y++) for (let x = 0; x < W; x++) r.set(x, y, shade(L.beam, y > by + 7 ? -0.5 : y > by && y < by + 2 ? 0.3 : y <= by ? -0.35 : noise(Math.floor(x / 9), y) > 0.85 ? -0.15 : 0.04));
@@ -83,6 +109,11 @@ function floor(r: Raster, id: TavernId, L: Look, G: number): void {
     let q: number;
     if (id === 'crypt') { const row = Math.floor(9 - 200 / (y - hz)), nx = Math.floor(9 - 200 / (y + 1 - hz)), c = Math.floor((wx + (row & 1) * 14) / 28); q = shade(L.floor, (noise(c, row) - 0.5) * 0.24); if (nx !== row || ((wx + (row & 1) * 14) % 28 + 28) % 28 < 1.2 / s) q = shade(L.floor, -0.42); }
     else { const c = Math.floor(wx / 12), f = ((wx % 12) + 12) % 12; q = shade(L.floor, (noise(c, 7) - 0.5) * 0.3); if (f < 1 / s) q = shade(L.floor, -0.5); if (noise(c, Math.floor((y - hz) / 9 / Math.sqrt(s))) > 0.96) q = shade(q, -0.2); }
+    if (id === 'lantern') { // битый камень вровень с землей
+      const row = Math.floor(14 - 420 / (y - hz + 16)), nx = Math.floor(14 - 420 / (y + 17 - hz)), off = noise(row, 2) * 20, c = Math.floor((wx + off) / 17);
+      q = shade(L.floor, (noise(c, row) - 0.5) * 0.36); if (nx !== row || (((wx + off) % 17) + 17) % 17 < 1.4 / s) q = shade(L.floor, -0.4);
+      if (noise(Math.floor(x / 3), y) > 0.975) q = 0x9a8450;
+    }
     if (y < G + 2) q = shade(L.beam, y === G ? 0.15 : -0.4);
     r.set(x, y, q);
   }
@@ -179,19 +210,93 @@ function guests(r: Raster, id: TavernId, L: Look, cx: number, base: number, seed
   if (id === 'crypt') skull(r, cx, top + 1, true); else wax(r, cx, top + 1, 5);
   mug(r, cx - 13, top + 1); mug(r, cx + 7, top + 1);
 }
-function windowAt(r: Raster, id: TavernId, L: Look, x: number, y: number): void { // окно 34x30, левый верх
-  const f = shade(L.beam, 0.1);
-  r.rect(x - 3, y - 3, 40, 36, f); r.rect(x - 3, y - 3, 40, 1, shade(f, 0.35)); r.rect(x - 3, y + 32, 40, 2, shade(f, -0.4));
-  for (let j = 0; j < 30; j++) for (let i = 0; i < 34; i++) {
-    let q: number;
-    if (id === 'oar') { q = j < 17 ? lerpColor(0x24344e, 0x587a90, Math.floor((j / 17) * 6 + Pix.bayer(i, j)) / 7) : lerpColor(0x2c4a5c, 0x16283a, (j - 17) / 13); if (j === 16) q = 0x1c2a34; if (Math.hypot(i - 24, j - 6) < 3.2) q = 0xe8ecd8; if (j > 17 && j % 3 === 0 && Math.abs(i - 24 + (j % 2)) < 4 - (j - 17) / 5) q = 0xb8ccc8; if (j > 12 && j < 17 && noise(Math.floor(i / 3), 5) > (16 - j) / 5) q = 0x142028; }
-    else if (id === 'lantern') q = lerpColor(0x0c1420, 0x24344a, j / 30);
-    else q = lerpColor(0x4a3a6a, 0xd88a5a, Math.floor((j / 30) * 7 + Pix.bayer(i, j)) / 8);
-    r.set(x + i, y + j, q);
+function skyPixel(sky: Sky, u: number, i: number, j: number): number { // небо дороги ступенями, u - доля высоты
+  const { skyTop, skyMid, skyBottom } = sky.pal, q = Math.min(1, Math.floor(u * 8 + Pix.bayer(i, j)) / 8);
+  return q < 0.5 ? lerpColor(skyTop, skyMid, q * 2) : lerpColor(skyMid, skyBottom, q * 2 - 1);
+}
+function disc(r: Raster, sky: Sky, x: number, y: number, rad: number): void { // солнце, к ночи луна
+  r.ellipse(x, y, rad, rad, sky.pal.sun); if (sky.d >= 0.5) r.ellipse(x + 1, y + 1, 1, 1, shade(sky.pal.sun, -0.16)); else r.ellipse(x - 0.6, y - 0.6, rad * 0.5, rad * 0.5, shade(sky.pal.sun, 0.4));
+}
+function windowAt(r: Raster, id: TavernId, L: Look, x: number, y: number, w: number, sky: Sky): void { // окно высотой 30, левый верх
+  const f = shade(L.beam, 0.1), H0 = 30, river = id === 'oar', hz = river ? 17 : 24;
+  r.rect(x - 3, y - 3, w + 6, 36, f); r.rect(x - 3, y - 3, w + 6, 1, shade(f, 0.35)); r.rect(x - 3, y + 32, w + 6, 2, shade(f, -0.4));
+  const far = lerpColor(sky.pal.skyBottom, 0x3a5a4a, 0.62 - sky.d * 0.2), water = lerpColor(0x4a84a0, 0x16283a, sky.d);
+  for (let j = 0; j < H0; j++) for (let i = 0; i < w; i++) r.set(x + i, y + j, skyPixel(sky, j / hz, i, j));
+  disc(r, sky, x + Math.round(w * 0.68), y + 7, 3.4);
+  for (let i = 0; i < w; i++) {
+    const h = Math.round(3 + Math.sin(i / 5) * 1.6 + noise(Math.floor(i / 4), w) * 2);
+    for (let j = hz - h; j < H0; j++) r.set(x + i, y + j, j < hz ? shade(far, j === hz - h ? 0.12 : 0) : river ? ((i * 3 + j * 7) % 13 === 0 ? shade(water, 0.4) : shade(water, j === hz ? 0.2 : (i + j) % 6 === 0 ? -0.14 : 0)) : shade(far, -0.18));
   }
-  if (id === 'lantern') { for (const [a, b] of [[2, 7], [12, 9], [20, 23]] as const) for (let i = -4; i < 38; i++) { const yy = y + a + Math.round(((b - a) * i) / 34); for (let w = 0; w < 6; w++) r.set(x + i, yy + w, shade(0x6a4a30, w === 0 ? 0.3 : w === 5 ? -0.5 : noise(i, w) > 0.9 ? -0.2 : 0)); if (i === 0 || i === 33) r.rect(x + i, yy + 2, 1, 2, 0x9a9aa4); } return; }
-  r.rect(x + 16, y, 2, 30, f); r.rect(x, y + 14, 34, 2, f);
-  if (id === 'griffin') ['......bbb...', '.....bbbbb..', '.....bbbbyy.', '....bbbb....', '...bbbbbb...', '..bbbbbbb...', '.bbbbbbbb...', 'bbbbbbbb....', 'bbb.bbb.....', 'bb..y.y.....'].forEach((s, j) => [...s].forEach((q, i) => { if (q !== '.') r.set(x + 2 + i, y + 20 + j, q === 'b' ? 0x120e18 : 0x6a5a48); })); // ворон на подоконнике
+  if (id === 'lantern') { for (const [a, b] of [[2, 7], [12, 9], [20, 23]] as const) for (let i = -4; i < w + 4; i++) { const yy = y + a + Math.round(((b - a) * i) / w); for (let k = 0; k < 6; k++) r.set(x + i, yy + k, shade(0x6a4a30, k === 0 ? 0.3 : k === 5 ? -0.5 : noise(i, k) > 0.9 ? -0.2 : 0)); if (i === 0 || i === w - 1) r.rect(x + i, yy + 2, 1, 2, 0x9a9aa4); } return; }
+  for (let i = 16; i < w - 6; i += 18) r.rect(x + i, y, 2, H0, f);
+  r.rect(x, y + 14, w, 2, f);
+  if (id === 'griffin') ['......bbb...', '.....bbbbb..', '.....bbbbyy.', '....bbbb....', '...bbbbbb...', '..bbbbbbb...', '.bbbbbbbb...', 'bbbbbbbb....', 'bbb.bbb.....', 'bb..y.y.....'].forEach((t, j) => [...t].forEach((q, i) => { if (q !== '.') r.set(x + 2 + i, y + 20 + j, q === 'b' ? 0x120e18 : 0x6a5a48); })); // ворон на подоконнике
+}
+
+/** Беленая печь корчмы: топка сбоку внизу, лежанка с одеялом, труба. x - середина топки. */
+function stove(r: Raster, cx: number, G: number): void {
+  const c = 0xd8cfbc, x0 = cx - 17, x1 = cx + 25, top = G - 56;
+  for (let y = 0; y < top; y++) for (let x = 0; x < 18; x++) r.set(x1 - 20 + x, y, shade(c, (x < 2 ? 0.14 : x > 14 ? -0.28 : -0.08) + (noise(Math.floor(x / 3), Math.floor(y / 4)) > 0.86 ? -0.1 : 0)));
+  for (let y = top; y < G; y++) for (let x = x0; x <= x1; x++) { const e = x - x0; let q = shade(c, (e < 2 ? 0.14 : x > x1 - 4 ? -0.28 : 0) + (noise(Math.floor(x / 5), Math.floor(y / 3)) > 0.88 ? -0.08 : 0)); if (y < top + 3) q = shade(c, y === top ? 0.3 : -0.3); if (y > G - 7) q = shade(0x8a7a6a, (x % 9 === 0 ? -0.4 : 0) + (y === G - 6 ? 0.25 : 0)); if (noise(x, y) > 0.985) q = 0x9a5a40; r.set(x, y, q); }
+  // на лежанке одеяло и валенки
+  r.poly([[x0 + 1, top], [x0 + 5, top - 6], [x0 + 20, top - 5], [x0 + 22, top + 7], [x0 + 12, top + 9], [x0 + 3, top + 6]], R(0x8a3a34)); for (let i = 0; i < 4; i++) r.line(x0 + 5 + i * 5, top - 5, x0 + 4 + i * 5, top + 6, 0xd8a050);
+  // топка со сводом, шесток, заслонка
+  for (let y = 0; y < 25; y++) { const a = y < 9 ? Math.round(Math.sqrt(1 - ((9 - y) / 9) ** 2) * 12) : 12; for (let x = -a - 2; x <= a + 2; x++) r.set(cx + x, G - 30 + y, Math.abs(x) > a || y < 1 ? 0xa86a48 : lerpColor(0x120608, 0x5a1c0c, y / 25)); }
+  r.rect(cx - 16, G - 6, 33, 3, 0x9a8a78); r.rect(cx - 16, G - 6, 33, 1, 0xc8b8a0);
+  for (const [a, b] of [[-9, -1], [1, 8]] as const) { r.rect(cx + a, G - 9, b - a, 3, 0x4a2c1a); r.rect(cx + a, G - 9, b - a, 1, 0x7a4c2a); }
+  r.rect(x1 - 8, G - 26, 6, 15, 0x3a3a42); r.rect(x1 - 6, G - 20, 2, 3, 0x8a8a94);
+}
+/** Открытый очаг: кольцо камней на полу, котел на цепи с потолка. */
+function pit(r: Raster, cx: number, cy: number): void {
+  for (let y = 0; y < cy - 34; y++) r.set(cx + ((y >> 1) & 1), y, y % 4 < 2 ? 0x5a5a64 : 0x34343e);
+  r.line(cx - 8, cy - 27, cx, cy - 35, 0x4c4c58); r.line(cx + 8, cy - 27, cx, cy - 35, 0x4c4c58);
+  r.ellipse(cx, cy - 22, 9, 6.6, R(0x34343e), { noHi: true }); r.rect(cx - 9, cy - 28, 19, 2, 0x5c5c68);
+  r.ellipse(cx, cy + 2, 25, 6.5, 0x140a0a); r.ellipse(cx, cy + 1, 18, 4, 0x5a1c0c);
+  for (const [a, b] of [[-14, 1], [-1, 14]] as const) { r.line(cx + a, cy + 2, cx + b, cy - 2, 0x4a2c1a); r.line(cx + a, cy + 1, cx + b, cy - 3, 0x8a5430); }
+  for (let i = 0; i < 13; i++) { const a = (i / 13) * Math.PI * 2; if (Math.sin(a) < -0.3) continue; r.ellipse(cx + Math.cos(a) * 25, cy + 3 + Math.sin(a) * 6, 4.4, 3.4, R(i % 2 ? 0x7a7078 : 0x68606c)); }
+}
+/** Каменная чаша с огнем на столбе. */
+function bowl(r: Raster, cx: number, top: number, base: number): void {
+  const c = 0x6a7284; r.rect(cx - 3, top + 7, 7, base - top - 9, shade(c, -0.12)); r.rect(cx - 3, top + 7, 2, base - top - 9, shade(c, 0.2)); r.rect(cx + 3, top + 7, 1, base - top - 9, shade(c, -0.45));
+  r.rect(cx - 7, base - 3, 15, 3, shade(c, -0.2)); r.rect(cx - 7, base - 3, 15, 1, shade(c, 0.25));
+  r.poly([[cx - 13, top], [cx + 13, top], [cx + 6, top + 8], [cx - 6, top + 8]], R(c)); r.rect(cx - 13, top, 27, 1, shade(c, 0.4)); r.rect(cx - 9, top - 1, 19, 1, 0x5a1c0c);
+}
+/** Лестница на второй этаж: поднимается влево от x. */
+function stairs(r: Raster, x: number, G: number, L: Look): void {
+  const c = shade(L.bar, 0.08), sw = 9, sh = 8;
+  for (let i = 0; i * sh < G; i++) { const sx = x - i * sw, sy = G - i * sh; for (let k = 0; k < 4; k++) r.rect(sx - sw, sy - sh + 3 + k * 2, sw + 3, 2, shade(c, -0.42 - k * 0.04)); r.rect(sx - sw - 1, sy - sh, sw + 4, 3, shade(c, 0.14)); r.rect(sx - sw - 1, sy - sh, sw + 4, 1, shade(c, 0.42)); if (i % 2 === 0) { r.rect(sx - 6, sy - sh - 22, 2, 22, shade(c, 0.1)); r.rect(sx - 5, sy - sh - 22, 1, 22, shade(c, -0.4)); } }
+  for (let i = -2; i < 4; i++) r.line(x - 4, G - 30 + i, x - 4 - 30 * sw, G - 30 - 30 * sh + i, shade(c, i === -2 ? 0.45 : i === 3 ? -0.45 : 0.12));
+  r.rect(x - 7, G - 36, 6, 36, shade(c, 0.1)); r.rect(x - 7, G - 36, 1, 36, shade(c, 0.4)); r.rect(x - 2, G - 36, 1, 36, shade(c, -0.45)); r.ellipse(x - 4, G - 38, 3.6, 3.6, R(L.bar));
+}
+/** Арка с решеткой: за ней ступени и небо дороги. */
+function archGate(r: Raster, cx: number, G: number, h: number, L: Look, sky: Sky): void {
+  const hw = 25;
+  for (let y = 0; y < h; y++) { const a = y < hw ? Math.round(Math.sqrt(1 - ((hw - y) / hw) ** 2) * hw) : hw; for (let x = -a - 5; x <= a + 5; x++) { const yy = G - h + y; if (Math.abs(x) > a) { r.set(cx + x, yy, shade(L.wall, (Math.floor(y / 8) + (x < 0 ? 0 : 1)) % 2 ? 0.16 : 0.02)); continue; } const st = y - (h - 28); r.set(cx + x, yy, st >= 0 ? shade(0x6a7080, -0.2 - (st % 7 === 0 ? -0.3 : (st % 7) * 0.05) - Math.abs(x) * 0.008) : skyPixel(sky, y / (h - 26), x + hw, y)); } }
+  disc(r, sky, cx + 5, G - h + 16, 3.6);
+  for (const x of [-18, -9, 0, 9, 18]) { const a = G - h + hw - Math.round(Math.sqrt(1 - (x / hw) ** 2) * hw); r.rect(cx + x, a, 2, G - a, 0x1c1e28); r.rect(cx + x, a, 1, G - a, 0x4a5060); }
+  for (const y of [h - 14, h - 38]) if (y > 0) { r.rect(cx - hw, G - y, hw * 2 + 1, 2, 0x1c1e28); r.rect(cx - hw, G - y, hw * 2 + 1, 1, 0x4a5060); }
+}
+/** Погребальные ниши рядами: черепа, свечи, урны. */
+function niches(r: Raster, x0: number, x1: number, y0: number, G: number, L: Look, lights: Light[]): void {
+  for (let y = y0, row = 0; y + 22 < G - 4; y += 30, row++) for (let x = x0 + (row % 2) * 12, i = 0; x + 26 < x1; x += 34, i++) {
+    const k = noise(i + row * 7, row + 3); r.rect(x - 2, y - 2, 30, 26, shade(L.wall, 0.12)); r.rect(x, y, 26, 22, 0x0c0e16); r.rect(x - 2, y + 22, 30, 3, shade(L.wall, 0.3)); r.rect(x - 2, y + 25, 30, 1, shade(L.wall, -0.5));
+    if (k < 0.4) { skull(r, x + 8, y + 22, false); skull(r, x + 18, y + 22, false); } else if (k < 0.72) { skull(r, x + 13, y + 22, true); lights.push({ x: x + 13, y: y + 8, r: 30, k: 0.75 }); } else { r.ellipse(x + 13, y + 15, 5, 6.6, R(0x7a6a58)); r.rect(x + 10, y + 7, 7, 2, 0x9a8a70); }
+  }
+}
+/** Стена больших бочек, ряд на ряд. */
+function caskWall(r: Raster, x0: number, x1: number, base: number, rows: number, rad: number): void {
+  for (let k = 0; k < rows; k++) { const y = base - rad - k * (rad * 1.8); for (let x = x0 + rad + (k % 2) * rad; x < x1 - rad * 0.5; x += rad * 2 + 1) cask(r, x, y, rad, k % 2 ? 0x7a4c2a : 0x8a5a30); }
+}
+/** Лодка вверх дном на крюках под потолком. */
+function boat(r: Raster, x: number, y: number): void {
+  for (const i of [12, 58]) for (let j = -12; j < 6; j++) r.set(x + i, y + j, 0x9a8a68);
+  r.poly([[x, y + 16], [x + 8, y + 4], [x + 26, y - 1], [x + 48, y - 1], [x + 66, y + 4], [x + 76, y + 16]], R(0x6a4a34)); for (let i = 1; i < 4; i++) r.line(x + 8 - i * 2, y + 4 + i * 3, x + 66 + i * 2, y + 4 + i * 3, 0x3e2a20); r.rect(x, y + 16, 77, 2, 0xa07a50); r.rect(x + 20, y - 2, 34, 1, 0x8a6a4a);
+}
+/** Большой фонарь трактира на цепи. */
+function bigLamp(r: Raster, x: number, y: number, lights: Light[]): void {
+  for (let j = 0; j < y; j++) r.set(x + ((j >> 1) & 1), j, j % 4 < 2 ? 0x6a6a74 : 0x3a3a44);
+  r.poly([[x - 9, y + 6], [x, y - 1], [x + 9, y + 6]], 0x4a4a54); r.rect(x - 9, y + 6, 19, 2, 0x6a6a74); r.rect(x - 7, y + 8, 15, 19, 0xffc860); r.rect(x - 3, y + 14, 7, 10, 0xfff4c0); for (const i of [-8, -3, 4, 8]) r.rect(x + i, y + 8, 1, 19, 0x34343e); r.rect(x - 7, y + 17, 15, 1, 0x34343e); r.rect(x - 9, y + 27, 19, 3, 0x4a4a54); r.rect(x - 9, y + 27, 19, 1, 0x7a7a84);
+  lights.push({ x, y: y + 18, r: 76, k: 0.95 });
 }
 
 /** Подвешенное к балке: окорока и травы, рыба и сети, фонари, цепи с черепами. */
@@ -219,43 +324,67 @@ function net(r: Raster, x: number, y: number, w: number): void {
 
 // ---------------------------------------------------------------- зал целиком
 
-function paint(id: TavernId, view: TavernView): Raster {
-  const L = LOOKS[id], P = tavernPlan(view), G = Y(P.ground), r = new Raster(W, H), lights: Light[] = [];
+function paint(id: TavernId, view: TavernView, sky: Sky): Raster {
+  const L = LOOKS[id], P = tavernPlan(id, view), G = Y(P.ground), r = new Raster(W, H), lights: Light[] = [];
   walls(r, id, L, G); floor(r, id, L, G);
-  const near = view === 'table', beamY = Y(26) + 9, hx = X(P.hearth);
-  // окна и ниши
-  const win: [number, number][] = near ? [[X(-120), Y(56)], [X(684), Y(56)]] : [[X(-112), Y(120)], [X(700), Y(60)]];
-  if (id !== 'crypt') for (const [x, y] of win) { windowAt(r, id, L, x, y); if (id !== 'lantern') lights.push({ x: x + 17, y: y + 15, r: 34, k: 0.4 }); }
-  else for (const [x, y] of win) { r.rect(x, y, 36, 28, 0x0e1018); r.rect(x - 2, y + 28, 40, 3, shade(L.beam, 0.25)); skull(r, x + 10, y + 28, true); skull(r, x + 25, y + 28, true); lights.push({ x: x + 17, y: y + 12, r: 44, k: 0.7 }); }
-  hearth(r, id, L, hx, G); lights.push({ x: hx, y: G - 10, r: id === 'lantern' ? 74 : 110, k: id === 'lantern' ? 0.75 : 1 });
-  // полки и бочки за стойкой
-  const [s0, s1, sy] = P.shelf, bx0 = X(P.bar[0]), bx1 = X(P.bar[1]), bb = Y(P.barBase), bt = bb - BAR_H;
-  shelf(r, X(s0), X(s1), Y(sy), L.bar, 31 + sy, id);
-  if (!near) shelf(r, X(s0), X(s1), Y(sy + 38), L.bar, 77, id);
-  const ends = near ? [bx0 + 14, bx0 + 34, bx1 - 34, bx1 - 14] : [bx1 - 66, bx1 - 40, bx1 - 14, bx0 + 16];
-  if (id === 'crypt') for (const x of ends) { r.poly([[x - 6, bt], [x - 9, bt - 15], [x - 5, bt - 22], [x + 5, bt - 22], [x + 9, bt - 15], [x + 6, bt]], R(0x4a3830), { noHi: true }); r.rect(x - 1, bt - 18, 2, 11, 0x8a7a5a); r.rect(x - 3, bt - 15, 6, 2, 0x8a7a5a); } // гробы стоймя
-  else for (const x of ends) cask(r, x, bt - 7, 9.5, id === 'oar' ? 0x7a6a50 : 0x8a5a30);
-  if (!near) hanging(r, id, X(120), X(690), beamY, 5);
-  if (near) { hanging(r, id, X(-260), X(-40), beamY, 9); hanging(r, id, X(560), X(880), beamY, 12); }
-  if (id === 'oar') { net(r, near ? X(520) : X(-90), beamY, 60); net(r, near ? X(700) : X(330), beamY, 70); net(r, X(-240), beamY, 60); }
-  bar(r, id, L, bx0, bx1, bb);
-  // на стойке
-  const kx = X(P.keeperX), put = near ? [bx0 + 8, bx0 + 52, bx1 - 58, bx1 - 24] : [bx0 + 6, kx + 24, kx + 40, bx1 - 30];
-  put.forEach((x, i) => (i % 2 ? mug(r, x, bt) : id === 'crypt' ? (skull(r, x, bt, true), lights.push({ x, y: bt - 12, r: 46, k: 0.75 })) : (wax(r, x, bt, 6), lights.push({ x, y: bt - 9, r: 44, k: id === 'lantern' ? 0.7 : 0.55 }))));
-  mug(r, put[1] + 9, bt); if (id === 'griffin') mug(r, put[3] + 9, bt);
-  lights.push({ x: (bx0 + bx1) / 2, y: bt - 14, r: near ? 84 : 90, k: id === 'lantern' ? 0.45 : 0.6 });
-  // стоячие бочки в углах, гости
-  if (near) { for (const [x, b, w, h] of [[X(676), 122, 18, 22], [X(716), 128, 18, 22], [X(-190), 126, 18, 22]] as const) barrel(r, x, b, w, h, id === 'crypt' ? 0x4a3e40 : id === 'oar' ? 0x6a5e4a : 0x7a4e2a); }
-  else { barrel(r, X(96), G + 6, 18, 23, id === 'crypt' ? 0x4a3e40 : id === 'oar' ? 0x6a5e4a : 0x7a4e2a); barrel(r, X(-120), G + 10, 20, 25, id === 'oar' ? 0x6a5e4a : 0x6a4426); if (id === 'oar') { const x = X(-14), y = G + 3; for (const d of [0, 9]) { r.rect(x + d, y - 9, 5, 8, 0x5a3a26); r.rect(x + d, y - 2, 8, 3, 0x3a2418); r.rect(x + d, y - 9, 5, 1, 0x8a6240); } } } // сапоги у огня
+  const near = view === 'table', beamY = Y(26) + 9, day = 1 - sky.d;
+  const bx0 = X(P.bar[0]), bx1 = X(P.bar[1]), bb = Y(P.barBase), bt = bb - BAR_H, kx = X(P.keeperX), f0 = P.fires[0], hx = X(f0.x);
+  const candle = (x: number, k = 0.55): void => { if (id === 'crypt') skull(r, x, bt, true); else wax(r, x, bt, 6); lights.push({ x, y: bt - (id === 'crypt' ? 12 : 9), r: 44, k }); };
+  for (const [x, y, w] of P.windows) { windowAt(r, id, L, X(x), Y(y), w, sky); if (id !== 'lantern') lights.push({ x: X(x) + w / 2, y: Y(y) + 15, r: 26 + w / 2, k: 0.5 + day * 0.7 }); }
+  if (P.heat === 'hearth') hearth(r, id, L, hx, G); else if (P.heat === 'stove') stove(r, hx, G);
+  if (id === 'griffin') {
+    const [s0, s1, sy] = near ? [204, 436, 62] : [500, 760, 172];
+    shelf(r, X(s0), X(s1), Y(sy), L.bar, 31 + sy, id); if (!near) shelf(r, X(s0), X(s1), Y(sy + 38), L.bar, 77, id);
+    for (const x of near ? [bx0 + 14, bx0 + 34, bx1 - 34, bx1 - 14] : [bx1 - 66, bx1 - 40, bx1 - 14, bx0 + 16]) cask(r, x, bt - 7, 9.5);
+    hanging(r, id, X(near ? -260 : 120), X(near ? -40 : 690), beamY, 5); if (near) hanging(r, id, X(560), X(880), beamY, 12);
+    bar(r, id, L, bx0, bx1, bb);
+    const put = near ? [bx0 + 8, bx0 + 52, bx1 - 58, bx1 - 24] : [bx0 + 6, kx + 24, kx + 40, bx1 - 30];
+    candle(put[0]); mug(r, put[1], bt); candle(put[2]); mug(r, put[3], bt); mug(r, put[1] + 9, bt); mug(r, put[3] + 9, bt);
+  } else if (id === 'oar') {
+    // стойка у левой стены, над ней одна длинная полка, рыба и сети; лодка под потолком
+    shelf(r, bx0, bx1 - 8, Y(near ? 72 : 190), L.bar, 53, id);
+    hanging(r, id, X(near ? -130 : -120), X(near ? 60 : 120), beamY, 5);
+    if (near) boat(r, X(620), beamY + 8); else { net(r, X(150), beamY, 70); boat(r, X(640), beamY + 8); }
+    net(r, near ? X(560) : X(520), beamY, 40);
+    bar(r, id, L, bx0, bx1, bb);
+    for (const x of near ? [bx1 - 44, bx1 - 64] : [bx1 - 14, bx1 - 86, bx1 - 108]) cask(r, x, bt - 7, 7.5, 0x7a6a50);
+    candle(near ? bx1 - 6 : bx1 - 66, 0.7); mug(r, near ? bx1 - 78 : bx1 - 58, bt); if (!near) mug(r, bx1 - 26, bt);
+    // сапоги у печи, весла у стены
+    const sx = hx - 32, y = G + 3; if (!near) for (const d of [0, 9]) { r.rect(sx + d, y - 9, 5, 8, 0x5a3a26); r.rect(sx + d, y - 2, 8, 3, 0x3a2418); r.rect(sx + d, y - 9, 5, 1, 0x8a6240); }
+    for (const [d, c] of [[0, 0xb09a70], [9, 0x9a865e]] as const) { const x = near ? X(706) + d : X(742) + d; r.rect(x, G - 62, 2, 62, c); r.rect(x + 1, G - 62, 1, 62, shade(c, -0.35)); r.ellipse(x + 1, G - 66, 3.4, 10, R(c)); r.rect(x - 2, G - 70, 7, 2, 0xa03a2a); }
+  } else if (id === 'lantern') {
+    stairs(r, near ? X(48) : X(112), G, L);
+    caskWall(r, bx0 + (near ? 8 : 2), Math.max(bx1, W), bt + 4, near ? 2 : 4, near ? 14 : 16);
+    bar(r, id, L, bx0, bx1, bb);
+    candle(near ? bx1 - 60 : kx + 26, 0.7); mug(r, kx + 34, bt); mug(r, kx + 44, bt);
+    barrel(r, near ? X(-30) : X(-14), G + 5, 18, 23); barrel(r, near ? X(-76) : X(-60), G + 3, 16, 19, 0x6a4426);
+    bigLamp(r, near ? X(442) : X(540), Y(near ? 44 : 92), lights);
+    pit(r, hx, Y(f0.y));
+  } else {
+    archGate(r, near ? X(20) : X(34), G, near ? 58 : 92, L, sky); lights.push({ x: near ? X(20) : X(34), y: G - 34, r: 58, k: 0.8 });
+    if (near) { niches(r, X(570), W, Y(40), G, L, lights); niches(r, 0, X(-60), Y(40), G, L, lights); niches(r, X(238), X(420), Y(44), G - 14, L, lights); }
+    else { niches(r, X(524), W, Y(60), G, L, lights); niches(r, 0, X(-64), Y(60), G, L, lights); }
+    for (const f of P.fires) bowl(r, X(f.x), Y(f.y), near ? G : Y(338));
+    if (!near) for (let x = bx0 - 3; x < bx1 + 3; x++) for (let y = 0; y < 4; y++) r.set(x, bb + y, shade(L.beam, y === 0 ? 0.3 : -0.2)); // ступень под саркофагом
+    bar(r, id, L, bx0, bx1, bb);
+    candle(bx0 + 10, 0.8); candle(bx1 - 10, 0.8); if (!near) { mug(r, kx + 20, bt); mug(r, kx - 30, bt); }
+  }
+  for (const f of P.fires) lights.push(P.heat === 'bowl' ? { x: X(f.x), y: Y(f.y) - 6, r: 84, k: 0.95 } : { x: X(f.x), y: Y(f.y) - 9, r: P.heat === 'pit' ? 128 : 110, k: 1 });
+  lights.push({ x: kx, y: bt - 14, r: near ? 84 : 90, k: id === 'lantern' || id === 'crypt' ? 0.5 : 0.65 });
+  if (id === 'griffin') {
+    if (near) for (const [x, b] of [[676, 122], [716, 128], [-190, 126]] as const) barrel(r, X(x), b, 18, 22);
+    else { barrel(r, X(96), G + 6, 18, 23); barrel(r, X(-120), G + 10, 20, 25, 0x6a4426); }
+  }
   P.guests.forEach(([x, b], i) => { guests(r, id, L, X(x), Y(b), i + 1 + (id === 'oar' ? 1 : id === 'crypt' ? 2 : 0)); lights.push({ x: X(x), y: Y(b) - 22, r: 46, k: 0.7 }); });
-  return lit(r, L, lights, near ? 0.88 : 1);
+  return lit(r, L, lights, near ? 0.88 : 1, id === 'lantern' ? [] : P.windows.map(([x, y, w]) => [X(x), Y(y), w]));
 }
 
-/** Свет ступенями с дизерингом; само пламя не темнеет. */
-function lit(r: Raster, L: Look, lights: Light[], gain: number): Raster {
+/** Свет ступенями с дизерингом; само пламя и небо в окнах не темнеют. */
+function lit(r: Raster, L: Look, lights: Light[], gain: number, panes: [number, number, number][]): Raster {
   for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
     const c = r.get(x, y), i = y * r.w + x;
     if (c === 0xff9a30 || c === 0xffe080 || c === 0xfff4c0 || c === 0xffc860 || c === SILHOUETTE.griffin || c === SILHOUETTE.oar || c === SILHOUETTE.lantern || c === SILHOUETTE.crypt) continue;
+    if (panes.some(([px, py, w]) => x >= px && x < px + w && y >= py && y < py + 30)) continue;
     let s = 0;
     for (const l of lights) { const d = Math.hypot(x - l.x, (y - l.y) * 1.15) / l.r; if (d < 1) s += l.k * (1 - d) * (1 - d * 0.4); }
     const q = Math.floor(Math.min(1, (L.amb + s) * gain) * 12 + Pix.bayer(x, y)) / 12, w = Math.floor(Math.min(1, s) * 5 + Pix.bayer(x, y)) / 5;
@@ -310,25 +439,26 @@ function rasterTexture(scene: Phaser.Scene, key: string, r: () => Raster): strin
 
 export interface TavernRoom { keeper: Phaser.GameObjects.Image; destroy: () => void }
 
-/** Зал на сцене: фон, живой огонь, хозяин за стойкой. depth - глубина фона. */
-export function addTavern(scene: Phaser.Scene, id: TavernId, view: TavernView, seats = 2, depth = 0): TavernRoom {
-  const L = LOOKS[id], P = tavernPlan(view, seats), key = `tavern-${id}-${view}`;
+/** Зал на сцене: фон, живой огонь, хозяин за стойкой. place и dark - место и темнота дороги: такое же небо в окнах. */
+export function addTavern(scene: Phaser.Scene, id: TavernId, view: TavernView, o: { seats?: number; depth?: number; place?: number; dark?: number } = {}): TavernRoom {
+  const depth = o.depth ?? 0, place = o.place ?? 0, d = placeDarkness(place, o.dark ?? 0);
+  const L = LOOKS[id], P = tavernPlan(id, view, o.seats), key = `tavern-${id}-${place}.${Math.round(d * 100)}-${view}`;
   // в памяти держим один зал: холст большой, а таверны идут по одной
-  for (const k of scene.textures.getTextureKeys()) if (/^tavern-(griffin|oar|lantern|crypt)-(table|hall)$/.test(k) && k !== key) scene.textures.remove(k);
-  rasterTexture(scene, key, () => paint(id, view));
+  for (const k of scene.textures.getTextureKeys()) if (/^tavern-(griffin|oar|lantern|crypt)-.*-(table|hall)$/.test(k) && k !== key) scene.textures.remove(k);
+  rasterTexture(scene, key, () => paint(id, view, { pal: placePalette(place, d), d }));
   for (let i = 0; i < 3; i++) { rasterTexture(scene, `tavern-keeper-${id}-${i}`, () => keeper(id, i)); rasterTexture(scene, `tavern-fire-${i}`, () => flame(i)); }
   const S = TAVERN_SCALE, out: Phaser.GameObjects.GameObject[] = [];
   const add = <T extends Phaser.GameObjects.Image>(o: T, d: number): T => { out.push(o.setDepth(depth + d)); return o; };
   add(scene.add.image(BLEED.left, BLEED.top, key).setOrigin(0).setScale(S), 0);
-  const fire = add(scene.add.image(P.hearth, P.ground - 2, 'tavern-fire-0').setOrigin(0.5, 1).setScale(S), 0.1);
-  const glow = add(scene.add.image(P.hearth, P.ground - 24, 'glow').setBlendMode('ADD').setTint(L.warm).setScale(3.4).setAlpha(0.42), 0.2);
+  const fires = P.fires.map((f) => add(scene.add.image(f.x, f.y, 'tavern-fire-0').setOrigin(0.5, 1).setScale(S * f.s), 0.1));
+  const glows = P.fires.map((f) => add(scene.add.image(f.x, f.y - 22, 'glow').setBlendMode('ADD').setTint(L.warm).setScale(3.4 * f.s).setAlpha(P.fires.length > 1 ? 0.3 : 0.42), 0.2));
   const bar = add(scene.add.image(P.keeperX, P.barTop - 18, 'glow').setBlendMode('ADD').setTint(L.warm).setScale(2.4, 1.5).setAlpha(id === 'lantern' || id === 'crypt' ? 0.16 : 0.22), 0.1);
   const man = add(scene.add.image(P.keeperX, P.barTop, `tavern-keeper-${id}-0`).setOrigin(0.5, 1).setScale(S).setTint(id === 'lantern' || id === 'crypt' ? 0xc8b8b0 : view === 'table' ? 0xe0d4c8 : 0xffffff), 0.15);
-  scene.tweens.add({ targets: glow, alpha: 0.3, scale: 3.1, duration: 260, yoyo: true, repeat: -1, repeatDelay: 120 });
+  scene.tweens.add({ targets: glows, alpha: '-=0.1', scale: '*=0.92', duration: 260, yoyo: true, repeat: -1, repeatDelay: 120 });
   scene.tweens.add({ targets: bar, alpha: '-=0.05', duration: 700, yoyo: true, repeat: -1 });
   // протирает кружку, иногда замирает
   const wipe = [0, 1, 0, 2, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]; let n = 0;
-  const timer = scene.time.addEvent({ delay: 150, loop: true, callback: () => { n++; fire.setTexture(`tavern-fire-${n % 3}`); if (n % 2) man.setTexture(`tavern-keeper-${id}-${wipe[(n >> 1) % wipe.length]}`); } });
+  const timer = scene.time.addEvent({ delay: 150, loop: true, callback: () => { n++; fires.forEach((f, i) => f.setTexture(`tavern-fire-${(n + i) % 3}`)); if (n % 2) man.setTexture(`tavern-keeper-${id}-${wipe[(n >> 1) % wipe.length]}`); } });
   return { keeper: man, destroy: () => { timer.remove(); for (const o of out) { scene.tweens.killTweensOf(o); o.destroy(); } } };
 }
 
