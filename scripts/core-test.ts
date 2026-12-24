@@ -949,15 +949,15 @@ for (const id of ['lich', 'snuffer']) {
   save.profile.bosses = {}; save.profile.hints = [];
   const seen: string[] = [], lines: string[] = []; let prev = '';
   for (let i = 0; i < 40; i++) {
-    const talk = Story.meetBoss(id); lines.push(...talk);
+    const talk = Story.meetBoss(id); lines.push(...talk); if (i < 12) { const again = Story.meetBoss(id); ok(again[again.length - 1] === talk[talk.length - 1], 'закрыл игру посреди разговора - тот же разговор'); const red = talk.flatMap((l) => Story.pieces(l).flatMap((p) => p.hint ?? [])); if (red.length && i < 11) { const keep = structuredClone(save.profile.bosses[id]); Story.bossMet(); const next = Story.meetBoss(id); ok(next[next.length - 1] === talk[talk.length - 1], 'пропустил алое - прозвучит снова'); save.profile.bosses[id] = keep; Story.meetBoss(id); } red.forEach((h) => save.profile.hints.push(h)); } Story.bossMet(); if (i >= 12) ok(!/Еще один|не может быть|встретили/.test(talk.join()), 'после двенадцати не узнает впервые');
     ok(talk.length >= 3 && talk.length <= 5, `${id}: разговор ${i + 1}, строк ${talk.length}`);
     const key = talk[talk.length - 1]; ok(key !== prev, 'разговор не повторяется подряд'); prev = key; if (i < 12) seen.push(key);
     for (let k = 0; k < 12; k++) for (const l of [Story.bossLine(id, 'phase', 1), Story.bossLine(id, 'phase', 2), Story.bossLine(id, 'lantern'), Story.bossLine(id, 'death')]) { ok(!!l && !/[|\[{]/.test(l), `${id}: фраза боя «${l}»`); if (i < 3) ok(!/домой|откр|подним|обрадуется/.test(l!), `рано: ${l}`); }
     Story.bossEnd(id, i % 2 ? 'lost' : 'beaten');
   }
-  ok(new Set(seen).size === 12, 'двенадцать разных разговоров');
+  ok(new Set(seen).size === 12, 'двенадцать разных разговоров'); ok(lines.some((l) => /-й (раз|прием)/.test(l)), 'счет встреч звучит');
   const ids = new Set(lines.flatMap((l) => Story.pieces(l).flatMap((p) => p.hint ?? [])));
-  for (const h of Story.HINTS.filter((h) => h.from === id)) ok(ids.has(h.id) && Story.noteHint(h.id) && !Story.noteHint(h.id), `алое слово ${h.id} звучит и пишется один раз`);
+  for (const h of Story.HINTS.filter((h) => h.from === id)) ok(ids.has(h.id) && (save.profile.hints = save.profile.hints.filter((q) => q !== h.id), Story.noteHint(h.id)) && !Story.noteHint(h.id), `алое слово ${h.id} звучит и пишется один раз`);
   ok([...ids].every((h) => Story.HINTS.some((q) => q.id === h)), 'каждое алое слово есть в дневнике');
   ok(lines.every((l) => !/[ё—{]/.test(l) && l.replace(/\[\w+:|\]/g, '').length <= 115), 'строки без ё, тире и длиннот');
 }
@@ -986,6 +986,13 @@ game.reset();
   const seats = [{ seat: 1, id: 'smith' }, { seat: 2, id: 'miner' }], told = Tavern.TALES.miner.map(() => Tavern.tableTalk(2, seats)[0].line);
   ok(told.join() === Tavern.TALES.miner.flat().join(), 'история по порядку'); ok(!Tavern.TALES.miner.flat().includes(Tavern.tableTalk(2, seats)[0].line), 'рассказал все - просто играет');
   ok(Tavern.tableTalk(4, seats).length === 2 && !/[{}]/.test(Tavern.tableTalk(4, seats).map((x) => x.line).join()) && !Tavern.tableTalk(3, seats).length && !Tavern.tableTalk(2, []).length, 'перебранка двоих');
+}
+// Последние слова: только у тех, кто умеет говорить, не больше двух за забег, у каждого свои по кругу
+{
+  ok(Object.keys(Story.LAST).every((id) => ENEMIES.some((e) => e.id === id && !e.boss)) && ['slime', 'raven', 'boar', 'wolf', 'rats', 'spider', 'golem', 'coals', 'furnace', 'shade', 'brood'].every((id) => !Story.LAST[id]), 'звери и големы молчат');
+  for (const l of Object.values(Story.LAST).flat()) ok(!/[ё—]/.test(l) && l.length <= 80, `последние слова: ${l}`);
+  let total = 0; for (let i = 0; i < 300; i++) { game.reset(); const said = ['goblin', 'robber', 'slime', 'wolf', 'drowned', 'wraith', 'guard', 'ringer', 'golem'].map((id) => Story.lastWords(game, id)).filter(Boolean); ok(said.length <= 2 && new Set(said).size === said.length, 'не больше двух'); total += said.length; }
+  ok(total / 300 > 1 && total / 300 < 2, `последних слов за забег: ${(total / 300).toFixed(2)}`); game.reset(); save.profile.heard = {};
 }
 // Бета-тест для разраба: любая настройка дает целый забег, готовые наборы - живые артефакты
 for (let i = 0; i < 16; i++) {

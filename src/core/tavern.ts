@@ -3,6 +3,7 @@ import { fmt } from './format';
 import type { GameState } from './GameState';
 import { HOLDEM } from './holdem';
 import { profile, saveProfile } from './save';
+import { allSeen } from './story';
 
 /** Голоса таверн (v0.13.21), без Phaser: обрывки в зале, подозрения, память и истории игроков за столом. Тексты - tavern.json. */
 export interface RivalMemory { met: number; end: '' | 'won' | 'lost'; tale: number }
@@ -15,7 +16,9 @@ export const DUO = json.duo as string[][];
 
 /** Следующая строка из списка: по кругу, счетчик в профиле, чтобы не повторяться от забега к забегу. */
 function next(key: string, list: readonly string[]): string {
-  const n = profile.heard[key] ?? 0;
+  let n = profile.heard[key] ?? 0;
+  // алое прошлого раза не дочитали: то же самое еще раз
+  if (n && !allSeen([list[(n - 1) % list.length]])) n--;
   profile.heard[key] = n + 1;
   return list[n % list.length];
 }

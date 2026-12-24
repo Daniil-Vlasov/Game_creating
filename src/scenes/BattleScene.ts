@@ -19,7 +19,7 @@ import { GLOW, bold, scorched, waxSeal } from '../ui/scorched';
 import { FALLEN, fallenKey } from '../visual/fallen';
 import { battleSay, bossTalk, voiceOf } from '../ui/speech';
 import { vsPoster } from '../ui/vsPoster';
-import { bossEnd, bossLine, hasTalk, meetBoss } from '../core/story';
+import { LAST, bossEnd, bossLine, bossMet, hasTalk, lastWords, meetBoss } from '../core/story';
 import { curioById } from '../core/curios';
 import { curioSlot, openCurio } from '../ui/curioView';
 import { menuButton } from '../ui/menuButton';
@@ -2270,23 +2270,31 @@ export class BattleScene extends Phaser.Scene {
     Sound.playTheme(game.isDeep ? (boss ? 'deepBoss' : 'deepBattle') : boss ? 'boss' : 'battle', game.darkness);
   }
 
-  /** Босс говорит посреди боя (смена фазы, фонарь поднял героя, перед смертью). */
+  /** Босс говорит посреди боя (смена фазы, фонарь поднял героя, перед смертью); обычный враг - изредка перед смертью. */
   private async bossSays(at: 'phase' | 'lantern' | 'death', phase?: number): Promise<void> {
-    const e = this.b.enemy.def, line = bossLine(e.id, at, phase);
+    const e = this.b.enemy.def, line = at === 'death' && LAST[e.id] ? lastWords(game, e.id) : bossLine(e.id, at, phase);
     if (!line) return;
     const hint = this.speedHint.visible;
     this.speedHint.setVisible(false);
+    this.hand.forEach((v) => v.setVisible(false)); // слова не ложатся на руны
     await battleSay(this, e.name, line, voiceOf(e.id));
     this.speedHint.setVisible(hint);
+    this.hand.forEach((v) => v.setVisible(true));
   }
 
   /** Вступление боя: постер «Странник VS моб» и правило его пассивки; касание пропускает. */
   private async intro(): Promise<void> {
-    if (this.resumed) return;
+    if (this.resumed && (!hasTalk(this.b.enemy.def.id) || game.metNode === game.node)) return;
     const ids = this.b.enemy.traits;
     noteSeen(ids.map(traitSeen));
     const talk = meetBoss(this.b.enemy.def.id);
-    if (talk.length) { await bossTalk(this, this.b.enemy.def, talk); this.battleMusic(); }
+    if (talk.length) {
+      await bossTalk(this, this.b.enemy.def, talk);
+      bossMet();
+      game.metNode = game.node;
+      saveRun('Battle', this.b);
+      this.battleMusic();
+    }
     await vsPoster(this, this.b.enemy.def, ids);
     // эти действуют на героя сразу, а не с его первого хода рунами
     for (const t of ids.map((id) => traitById(id))) if (t?.rule?.maxRunes || t?.rule?.mute) this.bleed(t.name);
@@ -2358,6 +2366,10 @@ export class BattleScene extends Phaser.Scene {
     this.posesLocked = true;
     const sprite = this.b.enemy.def.sprite;
     bossEnd(this.b.enemy.def.id, 'beaten');
+    const reward = winBattle(this.b);
+    this.refreshBar();
+    this.busy = true;
+    this.startPlay();
     // сперва последние слова, потом смерть
     const dying = this.bossSays('death').then(() => {
       Sound.mobDeath(sprite);
@@ -2365,10 +2377,6 @@ export class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 1400 });
       return playDeath(this, this.enemy, sprite, Math.max(0, -this.enemyLift) / this.foeScale);
     });
-    const reward = winBattle(this.b);
-    this.refreshBar();
-    this.busy = true;
-    this.startPlay();
     const show = (): void => { this.endPlay(); Sound.victory(); void this.goldPanel(reward); };
     if (reward.record) return void dying.then(show);
     // после Лича лавки нет: путь идет в подвал башни, привал у ворот впереди

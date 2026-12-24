@@ -87,6 +87,10 @@ export class GameState {
   /** Неожиданные события (core/surprise.ts): какие уже были и слой, где последнее случилось. */
   surprised: string[] = [];
   surpriseNode = -1;
+  /** Точка, где босс уже договорил: после «Продолжить» разговор не повторяется. */
+  metNode = -1;
+  /** Сколько чудищ за забег сказали что-то перед смертью (core/story.ts → lastWords). */
+  lastSaid = 0;
   /** Партия в каменные кости (core/stones.ts), пока герой за плитой. */
   stones: StoneGame | null = null;
   /** Диковинки: разовые вещи, до трех (curios.json). */

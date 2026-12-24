@@ -1,5 +1,5 @@
 /* v0.13.19: разговоры с боссами перед постером, слова в бою, алое, вкладка дневника.
- * NODE_PATH=$(npm root -g) node scripts/playtest/talk.cjs --only=915x412|1280x800 [--boss=lich|snuffer] [--part=talk,fight,diary] [--dpr=1] */
+ * NODE_PATH=$(npm root -g) node scripts/playtest/talk.cjs --only=915x412|1280x800 [--boss=lich|snuffer] [--part=talk,fight,diary,resume,last] [--dpr=1] */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const opt = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
@@ -45,6 +45,18 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     const at = await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'), q = s.hand.find((c) => !c.card.cursed && !s.darkMarks.has(c)), v = window.__vp(); return [(v.originX + v.zoom * q.x) / v.dpr, (v.originY + v.zoom * q.y) / v.dpr]; });
     await tap(at, 400); await press('Ударить', 300); await wait(() => window.__game.scene.getScene('Battle').children.list.some((o) => o.depth === 170)); await sleep(1300); await shot('death'); await sleep(3500); await shot('death2');
     await press('Дальше', 900); ok(await prof(`return profile.bosses['${boss}'].end`) === 'beaten', 'босс запомнил поражение');
+  }
+  if (parts.includes('resume')) { // закрыл игру посреди разговора: после «Продолжить» он начинается снова, а после разговора - уже нет
+    const talking = () => page.evaluate(() => !!window.__game.scene.getScene('Battle').children.list.find((o) => o.list?.some((x) => x.type === 'Container' && x.list?.some((t) => t.text === 'Пропустить')) && o.depth > 60));
+    const again = async () => { await page.reload(); await scene('Title'); await sleep(900); await press('Продолжить', 500); await scene('Battle'); await sleep(1900); };
+    await fight(); await sleep(1500); ok(await talking(), 'разговор идет'); await again(); await shot('resume'); ok(await talking(), 'после перезапуска разговор снова'); ok(!(await prof(`return profile.bosses['${boss}']?.met`)), 'встреча еще не засчитана');
+    await press('Пропустить', 700); await ready(); ok(await prof(`return profile.bosses['${boss}'].met`) === 1, 'встреча засчитана'); await again(); ok(!(await talking()), 'второй раз не начинается'); await ready(); ok(true, 'бой продолжен');
+  }
+  if (parts.includes('last')) for (const [foe, node, place] of [['robber', 3, 1], ['wraith', 9, 5], ['ringer', 15, 9]]) { // последние слова обычных врагов
+    await page.evaluate(async ([foe, node, place]) => { const { enemyById } = await import('/src/core/data.ts'); const g = window.__run; g.reset(); g.node = node; g.place = g.prevPlace = place; g.gold = 30; Object.defineProperty(g, 'enemy', { value: enemyById(foe), configurable: true }); (await import('/src/core/story.ts')).lastChance.fill(1); window.__game.scene.getScenes(true)[0].scene.start('Battle'); }, [foe, node, place]);
+    await sleep(300); await scene('Battle'); await sleep(900); for (let i = 0; i < 5; i++) await tap([w * 0.42, h * 0.5], 350); await ready(); await act('s.b.enemy.hp=1; s.b.enemy.shield=0; s.b.dark=[];'); await sleep(200);
+    const at = await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'), q = s.hand.find((c) => !c.card.cursed), v = window.__vp(); return [(v.originX + v.zoom * q.x) / v.dpr, (v.originY + v.zoom * q.y) / v.dpr]; });
+    await tap(at, 400); await press('Ударить', 300); await wait(() => window.__game.scene.getScene('Battle').children.list.some((o) => o.depth === 170)); await sleep(1500); await shot(`last-${foe}`); await sleep(6000); ok(true, `${foe}: последние слова и победа`); await page.evaluate(() => { delete window.__run.enemy; });
   }
   if (parts.includes('diary')) {
     await prof("profile.hints = ['prince','boy','blood','door','mouth'];"); await page.evaluate(() => window.__game.scene.getScenes(true)[0].scene.start('Title')); await scene('Title'); await sleep(900);

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
-import { noteHint, pieces } from '../core/story';
+import { DWARVES, noteHint, pieces } from '../core/story';
 import type { EnemyDef } from '../core/types';
 import { posterMob } from '../visual/posterArt';
 import { menuButton } from './menuButton';
@@ -13,7 +13,7 @@ import { FS, W, txt } from './widgets';
 /** Алое: light - на темном, ink - на бумаге дневника. */
 export const SCARLET = { light: '#ff4a36', ink: '#c81408' } as const;
 export type Voice = Parameters<typeof Sound.mutter>[0];
-export const voiceOf = (id: string): Voice => (id === 'lich' ? 'lich' : 'king');
+export const voiceOf = (id: string): Voice => (id === 'lich' ? 'lich' : id === 'snuffer' ? 'king' : DWARVES.includes(id) ? 'dwarf' : 'man');
 
 interface Chunk { t: Phaser.GameObjects.Text; full: string; hint?: string }
 export interface SayText { parts: Phaser.GameObjects.Text[]; bottom: number; length: number; reveal: (n: number) => void }
