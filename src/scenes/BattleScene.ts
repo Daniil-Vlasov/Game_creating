@@ -7,7 +7,9 @@ import type { EnemyEvent, EnemyState, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
 import { loseBattle, reviveInBattle, notePlay, noteSeen, profile, saveRun, traitSeen, winBattle, type RunRecord, type WonBattle } from '../core/save';
-import { lanternGlow, lanternIcon, playRescue } from '../ui/lantern';
+import { playDeath } from '../ui/deathFx';
+import { lanternLine, playFall } from '../ui/fallScene';
+import { lanternGlow, lanternIcon } from '../ui/lantern';
 import { isDamaging } from '../core/enemyAI';
 import { type PhaseFx, type PhaseScore, type Track, fxText, runeCost } from '../core/scoring';
 import { trackTitle } from '../core/economy';
@@ -2299,16 +2301,21 @@ export class BattleScene extends Phaser.Scene {
 
   private victory(): void {
     this.endPlay();
-    Sound.victory();
     this.posesLocked = true;
-    this.tweens.add({ targets: this.enemy, alpha: 0, scaleY: 0.1, duration: 500 });
-    this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 500 });
+    const sprite = this.b.enemy.def.sprite;
+    Sound.mobDeath(sprite);
+    this.crack?.setVisible(false);
+    const dying = playDeath(this, this.enemy, sprite, Math.max(0, -this.enemyLift) / ENEMY_SCALE);
+    this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 1400 });
     const reward = winBattle(this.b);
     this.refreshBar();
-    if (reward.record) return void this.goldPanel(reward);
+    this.busy = true;
+    this.startPlay();
+    const show = (): void => { this.endPlay(); Sound.victory(); void this.goldPanel(reward); };
+    if (reward.record) return void dying.then(show);
     // после Лича лавки нет: путь идет в подвал башни, привал у ворот впереди
     if (this.b.enemy.def.boss) { game.advance(); saveRun('Walk'); } else saveRun('Shop');
-    void this.goldPanel(reward);
+    void dying.then(show);
   }
 
   /**
@@ -2397,15 +2404,13 @@ export class BattleScene extends Phaser.Scene {
     this.revival = null;
     this.outcome = null;
     const { x, y } = this.hero, glow = { y: this.lantern.y, alpha: this.lantern.alpha };
-    this.collapse();
-    await this.wait(900);
-    await new Promise<void>((done) => playRescue(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY + 40, true, done));
+    this.fallen();
+    await playFall(this, { from: { x: HERO_X, y: HERO_Y }, rise: true, line: lanternLine(true) });
     this.tweens.killTweensOf([this.hero, this.lantern]);
-    this.hero.setTexture('hero-back-off').setPosition(x, y + 40);
+    this.hero.setTexture('hero-back-off').setPosition(x, y).setAlpha(1);
     this.lantern.destroy();
     this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, glow.y, 1.5, glow.alpha * 0.5).setDepth(this.hero.depth);
     this.refreshBar();
-    await this.tweenP({ targets: this.hero, y, angle: 0, alpha: 1, duration: 520, ease: 'Back.easeOut' });
     this.posesLocked = false;
     this.startPlay();
     await this.runEvents(next);
@@ -2414,21 +2419,20 @@ export class BattleScene extends Phaser.Scene {
 
   private defeat(): void {
     Sound.stopMusic();
-    this.collapse();
-    this.time.delayedCall(900, () => {
+    this.fallen();
+    void playFall(this, { from: { x: HERO_X, y: HERO_Y }, line: this.record ? undefined : lanternLine(false) }).then(() => {
       if (this.record) fadeTo(this, 'Result', { record: this.record });
-      else playRescue(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY + 40, false, () => fadeTo(this, 'Walk'));
+      else fadeTo(this, 'Walk');
     });
   }
 
-  private collapse(): void {
+  /** Удар сбил героя: дальше его играет сцена падения поверх боя. */
+  private fallen(): void {
     this.endPlay();
     Sound.defeat();
-    // герой со спины оседает на колени: опускается за край стола
     this.posesLocked = true;
-    this.tweens.add({ targets: this.hero, y: this.hero.y + 40, angle: -6, alpha: 0.6, duration: 700, ease: 'Cubic.easeIn' });
-    this.tweens.add({ targets: this.lantern, y: this.lantern.y + 40, alpha: 0.15, duration: 700, ease: 'Cubic.easeIn' });
     this.busy = true;
+    this.time.delayedCall(60, () => { this.hero.setAlpha(0); this.lantern.setAlpha(0); });
   }
 
   // ---------------- скорость анимации ----------------

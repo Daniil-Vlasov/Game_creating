@@ -8,7 +8,7 @@ import { Raster, ramp } from './spriteKit';
 const OX = 14, OY = 22, W = OX * 2 + 36, H = 46 + OY;
 
 /** bend - наклон спины (1 - согнут, меньше 0 - прогнулся назад), x и y - кисть в координатах hero-back, swing - качание фонаря, ms - сколько держать кадр. */
-interface Pose { bend: number; x: number; y: number; swing: number; ms: number }
+interface Pose { bend: number; x: number; y: number; swing: number; ms: number; /** 0..1 - опустился на колено. */ kneel?: number }
 
 /** Стоит с пустой рукой, фонарь на полу справа. */
 const IDLE: Pose = { bend: 0, x: 30.5, y: 23.5, swing: 0, ms: 0 };
@@ -29,21 +29,46 @@ export const LIFT: readonly Pose[] = [
   { bend: -0.18, x: 35, y: -7, swing: 0, ms: 0 },
 ];
 
+/** Падение (v0.13.16): шатнуло, фонарь выскользнул, колено на земле, голова опущена, ладонь в пол. */
+export const FALL: readonly Pose[] = [
+  { bend: 0.1, x: 31, y: 24, swing: 1, ms: 220 },
+  { bend: -0.12, x: 34, y: 21, swing: -1, ms: 260 },
+  { bend: 0.24, x: 33, y: 25, swing: 0, ms: 150, kneel: 0.15 },
+  { bend: 0.3, x: 34, y: 28, swing: 0, ms: 120, kneel: 0.5 },
+  { bend: 0.36, x: 35, y: 34, swing: 0, ms: 140, kneel: 0.85 },
+  { bend: 0.44, x: 35, y: 41, swing: 0, ms: 420, kneel: 1 },
+  { bend: 0.56, x: 35, y: 43, swing: 0, ms: 0, kneel: 1 },
+];
+/** С этого кадра фонаря в руке нет. */
+export const DROP = 2;
+export const heroFall = (i: number, lit: boolean): Raster => heroPose(FALL[i], lit, i >= DROP);
+
+/** Колдует: пустая ладонь поднята, фонарь на полу. */
+export const heroCast = (lit: boolean): Raster => heroPose({ bend: -0.1, x: 37, y: 5, swing: 0, ms: 0 }, lit, true);
+/** Ладонь от ног героя, в пикселях спрайта. */
+export const CAST_HAND = { x: 21, y: -43 } as const;
+
 /** Центр стекла фонаря от ног героя, в пикселях спрайта. */
 export const liftLantern = (i: number): { x: number; y: number } => ({ x: Math.round(LIFT[i].x) + LIFT[i].swing - 18, y: Math.round(LIFT[i].y) + 6 - 46 });
 
 /** Кадр подъема; i = -1 - герой стоит, фонарь на полу. */
 export function heroLift(i: number, lit = true): Raster {
-  const p = LIFT[i] ?? IDLE, bare = i < GRAB, b = p.bend, up = Math.max(0, Math.min(1, (24 - p.y) / 30));
+  return heroPose(LIFT[i] ?? IDLE, lit, i < GRAB);
+}
+
+function heroPose(p: Pose, lit: boolean, bare: boolean): Raster {
+  const kn = p.kneel ?? 0, b = p.bend, up = Math.max(0, Math.min(1, (24 - p.y) / 30));
   const r = new Raster(W, H);
   const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a), mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
   const scarf = ramp(0x2a3a92, 0x90a8f0, 0x0c0828), leather = ramp(0x6a4426), gold = ramp(0xd8a830);
   // наклон вперед: все выше пояса опускается, плечи становятся шире, голова уходит за них
-  const Y = (y: number): number => OY + y + (y < 34 ? b * 13 * ((34 - y) / 34) : 0);
+  const Y = (y: number): number => OY + y + (y < 34 ? b * 13 * ((34 - y) / 34) : 0) + kn * 12 * Math.min(1, Math.max(0, (45 - y) / 24));
   const X = (x: number, y: number): number => OX + 16 + (x - 16) * (1 + (y < 34 ? Math.max(0, b) * 0.13 : 0));
   const pt = (x: number, y: number): [number, number] => [X(x, y), Y(y)];
-  const hem = Math.max(0, b) * 2;
+  const hem = Math.max(0, b) * 2 + kn * 3;
 
+  // подошва из-под плаща: стоит на колене
+  if (kn > 0.4) { r.ellipse(OX + 5 - hem, OY + 43.5, 4, 2.4, leather); r.rect(OX + 1 - hem, OY + 45, 8, 1, leather[0]); }
   r.poly([pt(6, 15), pt(26, 15), pt(28, 28), [OX + 31 + hem, OY + 45], [OX + 1 - hem, OY + 45], pt(4, 28)], cloak, { round: 0.95 });
   for (const [fx, spread] of [[9, -0.18], [15, 0.02], [21, 0.2]]) for (let y = 23; y < 46; y++) {
     const x = Math.round(X(fx + (y - 23) * spread, y)), yy = Math.round(Y(y));

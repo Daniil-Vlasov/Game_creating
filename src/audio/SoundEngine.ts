@@ -1291,18 +1291,58 @@ class SoundEngineImpl {
     this.noise(0.05, 0.04, 2600, 0.14, 'bandpass', 1400, 0.004, 1.4);
   }
 
-  /** Фонарь уносит героя: глухой вдох, раскрытие света и далёкий колокол. */
-  lanternRescue(): void {
-    if (!this.ctx || !this.gate('rescue', 1)) return;
-    this.noise(1.0, 0.09, 250, 0, 'bandpass', 2600, 0.7, 0.8);
-    this.voice(NOTE(38), 1.2, 'sine', 0.16, { slideTo: NOTE(50), attack: 0.3 });
-    [62, 66, 69, 74, 78].forEach((m, i) => this.voice(NOTE(m), 2.2, 'triangle', 0.045, { when: 0.75 + i * 0.06, attack: 0.02 }));
-    this.voice(NOTE(50), 2.4, 'sine', 0.1, { when: 0.75, attack: 0.02 });
-    [86, 81].forEach((m, i) => this.voice(NOTE(m), 1.8, 'sine', 0.03, { when: 1.5 + i * 0.5, attack: 0.004 }));
-    this.duck(0.1, 2.2);
+  /** Знак на воротах загорелся: стеклянная нота, чем дальше, тем выше. k 0..1. */
+  /** Стихии сплетаются: гул набирает высоту, поверх огонь, вода и ветер по очереди. 1,2 с. */
+  fusion(): void {
+    if (!this.ctx || !this.gate('fusion', 0.5)) return;
+    this.voice(NOTE(33), 1.5, 'sawtooth', 0.09, { slideTo: NOTE(52), attack: 0.3, filter: 700 });
+    this.voice(NOTE(45), 1.5, 'sine', 0.13, { slideTo: NOTE(64), attack: 0.3 });
+    this.noise(1.4, 0.09, 380, 0, 'bandpass', 3000, 0.9, 1.4);
+    [0, 0.2, 0.38, 0.54, 0.68, 0.8, 0.9, 0.98, 1.05].forEach((w, i) => this.voice(NOTE([57, 62, 64, 69][i % 4] + (i >> 2) * 5), 0.4, 'triangle', 0.045, { when: w, attack: 0.02 }));
   }
 
-  /** Знак на воротах загорелся: стеклянная нота, чем дальше, тем выше. k 0..1. */
+  /** Падение героя: 0 - шатнуло, 1 - фонарь о пол, 2 - колено, 3 - фонарь разгорается, 4 - круг, 5 - второй круг уносит. */
+  heroFall(k: number): void {
+    if (!this.ctx || !this.gate(`fall${k}`, 0.2)) return;
+    if (k === 0) { this.noise(0.5, 0.07, 700, 0, 'bandpass', 240, 0.06, 0.8); this.voice(NOTE(38), 1.1, 'sine', 0.14, { slideTo: NOTE(33), attack: 0.02 }); }
+    if (k === 1) { [[1, 0.06, 0.5], [2.3, 0.03, 0.3], [3.9, 0.015, 0.2]].forEach(([r, v, d]) => this.voice(620 * r, d, 'triangle', v, { attack: 0.002 })); this.noise(0.09, 0.12, 2400, 0, 'highpass', 4200, 0.001, 0.8); this.voice(560, 0.25, 'triangle', 0.03, { when: 0.19, attack: 0.002 }); }
+    if (k === 2) { this.voice(92, 0.4, 'sine', 0.3, { slideTo: 44, attack: 0.003 }); this.noise(0.24, 0.12, 420, 0, 'lowpass', 160, 0.004, 0.7); }
+    if (k === 3) { this.noise(1.2, 0.07, 300, 0, 'bandpass', 1900, 0.8, 0.8); this.voice(NOTE(38), 2.2, 'sine', 0.13, { slideTo: NOTE(50), attack: 0.6 }); }
+    if (k === 4) [50, 57, 62, 65].forEach((m, i) => this.voice(NOTE(m), 3, 'triangle', 0.045, { when: i * 0.14, attack: 0.25, filter: 1500 }));
+    if (k === 5) { this.noise(1.5, 0.07, 500, 0, 'bandpass', 3800, 1.1, 0.9); [62, 65, 69, 74, 77].forEach((m, i) => this.voice(NOTE(m), 1.9, 'sine', 0.034, { when: i * 0.17, attack: 0.05 })); this.voice(NOTE(26), 2, 'sine', 0.16, { when: 0.1, attack: 0.5, slideTo: NOTE(38) }); }
+  }
+
+  /** Смерть врага: у каждого свой звук под свою картинку (id спрайта). */
+  mobDeath(id: string): void {
+    if (!this.ctx || !this.gate('death', 0.5)) return;
+    const thud = (when: number, v = 0.26, hz = 90): void => { this.voice(hz, 0.4, 'sine', v, { when, slideTo: hz * 0.45, attack: 0.003 }); this.noise(0.22, v * 0.4, 420, when, 'lowpass', 150, 0.004, 0.7); };
+    const rocks = (from: number, n: number, gap: number, hz = 700): void => { for (let i = 0; i < n; i++) { const w = from + i * gap * (0.6 + rnd() * 0.8); this.noise(0.12, 0.1 + rnd() * 0.06, hz * (0.5 + rnd()), w, 'bandpass', 180, 0.002, 1.4); if (i % 2 === 0) thud(w, 0.12, 70 + rnd() * 40); } };
+    const metal = (when: number, hz: number, v: number, d: number): void => { [1, 1.51, 2.76].forEach((r, i) => this.voice(hz * r, d / (i + 1), 'sine', v / (i + 1), { when, attack: 0.002 })); };
+    switch (id) {
+      case 'slime': this.voice(210, 0.9, 'sine', 0.16, { when: 0.4, slideTo: 60, attack: 0.05 }); this.noise(1.1, 0.09, 900, 0.5, 'lowpass', 180, 0.1, 5); break;
+      case 'raven': this.voice(520, 0.4, 'sawtooth', 0.07, { slideTo: 260, attack: 0.02, filter: 1500 }); for (let i = 0; i < 7; i++) this.noise(0.16, 0.05, 1500, 0.3 + i * 0.17, 'bandpass', 500, 0.05, 0.8); break;
+      case 'goblin': this.voice(430, 0.5, 'sawtooth', 0.07, { slideTo: 150, attack: 0.03, filter: 1200 }); thud(1.0); for (let i = 0; i < 6; i++) metal(0.95 + i * 0.09, 2400 + rnd() * 900, 0.03, 0.25); break;
+      case 'boar': this.voice(170, 0.9, 'sawtooth', 0.12, { slideTo: 60, attack: 0.05, filter: 520 }); thud(0.7, 0.2); thud(1.5, 0.34, 76); this.noise(0.7, 0.06, 300, 1.75, 'lowpass', 120, 0.25, 0.8); break;
+      case 'robber': thud(0.75, 0.2); this.noise(0.6, 0.05, 600, 0.95, 'bandpass', 260, 0.25, 0.9); thud(1.75, 0.3); break;
+      case 'wolf': this.voice(330, 1.5, 'triangle', 0.09, { slideTo: 120, attack: 0.2, filter: 900 }); this.noise(1.9, 0.07, 1200, 0.3, 'bandpass', 220, 0.7, 0.8); break;
+      case 'drowned': this.noise(2.1, 0.08, 500, 0.1, 'lowpass', 160, 0.5, 3); for (let i = 0; i < 9; i++) this.voice(180 + rnd() * 160, 0.12, 'sine', 0.07, { when: 0.9 + i * 0.16, slideTo: 420, attack: 0.02 }); break;
+      case 'toad': this.voice(70, 1, 'sawtooth', 0.12, { slideTo: 190, attack: 0.3, filter: 480 }); this.voice(140, 0.3, 'sine', 0.34, { when: 1, slideTo: 40, attack: 0.002 }); this.noise(0.7, 0.18, 1600, 1, 'lowpass', 220, 0.003, 1.2); break;
+      case 'wraith': this.noise(2.2, 0.1, 400, 0, 'bandpass', 1700, 0.9, 2.4); this.voice(NOTE(69), 2, 'sine', 0.05, { slideTo: NOTE(57), attack: 0.4 }); break;
+      case 'lich': this.voice(NOTE(33), 2.4, 'sawtooth', 0.1, { slideTo: NOTE(21), attack: 0.1, filter: 420 }); [58, 61, 64].forEach((m, i) => this.voice(NOTE(m), 1.4, 'triangle', 0.04, { when: i * 0.12, attack: 0.3 })); rocks(1.0, 9, 0.1, 1700); this.noise(1.2, 0.07, 2200, 2, 'bandpass', 500, 0.4, 0.8); break;
+      case 'rats': for (let i = 0; i < 12; i++) this.voice(1300 + rnd() * 900, 0.09, 'triangle', 0.035, { when: 0.1 + i * 0.1, slideTo: 2100, attack: 0.01 }); this.noise(1.2, 0.05, 1800, 0.3, 'bandpass', 900, 0.3, 1); break;
+      case 'guard': for (let i = 0; i < 8; i++) metal(0.35 + i * 0.16 * (0.7 + rnd() * 0.6), 420 + rnd() * 700, 0.07, 0.45); this.voice(NOTE(62), 1.7, 'sine', 0.035, { when: 0.8, slideTo: NOTE(69), attack: 0.5 }); break;
+      case 'spider': this.noise(0.6, 0.09, 3200, 0, 'bandpass', 900, 0.05, 3); thud(1.05, 0.24); for (let i = 0; i < 8; i++) this.noise(0.04, 0.06, 2600, 1.2 + i * 0.12, 'bandpass', 1500, 0.002, 4); break;
+      case 'golem': rocks(0.2, 4, 0.12, 1100); rocks(0.95, 11, 0.11, 600); thud(1.5, 0.36, 60); break;
+      case 'coals': this.noise(1.8, 0.1, 5200, 0, 'highpass', 2200, 0.2, 0.7); for (let i = 0; i < 8; i++) this.noise(0.04, 0.09, 2400, 0.3 + rnd() * 1.6, 'bandpass', 900, 0.002, 2); break;
+      case 'ringer': metal(0.05, 196, 0.16, 2.6); metal(0.55, 185, 0.12, 2.2); metal(1.05, 164, 0.1, 1.8); this.noise(0.8, 0.06, 2600, 1.4, 'bandpass', 700, 0.2, 0.8); break;
+      case 'furnace': this.voice(60, 1.2, 'sawtooth', 0.12, { slideTo: 170, attack: 0.6, filter: 700 }); this.noise(1.1, 0.08, 600, 0, 'bandpass', 3400, 0.9, 1); this.voice(120, 0.7, 'sine', 0.42, { when: 1.2, slideTo: 30, attack: 0.002 }); this.noise(0.9, 0.26, 1800, 1.2, 'lowpass', 140, 0.003, 0.7); for (let i = 0; i < 6; i++) metal(1.9 + i * 0.12, 380 + rnd() * 500, 0.05, 0.3); break;
+      case 'shade': this.noise(1.4, 0.12, 2600, 0, 'bandpass', 160, 1.1, 1.2); [57, 62, 66, 69, 74].forEach((m, i) => this.voice(NOTE(m), 1.6, 'triangle', 0.045, { when: 1.5 + i * 0.05, attack: 0.02 })); break;
+      case 'king': this.noise(2.5, 0.09, 1500, 0.1, 'bandpass', 420, 0.6, 0.7); this.voice(NOTE(38), 2.4, 'triangle', 0.07, { slideTo: NOTE(26), attack: 0.4 }); metal(2.1, 520, 0.05, 0.6); break;
+      case 'brood': this.voice(300, 1.4, 'sawtooth', 0.09, { slideTo: 90, attack: 0.05, filter: 800 }); this.noise(1.5, 0.07, 700, 0.3, 'lowpass', 200, 0.3, 1.5); for (let i = 0; i < 12; i++) this.voice(1500 + rnd() * 900, 0.08, 'triangle', 0.028, { when: 0.5 + i * 0.12, slideTo: 2300, attack: 0.01 }); break;
+      default: this.voice(NOTE(26), 3.2, 'sawtooth', 0.12, { slideTo: NOTE(14), attack: 0.3, filter: 300 }); [50, 57, 62, 69].forEach((m, i) => this.voice(NOTE(m), 1.8, 'triangle', 0.05, { when: 0.4 + i * 0.1, attack: 0.3 })); rocks(1.4, 12, 0.12, 500); this.noise(1.4, 0.09, 1800, 2, 'bandpass', 260, 0.5, 0.7);
+    }
+  }
+
   glyph(k: number): void {
     if (!this.ctx || !this.gate('glyph', 0.05)) return;
     // без удара и звона: низкий голос всплывает из тишины и гаснет, рядом проходит шепот; вместе знаки складываются в хор

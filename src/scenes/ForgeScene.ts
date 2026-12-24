@@ -8,13 +8,17 @@ import { profile, saveRun } from '../core/save';
 import type { Card, ElementId } from '../core/types';
 import { curioRow, curioSlot, openCurio, openMyCurio } from '../ui/curioView';
 import { openDeckPicker } from '../ui/deckPicker';
+import { circleTexture } from '../ui/fallScene';
+import { Fusion } from '../ui/fusion';
 import { menuButton } from '../ui/menuButton';
 import { GLOW, scorched } from '../ui/scorched';
+import { posterTex } from '../ui/vsPoster';
 import { VIEW_MAX, fullRect, pin } from '../ui/viewport';
 import { cardView } from '../ui/views';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 import { tidyTextures } from '../visual/textureCare';
 import { registerCampArt } from '../visual/campArt';
+import { CAST_HAND, floorLamp, heroCast } from '../visual/heroLift';
 import { FORGE_SCALE, MASTER, registerForgeArt } from '../visual/forgeArt';
 
 const F = STR.forge;
@@ -33,6 +37,7 @@ export class ForgeScene extends Phaser.Scene {
   private mine!: { refresh(): void };
   private note!: Phaser.GameObjects.Text;
   private plate!: Phaser.GameObjects.Rectangle;
+  private hero!: Phaser.GameObjects.Image;
   private hammer!: Phaser.GameObjects.Image;
   private eyes: Phaser.GameObjects.GameObject[] = [];
   private mouth!: Phaser.GameObjects.Image;
@@ -76,7 +81,7 @@ export class ForgeScene extends Phaser.Scene {
     const lit = profile.lantern.charged;
     this.add.ellipse(HERO.x, HERO.y, 74, 10, 0x000000, 0.45).setDepth(19);
     this.add.image(HERO.x + HERO.lx, HERO.y + HERO.ly, 'glow').setBlendMode(ADD).setTint(lit ? 0xffb050 : 0xe07030).setScale(1.3).setAlpha(0.5).setDepth(21);
-    this.add.image(HERO.x, HERO.y, lit ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(2).setTint(0xe6cfc0).setDepth(20);
+    this.hero = this.add.image(HERO.x, HERO.y, lit ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(2).setTint(0xe6cfc0).setDepth(20);
 
     this.refreshBar = topBar(this, F.title);
     this.plate = this.add.rectangle(W / 2, 44, 10, 10, 0x0a0608, 0.76).setDepth(39);
@@ -199,7 +204,7 @@ export class ForgeScene extends Phaser.Scene {
     this.tweens.add({ targets: layer, alpha: 1, duration: 140 });
   }
 
-  /** Золото летит в рот мастеру, руны ложатся на наковальню, три удара молота, готовая руна встает над ней. Касание ускоряет. */
+  /** Золото летит в рот мастеру; герой поднимает ладонь, руны распадаются на стихии, стихии сплетаются над наковальней, молот бьет один раз - и встает новый знак. Около 3 с, касание ускоряет. */
   private forge(w: ForgeWork, from: Card[], made: Card): void {
     this.busy = true;
     saveRun('Forge');
@@ -209,50 +214,67 @@ export class ForgeScene extends Phaser.Scene {
     this.say(F.working);
     const block = fullRect(this, 0, 0.001).setDepth(60).setInteractive();
     block.on('pointerdown', () => { this.time.timeScale = this.tweens.timeScale = 3; });
-    for (let i = 0; i < 6; i++) {
-      const c = this.add.image(HERO.x + 34, HERO.y - 50, 'icon-coin').setScale(2).setDepth(30).setAlpha(0), p = { t: 0 };
-      this.tweens.add({ targets: p, t: 1, delay: i * 80, duration: 460, ease: 'Sine.easeIn', onStart: () => { c.setAlpha(1); Sound.coin(); },
-        onUpdate: () => c.setPosition(HERO.x + 34 + (MASTER.x - HERO.x - 34) * p.t, HERO.y - 50 + (MASTER.mouthY + 30 - HERO.y + 50) * p.t - Math.sin(p.t * Math.PI) * 44), onComplete: () => c.destroy() });
+    const topY = MASTER.anvilTop - 8, KY = 196, dy = topY - KY, lit = profile.lantern.charged, stand = this.hero.texture.key;
+    const until = (ms: number, on: (t: number) => void, delay = 0): Promise<void> => new Promise((done) => { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: ms, delay, onUpdate: () => on(o.t), onComplete: () => done() }); });
+    for (let i = 0; i < 5; i++) {
+      const c = this.add.image(HERO.x + 34, HERO.y - 50, 'icon-coin').setScale(2).setDepth(30).setAlpha(0);
+      void until(380, (t) => c.setPosition(HERO.x + 34 + (MASTER.x - HERO.x - 34) * t, HERO.y - 50 + (MASTER.mouthY + 30 - HERO.y + 50) * t - Math.sin(t * Math.PI) * 44), i * 50).then(() => c.destroy());
+      this.time.delayedCall(i * 50, () => { c.setAlpha(1); Sound.coin(); });
     }
-    this.time.delayedCall(560, () => { this.tweens.add({ targets: this.eyes, alpha: 1, duration: 200, yoyo: true, hold: 1700 }); Sound.campfireRuneBurn(); });
-    const topY = MASTER.anvilTop, laid = from.map((c, i) => {
-      const v = cardView(this, HERO.x + 30, HERO.y - 40, c).setDepth(12 + i * 0.1).setScale(0.4).setAlpha(0);
-      this.tweens.add({ targets: v, alpha: 1, duration: 100, delay: 620 + i * 130 });
-      this.tweens.add({ targets: v, x: MASTER.x + (i - (from.length - 1) / 2) * 26, y: topY - 5 - i * 3, scaleX: 0.95, scaleY: 0.2, duration: 380, delay: 620 + i * 130, ease: 'Cubic.easeOut' });
+    this.hero.setTexture(posterTex(this, `hero-cast-${lit ? 1 : 0}`, () => heroCast(lit)));
+    const lamp = this.add.image(HERO.x, HERO.y, posterTex(this, `floor-lamp-${lit ? 1 : 0}`, () => floorLamp(lit))).setOrigin(0.5, 1).setScale(2).setDepth(20);
+    const hand = { x: HERO.x + CAST_HAND.x * 2, y: HERO.y + CAST_HAND.y * 2 };
+    const palm = this.add.image(hand.x, hand.y, 'glow').setBlendMode(ADD).setTint(0xffd080).setScale(0.8).setAlpha(0.8).setDepth(21);
+    const spots = from.map((c, i) => ({ x: MASTER.x + (i - (from.length - 1) / 2) * 92, y: KY, el: c.element }));
+    const runes = from.map((c, i) => {
+      const v = cardView(this, hand.x, hand.y, c).setDepth(44).setScale(0.3).setAlpha(0);
+      this.tweens.add({ targets: v, x: spots[i].x, y: KY, scale: 1, alpha: 1, duration: 360, delay: i * 70, ease: 'Back.easeOut' });
       return v;
     });
-    const hot = this.add.image(MASTER.x, topY - 6, 'glow').setBlendMode(ADD).setTint(0xff8a30).setScale(2, 0.9).setAlpha(0).setDepth(13);
-    this.tweens.add({ targets: hot, alpha: 0.9, delay: 1000, duration: 300 });
-    const strike = (k: number): void => {
-      this.tweens.add({ targets: this.hammer, angle: UP + 6, duration: 190, ease: 'Sine.easeOut', onComplete: () => this.tweens.add({ targets: this.hammer, angle: 0, duration: 95, ease: 'Quad.easeIn', onComplete: () => {
-        Sound.anvil(k);
-        this.sparks(topY - 6, k);
-        hot.setScale(2.4 + k * 0.7, 1.1 + k * 0.3);
-        if (k === 2) return finish();
-        this.time.delayedCall(70, () => this.tweens.add({ targets: this.hammer, angle: UP, duration: 230, ease: 'Sine.easeInOut', onComplete: () => strike(k + 1) }));
-      } }) });
-    };
-    const finish = (): void => {
-      laid.forEach((v) => v.destroy());
-      const v = cardView(this, MASTER.x, topY - 4, made).setDepth(45).setScale(0.95, 0.2);
-      this.tweens.add({ targets: this.hammer, angle: UP, delay: 90, duration: 420, ease: 'Sine.easeInOut' });
-      this.tweens.add({ targets: v, y: 214, scaleX: 1.5, scaleY: 1.5, delay: 260, duration: 480, ease: 'Back.easeOut' });
-      this.tweens.add({ targets: hot, y: 214, scale: 5, alpha: 0.45, delay: 260, duration: 480 });
-      hot.setDepth(44);
-      this.time.delayedCall(820, () => {
-        this.time.timeScale = this.tweens.timeScale = 1;
-        this.say(w === 'temper' ? fmt(F.doneTemper, { a: from[0].power, b: made.power }) : w === 'merge' ? fmt(F.doneMerge, { p: made.power }) : F.doneElement);
-        block.off('pointerdown').on('pointerup', () => {
-          block.destroy(); hot.destroy();
-          this.tweens.add({ targets: v, x: 40, y: 8, scale: 0.2, alpha: 0, duration: 240, onComplete: () => v.destroy() });
-          this.busy = false;
-          this.ui.setVisible(true);
-          this.goods.setVisible(true);
-          this.changed(F.text);
-        });
+    const rings = ([0, 1, 2] as const).map((k) => this.add.image(MASTER.x, KY, circleTexture(this, k)).setBlendMode(ADD).setTint(0xffb850).setScale(0.5).setAlpha(0).setDepth(40));
+    const hot = this.add.image(MASTER.x, KY, 'glow').setBlendMode(ADD).setTint(made.element === 'fire' ? 0xff8a30 : 0xffc070).setScale(1.4).setAlpha(0).setDepth(41);
+    const shade = this.add.image(MASTER.x, KY, 'glow').setTint(0x000000).setScale(6.4, 4.8).setAlpha(0).setDepth(39);
+    void (async () => {
+      await until(560, () => undefined);
+      const fx = new Fusion(this, MASTER.x, KY, 2, { from: spots, to: made.element, hand });
+      fx.img.setDepth(43);
+      // руны вспыхнули и распались
+      runes.forEach((v) => this.tweens.add({ targets: v, alpha: 0, scale: 1.35, duration: 240, onComplete: () => v.destroy() }));
+      Sound.fusion();
+      this.tweens.add({ targets: shade, alpha: 0.6, duration: 300 });
+      rings.forEach((r, i) => { this.tweens.add({ targets: r, alpha: i === 1 ? 0.75 : 0.5, scale: 1.45, duration: 480, delay: i * 90, ease: 'Cubic.easeOut' }); this.tweens.add({ targets: r, angle: i === 0 ? -80 : i === 2 ? 120 : 0, duration: 1900 }); });
+      this.tweens.add({ targets: hot, alpha: 0.9, scale: 2.6, duration: 1200, ease: 'Sine.easeIn' });
+      await until(1200, (t) => { fx.dance(t); fx.show(); });
+      // узел падает на наковальню, мастер бьет
+      this.tweens.add({ targets: this.eyes, alpha: 1, duration: 150, yoyo: true, hold: 500 });
+      this.tweens.add({ targets: this.hammer, angle: UP + 7, duration: 130, ease: 'Sine.easeOut' });
+      this.tweens.add({ targets: rings, alpha: 0, scale: 1.8, duration: 260 });
+      this.tweens.add({ targets: hot, y: topY, duration: 200, ease: 'Quad.easeIn' });
+      await until(200, (t) => { fx.fall(t, dy); fx.show(); });
+      await new Promise<void>((done) => this.tweens.add({ targets: this.hammer, angle: 0, duration: 90, ease: 'Quad.easeIn', onComplete: () => done() }));
+      Sound.anvil(2);
+      this.sparks(topY + 2, 2);
+      hot.setScale(4.4, 2.4);
+      this.tweens.add({ targets: this.hammer, angle: UP, delay: 120, duration: 420, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: hot, y: KY, scale: 4.2, alpha: 0.55, duration: 420, ease: 'Cubic.easeOut' });
+      await until(620, (t) => { fx.sign(t, dy); fx.show(); });
+      // знак стал руной
+      const v = cardView(this, MASTER.x, KY, made).setDepth(45).setScale(1.1).setAlpha(0);
+      this.tweens.add({ targets: fx.img, alpha: 0, scale: 2.5, duration: 260, onComplete: () => fx.destroy() });
+      this.tweens.add({ targets: [shade, palm], alpha: 0, duration: 300 });
+      await new Promise<void>((done) => this.tweens.add({ targets: v, alpha: 1, scale: 1.5, duration: 260, ease: 'Back.easeOut', onComplete: () => done() }));
+      this.time.timeScale = this.tweens.timeScale = 1;
+      this.say(w === 'temper' ? fmt(F.doneTemper, { a: from[0].power, b: made.power }) : w === 'merge' ? fmt(F.doneMerge, { p: made.power }) : F.doneElement);
+      block.off('pointerdown').on('pointerup', () => {
+        [block, hot, shade, palm, lamp, ...rings].forEach((o) => o.destroy());
+        this.hero.setTexture(stand);
+        this.tweens.add({ targets: v, x: 40, y: 8, scale: 0.2, alpha: 0, duration: 240, onComplete: () => v.destroy() });
+        this.busy = false;
+        this.ui.setVisible(true);
+        this.goods.setVisible(true);
+        this.changed(F.text);
       });
-    };
-    this.time.delayedCall(1380, () => strike(0));
+    })();
   }
 
   private sparks(y: number, k: number): void {

@@ -101,7 +101,7 @@ function paintHill(p: Pix): void {
   }
 }
 
-const GLYPHS: [number, number][][][] = [
+export const ELEMENT_GLYPHS: [number, number][][][] = [
   [[[-1, 1], [0, -1], [1, 1], [-1, 1]]], // огонь
   [[[-1, 1], [0, -1], [1, 1], [-1, 1]], [[-1.2, 0.1], [1.2, 0.1]]], // воздух
   [[[-1, -1], [0, 1], [1, -1], [-1, -1]]], // вода
@@ -122,7 +122,7 @@ function paintCircle(p: Pix, part: 0 | 1): void {
     for (const o of [Math.PI / 4, 0]) for (let i = 0; i < 4; i++) seg(v(i, 4, 0.8, o), v(i + 1, 4, 0.8, o));
     return;
   }
-  GLYPHS.forEach((g, i) => { const a = (i / 4) * Math.PI * 2 + Math.PI / 4, cu = Math.cos(a) * 0.56, cv = Math.sin(a) * 0.52; for (const l of g) for (let k = 0; k + 1 < l.length; k++) seg([cu + l[k][0] * 0.075, cv + l[k][1] * 0.15], [cu + l[k + 1][0] * 0.075, cv + l[k + 1][1] * 0.15]); });
+  ELEMENT_GLYPHS.forEach((g, i) => { const a = (i / 4) * Math.PI * 2 + Math.PI / 4, cu = Math.cos(a) * 0.56, cv = Math.sin(a) * 0.52; for (const l of g) for (let k = 0; k + 1 < l.length; k++) seg([cu + l[k][0] * 0.075, cv + l[k][1] * 0.15], [cu + l[k + 1][0] * 0.075, cv + l[k + 1][1] * 0.15]); });
   const r = rng(12);
   for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2, cu = Math.cos(a) * 0.885, cv = Math.sin(a) * 0.885, [x, y] = at(cu, cv); p.rect(x, y - 1, 1, 3, 0xffffff); if (r() < 0.7) p.px(x + 1, y - 1 + Math.floor(r() * 3), 0xffffff); if (r() < 0.7) p.px(x - 1, y - 1 + Math.floor(r() * 3), 0xffffff); }
 }
