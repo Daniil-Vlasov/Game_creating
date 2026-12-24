@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { lampTextures } from './hallLights';
 import { RARITIES, STR, elementById, isAttackElement } from '../core/data';
 import { runeCost } from '../core/scoring';
 import type { Card, ElementId, Rarity, ReactionDef, SpellDef } from '../core/types';
@@ -277,12 +278,20 @@ export function tableTexture(scene: Phaser.Scene, darkness: number, top: number,
 
 /** Карточный стол: доски с текстурой дерева, латунные гвозди, сукно с затенением, свеча. */
 /** Стол со свечой; возвращает огонек: его может задуть враг. */
-export function cardTable(scene: Phaser.Scene, darkness: number, top: number, bottom = 400): Phaser.GameObjects.Image[] {
+export function cardTable(scene: Phaser.Scene, darkness: number, top: number, bottom = 400, lamp = false): Phaser.GameObjects.Image[] {
   const key = tableTexture(scene, darkness, top, bottom);
   scene.add.image(0, top, key).setOrigin(0);
   tableWings(scene, darkness, top, bottom); // v0.9: доски стола до краёв экрана
-  // Свеча — тёплый огонёк на столе
+  // Свеча — тёплый огонёк на столе; в Кхарадуне вместо нее гномья лампа, горит ровно
   const cx = W - 22, cy = top + 30;
+  if (lamp) {
+    lampTextures(scene);
+    scene.add.image(cx, cy + 18, 'hall-candle').setOrigin(0.5, 1).setScale(2);
+    const glass = scene.add.image(cx, cy + 12, 'hall-flame').setOrigin(0.5, 1).setScale(2);
+    const halo = scene.add.image(cx, cy + 4, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc070).setScale(2.4).setAlpha(0.5);
+    scene.tweens.add({ targets: halo, alpha: 0.38, duration: 2100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    return [glass, halo];
+  }
   scene.add.rectangle(cx, cy + 8, 6, 14, 0xe8dcc0).setStrokeStyle(1, 0x2a1a14);
   scene.add.rectangle(cx, cy + 16, 12, 3, 0x8a6418);
   const flame = scene.add.image(cx, cy - 1, 'icon-flame').setScale(0.8);

@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { Raster, ramp } from './spriteKit';
 
 /** Значки диковинок 18×18 (ключ curio-<id>): гномья работа - железо, медь, кожа, стекло. */
-const IRON = ramp(0x7a828e), DARK = ramp(0x444854), COPPER = ramp(0xc0703a), WOOD = ramp(0x8a5a34), CLOTH = ramp(0xe4dcc4), ICE = ramp(0x9ad0e8), LEAD = ramp(0x8890a0), GLASS = ramp(0x4a4458), OIL = ramp(0xd89a2c), STONE = ramp(0x8a8478);
+const IRON = ramp(0x7a828e), DARK = ramp(0x444854), COPPER = ramp(0xc0703a), WOOD = ramp(0x8a5a34), CLOTH = ramp(0xe4dcc4), ICE = ramp(0x9ad0e8), LEAD = ramp(0x8890a0), GLASS = ramp(0x4a4458), STONE = ramp(0x8a8478);
 
 const ART: Record<string, (r: Raster) => void> = {
   barrel: (r) => {
@@ -52,7 +52,9 @@ const ART: Record<string, (r: Raster) => void> = {
     r.line(8, 9, 4, 16, WOOD[3]); r.line(7, 9, 3, 16, WOOD[2]); r.line(9, 9, 13, 16, WOOD[3]); r.line(10, 9, 14, 16, WOOD[1]);
   },
   oil: (r) => {
-    r.rect(7, 1, 3, 2, WOOD[2]); r.rect(6, 3, 5, 2, COPPER[3]); r.ellipse(8.5, 10.5, 5.6, 5.6, COPPER); r.ellipse(8.5, 11, 3.8, 3.8, OIL); r.line(6, 9, 7, 8, 0xfff2b0); r.set(6, 10, 0xfff2b0);
+    // осколок гномьей лампы: кусок стекла в бронзовой лапке, внутри свет
+    r.poly([[5, 11], [4, 5], [8, 0], [12, 3], [13, 9], [10, 13]], 0xe08a28); r.poly([[6, 10], [6, 5], [8.5, 2], [11, 4], [11.5, 9], [9.5, 11]], 0xffc460); r.poly([[7, 9], [7.5, 5], [9, 4], [10, 8]], 0xfff4c8); r.line(4, 5, 8, 0, 0xffe8a0);
+    r.poly([[3, 11], [6, 13], [11, 13], [14, 10], [12, 16], [5, 16]], COPPER); r.line(5, 13, 12, 13, COPPER[4]);
   },
 };
 

@@ -1,10 +1,9 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { RULES, SHOP, STR } from '../core/data';
+import { GATES_AT, RULES, SHOP, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { saveRun, touchRun } from '../core/save';
-import { DEEP_FROM } from '../core/surprise';
 import type { PackOffer } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { SpellRow } from '../ui/itemWindow';
@@ -36,8 +35,8 @@ export class ShopScene extends Phaser.Scene {
     tidyTextures(this);
     this.cameras.main.fadeIn(300);
     Sound.playTheme('tavern', Math.max(0, game.darkness - 0.25)); // в лавке уютно, как в таверне
-    cardTable(this, game.darkness, 22, H);
-    const deep = game.node >= DEEP_FROM;
+    const deep = game.node > GATES_AT;
+    cardTable(this, game.darkness, 22, H, deep);
     this.refreshBar = topBar(this, deep ? STR.shopTitleDeep : STR.shopTitle);
     // внизу людей нет: товар выдает гномья машина
     if (deep) {

@@ -25,7 +25,7 @@ function chain(r: Raster, x: number, y0: number, y1: number): void {
 const glyph = (r: Raster, x: number, y: number, k: number, c = SKY): void => { r.line(x, y, x, y + 5, c); r.line(x, y + (k % 3), x + 2, y + (k % 3) + 1, c); if (k % 2) r.line(x, y + 4, x - 2, y + 3, c); else r.line(x, y + 2, x + 2, y + 4, c); };
 
 export const DEEP_PLACES: Record<string, () => Art> = {
-  /** Привал под землей: костер в каменном кольце, котелок, скатка, обломок колонны вместо дерева. */
+  /** Привал под землей: незажженный костер в каменном кольце, котелок, скатка, обломок колонны вместо дерева. */
   campdeep: () => {
     const r = new Raster(PLACE_W, PLACE_H);
     floor(r);
@@ -36,9 +36,9 @@ export const DEEP_PLACES: Record<string, () => Art> = {
     r.rect(3, 40, 15, 11, WOOD[2]); r.rect(3, 40, 15, 1, WOOD[4]); r.line(4, 41, 17, 50, WOOD[1]); r.rect(3, 45, 15, 1, WOOD[0]); r.ellipse(10, 37, 7, 3, P(0x7a4a3a)); r.rect(7, 34, 1, 6, 0xd8c890); r.rect(13, 34, 1, 6, 0xd8c890);
     for (const [x, y] of [[25, 51], [29, 52], [42, 52], [46, 51]] as const) r.ellipse(x, y, 2.6, 1.8, ROCK);
     r.line(27, 51, 44, 47, DARKWOOD[3]); r.line(27, 47, 44, 51, DARKWOOD[2]); r.line(27, 48, 44, 52, DARKWOOD[1]);
-    r.poly([[29, 50], [28, 43], [32, 38], [35, 31], [39, 39], [43, 44], [42, 50]], 0xe0501c); r.poly([[31, 50], [31, 44], [35, 37], [40, 45], [40, 50]], 0xffa030); r.poly([[33, 50], [35.5, 42], [38, 50]], 0xfff2b0);
+    r.ellipse(35, 51, 5, 1.6, 0x2a2628); // дрова холодные: огонь разведет герой
     r.line(24, 51, 35, 22, IRON[2]); r.line(47, 51, 36, 22, IRON[1]); r.line(35, 22, 35, 27, IRON[1]); r.ellipse(35.5, 31, 4.6, 3.8, P(0x3c3a44)); r.rect(31, 28, 10, 1, IRON[3]);
-    return { r, fx: [{ k: 'glow', x: 35, y: 43, r: 2, c: 0xff9a40 }, { k: 'sparks', x: 35, y: 36, c: 0xffb040 }, { k: 'smoke', x: 35, y: 24 }] };
+    return { r, fx: [{ k: 'glow', x: 49, y: 29, r: 1.2, c: 0xffc060 }] };
   },
   /** Развилка под землей: каменный столб гномов, стрелки из меди. */
   signdeep: () => {

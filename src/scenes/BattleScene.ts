@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { betaOneHit } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
-import { ELEMENTS, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
+import { GATES_AT, ELEMENTS, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
 import type { EnemyEvent, EnemyState, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
@@ -360,7 +360,7 @@ export class BattleScene extends Phaser.Scene {
     const fitVig = () => { const v = vp(); vig.setPosition(v.left, v.top).setDisplaySize(v.width, TABLE_TOP + 6 - v.top); };
     fitVig();
     onViewportChange(this, fitVig);
-    this.candle = cardTable(this, d, TABLE_TOP);
+    this.candle = cardTable(this, d, TABLE_TOP, 400, game.node > GATES_AT);
     this.refreshBar = topBar(this, e.name);
 
     // Сборка делится на кадры под fadeIn (экран ещё тёмный): ни один кадр входа в бой не несёт всю цену create().
