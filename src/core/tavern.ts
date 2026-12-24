@@ -12,6 +12,9 @@ export const HALL = json.hall as Record<string, string[]>;
 export const SUSPICION = json.suspicion as string[][];
 export const DUO = json.duo as string[][];
 
+/** Глава ждет чужой истории: [кто, сколько глав он уже рассказал]. Кремень не помянет Гришку, пока Гриша его не нашел. */
+const AFTER: Record<string, [string, number][]> = { 'miner:5': [['prentice', 4]] };
+
 /** Следующая строка из списка: по кругу, счетчик в профиле, чтобы не повторяться от забега к забегу. */
 function next(key: string, list: readonly string[]): string {
   let n = profile.heard[key] ?? 0;
@@ -76,7 +79,7 @@ export function tableTalk(hand: number, seats: readonly { seat: number; id: stri
   if (!seats.length) return [];
   // вторая раздача - своя история у кого-то из шестерых: у того, кто рассказал меньше
   if (hand === 2) {
-    const t = seats.filter((s) => TALES[s.id] && mem(s.id).tale < TALES[s.id].length).sort((a, b) => mem(a.id).tale - mem(b.id).tale)[0];
+    const t = seats.filter((s) => TALES[s.id] && mem(s.id).tale < TALES[s.id].length && !(AFTER[`${s.id}:${mem(s.id).tale}`] ?? []).some(([id, n]) => mem(id).tale < n)).sort((a, b) => mem(a.id).tale - mem(b.id).tale)[0];
     if (t) {
       const lines = TALES[t.id][mem(t.id).tale];
       return lines.map((line, i) => (i === lines.length - 1 ? { seat: t.seat, line, tale: t.id } : { seat: t.seat, line }));

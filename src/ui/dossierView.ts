@@ -65,9 +65,10 @@ export function faceButton(scene: Phaser.Scene): { icon: Phaser.GameObjects.Imag
   });
   if (fresh) {
     // плашка с фоном: рядом с кнопкой «?» в бою, поверх подписей в других сценах
-    const x = scene.scene.key === 'Battle' ? edgeLeft(58) : Math.max(vp().left + 16, edgeLeft(4)), tx = txt(scene, 8, 0, D.news, FS.body, GLOW.gold, [0, 0.5]);
-    const t = scene.add.container(x, 38, [scene.add.rectangle(0, 0, tx.width + 16, 20, 0x1a0c10, 0.94).setStrokeStyle(1, 0xc89a50).setOrigin(0, 0.5), tx]).setScrollFactor(0).setDepth(905).setAlpha(0);
-    scene.tweens.add({ targets: t, alpha: 1, y: 36, duration: 300, delay: 700, hold: 3200, yoyo: true, onComplete: () => t.destroy() });
+    // у ворот вверху слова, плашка уходит под них
+    const y = scene.scene.key === 'Gates' ? 78 : 36, x = scene.scene.key === 'Battle' ? edgeLeft(58) : Math.max(vp().left + 16, edgeLeft(4)), tx = txt(scene, 8, 0, D.news, FS.body, GLOW.gold, [0, 0.5]);
+    const t = scene.add.container(x, y + 2, [scene.add.rectangle(0, 0, tx.width + 16, 20, 0x1a0c10, 0.94).setStrokeStyle(1, 0xc89a50).setOrigin(0, 0.5), tx]).setScrollFactor(0).setDepth(905).setAlpha(0);
+    scene.tweens.add({ targets: t, alpha: 1, y, duration: 300, delay: 700, hold: 3200, yoyo: true, onComplete: () => t.destroy() });
   }
   return { icon, hit, dot };
 }

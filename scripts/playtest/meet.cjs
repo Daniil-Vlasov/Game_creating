@@ -45,7 +45,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     for (const id of pick(['thief', 'soldier', 'guard', 'monk', 'collector', 'coffins', 'wake', 'healer', 'surveyor', 'stew', 'convict', 'squire'])) {
       const found = await page.evaluate(async (id) => {
         const { surpriseNow } = await import('/src/core/surprise.ts'), { SPELLS: S } = await import('/src/core/data.ts'), DEEP = ['surveyor', 'stew', 'convict', 'squire']; const g = window.__run; g.reset(); g.place = 8; g.gold = 20; g.hp = 60; g.choice = 0; g.prevChoice = 0;
-        for (let s = 1; s < 6000; s++) { g.runSeed = s * 7919; g.node = DEEP.includes(id) ? 14 + (s % 9) : 2 + (s % 9); g.prevChoice = s % 3; g.place = DEEP.includes(id) ? 8 : 3; g.spells = [S[0]]; const n = surpriseNow(g); if (n && n.def.id === id) return true; } return false;
+        for (let s = 1; s < 6000; s++) { g.runSeed = s * 7919; g.node = DEEP.includes(id) ? 14 + (s % 9) : 2 + (s % 9); g.prevChoice = s % 3; g.place = DEEP.includes(id) ? ({ squire: 9, stew: 10, surveyor: 11 })[id] || 8 : 3; g.spells = [S[0]]; const n = surpriseNow(g); if (n && n.def.id === id) return true; } return false;
       }, id);
       ok(found, 'встреча: ' + id); if (opt('met', '')) await page.evaluate(async ([id, k]) => { const { profile } = await import('/src/core/save.ts'); profile.met[id] = k; }, [id, Number(opt('met', '0'))]); await start('Walk'); await scene('Walk');
       await sleep(700); await tapAt(543, 322, 200); // касание отправляет героя в путь

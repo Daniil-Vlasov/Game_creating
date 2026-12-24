@@ -2289,8 +2289,7 @@ export class BattleScene extends Phaser.Scene {
     noteSeen(ids.map(traitSeen));
     const talk = meetBoss(this.b.enemy.def.id);
     if (talk.length) {
-      await bossTalk(this, this.b.enemy.def, talk);
-      bossMet();
+      bossMet(await bossTalk(this, this.b.enemy.def, talk));
       game.metNode = game.node;
       saveRun('Battle', this.b);
       this.battleMusic();

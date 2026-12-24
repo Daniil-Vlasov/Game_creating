@@ -38,10 +38,10 @@ export function pick(p: Pix, pal: EnvPalette, x: number, base: number, s = 1, fl
 }
 /** Кости гнома: сидит у стены в шлеме, борода еще цела. lying - лежит ничком, рука вперед. */
 export function bones(p: Pix, pal: EnvPalette, x: number, base: number, s = 1, o: { flip?: boolean; lying?: boolean } = {}): void {
-  const R = from(p, x, base, s, o.flip), b = tone(BONE, pal, 0.12), d = shade(b, -0.35), m = tone(BRONZE, pal, 0.15), be = tone(0xa88a62, pal, 0.2), cl = tone(0x5a3a3e, pal, 0.35);
+  const R = from(p, x, base, s, o.flip), b = tone(BONE, pal, 0.12), d = shade(b, -0.35), m = tone(BRONZE, pal, 0.15), cl = tone(0x5a3a3e, pal, 0.35);
   if (o.lying) {
     R(0, 4, 13, 4, cl); R(0, 4, 13, 1, shade(cl, 0.2)); for (let i = 0; i < 4; i++) R(2 + i * 3, 5, 1, 3, b);
-    R(-9, 2, 9, 1.6, b); R(-12, 2, 3, 2, d); R(13, 7, 7, 7, b); R(12, 9, 8, 4, m); R(12, 9, 8, 1, shade(m, 0.35)); R(16, 3, 2, 2, 0x0a0810); R(20, 4, 3, 4, be);
+    R(-9, 2, 9, 1.6, b); R(-12, 2, 3, 2, d); R(13, 7, 7, 7, b); R(12, 9, 8, 4, m); R(12, 9, 8, 1, shade(m, 0.35)); R(16, 3, 2, 2, 0x0a0810);
     R(20, 2, 9, 1.5, b); for (const k of [0, 2]) R(29, 2.5 - k * 0.6, 3, 0.8, b);
     return;
   }
@@ -49,7 +49,6 @@ export function bones(p: Pix, pal: EnvPalette, x: number, base: number, s = 1, o
   for (let i = 0; i < 3; i++) R(-3, 11 - i * 2, 6, 1, b);
   R(-4, 20, 8, 8, b); R(-3, 17, 2, 2, 0x0a0810); R(1, 17, 2, 2, 0x0a0810);
   R(-4, 25, 8, 2, m); R(-5, 23, 10, 4, m); R(-4, 25, 7, 1, shade(m, 0.4)); R(-6, 20, 12, 1.4, shade(m, -0.3)); R(-0.5, 19, 1.6, 4, shade(m, 0.15));
-  R(-3, 13.5, 6, 5, be); R(-2, 9, 4, 3, be); R(-1, 6, 2, 2, shade(be, -0.2));
   R(5, 5, 9, 2, b); R(13, 5, 3, 5, d); R(-13, 9, 8, 1.6, b); R(-14, 9, 1.6, 7, b);
 }
 /** Каменный гном за своим делом: болезнь застала на полуслове. pick - бьет породу, forge - молот над наковальней, feast - с кружкой за столом, door - ключ в двери, court - стоит на колене перед троном, fiddle - поднял смычок, count - казначей с ларцом, healer - лекарь с сумкой. */

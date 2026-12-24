@@ -14,6 +14,8 @@ export interface SurpriseDef {
   after?: 'tavern';
   /** Только в подземелье (v0.13.3). */
   where?: 'deep';
+  /** В каких местах стоит (номера из route.json: places); нет - в любом. */
+  places?: number[];
   need?: 'spell' | 'gold';
   min?: number;
   /** Чем встречает в следующих забегах: строка на каждый прошлый выбор. */
@@ -54,7 +56,7 @@ export function surpriseNow(st: GameState): { def: SurpriseDef; grab: number } |
   const tavern = afterTavern(st);
   const deep = st.node >= json.deep.from;
   const fits = (d: SurpriseDef): boolean =>
-    (d.where === 'deep') === deep && !st.surprised.includes(d.id) && (!d.after || tavern) && (d.need !== 'spell' || st.spells.length > 0) && (d.need !== 'gold' || st.gold >= (d.min ?? 1));
+    (d.where === 'deep') === deep && (!d.places || d.places.includes(st.place)) && !st.surprised.includes(d.id) && (!d.after || tavern) && (d.need !== 'spell' || st.spells.length > 0) && (d.need !== 'gold' || st.gold >= (d.min ?? 1));
   let pool = SURPRISES.filter(fits);
   // после таверны чаще случается то, что бывает только после таверны
   const own = pool.filter((d) => d.after);

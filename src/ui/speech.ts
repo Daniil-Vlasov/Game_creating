@@ -95,9 +95,9 @@ export function typeOut(scene: Phaser.Scene, s: SayText, voice: Voice, cps = CPS
 const D = 1490;
 /**
  * Разговор с боссом перед постером (v0.13.19): экран темнеет, босс крупно, слова внизу печатаются.
- * Касание дописывает фразу, следующее - листает; «Пропустить» закрывает все.
+ * Касание дописывает фразу, следующее - листает; «Пропустить» закрывает все. Возвращает, дошел ли до последней фразы.
  */
-export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly string[]): Promise<void> {
+export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly string[]): Promise<boolean> {
   const L = VIEW_MAX.left, FW = VIEW_MAX.right - L, B = VIEW_MAX.bottom, root = scene.add.container(0, 0).setDepth(D);
   const dim = fullRect(scene, 0x050208, 1).setInteractive();
   const aura = scene.add.image(W / 2, 150, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(foe.id === 'lich' ? 0x3aa060 : 0xb06a24).setScale(15, 9).setAlpha(0.8);
@@ -127,7 +127,7 @@ export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly str
       over = true;
       typing?.finish();
       const kids = [...root.list];
-      scene.tweens.add({ targets: root, alpha: 0, duration: 260, onComplete: () => { scene.tweens.killTweensOf(kids); root.destroy(); ok(); } });
+      scene.tweens.add({ targets: root, alpha: 0, duration: 260, onComplete: () => { scene.tweens.killTweensOf(kids); root.destroy(); ok(k >= lines.length - 1); } });
     };
     const next = (): void => {
       if (over) return;

@@ -60,6 +60,8 @@ export function meetBoss(id: string, rnd: () => number = Math.random): string[] 
   const m: BossMemory = profile.bosses[id] ?? { met: 0, end: '', run: 0, last: -1 }, k = m.told ?? m.met, first = opener(t, m, rnd);
   if (k < t.story.length) {
     planned = { id, k, jab: -1 };
+    // первый монолог в прошлый раз пропустили: без приветствия незнакомцу
+    if (first && !k) return [first, ...t.story[0].slice(1)];
     return first ? [first, ...t.story[k]] : [...t.story[k]];
   }
   if (first && m.met % 2) { planned = { id, k, jab: m.last }; return [first]; }
@@ -69,12 +71,12 @@ export function meetBoss(id: string, rnd: () => number = Math.random): string[] 
 }
 
 let planned: { id: string; k: number; jab: number } | null = null;
-/** Разговор кончился или пропущен. Пропущенная зацепка не теряется: тот же монолог прозвучит в следующий раз. */
-export function bossMet(): void {
+/** Разговор кончился. heard - дослушан: пропущенный монолог прозвучит в следующий раз. */
+export function bossMet(heard = true): void {
   if (!planned) return;
   const { id, k, jab } = planned, m = profile.bosses[id], story = TALKS[id].story;
   planned = null;
-  profile.bosses[id] = { met: (m?.met ?? 0) + 1, end: '', run: profile.stats.runs, last: jab, told: k < story.length && allSeen(story[k]) ? k + 1 : k };
+  profile.bosses[id] = { met: (m?.met ?? 0) + 1, end: '', run: profile.stats.runs, last: jab, told: heard && k < story.length && allSeen(story[k]) ? k + 1 : k };
   saveProfile();
 }
 
