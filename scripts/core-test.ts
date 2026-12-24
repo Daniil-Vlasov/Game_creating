@@ -987,6 +987,12 @@ game.reset();
   ok(told.join() === Tavern.TALES.miner.flat().join(), 'история по порядку'); ok(!Tavern.TALES.miner.flat().includes(Tavern.tableTalk(2, seats)[0].line), 'рассказал все - просто играет');
   ok(Tavern.tableTalk(4, seats).length === 2 && !/[{}]/.test(Tavern.tableTalk(4, seats).map((x) => x.line).join()) && !Tavern.tableTalk(3, seats).length && !Tavern.tableTalk(2, []).length, 'перебранка двоих');
 }
+// Чудища двух миров не пересекаются: на любой точке любого забега, и там, где боя нет
+{
+  const ROAD = ['slime', 'raven', 'goblin', 'boar', 'robber', 'wolf', 'drowned', 'toad', 'wraith', 'lich'], met = new Set<string>();
+  for (let seed = 1; seed <= 250; seed++) { game.reset(); game.runSeed = seed * 104729; for (let n = 0; n < 24; n++) { game.node = n; for (const o of game.options) { const id = game.enemyOf(game.optionNode(o)).id; met.add(id); ok(ROAD.includes(id) === n < 12, `${id} на точке ${n}`); } } }
+  ok(met.size === ENEMIES.length, `встречаются все: ${met.size}`); game.reset();
+}
 // Последние слова: только у тех, кто умеет говорить, не больше двух за забег, у каждого свои по кругу
 {
   ok(Object.keys(Story.LAST).every((id) => ENEMIES.some((e) => e.id === id && !e.boss)) && ['slime', 'raven', 'boar', 'wolf', 'rats', 'spider', 'golem', 'coals', 'furnace', 'shade', 'brood'].every((id) => !Story.LAST[id]), 'звери и големы молчат');

@@ -1,5 +1,5 @@
 import type { BattleSnap } from './battle';
-import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMIES, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, eventById, locationOf, packById, traitById } from './data';
+import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, eventById, locationOf, packById, traitById } from './data';
 import { CURIO_DROP, CURIO_SLOTS, FORGE, curioById, rollCurios, type ForgeWork } from './curios';
 import type { StoneGame } from './stones';
 import { createDeck, nextUid } from './deck';
@@ -19,6 +19,9 @@ export interface PokerSave {
   brawl: number;
   paid?: { payout: number; left: string[] };
 }
+
+const GATES = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
+const gap = (p: { from: number; to: number }, n: number): number => Math.max(p.from - n, n - p.to, 0);
 
 /** Состояние забега (без Phaser-зависимостей). */
 export class GameState {
@@ -225,7 +228,8 @@ export class GameState {
   }
 
   enemyOf(n: RouteNode): EnemyDef {
-    if (n.type !== 'enemy') return ENEMIES[0];
+    // точка без боя: ближайший враг этой же локации - чудища разных миров не пересекаются
+    if (n.type !== 'enemy') { const near = [...ENEMY_POOLS].sort((a, b) => gap(a, this.node) - gap(b, this.node)).find((p) => (p.from > GATES) === (this.node >= GATES))!; return grown(enemyById(near.ids[0]), this.node); }
     return n.elite ? this.eliteOf(n.id) : grown(enemyById(n.id), this.node);
   }
 
