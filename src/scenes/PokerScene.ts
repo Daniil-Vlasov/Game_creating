@@ -274,8 +274,10 @@ export class PokerScene extends Phaser.Scene {
   /** Плашка у говорящего: одна за раз, новая сменяет старую. */
   private say(seat: number, line: string): Plaque {
     this.plaque?.close();
-    const pos = this.seats[seat], mid = pos.x === W / 2, x = mid ? 118 : Phaser.Math.Clamp(pos.x, vp().left + 116, vp().right - 116), miner = this.opps[seat - 1] === 'miner';
-    return (this.plaque = sayPlaque(this, x, 182, line, miner ? 'dwarf' : 'man', { side: 'top', tail: pos.x, width: 220, depth: 19, name: this.nameOf(seat) }));
+    const pos = this.seats[seat], x = Phaser.Math.Clamp(pos.x, vp().left + 116, vp().right - 116), miner = this.opps[seat - 1] === 'miner';
+    // средний сидит над столом: его слова под его ставкой, а когда там лежат карты - прямо под лицом, поверх его имени
+    const y = pos.x !== W / 2 ? 182 : this.board[0].visible ? 103 : 176;
+    return (this.plaque = sayPlaque(this, x, y, line, miner ? 'dwarf' : 'man', { side: 'top', tail: pos.x, width: 220, depth: 19, name: this.nameOf(seat) }));
   }
 
   // ---------------------------------------------------------------- служебное

@@ -1,6 +1,5 @@
 import json from '../data/tavern.json';
 import { fmt } from './format';
-import type { GameState } from './GameState';
 import { profile, saveProfile } from './save';
 import { allSeen } from './story';
 
@@ -22,18 +21,13 @@ function next(key: string, list: readonly string[]): string {
   return list[n % list.length];
 }
 
-/** Насколько люди его боятся: 0 чужак, 1 слишком удачлив, 2 убил Лича, 3 вернулся из-под земли. */
-export function suspicion(st: GameState): number {
-  const k = profile.stats.kills, now = st.tally.kills, sum = (id: string): number => (k[id] ?? 0) + (now[id] ?? 0);
-  if (sum('snuffer')) return 3;
-  if (sum('lich')) return 2;
-  return Object.values(k).reduce((a, b) => a + b, 0) >= 25 ? 1 : 0;
-}
+/** Как давно его тут видят: 0 чужой, 1 примелькался, 2 ходит давно. О его победах никто не знает. */
+export const suspicion = (runs: number): number => (runs >= 15 ? 2 : runs >= 5 ? 1 : 0);
 
 /** Что слышно в зале: обрывок на тему этой таверны и, если героя уже знают, шепот о нем. */
-export function hallTalk(tavern: string, st: GameState): string[] {
-  const level = suspicion(st), out = [next(tavern, HALL[tavern])];
-  if (level > 0 || profile.stats.runs > 0) out.push(next(`sus${level}`, SUSPICION[level]));
+export function hallTalk(tavern: string): string[] {
+  const level = suspicion(profile.stats.runs), out = [next(tavern, HALL[tavern])];
+  if (profile.stats.runs > 0) out.push(next(`sus${level}`, SUSPICION[level]));
   saveProfile();
   return out;
 }

@@ -50,10 +50,10 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
       ok(found, 'встреча: ' + id); if (opt('met', '')) await page.evaluate(async ([id, k]) => { const { profile } = await import('/src/core/save.ts'); profile.met[id] = k; }, [id, Number(opt('met', '0'))]); await start('Walk'); await scene('Walk');
       await sleep(700); await tapAt(543, 322, 200); // касание отправляет героя в путь
       const open = () => page.evaluate(() => window.__game.scene.getScene('Walk').children.list.some((o) => o.depth === 700));
-      if (opt("walk", "")) { for (let k = 0; k < 60 && !(await page.evaluate(() => window.__game.scene.getScene('Walk').guest)); k++) await sleep(60); await sleep(Number(opt('walk', 0))); await shot(`stand-${id}`); } let seen = false; for (let k = 0; k < 40 && !(seen = await open()); k++) await sleep(200); ok(seen, 'окно гостя открылось');
+      if (opt("walk", "")) { for (let k = 0; k < 60 && !(await page.evaluate(() => window.__game.scene.getScene('Walk').guest || (window.__game.scene.getScene('Walk').stone && window.__game.scene.getScene('Walk').hero.x > window.__game.scene.getScene('Walk').surpriseX - 45))); k++) await sleep(60); await sleep(Number(opt('walk', 0))); await shot(`stand-${id}`); } let seen = false; for (let k = 0; k < 40 && !(seen = await open()); k++) await sleep(200); ok(seen, 'окно гостя открылось');
       await sleep(700); await shot(`guest-${id}`);
     }
-    if (pick(['squire']).length) { await press('Показать, что тесно', 900); await shot('guest-out'); await press('Дальше', 500); }
+    if (pick(['squire']).length) { await press('Отстегнуть тесный ремень', 900); await shot('guest-out'); await press('Дальше', 500); }
   }
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
 })();

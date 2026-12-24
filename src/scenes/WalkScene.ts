@@ -83,6 +83,7 @@ export class WalkScene extends Phaser.Scene {
   private surprise: ReturnType<typeof surpriseNow> = null;
   private surpriseX = 0;
   private guest: Phaser.GameObjects.Image | null = null;
+  private stone: Phaser.GameObjects.Image | null = null;
   private refreshBar!: () => void;
   /** Открытое окно верхней полосы (сумка или колода) и значок, который его открыл. */
   private overlay: BagHandle | null = null;
@@ -125,6 +126,7 @@ export class WalkScene extends Phaser.Scene {
     // после таверны гость догоняет сразу, на тропе - на полдороге
     this.surpriseX = afterTavern(game) ? 120 : 60 + (this.stopX - 60) * 0.42;
     const worldW = this.poiX + AFTER_PLACE;
+    this.stone = this.surprise?.def.where === 'deep' ? this.stoneGuest(this.surprise.def.id) : null;
 
     const groundY = 300;
     this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: this.place });
@@ -442,12 +444,22 @@ export class WalkScene extends Phaser.Scene {
     this.arrive(); // выбор сделан — место загружается сразу
   }
 
+  /** Окаменевший гном: стоит у дороги с самого начала, герой доходит до него сам и идет дальше, а он остается. */
+  private stoneGuest(id: string): Phaser.GameObjects.Image {
+    return this.add.image(this.surpriseX + 84, 353, guestTexture(this, id)).setOrigin(0.5, 1).setScale(0.8).setDepth(24).setTint(ambientTint(this.tEnd * 0.4));
+  }
+
   /** Неожиданное событие: герой замирает, человек выходит из-за края и встает перед ним, открывается окно. */
   private burstIn(): void {
     const now = this.surprise!;
     this.surprise = null;
     this.walking = false;
     this.overlay?.close();
+    if (now.def.where === 'deep') {
+      this.guest = this.stone;
+      this.time.delayedCall(350, () => openSurprise(this, now, () => this.refreshBar(), () => { this.guest = null; this.walking = true; }));
+      return;
+    }
     const s = 0.8, x1 = this.hero.x + 84, x0 = this.cameras.main.scrollX + vp().right + 80, ground = 353;
     const g = this.guest = this.add.image(x0, ground, guestTexture(this, now.def.id)).setOrigin(0.5, 1).setScale(s).setDepth(30).setTint(ambientTint(this.tEnd * 0.4));
     const bang = txt(this, this.hero.x + 2, this.hero.y - 73, '!', FS.huge, '#ffd040').setStroke('#5a0a10', 6).setDepth(31).setScale(0);

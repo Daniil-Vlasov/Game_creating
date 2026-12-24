@@ -183,7 +183,7 @@ export function openDiary(scene: Phaser.Scene): void {
     add(txt(scene, PAGE.rx + PAGE.w / 2, 214, STR.songs.hint, FS.body, INK.dim).setWordWrapWidth(PAGE.w - 40));
   };
 
-  /** Алые слова: что герой услышал о себе, по порядку истории; чего нет - видно, у кого искать. */
+  /** Зацепки: что герой услышал о себе и об отце, по порядку истории; чего нет - видно, у кого искать. */
   const words = (p: number, add: Add): void => {
     const T = STR.story;
     if (p) add(txt(scene, PAGE.rx + PAGE.w / 2, 230, fmt(T.count, { n: profile.hints.length, t: HINTS.length }), FS.body, INK.red).setWordWrapWidth(PAGE.w - 30));
@@ -192,7 +192,7 @@ export function openDiary(scene: Phaser.Scene): void {
       if (i % 3) add(scene.add.rectangle(x, y - 8, PAGE.w, 1, 0x3a2414, 0.3).setOrigin(0, 0));
       add(txt(scene, x, y, open ? h.who : T.unknown, FS.body, open ? INK.red : INK.dim, [0, 0]));
       if (open) sayText(scene, x, y + 17, PAGE.w, h.text, { color: INK.main, scarlet: SCARLET.ink }).parts.forEach((t) => add(t));
-      else add(txt(scene, x, y + 17, T.where[h.from as keyof typeof T.where], FS.body, INK.dim, [0, 0]).setWordWrapWidth(PAGE.w).setAlign('left'));
+      else add(txt(scene, x, y + 17, h.seek, FS.body, INK.dim, [0, 0]).setWordWrapWidth(PAGE.w).setAlign('left'));
     });
   };
 

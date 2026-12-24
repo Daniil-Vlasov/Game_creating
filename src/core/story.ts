@@ -4,16 +4,16 @@ import { fmt } from './format';
 import type { GameState } from './GameState';
 import { profile, saveProfile } from './save';
 
-/** Сквозной сюжет (v0.13.19), без Phaser: разговоры с боссами, их память о герое, алые слова. Тексты - story.json. */
+/** Сквозной сюжет (v0.13.19), без Phaser: разговоры с боссами, их память о герое, зацепки (алым). Тексты - story.json. */
 interface Talk {
   lost: string[]; beaten: string[]; killed: string[]; many: string[];
-  story: string[][]; loop: number[]; phase: string[][]; lantern: string[]; death: string[];
+  story: string[][]; jabs: string[]; /** Вместо jabs, если герой его уже побеждал. */ after?: string[]; phase: string[][]; lantern: string[]; death: string[];
 }
-export interface Hint { id: string; who: string; from: string; text: string }
+export interface Hint { id: string; who: string; from: string; text: string; /** Где искать, пока не услышано. */ seek: string }
 const TALKS = storyJson.talks as Record<string, Talk>;
 export const HINTS = storyJson.hints as Hint[];
 
-/** Что босс помнит: сколько было встреч, чем кончилась последняя, в каком по счету забеге она была, какой разговор последний, сколько разговоров по порядку уже выслушано. */
+/** Что босс помнит: сколько было встреч, чем кончилась последняя, в каком по счету забеге она была, какой укол последний, сколько монологов по порядку уже выслушано. */
 export interface BossMemory { met: number; end: '' | 'lost' | 'beaten'; run: number; last: number; told?: number }
 
 export const hasTalk = (id: string): boolean => id in TALKS;
@@ -47,31 +47,34 @@ function opener(t: Talk, m: BossMemory, rnd: () => number): string | null {
   return fmt(pick(t.many, rnd), { n: m.met + 1 });
 }
 
-/** Алые слова этих строк уже все видены. */
+/** Зацепки этих строк уже все видены. */
 export const allSeen = (lines: readonly string[]): boolean => lines.every((l) => pieces(l).every((p) => !p.hint || profile.hints.includes(p.hint)));
 
 /**
- * Встреча с боссом: что он скажет. Сначала двенадцать разговоров по порядку, потом те из них, где он не видит героя впервые (loop, счет с 1).
- * В память встреча идет, когда разговор кончился (bossMet): закрыли игру посреди - он начнет заново.
+ * Встреча с боссом: что он скажет. Сначала монологи по порядку, один за встречу, перед ними фраза памяти.
+ * Потом одна строка: укол или, через раз, память. В память встреча идет, когда он договорил (bossMet): закрыли игру посреди - он начнет заново.
  */
 export function meetBoss(id: string, rnd: () => number = Math.random): string[] {
   const t = TALKS[id];
   if (!t) return [];
-  const m: BossMemory = profile.bosses[id] ?? { met: 0, end: '', run: 0, last: -1 };
-  let k = m.told ?? m.met;
-  if (k >= t.story.length) k = pick(t.loop.map((n) => n - 1).filter((n) => n !== m.last), rnd);
-  const first = opener(t, m, rnd);
-  planned = { id, k };
-  return first ? [first, ...t.story[k]] : [...t.story[k]];
+  const m: BossMemory = profile.bosses[id] ?? { met: 0, end: '', run: 0, last: -1 }, k = m.told ?? m.met, first = opener(t, m, rnd);
+  if (k < t.story.length) {
+    planned = { id, k, jab: -1 };
+    return first ? [first, ...t.story[k]] : [...t.story[k]];
+  }
+  if (first && m.met % 2) { planned = { id, k, jab: m.last }; return [first]; }
+  const list = t.after && profile.stats.kills[id] ? t.after : t.jabs, jab = (m.last + 1) % list.length;
+  planned = { id, k, jab };
+  return [list[jab]];
 }
 
-let planned: { id: string; k: number } | null = null;
-/** Разговор кончился или пропущен. Пропущенное алое слово не теряется: тот же разговор прозвучит в следующий раз. */
+let planned: { id: string; k: number; jab: number } | null = null;
+/** Разговор кончился или пропущен. Пропущенная зацепка не теряется: тот же монолог прозвучит в следующий раз. */
 export function bossMet(): void {
   if (!planned) return;
-  const { id, k } = planned, m = profile.bosses[id], told = m ? m.told ?? m.met : 0;
+  const { id, k, jab } = planned, m = profile.bosses[id], story = TALKS[id].story;
   planned = null;
-  profile.bosses[id] = { met: (m?.met ?? 0) + 1, end: '', run: profile.stats.runs, last: k, told: k === told && allSeen(TALKS[id].story[k]) ? told + 1 : told };
+  profile.bosses[id] = { met: (m?.met ?? 0) + 1, end: '', run: profile.stats.runs, last: jab, told: k < story.length && allSeen(story[k]) ? k + 1 : k };
   saveProfile();
 }
 
@@ -109,7 +112,7 @@ export function lastWords(st: GameState, id: string, rnd: () => number = Math.ra
   return list[n % list.length];
 }
 
-/** Алые слова показаны игроку. Возвращает true, если увидел их впервые. */
+/** Зацепки показаны игроку. Возвращает true, если увидел их впервые. */
 export function noteHint(id: string): boolean {
   if (profile.hints.includes(id) || !HINTS.some((h) => h.id === id)) return false;
   profile.hints.push(id);

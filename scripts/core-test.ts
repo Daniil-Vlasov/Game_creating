@@ -944,21 +944,28 @@ for (let i = 0; i < 6000; i++) {
   game.reset(); game.gold = 3; ok(!St.sitDown(game, 2) && game.gold === 3, 'без запаса золота за плиту не садятся'); game.reset(); save.clearRun();
 }
 
-// Разговоры с боссами: память, порядок, алые слова, фразы не забегают вперед
+// Разговоры с боссами: память, порядок, зацепки, фразы не забегают вперед
 for (const id of ['lich', 'snuffer']) {
   save.profile.bosses = {}; save.profile.hints = [];
-  const seen: string[] = [], lines: string[] = []; let prev = '';
+  const lines: string[] = [], tails: string[] = []; let prev = ''; save.profile.stats.kills = {};
   for (let i = 0; i < 40; i++) {
-    const talk = Story.meetBoss(id); lines.push(...talk); if (i < 12) { const again = Story.meetBoss(id); ok(again[again.length - 1] === talk[talk.length - 1], 'закрыл игру посреди разговора - тот же разговор'); const red = talk.flatMap((l) => Story.pieces(l).flatMap((p) => p.hint ?? [])); if (red.length && i < 11) { const keep = structuredClone(save.profile.bosses[id]); Story.bossMet(); const next = Story.meetBoss(id); ok(next[next.length - 1] === talk[talk.length - 1], 'пропустил алое - прозвучит снова'); save.profile.bosses[id] = keep; Story.meetBoss(id); } red.forEach((h) => save.profile.hints.push(h)); } Story.bossMet(); if (i >= 12) ok(!/Еще один|не разглядел|встретили|рассмотреть/.test(talk.join()), 'после двенадцати не узнает впервые');
-    ok(talk.length >= 3 && talk.length <= 5, `${id}: разговор ${i + 1}, строк ${talk.length}`);
-    const key = talk[talk.length - 1]; ok(key !== prev, 'разговор не повторяется подряд'); prev = key; if (i < 12) seen.push(key);
+    if (i === 20) save.profile.stats.kills = { [id]: 1 };
+    const talk = Story.meetBoss(id); lines.push(...talk);
+    const again = Story.meetBoss(id); if (i < 4) ok(again[again.length - 1] === talk[talk.length - 1], 'закрыл игру посреди монолога - тот же монолог');
+    const red = talk.flatMap((l) => Story.pieces(l).flatMap((p) => p.hint ?? []));
+    if (red.length) { const keep = structuredClone(save.profile.bosses[id]); Story.bossMet(); const next = Story.meetBoss(id); ok(next[next.length - 1] === talk[talk.length - 1], 'пропустил зацепку - прозвучит снова'); save.profile.bosses[id] = keep; Story.meetBoss(id); red.forEach((h) => save.profile.hints.push(h)); }
+    if (i >= 4) { save.profile.bosses[id].met % 2 || tails.push(talk[0]); Story.meetBoss(id); }
+    Story.bossMet();
+    ok(i < 4 ? talk.length >= 6 && talk.length <= 9 : talk.length === 1, `${id}: встреча ${i + 1}, строк ${talk.length}`);
+    const key = talk[talk.length - 1]; if (i < 5) ok(key !== prev, 'слова не повторяются подряд'); prev = key;
     for (let k = 0; k < 12; k++) for (const l of [Story.bossLine(id, 'phase', 1), Story.bossLine(id, 'phase', 2), Story.bossLine(id, 'lantern'), Story.bossLine(id, 'death')]) { ok(!!l && !/[|\[{]/.test(l), `${id}: фраза боя «${l}»`); if (i < 3) ok(!/домой|откр|подним|обрадуется/.test(l!), `рано: ${l}`); }
     Story.bossEnd(id, i % 2 ? 'lost' : 'beaten');
   }
-  ok(new Set(seen).size === 12, 'двенадцать разных разговоров'); ok(lines.some((l) => /-й (раз|прием)/.test(l)), 'счет встреч звучит');
+  save.profile.stats.kills = {};
+  ok(Story.HINTS.filter((h) => h.from === id).every((h) => save.profile.hints.includes(h.id)), 'все зацепки в четырех монологах'); ok(tails.every((l, i) => !i || l !== tails[i - 1]) && new Set(tails).size === (id === 'lich' ? 12 : 6), `уколы по кругу: ${new Set(tails).size}`); ok(lines.some((l) => /-й (раз|прием)/.test(l)), 'счет встреч звучит');
   const ids = new Set(lines.flatMap((l) => Story.pieces(l).flatMap((p) => p.hint ?? [])));
-  for (const h of Story.HINTS.filter((h) => h.from === id)) ok(ids.has(h.id) && (save.profile.hints = save.profile.hints.filter((q) => q !== h.id), Story.noteHint(h.id)) && !Story.noteHint(h.id), `алое слово ${h.id} звучит и пишется один раз`);
-  ok([...ids].every((h) => Story.HINTS.some((q) => q.id === h)), 'каждое алое слово есть в дневнике');
+  for (const h of Story.HINTS.filter((h) => h.from === id)) ok(!!h.seek && ids.has(h.id) && (save.profile.hints = save.profile.hints.filter((q) => q !== h.id), Story.noteHint(h.id)) && !Story.noteHint(h.id), `зацепка ${h.id} звучит и пишется один раз`);
+  ok(new Set(Story.HINTS.map((h) => h.seek)).size === Story.HINTS.length, 'подсказки в дневнике разные'); ok([...ids].every((h) => Story.HINTS.some((q) => q.id === h)), 'каждая зацепка есть в дневнике');
   ok(lines.every((l) => !/[ё—{]/.test(l) && l.replace(/\[\w+:|\]/g, '').length <= 115), 'строки без ё, тире и длиннот');
 }
 save.profile.bosses = {}; save.profile.hints = [];
@@ -978,9 +985,9 @@ game.reset();
   const all = [...Object.values(Tavern.HALL).flat(), ...Tavern.SUSPICION.flat(), ...Tavern.DUO.flat(), ...Object.values(Tavern.TALES).flat(2), ...Object.values(Tavern.RIVALS).flatMap((r) => [r.greet, r.won, r.lost, r.tell, r.win, r.lose, ...r.chat, ...Object.values(r.acts)])];
   for (const t of all) ok(!/[ё—]/.test(t) && t.replace(/\[\w+:|\]/g, '').length <= 106, `слова таверны: ${t}`);
   const profile = save.profile; profile.heard = {}; profile.rivals = {}; const K = profile.stats.kills, R = profile.stats.runs;
-  profile.stats.kills = {}; profile.stats.runs = 0; ok(Tavern.suspicion(game) === 0 && Tavern.hallTalk('griffin', game).length === 1, 'новичка не обсуждают');
-  profile.stats.runs = 3; const heard = new Set(Array.from({ length: Tavern.HALL.oar.length }, () => Tavern.hallTalk('oar', game)[0])); ok(heard.size === Tavern.HALL.oar.length, 'обрывки не повторяются, пока не кончатся');
-  profile.stats.kills = { slime: 40 }; ok(Tavern.suspicion(game) === 1, 'удачлив'); profile.stats.kills = { lich: 1 }; ok(Tavern.suspicion(game) === 2, 'убил Лича'); profile.stats.kills = { snuffer: 1 }; ok(Tavern.suspicion(game) === 3, 'вышел из-под земли');
+  profile.stats.kills = {}; profile.stats.runs = 0; ok(Tavern.hallTalk('griffin').length === 1, 'новичка не обсуждают');
+  profile.stats.runs = 3; const heard = new Set(Array.from({ length: Tavern.HALL.oar.length }, () => Tavern.hallTalk('oar')[0])); ok(heard.size === Tavern.HALL.oar.length, 'обрывки не повторяются, пока не кончатся');
+ok([1, 4, 5, 14, 15, 99].map(Tavern.suspicion).join() === '0,0,1,1,2,2' && Tavern.SUSPICION.length === 3 && Tavern.SUSPICION.every((l) => new Set(l).size === 10) && !/Лич|башн|убил|перебил/.test(Tavern.SUSPICION.flat().join()), 'шепот о герое без его побед');
   profile.stats.kills = K; profile.stats.runs = R;
   ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.greet, 'первая встреча'); ok(Tavern.rivalsDone(['miner', 'smith'], 5, [-0.5, 0.1]) === 1, 'говорит тот, кто проиграл'); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.won, 'помнит проигрыш'); ok(Tavern.rivalGreet('smith') === Tavern.RIVALS.smith.greet && Tavern.rivalHost(['smith', 'miner']) === 2, 'кто не проиграл, тот и не помнит'); Tavern.rivalsDone(['miner'], -5, [0.4]); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.lost, 'помнит выигрыш');
   const seats = [{ seat: 1, id: 'smith' }, { seat: 2, id: 'miner' }], told = Tavern.TALES.miner.map(() => { const a = Tavern.tableTalk(2, seats), b = Tavern.tableTalk(2, seats); ok(a[0].line === b[0].line && !!a[a.length - 1].tale, 'недосказанное повторяют'); Tavern.taleTold(a[a.length - 1].tale!); return a.map((x) => x.line).join(); });

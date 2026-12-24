@@ -25,13 +25,13 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const act = (f) => page.evaluate((f) => { new Function('s', f)(window.__game.scene.getScene('Battle')); }, f);
   if (parts.includes('talk')) {
     await fight(); await sleep(1500); await shot('0'); await sleep(3500); await shot('1');
-    for (let i = 0; i < 3; i++) { await tap([w / 2, h * 0.6], 300); await tap([w / 2, h * 0.6], 300); }
+    for (let i = 0; i < 8; i++) { await tap([w / 2, h * 0.6], 300); await tap([w / 2, h * 0.6], 300); }
     await sleep(900); await shot('vs'); await ready(); ok(true, 'разговор пролистан касаниями, бой начался');
-    // все двенадцать разговоров: ни одна строка не лезет за экран и не длиннее трех рядов
-    await prof(`profile.bosses['${boss}'] = { met: ${boss === 'lich' ? 3 : 4}, end: 'lost', run: 0, last: 2 };`);
-    await fight(); await sleep(900); await tap([w / 2, h * 0.6], 350); await shot('memo'); await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 700); await shot('red');
-    ok(await prof('return profile.hints.length') === 1, 'алое слово записано'); await press('Пропустить', 700); await ready(); ok(true, 'пропуск работает');
-    const long = await page.evaluate(async (boss) => { const { sayText } = await import('/src/ui/speech.ts'); const d = (await import('/src/data/story.json')).default.talks[boss], s = window.__game.scene.getScenes(true)[0], out = []; for (const l of [...d.lost, ...d.beaten, ...d.killed, ...d.many, ...d.story.flat(), ...d.phase.flat(), ...d.lantern, ...d.death].map((l) => l.replace(/^\d+\|/, ''))) { const t = sayText(s, 320, 310, 560, l, { size: 16, center: true }); const rows = Math.round((t.bottom - 310) / 24); if (rows > 3) out.push([rows, l]); t.parts.forEach((x) => { s.tweens.killTweensOf(x); x.destroy(); }); } return out; }, boss);
+    // все слова босса: ни одна строка не лезет за экран и не длиннее трех рядов
+    await prof(`profile.bosses['${boss}'] = { met: ${boss === 'lich' ? 1 : 2}, end: 'lost', run: 0, last: -1 };`);
+    await prof('profile.hints = []'); await fight(); await sleep(900); await tap([w / 2, h * 0.6], 350); await shot('memo'); await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 700); if (boss === 'lich') { await tap([w / 2, h * 0.6], 350); await tap([w / 2, h * 0.6], 700); } await shot('red');
+    ok(await prof('return profile.hints.length') === 1, 'зацепка записана'); await press('Пропустить', 700); await ready(); ok(true, 'пропуск работает');
+    const long = await page.evaluate(async (boss) => { const { sayText } = await import('/src/ui/speech.ts'); const d = (await import('/src/data/story.json')).default.talks[boss], s = window.__game.scene.getScenes(true)[0], out = []; for (const l of [...d.lost, ...d.beaten, ...d.killed, ...d.many, ...d.story.flat(), ...d.jabs, ...(d.after ?? []), ...d.phase.flat(), ...d.lantern, ...d.death].map((l) => l.replace(/^\d+\|/, ''))) { const t = sayText(s, 320, 310, 560, l, { size: 16, center: true }); const rows = Math.round((t.bottom - 310) / 24); if (rows > 3) out.push([rows, l]); t.parts.forEach((x) => { s.tweens.killTweensOf(x); x.destroy(); }); } return out; }, boss);
     ok(!long.length, `все строки в три ряда ${JSON.stringify(long)}`);
   }
   if (parts.includes('fight')) {
@@ -60,7 +60,8 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   }
   if (parts.includes('diary')) {
     await prof("profile.hints = ['prince','boy','blood','door','mouth'];"); await page.evaluate(() => window.__game.scene.getScenes(true)[0].scene.start('Title')); await scene('Title'); await sleep(900);
-    await page.evaluate(async () => { const { openDiary } = await import('/src/ui/diary.ts'); openDiary(window.__game.scene.getScene('Title')); }); await sleep(500); await press('Алое', 600); await shot('diary'); await press('Далее', 500); await shot('diary2');
+    await page.evaluate(async () => { const { openDiary } = await import('/src/ui/diary.ts'); openDiary(window.__game.scene.getScene('Title')); }); await sleep(500); await press('Зацепки', 600); await shot('diary'); await press('Далее', 500); await shot('diary2');
+    await prof('profile.hints = []'); await page.evaluate(() => window.__game.scene.getScenes(true)[0].scene.start('Title')); await scene('Title'); await sleep(900); await page.evaluate(async () => { const { openDiary } = await import('/src/ui/diary.ts'); openDiary(window.__game.scene.getScene('Title')); }); await sleep(500); await press('Зацепки', 600); await shot('diary-empty');
   }
   await browser.close(); console.log(bad ? `ошибок ${bad}` : 'все проверки прошли'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

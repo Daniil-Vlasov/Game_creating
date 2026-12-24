@@ -11,7 +11,7 @@ import { posterTex } from './vsPoster';
 import { FS, W, txt } from './widgets';
 
 /** Алое: light - на темном, ink - на бумаге дневника. */
-export const SCARLET = { light: '#ff4a36', ink: '#c81408' } as const;
+export const SCARLET = { light: '#ea5c48', ink: '#c81408' } as const;
 export type Voice = Parameters<typeof Sound.mutter>[0];
 export const voiceOf = (id: string): Voice => (id === 'lich' ? 'lich' : id === 'snuffer' ? 'king' : DWARVES.includes(id) ? 'dwarf' : 'man');
 
@@ -57,7 +57,7 @@ export function sayText(scene: Phaser.Scene, x: number, y: number, width: number
       const t = txt(scene, cx, y, b.text, size, b.hint ? red : color, [0, 0]);
       if (o.stroke) t.setStroke('#0a0406', o.stroke);
       if (b.hint) {
-        if (!o.color) t.setShadow(0, 0, '#ff1a08', 9, true, true);
+        if (!o.color) t.setShadow(0, 0, '#ff1a08', 4, true, true);
         scene.tweens.add({ targets: t, alpha: { from: 1, to: o.color ? 0.78 : 0.62 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       }
       chunks.push({ t, full: b.text, hint: b.hint });

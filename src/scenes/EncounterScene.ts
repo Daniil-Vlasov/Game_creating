@@ -126,7 +126,7 @@ export class EncounterScene extends Phaser.Scene {
   private async overhear(id: string): Promise<void> {
     const t = tavernOf(id), at = HALL_VOICE[t];
     await new Promise<void>((ok) => this.time.delayedCall(1500, () => ok()));
-    for (const line of hallTalk(t, game)) {
+    for (const line of hallTalk(t)) {
       await sayPlaque(this, at.x, at.y, line, 'man', { side: at.side, width: at.width, tail: at.tail, depth: 18 }).done;
       await new Promise<void>((ok) => this.time.delayedCall(700, () => ok()));
     }
