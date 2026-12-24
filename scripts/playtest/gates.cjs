@@ -23,9 +23,10 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
     let max = 0; for (const a of [0.05, 0.4, 0.8, 1.2]) { for (let i = 0; i < 200 && (max = await angle()) < a; i++) await sleep(25); await shot(`open-${a}`); }
     ok(max >= 1.2, `створки дошли до ${max.toFixed(2)}`); await sleep(700); await shot('open-in'); await scene('Walk'); ok(true, 'герой прошел в ворота');
   }
-  if (parts.includes('hit')) for (const [node, id] of [[11, 'first'], [19, 'snuffer']]) {
-    await start('Battle', `g.node=${node}; g.place=${node > 20 ? 10 : 8}; g.choice=0;`);
-    await page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy && s.b.phase === 'atk'; }, null, { timeout: 25000 });
+  if (parts.includes('hit')) for (const [node, id] of [[13, 'first'], [23, 'snuffer']]) {
+    await start('Battle', `g.node=${node}; g.place=${node > 20 ? 12 : 8}; g.choice=0;`);
+    // разговор босса и постер листаем касаниями
+    const ready = () => page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); return !!s.b && !s.busy && s.b.phase === 'atk'; }); for (let i = 0; i < 60 && !(await ready()); i++) { await page.touchscreen.tap(w / 2, h * 0.3); await sleep(400); } await sleep(300);
     const r = await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'), c = s.b.hand.find((c) => s.b.preview([c.uid]).affordable && !s.b.dark.includes(c.uid)); const v = s.hand.find((v) => v.card.uid === c.uid); const m = v.getWorldTransformMatrix(); return { x: m.tx, y: m.ty - 10, hp: s.b.enemy.hp, name: s.b.enemy.def.name }; });
     const tap = async (x, y) => { const p = await page.evaluate(([x, y]) => { const v = window.__vp(); return [(v.originX + v.zoom * x) / v.dpr, (v.originY + v.zoom * y) / v.dpr]; }, [x, y]); await page.touchscreen.tap(...p); await sleep(300); };
     await tap(r.x, r.y); await tap(470, 372);

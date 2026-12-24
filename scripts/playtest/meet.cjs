@@ -20,18 +20,18 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const tapAt = async (x, y, ms = 300) => { const p = await at(x, y); await page.touchscreen.tap(p[0], p[1]); await sleep(ms); };
   const text = (t) => page.evaluate((t) => { let hit = null; const s = window.__game.scene.getScenes(true)[0]; const walk = (o) => { if (!o.visible) return; if (o.type === 'Text' && o.text === t) { const b = o.getBounds(); hit = [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return hit; }, t);
   const press = async (t, ms = 350) => { for (let i = 0; i < 40; i++) { const p = await text(t); if (p) return tapAt(p[0], p[1], ms); await sleep(200); } ok(false, `нет «${t}»`); };
-  await page.goto(`${opt('base', 'http://localhost:5231/')}?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(500);
+  await page.goto(`${opt('base', `http://localhost:${opt('port', '5231')}/`)}?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(500);
   const part = opt('part', 'places,curio,fork,guests'), only = opt('ids', '').split(',').filter(Boolean), pick = (l) => l.filter((x) => !only.length || only.includes(x));
   const start = (sc) => page.evaluate((sc) => window.__game.scene.getScenes(true)[0].scene.start(sc), sc);
   if (part.includes('places')) {
     for (const id of pick(['lift', 'cart', 'scales', 'lake', 'tomb', 'tablets', 'smelter', 'rubble', 'bridge'])) {
-      const okSeed = await page.evaluate((id) => { const g = window.__run; g.reset(); g.place = 8; g.gold = 30; g.hp = 60; g.node = 12; g.choice = 2; for (let s = 1; s < 4000; s++) { g.runSeed = s * 7919; if (g.optionNode(2).id === id) return true; } return false; }, id);
+      const okSeed = await page.evaluate((id) => { const g = window.__run; g.reset(); g.place = 8; g.gold = 30; g.hp = 60; for (let s = 1; s < 400; s++) { g.runSeed = s * 7919; for (g.node = 13; g.node < 23; g.node++) for (const o of g.options) if (g.optionNode(o).id === id) { g.choice = o; return true; } } return false; }, id);
       ok(okSeed, 'есть забег с событием ' + id);
       await start('Encounter'); await scene('Encounter'); await sleep(900); await shot(`place-${id}`);
     }
   }
   if (part.includes('curio')) {
-    await page.evaluate(() => { const g = window.__run; g.reset(); g.place = 8; g.gold = 30; g.hp = 60; g.node = 12; g.choice = 2; for (let s = 1; g.optionNode(2).id !== 'bridge'; s++) g.runSeed = s * 7919; });
+    await page.evaluate(() => { const g = window.__run; g.reset(); g.place = 8; g.gold = 30; g.hp = 60; for (let s = 1; s < 400; s++) { g.runSeed = s * 7919; for (g.node = 13; g.node < 23; g.node++) for (const o of g.options) if (g.optionNode(o).id === 'bridge') { g.choice = o; return; } } });
     // у моста на время проверки оставлен один исход - диковинка
     await start('Encounter'); await scene('Encounter'); await sleep(700);
     await page.evaluate(async () => { const { eventById } = await import('/src/core/data.ts'); eventById('bridge').options[1].outcomes.splice(0, 2); });
