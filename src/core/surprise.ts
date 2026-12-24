@@ -83,9 +83,9 @@ export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: numb
   const hp = st.hp, gold = st.gold, had = new Set(st.spells), things = st.curios.length;
   const lost = r.result.lose && item ? item : undefined;
   if (lost) st.spells.splice(s.grab, 1);
-  // лечить нечего - доброта не пропадает: четверть лечения уходит в Силу руны
+  // лечить нечего - доброта не пропадает: четверть лечения отдают золотом (Сила рун растет только у костра)
   const full = (r.result.hp ?? 0) > 0 && st.hp >= st.maxHp;
-  if (full) r.result = { ...r.result, hp: undefined, upgradeRandom: Math.max(2, Math.round(r.result.hp! / 4)) };
+  if (full) r.result = { ...r.result, hp: undefined, gold: r.result.gold ?? Math.max(2, Math.round(r.result.hp! / 4)) };
   const meet = st.meetGold;
   const log = st.applyOutcome(r.result, rnd).map((l) => (l === '0 золота' ? STR.surprise.empty : l));
   if (full) log.unshift(STR.surprise.full);
