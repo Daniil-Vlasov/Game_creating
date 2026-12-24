@@ -31,7 +31,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   await page.reload(); await scene('Title'); await sleep(800);
   await press('Новый забег'); await scene('Beta'); await sleep(400); await press('В путь');
   if (!from) { await scene('Walk'); await page.evaluate(() => { const g = window.__run, keep = [g.deck, g.spells, g.mastery]; g.reset(); [g.deck, g.spells, g.mastery] = keep; window.__game.scene.getScene('Walk').scene.restart(); }); await sleep(600); }
-  let last = '', stuck = 0, step = 0, crash = 0; const seen = [];
+  let last = '', stuck = 0, step = 0, crash = 0; const seen = [], fired = new Set();
   while (Date.now() - T0 < LIMIT) {
     try {
     const k = await key(); if (!k || k === 'Beta') { await sleep(200); continue; }
@@ -56,7 +56,9 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     } else if (k === 'Encounter') {
       if (await tapText(/^Дальше$/)) continue;
       // открыт выбор руны
-      const at = await page.evaluate(() => { const l = window.__game.scene.getScenes(true)[0].children.list.filter((o) => o.type === 'Container' && (o.depth === 500 || o.depth === 940)).pop(); const c = l && l.list.filter((o) => o.type === 'Container' && o.input && o.y < 340)[3]; return c && [c.x, c.y]; }); if (at) { await tapAt(at[0], at[1], 600); continue; }
+      const at = await page.evaluate(() => { const l = window.__game.scene.getScenes(true)[0].children.list.filter((o) => o.type === 'Container' && (o.depth === 500 || o.depth === 940)).pop(); const c = l && l.list.filter((o) => o.type === 'Container' && o.input && o.y < 340)[3]; return c && [c.x, c.y]; }); if (at) { await tapAt(at[0], at[1], 600); fired.add(node); continue; }
+      // закалка не закрывает костер: одна руна - и дальше
+      if (fired.has(node) && await tapText(/^(В путь|Идти дальше)$/, 600)) continue;
       const o = await page.evaluate(async () => { const g = window.__run; if (window.__game.scene.getScene('Encounter').blocker) return null; if (g.current.type === 'campfire') return g.hp >= g.maxHp ? 'Закалить' : 'Отдохнуть'; const d = await import('/src/core/data.ts'); const e = d.EVENTS.find((x) => x.id === g.current.id); return ((e.kind === 'tavern' ? [...e.options].reverse() : e.options).find((x) => !x.minigame && !(x.cost > g.gold)) || {}).label; });
       if (o && /^(Закалить|Отдохнуть)$/.test(o) && await tapText(new RegExp('^' + o), 700)) continue; const p = o && await text(o); if (p) await tapAt(p[0], p[1], 600); else { await tapAt(320, 12, 400); }
       if (stuck > 12 && await tapText(/^(Идти дальше|В путь|Уйти)/)) continue;
