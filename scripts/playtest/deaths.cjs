@@ -24,7 +24,9 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     await page.evaluate(async ([foe, boss]) => {
       const { ENEMIES } = await import('/src/core/data.ts'), g = window.__run, e = ENEMIES.find((x) => x.id === foe); g.reset(); g.gold = 20; g.choice = 0; g.node = boss ?? 14; g.place = g.prevPlace = boss === 11 ? 7 : 9;
       window.__game.scene.getScenes(true)[0].scene.start('Battle'); void e;
-    }, [foe, boss]); await sleep(150); await scene('Battle'); await wait(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy; });
+    }, [foe, boss]); await sleep(150); await scene('Battle');
+    // разговор босса листаем касаниями
+    for (let i = 0; i < 80 && !(await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); return !!s.b && !s.busy; })); i++) { if (boss !== undefined) await page.touchscreen.tap(w / 2, h * 0.3); await sleep(300); }
   };
   if (parts.includes('mobs')) {
     const all = ['slime', 'raven', 'goblin', 'boar', 'robber', 'wolf', 'drowned', 'toad', 'wraith', 'rats', 'guard', 'spider', 'golem', 'coals', 'ringer', 'furnace', 'shade', 'king', 'brood', 'lich', 'snuffer'], ids = opt('ids', all.join()).split(',');
