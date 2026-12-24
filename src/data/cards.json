@@ -30,7 +30,7 @@
     "acts": [
       { "act": 1, "name": "Акт I",   "fromLayer": 0, "energy": 9 },
       { "act": 2, "name": "Акт II",  "fromLayer": 3, "energy": 9 },
-      { "act": 3, "name": "Акт III", "fromLayer": 6, "energy": 9 }
+      { "act": 3, "name": "Акт III", "fromLayer": 7, "energy": 9 }
     ],
     "carryMax": 0
   },

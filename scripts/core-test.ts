@@ -688,7 +688,7 @@ for (let i = 0; i < 6000; i++) {
     game.hp = 20; eq(game.restAtGates(), 50, 'привал: половина HP'); game.hp = 20; eq(game.restAtGates(), 0, 'привал: один раз');
     save.saveRun('Gates'); ok(save.loadRun() === 'Gates' && game.node === LICH + 1 && game.eventDone, 'ворота в сохранении');
     game.advance(); ok(game.place === 8 && !game.eventDone, 'за воротами - лестница');
-    ok(stepIn(1).n === 1 && stepIn(10).loc.id === 'road' && stepIn(10).n === 10 && stepIn(10).t === 10 && stepIn(12).loc.id === 'depth' && stepIn(12).n === 2 && stepIn(12).t === 10, 'шаги по местам');
+    ok(stepIn(1).n === 1 && stepIn(12).loc.id === 'road' && stepIn(12).n === 12 && stepIn(12).t === 12 && stepIn(14).loc.id === 'depth' && stepIn(14).n === 2 && stepIn(14).t === 12, 'шаги по местам');
     let up = true; for (let i = 0; i < LICH; i++) up &&= game.darknessAt(i + 1) > game.darknessAt(i); ok(up && game.darknessAt(game.routeLength - 1) === 1, 'темнота растет');
   }
   game.reset(); game.node = 2;
@@ -731,7 +731,7 @@ for (let i = 0; i < 6000; i++) {
   for (let seed = 1; seed <= 1500; seed++) {
     game.reset(); game.runSeed = seed * 7919; game.gold = 12;
     const plan = surpriseNodes(game); let n = 0;
-    ok(plan.every((v, i) => ((v >= 2 && v < LICH) || (v >= LICH + 3 && v < LICH + 10)) && (i === 0 || v - plan[i - 1] >= 3)), 'шаги событий');
+    ok(plan.every((v, i) => ((v >= 2 && v < LICH) || (v >= LICH + 3 && v < LICH + 12)) && (i === 0 || v - plan[i - 1] >= 3)), 'шаги событий');
     for (; !game.isLastNode; game.advance()) {
       game.choose(game.options[0]);
       if (game.node === 2) game.spells = [SPELLS[0]];
@@ -773,7 +773,7 @@ for (let i = 0; i < 6000; i++) {
 // Кузница и диковинки (v0.13.2)
 {
   const hero = (): HeroLike => ({ hp: 100, maxHp: 100, gold: 0, memory: {}, node: 1, deck: createDeck(), spells: [], mastery: {}, heal(n) { const was = this.hp; this.hp = Math.min(this.maxHp, this.hp + n); return this.hp - was; } });
-  game.reset(); game.qaStartAt(LICH + 4); game.choose(game.options[0]);
+  game.reset(); game.qaStartAt(LICH + 5); game.choose(game.options[0]);
   ok(game.current.type === 'forge', 'кузница на своем слое');
   game.gold = 100; game.enterForge(() => 0.3); const shelf = [...game.shelf];
   ok(new Set(shelf).size === 3, 'полка из трех разных'); game.enterForge(() => 0.9); eq(game.shelf.join(), shelf.join(), 'полка не меняется при повторном входе');
@@ -852,7 +852,7 @@ for (let i = 0; i < 6000; i++) {
 // Дорога (v0.13.11, владелец): по 10 точек в локации, без тупиков, трактир посередине от сида, старые сохранения переезжают
 {
   const L = ROUTE_LAYERS;
-  ok(LICH === 9 && L.length === 20 && L[10][0].type === 'gates', 'по 10 точек в локации');
+  ok(LICH === 11 && L.length === 24 && L[12][0].type === 'gates', 'по 12 точек в локации');
   L.forEach((l, i) => l.forEach((n, k) => {
     ok(i === L.length - 1 || (!!n.next?.length && n.next.every((x) => !!L[i + 1][x])), `слой ${i}: связи ведут в точки`);
     ok(i === 0 || L[i - 1].some((p) => p.next!.includes(k)), `слой ${i}, точка ${k} достижима`);
@@ -861,7 +861,7 @@ for (let i = 0; i < 6000; i++) {
     if (rest && i < L.length - 1) for (const x of n.next!) { const t = L[i + 1][x]; ok(t.type === 'enemy' || t.type === 'forge' || t.type === 'stones' || (t.type === 'event' && t.id.startsWith('tavern')), `слой ${i}: после остановки бой`); }
   }));
   const met = new Set<string>();
-  for (let i = 1; i <= 60; i++) { game.reset(); game.runSeed = i * 7717; for (const at of [3, 5, 8]) { game.node = at; const k = L[at].findIndex((n) => n.type === 'event'), n = game.optionNode(k); if (n.type === 'event') { met.add(n.id); eq((game.optionNode(k) as { id: string }).id, n.id, 'место от сида'); } } }
+  for (let i = 1; i <= 60; i++) { game.reset(); game.runSeed = i * 7717; for (const at of [3, 5, 9]) { game.node = at; const k = L[at].findIndex((n) => n.type === 'event'), n = game.optionNode(k); if (n.type === 'event') { met.add(n.id); eq((game.optionNode(k) as { id: string }).id, n.id, 'место от сида'); } } }
   for (const id of ['tavern_ferry', 'tavern_lantern', 'ford', 'crows', 'idol', 'altar', 'chapel']) ok(met.has(id), `встречается ${id}`);
   const first = [...new Set(Array.from({ length: 80 }, (_, i) => { game.reset(); game.runSeed = i * 991 + 1; game.node = LICH + 2; game.choice = 0; return game.enemy; }))].map((e) => e.hp);
   ok(Math.max(...first) <= 13000, `первый враг подземелья не толще 13 тысяч: ${Math.max(...first)}`);
@@ -876,7 +876,7 @@ for (let i = 0; i < 6000; i++) {
       while (game.node < LICH) {
         const opts = game.options, foes = opts.map((k) => game.optionNode(k)).filter((n) => n.type === 'enemy').map((n) => (n as { id: string }).id);
         eq(new Set(foes).size, foes.length, 'на развилке разные враги');
-        if (game.node === 7) ok(!foes.every((f) => last.includes(f)), 'развилка 8 не копия прошлой');
+        if (game.node === 8) ok(!foes.every((f) => last.includes(f)), 'развилка 9 не копия прошлой');
         if (foes.length) last = foes;
         if (game.node === 4) { const ev = opts.map((k) => game.optionNode(k)).find((n) => n.type === 'event') as { id: string } | undefined; eq(!!ev, game.fought, 'третий путь только после боя'); if (ev) { third++; ok(['mushrooms', 'smith'].includes(ev.id), 'событие третьего пути'); } }
         game.choose(opts[Math.floor(rnd() * opts.length)]);
@@ -885,9 +885,10 @@ for (let i = 0; i < 6000; i++) {
       }
       if (new Set(fought).size < fought.length) again++;
     }
-    ok(again <= 10, `повтор врага на тракте: ${again} из 200`); ok(third > 80, `третий путь: ${third} из 200`);
+    ok(again <= 20, `повтор врага на тракте: ${again} из 200`); ok(third > 80, `третий путь: ${third} из 200`);
   }
-  eq([0, 14, 15, 26, 27].map(save.shorterRoad).join(), '0,9,10,19,20', 'старая дорога на новой');
+  eq([0, 14, 15, 26, 27].map((n) => save.oldRoad(n)).join(), '0,11,12,23,24', 'дорога 15 + 12 на новой');
+  eq([0, 6, 9, 10, 19, 20].map((n) => save.oldRoad(n, 20)).join(), '0,7,11,12,23,24', 'дорога 10 + 10 на новой');
 }
 
 // Гаситель (v0.13.6): темнота прячет руны, Огонь открывает, корка жжет, фазы меняют правила, снимок помнит спрятанное

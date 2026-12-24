@@ -21,13 +21,13 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const tapAt = async (x, y, ms = 300) => { const p = await at(x, y); await page.touchscreen.tap(p[0], p[1]); await sleep(ms); };
   const text = (t) => page.evaluate((t) => { let hit = null; const s = window.__game.scene.getScenes(true)[0]; const walk = (o) => { if (!o.visible) return; if (o.type === 'Text' && o.text === t) { const b = o.getBounds(); hit = [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return hit; }, t);
   const press = async (t, ms = 350) => { for (let i = 0; i < 40; i++) { const p = await text(t); if (p) return tapAt(p[0], p[1], ms); await sleep(200); } ok(false, `нет «${t}»`); };
-  const from = Number(opt('from', 10)), to = Number(opt('to', 99)), fork = Number(opt('fork', 0)), T0 = Date.now(), LIMIT = Number(opt('budget', 95)) * 1000;
+  const from = Number(opt('from', 12)), to = Number(opt('to', 99)), fork = Number(opt('fork', 0)), T0 = Date.now(), LIMIT = Number(opt('budget', 95)) * 1000;
   const key = () => page.evaluate(() => window.__game.scene.getScenes(true)[0]?.scene.key);
   const labels = () => page.evaluate(() => { const out = []; const s = window.__game.scene.getScenes(true)[0]; const walk = (o) => { if (!o.visible || o.alpha < 0.3) return; if (o.type === 'Text' && o.text) { const b = o.getBounds(); out.push([o.text.replace(/\u00a0/g, ' '), b.centerX, b.centerY]); } (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return out; });
   const tapText = async (re, ms = 350) => { const l = (await labels()).filter((x) => re.test(x[0])).pop(); if (!l) return false; await tapAt(l[1], l[2], ms); return true; };
   await page.goto(`http://localhost:${opt('port', '5231')}/?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(800);
   const kit = require('../../src/data/testRuns.json').gates[0], runes = { fire: 0, air: 0, earth: 0, water: 0 }; for (const c of kit.deck) runes[c[0]]++;
-  await page.evaluate((d) => localStorage.setItem('rune-trail.test.setup', JSON.stringify(d)), { route: require('../../src/data/route.json').layers.length, node: from || 10, spells: kit.spells, mastery: kit.mastery, runes, power: 1, curios: ['oil'], immortal: true, oneHit: opt('onehit', '1') === '1' });
+  await page.evaluate((d) => localStorage.setItem('rune-trail.test.setup', JSON.stringify(d)), { route: require('../../src/data/route.json').layers.length, node: from || 12, spells: kit.spells, mastery: kit.mastery, runes, power: 1, curios: ['oil'], immortal: true, oneHit: opt('onehit', '1') === '1' });
   await page.reload(); await scene('Title'); await sleep(800);
   await press('Новый забег'); await scene('Beta'); await sleep(400); await press('В путь');
   if (!from) { await scene('Walk'); await page.evaluate(() => { const g = window.__run, keep = [g.deck, g.spells, g.mastery]; g.reset(); [g.deck, g.spells, g.mastery] = keep; window.__game.scene.getScene('Walk').scene.restart(); }); await sleep(600); }
@@ -51,7 +51,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
       if (s.over || s.busy) { if (!(await tapText(/^(Дальше|В лавку)$/))) await tapAt(320, 330, 250); }
       else if (s.go) await tapText(/^(Ударить|Защититься)$/, 300);
       else if (s.v) { if (s.ep && !seen.includes(`ph${s.ep}`)) { seen.push(`ph${s.ep}`); console.log(`     фаза ${s.ep + 1}`); } await tapAt(s.v[0], s.v[1], 150); } else await tapText(/^Пропустить$/);
-    } else if (k === 'Forge' || k === 'Shop') { if (await page.evaluate(() => !!window.__run.offer)) { if (!(await tapText(/^(Не брать ничего|Пак пропадет)/))) await tapAt(320, 12, 300); } else await tapText(/^В путь$|^Дальше$/, 500);
+    } else if (k === 'Forge' || k === 'Shop') { if (await page.evaluate(() => !!window.__run.offer)) { if (!(await tapText(/^(Не брать ничего|Пак пропадет|Оставить|Точно оставить)/))) await tapAt(320, 12, 300); } else await tapText(/^В путь$|^Дальше$/, 500);
     } else if (k === 'Stones') { if (!seen.includes('кости') && await tapText(/^Ставка/)) { seen.push('кости'); continue; } if (!(await tapText(/^(Сдаться|Встать|Уйти|Дальше)/))) await tapAt(320, 200, 300);
     } else if (k === 'Encounter') {
       if (await tapText(/^Дальше$/)) continue;

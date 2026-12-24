@@ -1,5 +1,5 @@
 /* Память за весь забег: по всем точкам Прогулка -> Бой/Событие, сколько весят картинки (холст + видеопамять), движок и сколько чего осталось.
- * NODE_PATH=$(npm root -g) node scripts/playtest/memory.cjs [--only=915x412] [--dpr=2.6] [--from=0] [--to=19] */
+ * NODE_PATH=$(npm root -g) node scripts/playtest/memory.cjs [--only=915x412] [--dpr=2.6] [--from=0] [--to=23] */
 const { chromium } = require('playwright');
 const opt = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), [w, h] = opt('only', '915x412').split('x').map(Number);
@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), [w, h] = opt('only'
   await log('главный экран');
   const go = async (key, f) => { await page.evaluate(([key, f]) => { const g = window.__run; new Function('g', f)(g); window.__game.scene.getScenes(true)[0].scene.start(key); }, [key, f]); await page.waitForFunction((k) => window.__game.scene.isActive(k), key, { timeout: 30000 }); await sleep(500); };
   await page.evaluate(() => window.__run.reset());
-  for (let i = Number(opt('from', 0)); i <= Number(opt('to', 19)); i++) {
+  for (let i = Number(opt('from', 0)); i <= Number(opt("to", 23)); i++) {
     const t = await page.evaluate(async (i) => { const r = await import('/src/core/data.ts'); const l = r.ROUTE_LAYERS[i], k = Math.max(0, l.findIndex((n) => n.type === 'enemy')); return [l[k].type, k, r.ROUTE_PLACES.min[i]]; }, i);
     const set = `g.node=${i};g.choice=${t[1]};g.place=${t[2]};g.prevPlace=${t[2]};g.eventDone=false;g.surprised=['a','b','c'];`;
     await go('Walk', set); if (t[0] === 'enemy') { await go('Battle', set); await go('Shop', set); } else if (t[0] === 'event') await go('Encounter', set);

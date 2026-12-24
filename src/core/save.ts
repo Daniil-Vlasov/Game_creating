@@ -120,16 +120,21 @@ function fill<T extends object>(base: T, saved: Partial<T> | undefined): T {
   return out;
 }
 
-/** Точка старой дороги (15 + 12, до v0.13.11) на нынешней (10 + 10). */
-export const shorterRoad = (n: number): number => (n < 15 ? Math.round((n * 9) / 14) : Math.min(ROUTE_LAYERS.length, 10 + Math.round(((n - 15) * 10) / 12)));
+/** Дорога 10 + 10 (v0.13.11-13): где эти точки на нынешней 12 + 12. */
+const TEN = [0, 1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 23];
+/** Точка старой дороги на нынешней; route - сколько точек было в той дороге (20 или 27, раньше не записывалось). */
+export function oldRoad(n: number, route?: number): number {
+  const ten = route === 20 ? n : n < 15 ? Math.round((n * 9) / 14) : 10 + Math.round(((n - 15) * 10) / 12);
+  return TEN[ten] ?? ROUTE_LAYERS.length;
+}
 
 function loadProfile(): Profile {
   const saved = read<Profile>(PROFILE_KEY);
   const p = fill(newProfile(), saved ?? undefined);
   if (saved && saved.route !== ROUTE_LAYERS.length) {
     p.route = ROUTE_LAYERS.length;
-    p.stats.far = shorterRoad(p.stats.far);
-    p.runHistory = p.runHistory.map((r) => ({ ...r, node: shorterRoad(r.node) }));
+    p.stats.far = oldRoad(p.stats.far, saved.route);
+    p.runHistory = p.runHistory.map((r) => ({ ...r, node: oldRoad(r.node, saved.route) }));
   }
   // сохранение до v0.12: все встреченные и взятые раньше артефакты считаются открытыми (решение владельца)
   if (saved && !saved.arts) p.arts = [...new Set([...p.arts, ...p.seen.filter((id) => SPELLS.some((s) => s.id === id)), ...Object.keys(p.stats.artifactRuns)])];
@@ -371,17 +376,17 @@ export const leaveRun = (): void => { screen = null; };
 /** Где остановился незаконченный забег (для кнопки «Продолжить»). */
 export const savedNode = (): number | null => {
   const d = read<RunSave>(RUN_KEY);
-  return d ? (d.route === ROUTE_LAYERS.length ? Number(d.state.node) : shorterRoad(Number(d.state.node))) : null;
+  return d ? (d.route === ROUTE_LAYERS.length ? Number(d.state.node) : oldRoad(Number(d.state.node), d.route)) : null;
 };
 
 export const hasRun = (): boolean => read<RunSave>(RUN_KEY) !== null;
 
 /** Вернуть забег в game. null — сохранения нет или оно не читается (тогда оно убрано). */
 /** Забег начат на старой дороге: та же колода и золото, ближайшая точка новой дороги, развилка заново. */
-function moveToNewRoad(was: RunScreen): RunScreen {
+function moveToNewRoad(was: RunScreen, route?: number): RunScreen {
   if (was === 'Prepare') { saveRun(was); return was; }
   // из лавки после победы - сразу к следующей точке
-  game.node = shorterRoad(game.node + (was === 'Shop' ? 1 : 0));
+  game.node = oldRoad(game.node + (was === 'Shop' ? 1 : 0), route);
   game.choice = game.prevChoice = -1;
   game.resume = null;
   game.eventDone = false;
@@ -416,7 +421,7 @@ export function loadRun(): RunScreen | null {
     bumpUid(Math.max(0, ...game.deck.map((c) => c.uid)));
     game.resume = d.screen === 'Battle' && d.app === appVersion ? d.battle ?? null : null;
     screen = d.screen;
-    if (d.route !== ROUTE_LAYERS.length) return moveToNewRoad(d.screen);
+    if (d.route !== ROUTE_LAYERS.length) return moveToNewRoad(d.screen, d.route);
     // исход события уже получен, оставалось нажать «Дальше»
     if (d.screen === 'Encounter' && game.eventDone) { game.advance(); saveRun('Walk'); }
     return screen;

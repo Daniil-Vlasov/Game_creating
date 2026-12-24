@@ -37,7 +37,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   ok(await run('g.spells.length') === 5, 'пять артефактов'); ok(await run('g.options.length > 0 && g.optionNode(0).type === "gates"'), 'впереди ворота');
   // бессмертие: смертельный удар в бою не заканчивает забег
   const alive = await page.evaluate(async () => {
-    const g = window.__run; g.node = 11; g.choice = 0; g.hp = 1; window.__game.scene.getScenes(true)[0].scene.start('Battle');
+    const g = window.__run; g.node = 13; g.choice = 0; g.hp = 1; window.__game.scene.getScenes(true)[0].scene.start('Battle');
     await new Promise((r) => setTimeout(r, 400)); const s = window.__game.scene.getScene('Battle');
     for (let i = 0; i < 80 && (s.busy || s.b.phase !== 'atk'); i++) await new Promise((r) => setTimeout(r, 200));
     s.b.hero.hp = 0; s.b.lost = true; s.b.lostAt = 'act'; return [s.b.over, s.record === undefined];

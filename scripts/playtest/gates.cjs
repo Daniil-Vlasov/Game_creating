@@ -14,7 +14,7 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
   await page.goto(`http://localhost:${opt('port', '5231')}/?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(900);
   const parts = opt('part', 'gate,hit,menu').split(',');
   if (parts.includes('gate')) {
-    await start('Gates', 'g.node=10; g.place=8; g.hp=60;'); await shot('0');
+    await start('Gates', 'g.node=12; g.place=8; g.hp=60;'); await shot('0');
     // подъем фонаря кадр за кадром, затем створки на разных углах
     const G = (f) => page.evaluate((f) => new Function('s', f)(window.__game.scene.getScene('Gates')), f);
     await G('s.time.timeScale = s.tweens.timeScale = 0.12; s.open();'); for (let i = 1; i <= 9; i++) { await sleep(560); await shot(`lift-${i}`); }
@@ -24,7 +24,7 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
     ok(max >= 1.2, `створки дошли до ${max.toFixed(2)}`); await sleep(700); await shot('open-in'); await scene('Walk'); ok(true, 'герой прошел в ворота');
   }
   if (parts.includes('hit')) for (const [node, id] of [[11, 'first'], [19, 'snuffer']]) {
-    await start('Battle', `g.node=${node}; g.place=${node > 15 ? 10 : 8}; g.choice=0;`);
+    await start('Battle', `g.node=${node}; g.place=${node > 20 ? 10 : 8}; g.choice=0;`);
     await page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy && s.b.phase === 'atk'; }, null, { timeout: 25000 });
     const r = await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'), c = s.b.hand.find((c) => s.b.preview([c.uid]).affordable && !s.b.dark.includes(c.uid)); const v = s.hand.find((v) => v.card.uid === c.uid); const m = v.getWorldTransformMatrix(); return { x: m.tx, y: m.ty - 10, hp: s.b.enemy.hp, name: s.b.enemy.def.name }; });
     const tap = async (x, y) => { const p = await page.evaluate(([x, y]) => { const v = window.__vp(); return [(v.originX + v.zoom * x) / v.dpr, (v.originY + v.zoom * y) / v.dpr]; }, [x, y]); await page.touchscreen.tap(...p); await sleep(300); };
