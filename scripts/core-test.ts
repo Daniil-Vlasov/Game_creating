@@ -975,15 +975,16 @@ game.reset();
 // Таверны: у каждого из двадцати свои слова, обрывки по кругу, подозрение растет, память о прошлой игре, история по главе за встречу
 {
   ok(Object.keys(H.HOLDEM.opponents).filter((k) => k !== '_doc').every((id) => Tavern.RIVALS[id]?.chat.length === 2), 'слова есть у всех игроков');
-  const all = [...Object.values(Tavern.HALL).flat(), ...Tavern.SUSPICION.flat(), ...Tavern.DUO.flat(), ...Object.values(Tavern.TALES).flat(2), ...Object.values(Tavern.RIVALS).flatMap((r) => [r.greet, r.won, r.lost, r.tell, r.win, r.lose, ...r.chat])];
+  const all = [...Object.values(Tavern.HALL).flat(), ...Tavern.SUSPICION.flat(), ...Tavern.DUO.flat(), ...Object.values(Tavern.TALES).flat(2), ...Object.values(Tavern.RIVALS).flatMap((r) => [r.greet, r.won, r.lost, r.tell, r.win, r.lose, ...r.chat, ...Object.values(r.acts)])];
   for (const t of all) ok(!/[ё—]/.test(t) && t.replace(/\[\w+:|\]/g, '').length <= 106, `слова таверны: ${t}`);
   const profile = save.profile; profile.heard = {}; profile.rivals = {}; const K = profile.stats.kills, R = profile.stats.runs;
   profile.stats.kills = {}; profile.stats.runs = 0; ok(Tavern.suspicion(game) === 0 && Tavern.hallTalk('griffin', game).length === 1, 'новичка не обсуждают');
   profile.stats.runs = 3; const heard = new Set(Array.from({ length: Tavern.HALL.oar.length }, () => Tavern.hallTalk('oar', game)[0])); ok(heard.size === Tavern.HALL.oar.length, 'обрывки не повторяются, пока не кончатся');
   profile.stats.kills = { slime: 40 }; ok(Tavern.suspicion(game) === 1, 'удачлив'); profile.stats.kills = { lich: 1 }; ok(Tavern.suspicion(game) === 2, 'убил Лича'); profile.stats.kills = { snuffer: 1 }; ok(Tavern.suspicion(game) === 3, 'вышел из-под земли');
   profile.stats.kills = K; profile.stats.runs = R;
-  ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.greet, 'первая встреча'); Tavern.rivalsDone(['miner'], 5); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.won, 'помнит проигрыш'); Tavern.rivalsDone(['miner'], -5); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.lost, 'помнит выигрыш');
-  const seats = [{ seat: 1, id: 'smith' }, { seat: 2, id: 'miner' }], told = Tavern.TALES.miner.map(() => Tavern.tableTalk(2, seats)[0].line);
+  ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.greet, 'первая встреча'); ok(Tavern.rivalsDone(['miner', 'smith'], 5, [-0.5, 0.1]) === 1, 'говорит тот, кто проиграл'); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.won, 'помнит проигрыш'); ok(Tavern.rivalGreet('smith') === Tavern.RIVALS.smith.greet && Tavern.rivalHost(['smith', 'miner']) === 2, 'кто не проиграл, тот и не помнит'); Tavern.rivalsDone(['miner'], -5, [0.4]); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.lost, 'помнит выигрыш');
+  const seats = [{ seat: 1, id: 'smith' }, { seat: 2, id: 'miner' }], told = Tavern.TALES.miner.map(() => { const a = Tavern.tableTalk(2, seats), b = Tavern.tableTalk(2, seats); ok(a[0].line === b[0].line && !!a[a.length - 1].tale, 'недосказанное повторяют'); Tavern.taleTold(a[a.length - 1].tale!); return a.map((x) => x.line).join(); });
+  ok(Object.values(Tavern.RIVALS).every((r) => !r.chat.some((l) => /^(Пас|Повышаю|Уравн|Ставлю|Чек)/.test(l))), 'слова не обещают ход'); ok(Tavern.actLine('smith', 'fold', () => 0) !== '' && Tavern.actLine('smith', 'raise', () => 0) === '', 'слова к ходу');
   ok(told.join() === Tavern.TALES.miner.flat().join(), 'история по порядку'); ok(!Tavern.TALES.miner.flat().includes(Tavern.tableTalk(2, seats)[0].line), 'рассказал все - просто играет');
   ok(Tavern.tableTalk(4, seats).length === 2 && !/[{}]/.test(Tavern.tableTalk(4, seats).map((x) => x.line).join()) && !Tavern.tableTalk(3, seats).length && !Tavern.tableTalk(2, []).length, 'перебранка двоих');
 }

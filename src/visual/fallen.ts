@@ -99,6 +99,17 @@ const ART: Record<string, () => Raster> = {
     r.poly([[4, 17], [8, 16], [9, 27], [5, 28]], BLUE, { bias: 0.05 }); r.poly([[17, 17], [20, 18], [23, 24], [20, 26]], STEEL); r.ellipse(22, 24.5, 2, 2, LEATHER);
     return r;
   },
+  /** Его товарищ, старый солдат: голова перевязана, седая борода, опирается на щит, рука на перевязи. */
+  veteran: () => {
+    const r = new Raster(28, 44), skin = ramp(0xc08a6a), grey = ramp(0xb4b0ac), rag = ramp(0xd8ccb0);
+    r.poly([[7, 16], [19, 16], [21, 38], [4, 38]], ramp(0x3a4a78), { round: 0.75 }); for (const s of [7, 13]) { r.poly([[s, 33], [s + 5, 33], [s + 5, 41], [s, 41]], ramp(0x54483e)); r.rect(s - 1, 41, 7, 3, LEATHER[0]); r.rect(s - 1, 41, 7, 1, LEATHER[2]); }
+    r.poly([[8, 17], [19, 17], [19, 35], [8, 35]], LEATHER, { round: 0.8 }); for (const y of [21, 25, 29]) for (const x of [10, 13, 16]) r.set(x, y, STEEL[3]); r.rect(8, 28, 11, 2, WOOD[0]); r.rect(12, 28, 2, 2, GOLD[2]);
+    r.ellipse(13, 11, 4.4, 4.6, skin); r.rect(13, 10, 1, 2, DARK); r.rect(16, 10, 1, 2, DARK); r.rect(8, 6, 10, 3, rag[3]); r.rect(8, 8, 10, 1, rag[1]); r.rect(7, 8, 2, 5, rag[2]); r.rect(15, 6, 2, 2, 0x9a4a40); r.ellipse(12.5, 5.6, 4, 1.6, grey);
+    r.poly([[9, 13], [18, 13], [17, 21], [13.5, 24], [10, 20]], grey, { round: 0.5 }); r.rect(13, 14, 4, 1, skin[1]);
+    r.line(9, 17, 16, 25, rag[2]); r.line(9, 18, 15, 25, rag[1]); r.poly([[7, 18], [11, 18], [11, 27], [7, 27]], ramp(0x3a4a78), { bias: 0.05 }); r.poly([[8, 24], [17, 23], [17, 27], [8, 27]], rag); r.ellipse(17.5, 25, 1.8, 1.8, skin);
+    r.poly([[18, 25], [27, 25], [27, 36], [22.5, 43.5], [18, 36]], BLUE, { round: 0.6 }); crest(r, 22, 28, 10); r.line(19, 27, 25, 33, BLUE[0]); r.rect(18, 25, 9, 1, STEEL[3]); r.poly([[18, 18], [21, 19], [23, 25], [20, 26]], ramp(0x3a4a78)); r.ellipse(22, 24.5, 1.8, 1.6, skin);
+    return r;
+  },
   /** Перевернутая торговая повозка. */
   cart: () => {
     const r = new Raster(74, 40), cloth = ramp(0xb8a888);
@@ -143,8 +154,11 @@ const ART: Record<string, () => Raster> = {
 /** Кто лежит на дороге к башне; чем ближе к Личу, тем гуще. Порядок вперемежку: стража, искатели, рыцари. */
 export const FALLEN = ['guard', 'arms', 'seekerLie', 'banner', 'knight', 'guardLie', 'seeker', 'knightLie'] as const;
 
+/** На дороге: кто стоит или сидит за обочиной и кто лежит у ближнего края. */
+export const STAND = ['guard', 'arms', 'seeker', 'banner', 'knight', 'spikes'] as const, LIE = ['seekerLie', 'knightLie', 'guardLie'] as const;
+
 /** Что стоит у дороги от войны (v0.13.20). */
-export type WarArt = 'soldier' | 'cart' | 'post' | 'spikes' | 'notice';
+export type WarArt = 'soldier' | 'veteran' | 'cart' | 'post' | 'spikes' | 'notice';
 
 export function fallenKey(scene: Phaser.Scene, id: (typeof FALLEN)[number] | WarArt): string {
   const key = `fallen-${id}`;
@@ -154,4 +168,4 @@ export function fallenKey(scene: Phaser.Scene, id: (typeof FALLEN)[number] | War
   }
   return key;
 }
-export const fallenRasters = (): Raster[] => [...FALLEN, 'soldier', 'cart', 'post', 'spikes', 'notice'].map((id) => ART[id]().outlined(0x0c0a12));
+export const fallenRasters = (): Raster[] => [...FALLEN, 'soldier', 'veteran', 'cart', 'post', 'spikes', 'notice'].map((id) => ART[id]().outlined(0x0c0a12));

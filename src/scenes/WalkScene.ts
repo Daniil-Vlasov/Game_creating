@@ -10,9 +10,9 @@ import type { RouteNode } from '../core/types';
 import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { openPackOverlay } from '../ui/packOverlay';
 import { tidyTextures } from '../visual/textureCare';
-import { warNow, type WarKind } from '../core/war';
+import { warNow } from '../core/war';
 import { openDecree } from '../ui/decree';
-import { FALLEN, fallenKey } from '../visual/fallen';
+import { LIE, STAND, fallenKey, type WarArt } from '../visual/fallen';
 import { depthOf, placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { openReactionsOverlay } from '../ui/reactionsOverlay';
@@ -189,7 +189,8 @@ export class WalkScene extends Phaser.Scene {
       // у самого места стоит враг или картинка: там чисто
       if (Math.abs(x - this.poiX) < 95) continue;
       // у ближнего края - только лежачие: стоячее закрыло бы героя
-      const id = back ? FALLEN[k % FALLEN.length] : (['guardLie', 'seekerLie', 'knightLie'] as const)[k % 9 / 3 | 0];
+      // одна фигура в сцене один раз: сзади те, кто стоит и сидит, спереди - кто лежит
+      const id = back ? STAND[(i - Math.floor((i + 1) / 3) + near * 2) % STAND.length] : LIE[(Math.floor(i / 3) + near) % LIE.length];
       this.add.image(x, back ? 326 + (k % 2) * 5 : 390, fallenKey(this, id)).setOrigin(0.5, 1)
         .setScale(back ? 1.6 : 2.3).setFlipX(k % 5 > 2).setTint(ambientTint(Math.min(1, this.tEnd * (back ? 0.8 : 0.6)))).setDepth(back ? 0 : 20);
     }
@@ -199,12 +200,12 @@ export class WalkScene extends Phaser.Scene {
   private layWar(): void {
     const war = this.place < 6 ? warNow(game) : null;
     if (!war) return;
-    const tint = ambientTint(this.tEnd * 0.6), put = (id: WarKind, x: number, s: number, flip = false): Phaser.GameObjects.Image => this.add.image(x, 334, fallenKey(this, id)).setOrigin(0.5, 1).setScale(s).setFlipX(flip).setTint(tint);
+    const tint = ambientTint(this.tEnd * 0.6), put = (id: WarArt, x: number, s: number, flip = false): Phaser.GameObjects.Image => this.add.image(x, 334, fallenKey(this, id)).setOrigin(0.5, 1).setScale(s).setFlipX(flip).setTint(tint);
     const x = 300;
     if (war.kind === 'soldier') {
-      [[x - 26, false], [x + 34, true]].forEach(([sx, flip], i) => {
-        const man = put('soldier', sx as number, 1.9, flip as boolean);
-        this.tweens.add({ targets: man, scaleY: 1.94, duration: 1300 + i * 210, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      (['soldier', 'veteran'] as const).forEach((id, i) => {
+        const man = put(id, x - 22 + i * 46, 1.5, i > 0);
+        this.tweens.add({ targets: man, scaleY: 1.53, duration: 1300 + i * 210, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       });
       return;
     }

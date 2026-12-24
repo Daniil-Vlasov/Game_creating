@@ -268,7 +268,7 @@ export function depthNear(p: Pix, pal: EnvPalette, id: DepthId, r: () => number)
     post(30); hoard(p, pal, 104, base, 100, 34, 4); chest(p, pal, 168, base, 1.5); fire(220); mural(p, pal, 292, base, 4); chest(p, pal, 354, base, 1.4, false); post(410, true);
     stoneDwarf(p, pal, 446, base, 1.35, 'pick', true); stoneDwarf(p, pal, 326, base, 1.35, 'door'); hoard(p, pal, 486, base, 120, 26, 8); bones(p, pal, 556, base, 1.15, { lying: true }); fire(604);
   } else {
-    post(36); root(p, 70, base, 70, 0.4, 5, 3); fire(118); mural(p, pal, 196, base, 5); post(280, true); root(p, 318, base, 90, -0.3, 6, 8); stoneDwarf(p, pal, 150, base, 1.35, 'court'); stoneDwarf(p, pal, 240, base, 1.35, 'court'); stoneDwarf(p, pal, 356, base, 1.35, 'court'); stoneDwarf(p, pal, 482, base, 1.35, 'court', true); fire(410); bones(p, pal, 450, base, 1.2, { flip: true });
+    post(36); root(p, 70, base, 70, 0.4, 5, 3); fire(118); mural(p, pal, 196, base, 5); post(280, true); root(p, 318, base, 90, -0.3, 6, 8); stoneDwarf(p, pal, 150, base, 1.6, 'count'); stoneDwarf(p, pal, 244, base, 1.6, 'fiddle'); stoneDwarf(p, pal, 356, base, 1.6, 'court'); stoneDwarf(p, pal, 488, base, 1.6, 'healer', true); fire(410); bones(p, pal, 450, base, 1.2, { flip: true });
     post(516); root(p, 552, base, 60, 0.5, 5, 5); banner(p, 590, base - 34, 26, 30, 0x4a2430); rubble(p, 606, base, 8, c, r, true);
   }
   return lamps;
@@ -380,7 +380,7 @@ export function depthProps(p: Pix, pal: EnvPalette, id: DepthId, r: () => number
     if (id === 'forges') { anvil(p, pal, 232, 188, 1.4); anvil(p, pal, 62, 214, 1.8); stoneDwarf(p, pal, 20, 214, 2, 'forge'); stoneDwarf(p, pal, 622, 208, 1.8, 'forge', true); for (const x of [150, 480]) chain(p, x, 0, 70, 0x4e4a54); }
     if (id === 'feast') { table(p, pal, 214, 186, 66, 1.3, 4); stoneDwarf(p, pal, 20, 194, 1.8, 'feast'); stoneDwarf(p, pal, 66, 194, 1.8, 'feast', true); table(p, pal, 42, 212, 64, 1.9, 6); stoneDwarf(p, pal, 620, 194, 1.7, 'feast', true); table(p, pal, 632, 210, 40, 1.8, 9); bench(p, pal, 238, 206, 30, 1.6, true); chandelier(p, pal, 180, 46, 24, 2); chandelier(p, pal, 452, 40, 20, 1); }
     if (id === 'treasury') { hoard(p, pal, 30, 216, 130, 50, 5); hoard(p, pal, 628, 212, 110, 44, 6); hoard(p, pal, 222, 178, 70, 16, 2); stoneDwarf(p, pal, 618, 214, 1.9, 'door', true); stoneDwarf(p, pal, 34, 214, 1.9, 'pick'); chest(p, pal, 206, 212, 1.7); bones(p, pal, 262, 202, 1.3, { lying: true }); }
-    if (id === 'throne') { for (const [x, y, l, a, w] of [[214, 190, 70, 0.3, 4], [46, 216, 110, 0.3, 7], [620, 214, 120, -0.3, 8], [446, 186, 60, 0.4, 4]] as const) root(p, x, y, l, a, w, x % 13); bones(p, pal, 250, 206, 1.5); for (const [x, y, s, f] of [[14, 192, 1.4, 0], [58, 212, 1.9, 0], [612, 212, 1.9, 1]] as const) stoneDwarf(p, pal, x, y, s, 'court', !!f); }
+    if (id === 'throne') { for (const [x, y, l, a, w] of [[214, 190, 70, 0.3, 4], [46, 216, 110, 0.3, 7], [620, 214, 120, -0.3, 8], [446, 186, 60, 0.4, 4]] as const) root(p, x, y, l, a, w, x % 13); bones(p, pal, 250, 206, 1.5); for (const [x, y, s, f, j] of [[14, 192, 1.4, 0, 'fiddle'], [58, 212, 1.9, 0, 'court'], [612, 212, 1.9, 1, 'count']] as const) stoneDwarf(p, pal, x, y, s, j, !!f); }
   }
   if (id === 'mines' || id === 'forges' || id === 'throne') rubble(p, 40, 214, 7, col(214), r);
   rubble(p, 196, 172, 4, col(172), r);

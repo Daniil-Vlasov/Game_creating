@@ -18,6 +18,8 @@ export interface PokerSave {
   buyInGold: number;
   brawl: number;
   paid?: { payout: number; left: string[] };
+  /** Глава истории за этим столом уже рассказана. */
+  told?: boolean;
 }
 
 const GATES = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');

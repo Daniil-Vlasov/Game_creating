@@ -52,11 +52,11 @@ export function bones(p: Pix, pal: EnvPalette, x: number, base: number, s = 1, o
   R(-3, 13.5, 6, 5, be); R(-2, 9, 4, 3, be); R(-1, 6, 2, 2, shade(be, -0.2));
   R(5, 5, 9, 2, b); R(13, 5, 3, 5, d); R(-13, 9, 8, 1.6, b); R(-14, 9, 1.6, 7, b);
 }
-/** Каменный гном за своим делом: болезнь застала на полуслове. pick - бьет породу, forge - молот над наковальней, feast - с кружкой за столом, door - ключ в двери, court - стоит на колене перед троном. */
-export function stoneDwarf(p: Pix, pal: EnvPalette, x: number, base: number, s: number, job: 'pick' | 'forge' | 'feast' | 'door' | 'court', flip = false): void {
+/** Каменный гном за своим делом: болезнь застала на полуслове. pick - бьет породу, forge - молот над наковальней, feast - с кружкой за столом, door - ключ в двери, court - стоит на колене перед троном, fiddle - поднял смычок, count - казначей с ларцом, healer - лекарь с сумкой. */
+export function stoneDwarf(p: Pix, pal: EnvPalette, x: number, base: number, s: number, job: 'pick' | 'forge' | 'feast' | 'door' | 'court' | 'fiddle' | 'count' | 'healer', flip = false): void {
   // сперва собрать фигуру, потом темный контур по краю и сама фигура поверх
   const parts: [number, number, number, number, number][] = [], drop = job === 'court' ? 4 : 0, R: Put = (a, b, w, h, k) => { parts.push([a, b - drop, w, h, k]); };
-  const c = lerpColor(0x84828e, pal.stone, 0.25), hi = shade(c, 0.34), lo = shade(c, -0.32), dk = 0x18161e, tool = tone(WOOD, pal, 0.25), bz = tone(BRONZE, pal, 0.25);
+  const c = lerpColor(job === 'court' || job === 'fiddle' || job === 'count' || job === 'healer' ? 0xb2aeb4 : 0x84828e, pal.stone, 0.25), hi = shade(c, 0.34), lo = shade(c, -0.32), dk = 0x18161e, tool = tone(WOOD, pal, 0.25), bz = tone(BRONZE, pal, 0.25);
   const bow = job === 'court', L = bow ? 1 : 0; // на колене, голова опущена
   // ноги, сапоги
   if (bow) { R(-11, 8, 9, 4, lo); R(-11, 8, 9, 1, c); R(3, 11, 7, 7, c); R(3, 11, 7, 1.4, hi); R(8, 10, 3, 6, lo); }
@@ -76,6 +76,16 @@ export function stoneDwarf(p: Pix, pal: EnvPalette, x: number, base: number, s: 
   else if (job === 'forge') { arm(-8, 18, -2, 14, c); arm(7, 19, 12, 33, c); for (let i = 0; i < 14; i++) R(8 + i, 35 + i * 0.3, 2, 2, tool); R(19, 45, 6, 10, lo); R(19, 45, 6, 1.6, hi); }
   else if (job === 'feast') { arm(-8, 18, -13, 15, c); arm(8, 18, 13, 27, c); R(11, 36, 6, 7, bz); R(11, 36, 6, 1.4, shade(bz, 0.4)); R(17, 34, 2, 4, bz); }
   else if (job === 'door') { arm(-8, 18, -9, 9, lo); arm(7, 18, 16, 21, c); R(17, 23, 7, 2, bz); R(22, 21, 1.4, 3, bz); R(24, 21, 1.4, 2, bz); }
+  else if (job === 'fiddle') {
+    // скрипка у плеча, смычок поднят и так и остался
+    arm(-8, 18, -12, 25, c); for (let i = 0; i < 11; i++) R(-20 + i, 27 + i * 0.25, 1.6, 2.4 + Math.sin((i / 10) * Math.PI) * 4, i % 4 ? tool : shade(tool, 0.25)); R(-27, 28, 8, 1.6, dk);
+    arm(8, 18, 14, 32, c); for (let i = 0; i < 24; i++) R(18 - i * 0.9, 35 + i * 0.55, 1.6, 1.4, i % 6 ? tool : hi);
+  } else if (job === 'count') {
+    arm(-8, 18, -4, 11, c); arm(8, 18, 5, 11, lo); R(-10, 4, 20, 9, tool); R(-10, 11, 20, 2, shade(tool, 0.3)); R(-10, 4, 2, 9, bz); R(8, 4, 2, 9, bz); R(-1, 6, 3, 5, bz); for (const [a, b] of [[-7, 13], [-3, 14], [1, 13], [5, 14]]) R(a, b, 3, 1.6, shade(bz, 0.45));
+  } else if (job === 'healer') {
+    arm(8, 18, 15, 20, c); R(16, 22, 5, 7, 0x4a6a58); R(17, 29, 3, 2, tool); R(16, 24, 1.4, 4, 0x8ab49a); arm(-8, 18, -11, 9, lo);
+    R(-17, 3, 11, 9, tool); R(-17, 10, 11, 2, shade(tool, 0.3)); R(-15, 12, 7, 1.4, dk); R(-12.6, 4, 2, 5, hi); R(-14, 5.6, 5, 1.8, hi);
+  }
   else { arm(8, 18, 8, 10, c); arm(-8, 18, -1, 16, c); }
   // трещины и пыль на плечах
   R(-4, 16, 1, 4, dk); R(-3, 13, 1, 3, dk); R(5, 18, 1, 5, dk); R(-7, 20, 5, 1, shade(hi, 0.3)); R(3, 20, 4, 1, shade(hi, 0.3));

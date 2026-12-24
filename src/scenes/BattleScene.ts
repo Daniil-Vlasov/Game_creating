@@ -327,9 +327,9 @@ export class BattleScene extends Phaser.Scene {
     // v0.8: фон боя — текущее место прогулки (тот же кэш текстур, что и при предзагрузке в WalkScene)
     this.scenery = backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
     const pd = placeDarkness(game.place, d);
-    // У Пепельной башни поле боя усеяно павшими (v0.13.20): дальние мельче и бледнее
+    // У Пепельной башни поле боя усеяно павшими (v0.13.20): только там, где их не закрывают герой, враг и окно фазы
     if (game.place === 6) {
-      for (const [k, x, y, s, flip] of [[3, 226, 166, 1, 0], [0, 420, 164, 0.9, 1], [5, 268, 186, 1.2, 0], [4, 452, 186, 1.3, 1], [2, 60, 196, 1.5, 0], [1, 24, 226, 2.1, 0], [7, 610, 228, 2, 1], [6, 640, 192, 1.4, 1]] as const) {
+      for (const [k, x, y, s, flip] of [[3, -72, 206, 1.7, 0], [4, 470, 196, 1.3, 1], [1, 22, 226, 1.4, 0], [6, 614, 200, 1.2, 1], [7, 704, 226, 1.9, 1]] as const) {
         this.add.image(x, y, fallenKey(this, FALLEN[k])).setOrigin(0.5, 1).setScale(s).setFlipX(!!flip).setTint(ambientTint(Math.min(1, pd * (y < 190 ? 1 : 0.8))));
       }
     }

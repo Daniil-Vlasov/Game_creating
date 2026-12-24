@@ -162,13 +162,21 @@ export async function battleSay(scene: Phaser.Scene, who: string, line: string, 
   const typing = typeOut(scene, s, voice, 40);
   zone.on('pointerup', typing.finish);
   await typing.done;
-  await new Promise<void>((ok) => { zone.on('pointerup', () => ok()); scene.time.delayedCall(700 + line.length * 22, () => ok()); });
+  // держим по настоящим часам: ускоренный бой слова не торопит, касание принимаем не раньше чем через секунду
+  await new Promise<void>((ok) => {
+    let t = 0, tap = false;
+    const need = Math.max(2000, 900 + line.length * 30), tick = (_now: number, dt: number): void => { t += dt; if (t >= need || (tap && t >= 1000)) { scene.events.off('update', tick); ok(); } };
+    zone.on('pointerup', () => { tap = true; });
+    scene.events.on('update', tick);
+    scene.events.once('shutdown', () => scene.events.off('update', tick));
+  });
   await new Promise<void>((ok) => scene.tweens.add({ targets: root, alpha: 0, duration: 200, onComplete: () => ok() }));
   s.parts.forEach((t) => scene.tweens.killTweensOf(t));
   root.destroy();
 }
 
-export interface Plaque { root: Phaser.GameObjects.Container; done: Promise<void>; close: () => void }
+/** cut - оборвали раньше, чем фраза договорена. */
+export interface Plaque { root: Phaser.GameObjects.Container; done: Promise<void>; close: () => void; cut: boolean }
 /**
  * Плашка с чужой репликой: темная подложка, хвостик к говорящему, печать. Гаснет сама, касаний не ловит.
  * x - середина плашки, y - ее верх (или низ, если up), tail - куда указывает хвостик по горизонтали.
@@ -189,15 +197,17 @@ export function sayPlaque(scene: Phaser.Scene, x: number, y: number, line: strin
   root.add(name ? [g, name, ...s.parts] : [g, ...s.parts]).setAlpha(0);
   scene.tweens.add({ targets: root, alpha: 1, duration: 180 });
   const typing = typeOut(scene, s, voice, 38);
-  let end!: () => void, over = false;
+  let end!: () => void, over = false, said = false;
   const done = new Promise<void>((ok) => { end = ok; });
   const close = (): void => {
     if (over) return;
     over = true;
+    plaque.cut = !said;
     typing.finish();
     if (!root.active) return end();
     scene.tweens.add({ targets: root, alpha: 0, duration: 220, onComplete: () => { scene.tweens.killTweensOf(s.parts); root.destroy(); end(); } });
   };
-  void typing.done.then(() => { if (!over && root.active) scene.time.delayedCall(o.hold ?? 1800 + line.length * 35, close); });
-  return { root, done, close };
+  const plaque: Plaque = { root, done, close, cut: false };
+  void typing.done.then(() => { if (!over) said = true; if (!over && root.active) scene.time.delayedCall(o.hold ?? 1800 + line.length * 35, close); });
+  return plaque;
 }

@@ -17,7 +17,7 @@ import { ensureMinigameTextures, opponentPortrait, playingCard, type PlayingCard
 
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
 import { fullRect, pin, vp } from '../ui/viewport';
-import { RIVALS, rivalGreet, rivalsDone, tableTalk } from '../core/tavern';
+import { RIVALS, actLine, rivalGreet, rivalHost, rivalsDone, tableTalk, taleTold } from '../core/tavern';
 import { sayPlaque, type Plaque } from '../ui/speech';
 import { HAND_EDGE, HAND_H, HAND_LAMP, HAND_W } from '../visual/pokerSprites';
 import { uiPalette } from '../visual/palette';
@@ -103,6 +103,7 @@ export class PokerScene extends Phaser.Scene {
   private dPot = 0;
   private amount = 0;
   private fast = false;
+  private replaying = false;
   private returned = false;
 
   constructor() {
@@ -248,7 +249,7 @@ export class PokerScene extends Phaser.Scene {
   private voice(seat: number, key: 'greet' | 'tell' | 'win' | 'lose'): string {
     const id = this.opps[seat - 1], r = RIVALS[id];
     if (!r) return '';
-    return key === 'tell' ? r.tell : `«${key === 'greet' ? rivalGreet(id) : r[key]}»`;
+    return key === 'tell' ? r.tell : `${this.nameOf(seat)}: «${key === 'greet' ? rivalGreet(id) : r[key]}»`;
   }
 
   /** Стол закрыт: разговоры кончились. */
@@ -264,10 +265,17 @@ export class PokerScene extends Phaser.Scene {
     const seats = this.opps.map((id, i) => ({ seat: i + 1, id })).filter((s) => v.stacks[s.seat] > 0);
     for (const s of tableTalk(v.handsPlayed + 1, seats)) {
       if (gen !== this.chatGen || !this.sys.isActive()) return;
-      const pos = this.seats[s.seat], mid = pos.x === W / 2, x = mid ? 118 : Phaser.Math.Clamp(pos.x, vp().left + 116, vp().right - 116), miner = this.opps[s.seat - 1] === 'miner';
-      this.plaque = sayPlaque(this, x, 182, s.line, miner ? 'dwarf' : 'man', { side: 'top', tail: pos.x, width: 220, depth: 19, name: this.nameOf(s.seat) });
-      await this.plaque.done;
+      const p = this.say(s.seat, s.line);
+      await p.done;
+      if (s.tale && this.sys.isActive() && !p.cut) { taleTold(s.tale); if (game.poker) game.poker.told = true; this.keep(); }
     }
+  }
+
+  /** Плашка у говорящего: одна за раз, новая сменяет старую. */
+  private say(seat: number, line: string): Plaque {
+    this.plaque?.close();
+    const pos = this.seats[seat], mid = pos.x === W / 2, x = mid ? 118 : Phaser.Math.Clamp(pos.x, vp().left + 116, vp().right - 116), miner = this.opps[seat - 1] === 'miner';
+    return (this.plaque = sayPlaque(this, x, 182, line, miner ? 'dwarf' : 'man', { side: 'top', tail: pos.x, width: 220, depth: 19, name: this.nameOf(seat) }));
   }
 
   // ---------------------------------------------------------------- служебное
@@ -384,9 +392,10 @@ export class PokerScene extends Phaser.Scene {
     this.dPot = 0;
     this.drawAll();
     this.hideHeroStack();
+    const host = rivalHost(this.opps);
     this.panelText(ci.canSit
-      ? [this.voice(1, 'greet'), fmt(P.buyIn, { g: ci.buyInGold, c: ci.chips })]
-      : [this.voice(1, 'greet'), fmt(P.notEnoughGold, { v: table.minBuyIn })]);
+      ? [this.voice(host, 'greet'), fmt(P.buyIn, { g: ci.buyInGold, c: ci.chips })]
+      : [this.voice(host, 'greet'), fmt(P.notEnoughGold, { v: table.minBuyIn })]);
     this.setRow([
       { label: P.sit, on: () => this.sit(), enabled: ci.canSit, w: 120 },
       { label: P.stand, on: () => this.exit(), w: 120 },
@@ -444,6 +453,7 @@ export class PokerScene extends Phaser.Scene {
     const v = this.v!;
     this.closePanel();
     this.fast = false;
+    this.replaying = replay;
     this.setSpeed(replay ? 3 : 1);
     this.busy(true);
     this.status.setText('');
@@ -473,7 +483,7 @@ export class PokerScene extends Phaser.Scene {
         this.flyIn(c, seat === 0 ? 70 : -30);
       });
     }
-    this.wait(ms('deal') * i + 200, () => { this.step(); if (!replay) void this.chatter(); });
+    this.wait(ms('deal') * i + 200, () => { this.step(); if (!replay || (v.handsPlayed === 1 && !game.poker?.told)) void this.chatter(); }); // прерванную главу истории рассказывают заново
   }
 
   /** Гость, которого выбил сам герой: остается за столом и злится. */
@@ -539,6 +549,8 @@ export class PokerScene extends Phaser.Scene {
         const prev = this.dBet[ev.seat];
         s.bubble.setText(this.actionText(ev, prev));
         s.portrait?.tell(false);
+        // слова к ходу говорят вместе с ходом, чужой рассказ не перебивают
+        if (ev.seat && !ev.allIn && !this.fast && !this.replaying && !this.plaque?.root.active) { const line = actLine(this.opps[ev.seat - 1], ev.kind); if (line) this.say(ev.seat, line); }
         if (ev.kind === 'fold') {
           // карты героя лежат лицом — гасим без прозрачности, чтобы номинал и масть читались
           s.cards.forEach((c) => (ev.seat === 0 ? c.setDim(true) : c.setAlpha(0.3)));
@@ -854,14 +866,13 @@ export class PokerScene extends Phaser.Scene {
       : co.gold > co.base ? `${fmt(P.cashOutProfit, { b: this.buyInGold, k, p: co.profit, g: co.gold })}${tip}`
       : co.tip > 0 ? fmt(P.cashOut, { g: co.gold, m: co.tip }) : fmt(P.cashOutEven, { g: co.gold });
     const sum = net > 0 ? fmt(P.summaryWin, { v: net }) : net < 0 ? fmt(P.summaryLose, { v: -net }) : P.summaryEven;
-    const quip = fight ? '' : this.voice(1, net > 0 ? 'win' : 'lose');
     const trophies = this.trophyPacks(v);
     const tr = trophies.map((t) => fmt(P.trophy, { name: HOLDEM.opponents[t.opp].name, pack: t.pack.name })).join('\n');
     game.gold += this.payout;
     if (fight?.hp) { game.heal(-fight.hp); game.tally.damageTaken += fight.hp; }
     const T = game.tally.poker;
     T.net += net;
-    rivalsDone(this.opps, net);
+    const say = rivalsDone(this.opps, net, v.table.seats.map((s, i) => v.stacks[i + 1] / s.stack - 1)), quip = fight || !say ? '' : this.voice(say, net > 0 ? 'win' : 'lose');
     T.best = Math.max(T.best, net);
     T.trophies += v.trophies.length;
     game.eventDone = true;
