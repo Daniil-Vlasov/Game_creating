@@ -106,11 +106,11 @@ export class GatesScene extends Phaser.Scene {
     const rest = game.eventDone || game.hp >= game.maxHp;
     const b = menuButton(this, 0, BTN_Y, 150, 34, game.eventDone ? G.rested : fmt(G.restFor, { n: game.restHp(HALT.healPercent) }), free(() => this.rest()), { locked: rest });
     pin(this, b, 'left', 80);
-    const temper = menuButton(this, 0, BTN_Y, 136, game.temperCost > game.gold ? 32 : 34, temperLabel(G.temper, G.temperFree, G.temperAd), free(() => this.pickTemper()), { locked: !canPayTemper() });
-    pin(this, temper, 'left', 226);
+    const temper = menuButton(this, 0, BTN_Y, 152, game.temperCost > game.gold ? 32 : 34, temperLabel(G.temper, G.temperFree, G.temperAd), free(() => this.pickTemper()), { locked: !canPayTemper() });
+    pin(this, temper, 'left', 234);
     const shop = menuButton(this, 0, BTN_Y, 108, 34, G.shop, free(() => { this.busy = true; fadeTo(this, 'Shop'); }));
     pin(this, shop, 'right', 84);
-    this.ui.add([b, temper, shop, menuButton(this, W / 2 + 62, BTN_Y, 166, 36, G.lift, free(() => this.open()), { hot: true })]);
+    this.ui.add([b, temper, shop, menuButton(this, W / 2 + 78, BTN_Y, 166, 36, G.lift, free(() => this.open()), { hot: true })]);
   }
 
   /** Закалить руну в костре у ворот: те же правила, что на любом привале. */

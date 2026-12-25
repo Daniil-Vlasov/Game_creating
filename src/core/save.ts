@@ -217,6 +217,7 @@ function addTally(to: Tally, t: Tally): void {
 export function endRun(end: RunEnd, st: GameState = game, now = Date.now()): RunRecord {
   checkArts(st);
   keepDeeds(profile.deeds, st.tally.deeds);
+  st.tally.deeds = {}; // уже в профиле: иначе счет в глоссарии удвоится
   const s = profile.stats;
   const artifacts = st.spells.map((x) => x.id);
   const rec: RunRecord = {

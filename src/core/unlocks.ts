@@ -6,7 +6,7 @@ import type { Counts } from './tally';
 /**
  * Открытие артефактов (v0.14, список одобрил владелец): 40 открыты сразу, остальные - за дела в забеге. Без Phaser.
  * Дела копятся в счетчиках забега (tally.deeds), условия - unlocks.json: deed - дело, n - сколько раз (по умолчанию 1),
- * all - считается за все забеги; «ev:*» - сколько разных дел с этим началом.
+ * «a|b» - любое из двух; all - считается за все забеги; «ev:*» - сколько разных дел с этим началом.
  */
 export interface Unlock { id: string; group: 'road' | 'depth' | 'feats'; text: string; deed: string; n?: number; all?: boolean }
 export const START_ARTS: readonly string[] = unlocksJson.start;
@@ -31,12 +31,15 @@ function look(st: GameState): void {
   peak(d, 'mastery', Math.max(0, ...Object.entries(st.mastery).map(([k, v]) => (k.startsWith('affinity') ? 0 : v))));
 }
 
-function progressOf(u: Unlock, run: Counts, all: Counts): number {
+export function progressOf(u: Unlock, run: Counts, all: Counts): number {
   const sources = u.all ? [run, all] : [run];
-  if (!u.deed.endsWith('*')) return sources.reduce((a, d) => a + (d[u.deed] ?? 0), 0);
+  if (!u.deed.endsWith('*')) return u.deed.split('|').reduce((a, k) => a + sources.reduce((b, d) => b + (d[k] ?? 0), 0), 0);
   const head = u.deed.slice(0, -1);
   return new Set(sources.flatMap((d) => Object.keys(d).filter((k) => k.startsWith(head)))).size;
 }
+
+/** Условие, которое само рассказывает о Кхарадуне: до ворот его не показываем. */
+export const isDeepUnlock = (u: Unlock): boolean => u.group === 'depth' || ['lamps', 'dieShimell'].includes(u.deed);
 
 /** Какие артефакты забег только что открыл; all - дела прошлых забегов. */
 export function freshArts(open: readonly string[], st: GameState, all: Counts): string[] {

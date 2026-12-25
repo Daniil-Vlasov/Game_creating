@@ -1,3 +1,4 @@
+import { game } from '../core/GameState';
 import Phaser from 'phaser';
 import { termLines } from './spellText';
 import { Sound } from '../audio/SoundEngine';
@@ -6,7 +7,7 @@ import { reactionDesc } from '../core/economy';
 import { CURIOS, curioText } from '../core/curios';
 import { fmt } from '../core/format';
 import { profile, curioSeen, foeMet, foeTraits, traitSeen } from '../core/save';
-import { unlockOf } from '../core/unlocks';
+import { isDeepUnlock, progressOf, unlockOf } from '../core/unlocks';
 import { curiosOpen } from './curioView';
 import { enemyIcon } from './diary';
 import type { Phase, Rarity, ReactionDef, SpellDef } from '../core/types';
@@ -20,8 +21,10 @@ import { FS, rarityChip, txt } from './widgets';
 
 const G = STR.glossary;
 const REACT = REACTIONS.filter((r) => r.kind !== 'none');
-/** Артефакт открыт и уже попадался: виден целиком. Закрытый - тень и условие. */
-const artKnown = (s: SpellDef): boolean => profile.open.includes(s.id) && profile.seen.includes(s.id);
+/** Открытый артефакт виден в цвете, правило - когда попадется. Закрытый - тень и условие. */
+const artOpen = (s: SpellDef): boolean => profile.open.includes(s.id);
+/** Герой уже бывал у ворот: о Кхарадуне можно говорить. */
+const deepKnown = (): boolean => curiosOpen() || profile.stats.far >= GATES_AT;
 const ORDER = Object.keys(RARITIES) as Rarity[];
 /** Артефакты по редкости: так силуэты стоят рядом с похожими. */
 const ARTS = [...SPELLS].sort((a, b) => ORDER.indexOf(a.rarity) - ORDER.indexOf(b.rarity));
@@ -196,7 +199,7 @@ export function openGlossary(scene: Phaser.Scene): void {
     const list = ARTS.slice(p * PER, (p + 1) * PER);
     list.forEach((s, i) => {
       const x = PAGE.lx + CELL / 2 + (i % COLS) * CELL, y = PAGE.y + CELL / 2 - 2 + Math.floor(i / COLS) * CELL;
-      const seen = artKnown(s);
+      const seen = artOpen(s);
       const v = add(spellView(scene, x, y, seen ? s : null));
       if (!seen) v.add(silhouette(scene, s));
       if (s.id === picked) v.add(scene.add.rectangle(0, 0, 42, 42).setStrokeStyle(2, 0xffb030));
@@ -210,17 +213,24 @@ export function openGlossary(scene: Phaser.Scene): void {
     let y = pageHead(scene, add, PAGE.rx, PAGE.y, fmt(STR.unlock.count, { n, m: SPELLS.length }));
     const s = list.find((x) => x.id === picked);
     if (!s) { para(add, PAGE.rx, y, G.pick, INK.dim); return; }
-    const seen = artKnown(s), shut = profile.open.includes(s.id) ? undefined : unlockOf(s.id);
+    const seen = artOpen(s), met = seen && profile.seen.includes(s.id), shut = seen ? undefined : unlockOf(s.id);
     y += 6;
     const v = add(spellView(scene, PAGE.rx + 22, y + 22, seen ? s : null));
     if (!seen) v.add(silhouette(scene, s));
     add(txt(scene, PAGE.rx + 54, y + 10, seen ? s.name : G.unknown, FS.title, INK.main, [0, 0.5]).setWordWrapWidth(PAGE.w - 54).setAlign('left'));
     if (seen || shut) { const chip = add(rarityChip(scene, 0, y + 34, s.rarity)); chip.x = PAGE.rx + 54 + chip.width / 2; }
     y += 58;
-    if (shut) { y = para(add, PAGE.rx, y, STR.unlock.how, INK.red); para(add, PAGE.rx, y, shut.text); return; }
-    y = para(add, PAGE.rx, y, seen ? s.full : G.unknownDesc, seen ? INK.main : INK.dim) + 8;
-    if (seen) for (const l of termLines(s)) y = para(add, PAGE.rx, y, l, INK.dim) + 5;
-    if (seen && s.slotHint) para(add, PAGE.rx, y, `${STR.v2.itemSlotHint} ${s.slotHint}`, INK.dim);
+    if (shut) { 
+      if (isDeepUnlock(shut) && !deepKnown()) { para(add, PAGE.rx, y, STR.unlock.later, INK.dim); return; }
+      y = para(add, PAGE.rx, y, STR.unlock.how, INK.red);
+      y = para(add, PAGE.rx, y, shut.text) + 4;
+      // за все забеги: сколько уже сделано
+      if (shut.all) para(add, PAGE.rx, y, fmt(STR.unlock.progress, { k: progressOf(shut, game.tally.deeds, profile.deeds), n: shut.n ?? 1 }), INK.dim);
+      return;
+    }
+    y = para(add, PAGE.rx, y, met ? s.full : seen ? STR.unlock.ready : G.unknownDesc, met ? INK.main : INK.dim) + 8;
+    if (met) for (const l of termLines(s)) y = para(add, PAGE.rx, y, l, INK.dim) + 5;
+    if (met && s.slotHint) para(add, PAGE.rx, y, `${STR.v2.itemSlotHint} ${s.slotHint}`, INK.dim);
   };
 
   openSpread(scene, G.title, [

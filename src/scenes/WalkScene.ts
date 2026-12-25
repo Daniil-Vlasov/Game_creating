@@ -81,6 +81,8 @@ export class WalkScene extends Phaser.Scene {
   private walkTime = 0;
   private arrived = false;
   private forkOpen = false;
+  /** Герой просто идет: ничего не выбирают и не читают, можно показать плашку открытия. */
+  get quiet(): boolean { return this.walking && !this.arrived && !this.forkOpen && !this.held && !this.guest && !this.overlay?.open && !dialogOpen(); }
   private dStart = 0;
   private dEnd = 0;
   private tStart = 0;

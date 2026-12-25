@@ -3,9 +3,9 @@ import { Sound } from '../audio/SoundEngine';
 import { SPELLS, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { newArts } from '../core/save';
+import type { WalkScene } from './WalkScene';
 import { GLOW } from '../ui/scorched';
 import { spellView } from '../ui/views';
-import { edgeTop } from '../ui/viewport';
 import { FS, txt } from '../ui/widgets';
 
 /** Открылось сразу больше - одна общая плашка: только значки и число. */
@@ -23,7 +23,10 @@ export class PlateScene extends Phaser.Scene {
   update(): void {
     // на экране итогов открытое уже показано списком
     if (this.scene.isActive('Result')) { newArts.length = 0; this.tweens.killAll(); this.box?.destroy(); this.busy = false; return; }
-    if (this.busy || !newArts.length) return;
+    // читают и дерутся без помех: плашка выходит, только пока герой идет по дороге
+    const walk = this.scene.get('Walk') as WalkScene, calm = this.scene.isActive('Walk') && walk.quiet;
+    if (this.busy && !this.scene.isActive('Walk')) { this.tweens.killAll(); this.box?.destroy(); this.busy = false; return; }
+    if (this.busy || !newArts.length || !calm) return;
     const ids = newArts.length > ONE_BY_ONE ? newArts.splice(0) : newArts.splice(0, 1);
     this.busy = true;
     this.show(ids);
@@ -39,12 +42,12 @@ export class PlateScene extends Phaser.Scene {
     this.box = box;
     icons.forEach((s, i) => box.add(spellView(this, -w / 2 + 8 + step / 2 + i * step, 0, s).setScale(k)));
     for (const o of [t, name]) if (o) box.add(o.setX(-w / 2 + 14 + icons.length * step));
-    const y = edgeTop(0) + 58;
-    box.setY(y - 26).setAlpha(0);
+    const y = 370;
+    box.setY(y + 26).setAlpha(0);
     Sound.pageTurn();
     this.tweens.chain({
       targets: box, onComplete: () => { box.destroy(); this.busy = false; },
-      tweens: [{ y, alpha: 1, duration: 260, ease: 'Cubic.easeOut' }, { y: y - 14, alpha: 0, duration: 300, delay: one ? 2100 : 3000 }],
+      tweens: [{ y, alpha: 1, duration: 260, ease: 'Cubic.easeOut' }, { y: y + 14, alpha: 0, duration: 300, delay: one ? 2100 : 3000 }],
     });
   }
 }

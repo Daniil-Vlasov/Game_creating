@@ -4,12 +4,14 @@ import { ROUTE_PLACES, SPELLS, STR, reached, stepArgs } from '../core/data';
 import { seatFriends } from '../core/tavern';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { unlockOf } from '../core/unlocks';
+import type { SpellDef } from '../core/types';
 import type { RunRecord } from '../core/save';
 import { enemyIcon, enemyName, trailMap } from '../ui/diary';
 import { lanternIcon, lanternState } from '../ui/lantern';
 import { menuButton } from '../ui/menuButton';
 import { nightCamp } from '../ui/nightCamp';
-import { INK, inkBar, paperTexture } from '../ui/spread';
+import { INK, PAGE, inkBar, openSpread, paperTexture } from '../ui/spread';
 import { spellView } from '../ui/views';
 import { fullRect } from '../ui/viewport';
 import { FS, W, fadeTo, pinBuildLabel, txt } from '../ui/widgets';
@@ -70,8 +72,15 @@ export class ResultScene extends Phaser.Scene {
     if (fresh.length) {
       y += 42;
       add(txt(this, L, y + 14, `${R.opened}: ${fresh.length}`, FS.body, INK.green, [0, 0]));
-      const step = Math.min(38, (X2 - L - 130) / Math.max(1, fresh.length - 1));
-      fresh.forEach((s, i) => add(spellView(this, X2 - 16 - (fresh.length - 1 - i) * step, y + 20, s).setScale(0.8)));
+      // места на семь значков, остальное - в списке по касанию
+      const few = fresh.slice(0, 7), more = fresh.length - few.length, right = X2 - 16 - (more ? 34 : 0);
+      few.forEach((s, i) => add(spellView(this, right - (few.length - 1 - i) * 36, y + 20, s).setScale(0.8)));
+      if (more) add(txt(this, X2, y + 20, `+${more}`, FS.title, INK.green, [1, 0.5]));
+      const z = add(this.add.zone((L + X2) / 2, y + 20, X2 - L, 40).setInteractive({ useHandCursor: true }));
+      let down = false;
+      z.on('pointerdown', () => { down = true; });
+      z.on('pointerout', () => { down = false; });
+      z.on('pointerup', () => { if (down) { down = false; Sound.click(); this.showOpened(fresh); } });
     }
 
     page.setAlpha(0).setY(14);
@@ -81,5 +90,19 @@ export class ResultScene extends Phaser.Scene {
     menuButton(this, W / 2 - 112, 356, 208, 36, R.again, () => { game.reset(); seatFriends(game); fadeTo(this, 'Walk'); }, { hot: true }).setDepth(D);
     menuButton(this, W / 2 + 112, 356, 208, 36, R.camp, () => fadeTo(this, 'Title')).setDepth(D);
     pinBuildLabel(this).setDepth(D);
+  }
+
+  /** Все открытое за забег: имя и за что. */
+  private showOpened(list: SpellDef[]): void {
+    const PER = 6;
+    openSpread(this, STR.unlock.list, [{
+      label: STR.result.artifacts, pages: () => Math.ceil(list.length / (PER * 2)),
+      render: (p, add) => list.slice(p * PER * 2, (p + 1) * PER * 2).forEach((s, i) => {
+        const x = i < PER ? PAGE.lx : PAGE.rx, y = PAGE.y + (i % PER) * 45;
+        add(spellView(this, x + 18, y + 20, s).setScale(0.8));
+        add(txt(this, x + 42, y + 2, s.name, FS.body, INK.red, [0, 0]));
+        add(txt(this, x + 42, y + 16, unlockOf(s.id)?.text ?? '', FS.body, INK.main, [0, 0]).setWordWrapWidth(PAGE.w - 42).setAlign('left').setLineSpacing(-3));
+      }),
+    }]);
   }
 }
