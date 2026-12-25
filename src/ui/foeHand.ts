@@ -33,7 +33,7 @@ export class FoeHand {
     this.name.setY(y + h);
     this.plate.setVisible(!!this.name.text).setPosition(this.x, y + h).setSize(this.name.width + 10, 14);
     if (this.name.text) h += 14;
-    if (this.dance.length) { this.dance.setY(y + h + 9); h += 19; }
+    if (this.dance.length && this.dance.visible) { this.dance.setY(y + h + 9); h += 19; }
     return h;
   }
 
@@ -78,6 +78,13 @@ export class FoeHand {
     // на «Порядке наоборот» руны играют справа налево: рисуем, как их класть в руке
     (back ? [...els].reverse() : els).forEach((el, i) => this.dance.add(this.scene.add.image(x + label.width + 14 + i * 32, 0, `icon-${elementById(el).icon}`).setScale(1.3)));
     this.dance.add(this.scene.add.triangle(x + label.width + 30, 0, 0, 0, 5, 4, 0, 8, 0xf4d2ee).setAngle(back ? 180 : 0));
+  }
+
+  /** Шаги нужны только в Атаке. */
+  attack(on: boolean): boolean {
+    if (this.dance.visible === on) return false;
+    this.dance.setVisible(on);
+    return true;
   }
 
   /** Какие руны выбьет выбранная Атака. */

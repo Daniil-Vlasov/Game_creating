@@ -1,7 +1,7 @@
 import { betaImmortal, betaMode } from './testRun';
 import { game, type GameState } from './GameState';
 import type { Battle, BattleSnap, BEvent } from './battle';
-import { ENEMIES, LOCATIONS, PROGRESS, ROUTE_LAYERS, packById, SPELLS } from './data';
+import { ASGAL, ENEMIES, LOCATIONS, PROGRESS, ROUTE_LAYERS, packById, SPELLS } from './data';
 import { bumpUid } from './deck';
 import { roadSum } from './spells';
 import { bump, newTally, type Counts, type Tally } from './tally';
@@ -91,6 +91,8 @@ export interface RunRecord {
   ms?: number;
   /** Забег кончился в Асгале: сколько врагов там уснуло. */
   wood?: number;
+  /** Асгал: сколько переходов пройдено. */
+  moves?: number;
 }
 
 export interface Profile {
@@ -194,6 +196,8 @@ export const traitSeen = (id: string): string => `trait:${id}`;
 /** Враг встречен: бой с ним начинался (или есть в старой статистике). */
 export const foeSeen = (id: string): string => `foe:${id}`;
 export const foeMet = (id: string): boolean => profile.seen.includes(foeSeen(id)) || !!profile.stats.kills[id] || !!profile.stats.deaths[id];
+/** Враги для дневника и глоссария: про Асгал ни слова, пока герой там никого не встретил. */
+export const knownFoes = (): typeof ENEMIES => (ASGAL.foes.some((e) => foeMet(e.id)) ? [...ENEMIES, ...ASGAL.foes] : ENEMIES);
 /** Все способности врага: свои, из набора босса и по фазам. */
 export const foeTraits = (e: (typeof ENEMIES)[number]): string[] => [...new Set([...(e.traits ?? []), ...(e.traitPool?.pool ?? []), ...(e.phases ?? []).flatMap((p) => p.traits ?? [])])];
 
@@ -226,7 +230,7 @@ export function endRun(end: RunEnd, st: GameState = game, now = Date.now()): Run
   const rec: RunRecord = {
     at: now, end, node: end === 'win' ? st.routeLength : st.node, place: st.place, killer: end === 'lose' ? st.enemy.id : null, best: st.tally.best, artifacts,
     lantern: st.tally.lantern > 0, opened: [...st.opened], ms: st.tally.ms,
-    ...(st.wood ? { wood: Object.values(st.wood.done).filter((d) => d.won).length } : {}),
+    ...(st.wood ? { wood: Object.values(st.wood.done).filter((d) => d.won).length, moves: st.wood.spent } : {}),
   };
   addTally(s, st.tally);
   s.runs++;

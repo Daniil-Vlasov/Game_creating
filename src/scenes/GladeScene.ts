@@ -98,7 +98,8 @@ export class GladeScene extends Phaser.Scene {
     const t = lines.map((s, i) => { const x = txt(this, W / 2, 92 + (i - (lines.length - 1) / 2) * 24, s, FS.title, i ? '#ffe6a0' : '#f4fff8').setDepth(21).setAlpha(0); if (x.width > 440) x.setScale(440 / x.width); return x; });
     this.tweens.add({ targets: [plate, ...t], alpha: 1, duration: 400 });
     let gone = false;
-    menuButton(this, W - 130, 366, 180, 34, label, () => { if (gone) return; gone = true; go(); }, { hot: true }).setDepth(21);
+    // на поляне кнопка под надписью: внизу она ложилась на спящего
+    menuButton(this, game.wood?.road ? W - 130 : W / 2, game.wood?.road ? 366 : 92 + h / 2 + 26, 180, 34, label, () => { if (gone) return; gone = true; go(); }, { hot: true }).setDepth(21);
   }
 
   update(_t: number, dt: number): void {

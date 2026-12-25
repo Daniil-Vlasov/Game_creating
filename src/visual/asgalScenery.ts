@@ -144,11 +144,12 @@ export function drawGlade(to: Pix, id: GladeId, bottom: number): void {
       for (let i = -w; i <= w; i++) { const hh = Math.sqrt(1 - (i / w) ** 2) * w * 0.2; for (let j = -hh; j <= 2; j++) p.px(x + i, y + j, tone(far(C.grass, k), 0.75 - (j + hh) / (hh + 3) * 0.6, x + i, Math.round(y + j))); }
       trunk(p, x, y - w * 0.12, y - th, w * 0.2, bk, s, { vein: k < 0.3 }); leaves(p, x, y - th, w * 1.05, th * 0.36, ll, s * 13, 1.1); for (let q = 0; q < 14; q++) { const a = x - w + (q / 13) * w * 2, L = th * (0.2 + h2(q, s) * 0.35); for (let j = 0; j < L; j++) p.px(a + Math.sin(j * 0.2) * 1.5, y - th * 0.8 + j, tone(ll, 0.75 - j / L * 0.3, Math.round(a), j)); } };
     isle(210, G + 4, 28, 58, 0.5, C.lilac, 2); isle(436, G + 6, 34, 74, 0.42, C.teal, 5); isle(330, G + 1, 15, 28, 0.62, C.lilac, 8); isle(-96, G + 8, 34, 80, 0.4, C.lilac, 9); isle(742, G + 9, 36, 84, 0.36, C.teal, 10); isle(30, G + 26, 74, 150, 0.08, C.teal, 3); isle(640, G + 22, 66, 138, 0.12, C.lilac, 6);
-    // берег под ногами: камни-ступени
-    for (let x = X0; x < X1; x++) { const a = bottom - 14 - noise(x * 0.02, 8) * 11 - Math.max(0, Math.abs(x - 320) - 130) * 0.06; for (let y = Math.round(a); y < bottom; y++) p.px(x, y, tone(C.grass, 0.85 - (y - a) * 0.035 + (h2(x, y) - 0.5) * 0.2, x, y)); }
+    // берег под ногами: камни-ступени. На прогулке герой идет по нему, берег выше
+    const bank = bottom > 300 ? 58 : 14;
+    for (let x = X0; x < X1; x++) { const a = bottom - bank - noise(x * 0.02, 8) * 11 - Math.max(0, Math.abs(x - 320) - 130) * 0.06; for (let y = Math.round(a); y < bottom; y++) p.px(x, y, tone(C.grass, 0.85 - (y - a) * (bank > 14 ? 0.011 : 0.035) + (h2(x, y) - 0.5) * 0.2, x, y)); }
     for (const [x, y, s] of [[322, 214, 20], [306, 200, 15], [324, 188, 11], [314, 178, 8], [322, 170, 6]] as const) for (let j = 0; j < s * 0.45; j++) for (let i = -s; i <= s; i++) if ((i / s) ** 2 + (j / (s * 0.45) * 2 - 1) ** 2 < 1) p.px(x + i, y + j, j > s * 0.3 ? 0x6a6690 : tone([0xa8a4c4, 0xd0cae0, 0xf6f0f4], 0.9 - j / s, x + i, y + j));
     const r = rng(4); for (let i = 0; i < 50; i++) { const x = X0 + r() * (X1 - X0), y = G + 24 + r() * 42, s = 3 + (y - G) * 0.08; if (Math.abs(x - 320) < 40) continue; for (let i2 = -s; i2 <= s; i2++) p.rect(x + i2, y, 1, 2, C.teal[i2 < 0 ? 3 : 2]); if (i % 2) { p.rect(x - 2, y - 3, 5, 3, C.lilac[4]); p.rect(x - 1, y - 4, 3, 1, 0xffffff); p.px(x, y - 2, C.gold); } }
-    for (const x of [186, 200, 452, 470, 20]) for (let q = 0; q < 4; q++) p.rect(x + q * 4, bottom - 22 - q * 5 % 9, 1, 24, C.teal[1 + (q & 1)]); rays(p, [360, 500], bottom, 0.13);
+    for (const x of [186, 200, 452, 470, 20]) for (let q = 0; q < 4; q++) p.rect(x + q * 4, bottom - bank - 8 - q * 5 % 9, 1, 24, C.teal[1 + (q & 1)]); rays(p, [360, 500], bottom, 0.13);
   } else if (id === 'crowns') {
     sky(p, [320, 128]);
     // внизу под городом облака и кроны

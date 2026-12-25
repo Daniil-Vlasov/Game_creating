@@ -83,7 +83,7 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
 
   let lastGold = game.gold;
   const refresh = (): void => {
-    hint.setText(opts.swap ? STR.bag.swap : game.spells.length ? STR.bag.hint : game.curios.length ? '' : STR.bag.empty);
+    hint.setText(opts.swap ? (game.wood ? STR.asgal.swap : STR.bag.swap) : game.spells.length ? STR.bag.hint : game.curios.length ? '' : STR.bag.empty);
     const d = game.gold - lastGold;
     lastGold = game.gold;
     if (d > 0) {

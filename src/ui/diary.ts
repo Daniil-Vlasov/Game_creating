@@ -4,7 +4,7 @@ import { ELEMENTS, ASGAL, ENEMIES, REACTIONS, SPELLS, STR, reached, stepArgs } f
 import { clock, fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
 import { DOSSIER } from '../core/dossier';
-import { dossierNews, profile, saveProfile, type RunRecord } from '../core/save';
+import { dossierNews, knownFoes, profile, saveProfile, type RunRecord } from '../core/save';
 import { HINTS } from '../core/story';
 import { SONGS, SONG_MOODS, type SongMood } from '../core/songs';
 import { Sound } from '../audio/SoundEngine';
@@ -96,9 +96,10 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
     if (!S.runs) empty(add, PAGE.rx, y + 30, D.empty);
   };
 
+  const foes = knownFoes();
   const enemies = (p: number, add: Add): void => {
-    const max = Math.max(1, ...ENEMIES.map((e) => Math.max(S.kills[e.id] ?? 0, S.deaths[e.id] ?? 0)));
-    ENEMIES.slice(p * 6, p * 6 + 6).forEach((e, i) => {
+    const max = Math.max(1, ...foes.map((e) => Math.max(S.kills[e.id] ?? 0, S.deaths[e.id] ?? 0)));
+    foes.slice(p * 6, p * 6 + 6).forEach((e, i) => {
       const x = i < 3 ? PAGE.lx : PAGE.rx, y = PAGE.y + (i % 3) * 90;
       const k = S.kills[e.id] ?? 0, d = S.deaths[e.id] ?? 0;
       add(scene.add.ellipse(x + 34, y + 76, 56, 8, 0x3a2414, 0.25));
@@ -112,7 +113,7 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
         add(txt(scene, x + PAGE.w, yy, num(n), FS.body, INK.red, [1, 0]));
         add(inkBar(scene, x + 72, yy + 20, w, n / max, c, 8));
       };
-      pair(y + 20, D.kills, k, 0xc08a2a);
+      pair(y + 20, ASGAL.foes.some((v) => v.id === e.id) ? STR.asgal.slain : D.kills, k, 0xc08a2a);
       pair(y + 48, D.deaths, d, 0xa82a1c);
     });
   };
@@ -220,7 +221,7 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
       else add(scene.add.image(x + 20, y + 30, r.end === 'win' ? 'icon-crown' : 'poi-sign').setScale(r.end === 'win' ? 3 : 1.5));
       add(txt(scene, x + 46, y, r.end === 'win' ? D.endWin : r.end === 'quit' ? D.endQuit : ownName(enemyName(r.killer)), FS.body, r.end === 'win' ? INK.green : INK.main, [0, 0]));
       add(txt(scene, x + PAGE.w, y, date(r.at), FS.body, INK.dim, [1, 0]));
-      add(txt(scene, x + 46, y + 17, fmt(D.farVal, stepArgs(reached(r.node))), FS.body, INK.red, [0, 0]));
+      add(txt(scene, x + 46, y + 17, r.wood !== undefined ? `${STR.asgal.title}. ${fmt(STR.asgal.slept, { n: r.wood })}` : fmt(D.farVal, stepArgs(reached(r.node))), FS.body, INK.red, [0, 0]));
       if (r.ms) add(txt(scene, x + PAGE.w, y + 17, clock(r.ms), FS.body, INK.dim, [1, 0]));
       if (r.lantern) add(scene.add.image(x + 54, y + 48, 'icon-lantern').setScale(1.5));
       r.artifacts.forEach((id, k) => { const s = SPELLS.find((v) => v.id === id); if (s) add(spellView(scene, x + PAGE.w - 13 - (r.artifacts.length - 1 - k) * 28, y + 48, s).setScale(0.65)); });
@@ -229,7 +230,7 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
 
   openSpread(scene, D.title, [
     { label: D.tabs.all, pages: () => 1, render: all },
-    { label: D.tabs.enemies, pages: () => Math.ceil(ENEMIES.length / 6), render: enemies },
+    { label: D.tabs.enemies, pages: () => Math.ceil(foes.length / 6), render: enemies },
     { label: D.tabs.dossier, pages: () => Math.ceil(DOSSIER.length / 4), render: dossier, news: dossierNews },
     { label: D.tabs.runes, pages: () => 1, render: runes },
     { label: D.tabs.artifacts, pages: () => 1, render: artifacts },

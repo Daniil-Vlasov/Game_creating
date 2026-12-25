@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
 import { termLines } from './spellText';
 import { Sound } from '../audio/SoundEngine';
-import { ECONOMY, ENEMIES, GATES_AT, MASTERY, PROGRESS, RARITIES, REACTIONS, ROUTE_CFG, SPELLS, STATUSES, STR, TRAITS, elementById } from '../core/data';
+import { ECONOMY, GATES_AT, MASTERY, PROGRESS, RARITIES, REACTIONS, ROUTE_CFG, SPELLS, STATUSES, STR, elementById, traitById } from '../core/data';
 import { reactionDesc } from '../core/economy';
 import { CURIOS, curioText } from '../core/curios';
 import { fmt } from '../core/format';
-import { profile, curioSeen, foeMet, foeTraits, savedDeeds, traitSeen } from '../core/save';
+import { profile, curioSeen, foeMet, foeTraits, knownFoes, savedDeeds, traitSeen } from '../core/save';
 import { isDeepUnlock, progressOf, unlockOf } from '../core/unlocks';
 import { curiosOpen } from './curioView';
 import { enemyIcon } from './diary';
@@ -129,12 +129,12 @@ export function openGlossary(scene: Phaser.Scene): void {
   /** Враги: слева все, кого можно встретить, незнакомые - тенью; справа портрет, счет и способность. */
   let foe = '';
   const foes = (_p: number, add: Add, refresh: () => void): void => {
-    const cols = 5, cell = 52;
-    ENEMIES.forEach((e, i) => {
+    const list = knownFoes(), cols = list.length > 25 ? 6 : 5, cell = cols > 5 ? 43 : 52, box = cell - 4;
+    list.forEach((e, i) => {
       const x = PAGE.lx + cell / 2 + (i % cols) * cell, y = PAGE.y + cell / 2 + Math.floor(i / cols) * cell, met = foeMet(e.id);
-      add(scene.add.rectangle(x, y, 48, 48, met ? 0xe2cc98 : 0xb59c72, met ? 0.9 : 0.7).setStrokeStyle(e.id === foe ? 2 : 1, e.id === foe ? 0xc8501c : 0x7a5a3a));
-      const im = add(enemyIcon(scene, e.id, x, y + 22));
-      im.setScale(Math.min(1, 44 / im.width, 44 / im.height));
+      add(scene.add.rectangle(x, y, box, box, met ? 0xe2cc98 : 0xb59c72, met ? 0.9 : 0.7).setStrokeStyle(e.id === foe ? 2 : 1, e.id === foe ? 0xc8501c : 0x7a5a3a));
+      const im = add(enemyIcon(scene, e.id, x, y + box / 2 - 2));
+      im.setScale(Math.min(1, (box - 4) / im.width, (box - 4) / im.height));
       if (!met) im.setTintFill(0x2a1a16).setAlpha(0.75);
       const z = add(scene.add.zone(x, y, cell, cell).setInteractive({ useHandCursor: true }));
       let down = false;
@@ -142,8 +142,8 @@ export function openGlossary(scene: Phaser.Scene): void {
       z.on('pointerout', () => { down = false; });
       z.on('pointerup', () => { if (!down) return; Sound.click(); foe = e.id; refresh(); });
     });
-    let y = pageHead(scene, add, PAGE.rx, PAGE.y, fmt(G.found, { n: ENEMIES.filter((e) => foeMet(e.id)).length, m: ENEMIES.length }));
-    const e = ENEMIES.find((v) => v.id === foe);
+    let y = pageHead(scene, add, PAGE.rx, PAGE.y, fmt(G.found, { n: list.filter((e) => foeMet(e.id)).length, m: list.length }));
+    const e = list.find((v) => v.id === foe);
     if (!e) { para(add, PAGE.rx, y, G.pickFoe, INK.dim); return; }
     const met = foeMet(e.id), cx = PAGE.rx + PAGE.w / 2, im = add(enemyIcon(scene, e.id, cx, y + 100));
     im.setScale(Math.min(1, 150 / im.width, 96 / im.height));
@@ -155,7 +155,7 @@ export function openGlossary(scene: Phaser.Scene): void {
     add(txt(scene, cx, y + 6, fmt(G.foeCount, { k: profile.stats.kills[e.id] ?? 0, d: profile.stats.deaths[e.id] ?? 0 }), FS.body, INK.dim));
     y += 20;
     for (const id of foeTraits(e)) {
-      const t = TRAITS.find((v) => v.id === id)!, known = !e.boss || profile.seen.includes(traitSeen(id));
+      const t = traitById(id)!, known = !e.boss || profile.seen.includes(traitSeen(id));
       if (!known) continue; // способности боссов открываются по одной, в бою
       y = para(add, PAGE.rx, y, t.name, INK.red);
       y = para(add, PAGE.rx, y, t.desc) + 5;

@@ -492,8 +492,10 @@ export class BattleScene extends Phaser.Scene {
     if (this.intentHint.text) y += this.intentHint.height + COL_GAP;
     this.intentZone.setPosition(this.intentZone.x, Math.round((INTENT_Y - 12 + y) / 2)).setSize(140, Math.max(30, y - INTENT_Y + 12));
     this.intentZone.input?.hitArea.setSize(this.intentZone.width, this.intentZone.height);
-    this.rageText.setY(y);
-    if (this.rageText.text) y += this.rageText.height + COL_GAP;
+    // у врагов Асгала нет устойчивости: Ярость встает на ее место, справа от удара, и ряд рун не съезжает на лицо
+    const aside = !!this.foeHand && this.b.enemy.projectedRage > 0;
+    this.rageText.setPosition(aside ? RESIST_X + 4 : COL_X, aside ? INTENT_Y - 14 : y);
+    if (this.rageText.text && !aside) y += this.rageText.height + COL_GAP;
     // полоса HP: текст 12 px внутри полосы высотой HP_H + 4
     const hpC = y + (HP_H + 4) / 2;
     this.enemyHpBg.setY(hpC);
@@ -1066,6 +1068,7 @@ export class BattleScene extends Phaser.Scene {
     const relabel = !this.busy || this.phaseLabel.text === '';
     if (relabel) {
       this.phaseLabel.setText(fmt(STR.v2.phaseTurn, { phase: phase === 'atk' ? STR.v2.phaseAttack : STR.v2.phaseDefense, n: b.turn })).setColor(color);
+      if (this.foeHand?.attack(phase === 'atk')) this.layoutEnemyColumn();
     }
     if (relabel) this.confirmBtn.setLabel(this.mode === 'reforge' ? STR.v2.reforgeDo : phase === 'atk' ? STR.v2.confirmAttack : STR.v2.confirmDefense);
     this.skipBtn.setLabel(this.mode === 'reforge' ? STR.cancel : STR.v2.skipPhase);
@@ -2302,7 +2305,7 @@ export class BattleScene extends Phaser.Scene {
     const r = f.projectedRage;
     this.turnText.setText(`${STR.turn} ${f.turn + 1}`);
     // до Ярости больше хода - строки нет: угол над врагом самый тесный на телефоне
-    if (r > 0) this.rageText.setText(`${STR.rage} +${r}`).setColor('#ff6a4a');
+    if (r > 0) this.rageText.setText(`${STR.rage}${this.foeHand ? '\n' : ' '}+${r}`).setColor('#ff6a4a');
     else this.rageText.setText(f.turn + 2 === f.rageFrom ? fmt(STR.rageHint, { v: f.rageStep }) : '').setColor('#c8b8a8');
     this.layoutEnemyColumn();
   }

@@ -1,4 +1,4 @@
-import { ECONOMY, ELEMENTS, ELEMENT_ORDER, MASTERY, REACTIONS, RULES, RUNES, SPELLS, STR, actOf, locationOf, masteryTrack, packById, runeByRank } from './data';
+import { ASGAL, ECONOMY, ELEMENTS, ELEMENT_ORDER, MASTERY, REACTIONS, RULES, RUNES, SPELLS, STR, actOf, locationOf, masteryTrack, packById, runeByRank } from './data';
 import { fmt } from './format';
 import { canDrop } from './unlocks';
 import { nextUid } from './deck';
@@ -20,6 +20,8 @@ export interface EconHero {
   spells: SpellDef[];
   mastery: Record<string, number>;
   runTrackPlays: Map<string, number>;
+  /** Забег в Асгале: там нет золота, лавок и диковинок. */
+  wood?: unknown;
 }
 
 type Rnd = () => number;
@@ -194,7 +196,7 @@ export const rerollCostOf = (rerolls: number) => ECONOMY.shop.rerollBase + ECONO
 function spellPool(h: EconHero, pack: PackDef): SpellDef[] {
   const owned = new Set(h.spells.map((s) => s.id));
   const deep = locationOf(h.node).id === 'depth';
-  return SPELLS.filter((s) => !owned.has(s.id) && (deep || !s.where) && canDrop(s) && (pack.rarityWeights?.[s.rarity] ?? 0) > 0);
+  return SPELLS.filter((s) => !owned.has(s.id) && (deep || !s.where) && !(h.wood && ASGAL.noUse.includes(s.id)) && canDrop(s) && (pack.rarityWeights?.[s.rarity] ?? 0) > 0);
 }
 
 /** Есть ли из чего собрать пак (пустой пул — пак не продаётся). */

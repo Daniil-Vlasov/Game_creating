@@ -35,6 +35,8 @@ export type GladeArt = 'meadow' | 'giants' | 'lakes' | 'crowns' | 'gardens';
 export interface GladeRule { id: string; name: string; desc: string; rule: TraitRule }
 type FoeFx = Record<'pure' | 'circle' | 'steam' | 'magma' | 'flare' | 'storm' | 'sandwall' | 'spring', number>;
 export const ASGAL = asgalJson as unknown as {
+  /** Артефакты про золото, лавку, таверну, кузницу и диковинки: в паки Асгала не попадают. */
+  noUse: string[];
   moves: number;
   map: { start: { x: number; y: number; links: number[] }; throne: { x: number; y: number }; spots: { x: number; y: number; links: number[] }[]; fires: number; years: number[] };
   arts: Record<GladeArt, { name: string; foes: string[] }>;

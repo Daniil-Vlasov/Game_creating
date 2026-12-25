@@ -85,7 +85,8 @@ export class WoodScene extends Phaser.Scene {
     } else if (!here) this.add.circle(g.x, g.y, 31, 0x0a2030, been ? 0.42 : 0.28).setDepth(3);
     const label = been ? '' : gladeRule(g.rule ?? '')?.name ?? '';
     if (label) txt(this, g.x, g.y + 33, label, FS.body, can ? '#fff4c8' : '#d4e8e4').setStroke('#0a2030', 4).setDepth(6);
-    if (been && !here) {
+    if (been && g.kind === 'fire') this.add.image(g.x, g.y - (here ? 30 : 0), 'icon-flame').setScale(2).setDepth(6);
+    else if (been && !here) {
       // молодой месяц: здесь уже тихо
       const m = this.add.graphics().setDepth(6).setPosition(g.x, g.y);
       m.fillStyle(0xfff4c8, 1); m.beginPath(); m.arc(0, 0, 9, -2.1, 2.1, false); m.arc(5, 0, 8, 1.75, -1.75, true); m.closePath(); m.fillPath();
@@ -127,7 +128,7 @@ export class WoodScene extends Phaser.Scene {
   private pick(g: Glade, can: boolean): void {
     const w = game.wood!, been = quiet(w, g.i), rule = been ? undefined : gladeRule(g.rule ?? ''), cost = stepCost(w, g.i);
     const price = cost > 1 ? fmt(A.years, { n: cost, w: pluralRu(cost, A.moveWords) }) : A.one;
-    this.openPanel(g.x, g.y, 33, been ? A.still : rule?.name ?? A.noRule, rule?.desc ?? '', price, can ? () => this.go(g) : null);
+    this.openPanel(g.x, g.y, 33, been ? (g.kind === 'fire' ? A.fire : A.still) : rule?.name ?? A.noRule, been && g.kind === 'fire' ? A.fireText : rule?.desc ?? '', price, can ? () => this.go(g) : null);
   }
 
   private go(g: Glade): void {
