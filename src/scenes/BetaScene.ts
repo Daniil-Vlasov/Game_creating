@@ -12,8 +12,9 @@ import type { Rarity } from '../core/types';
 import { curioSlot } from '../ui/curioView';
 import { INK, PAGE, openSpread, pageHead } from '../ui/spread';
 import { spellView } from '../ui/views';
-import { fullRect } from '../ui/viewport';
-import { FS, button, fadeTo, pinBuildLabel, rarityChip, txt } from '../ui/widgets';
+import { fullRect, pinCorner } from '../ui/viewport';
+import { buildLabel } from '../visual/pixelFont';
+import { FS, H, W, button, fadeTo, rarityChip, txt } from '../ui/widgets';
 
 type Add = <T extends Phaser.GameObjects.GameObject>(o: T) => T;
 const B = STR.beta;
@@ -29,7 +30,7 @@ export class BetaScene extends Phaser.Scene {
 
   create(): void {
     fullRect(this, 0x0c0a14);
-    pinBuildLabel(this);
+    pinCorner(this, buildLabel(this, W, H), 'left', 2, 'top', 2, { l: 0, r: 200, t: 0, b: 10 }).setOrigin(0, 0).setDepth(930); // внизу кнопки листания
     this.cameras.main.fadeIn(200);
     let picked = beta.spells[0] ?? '', thing = beta.curios[0] ?? '';
     const para = (add: Add, x: number, y: number, s: string, color: string = INK.dim, w: number = PAGE.w): number => {

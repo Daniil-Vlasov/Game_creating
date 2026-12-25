@@ -46,9 +46,9 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     const xy = async (p) => page.evaluate((p) => { const v = window.__vp(); return [(v.originX + v.zoom * p[0]) / v.dpr, (v.originY + v.zoom * p[1]) / v.dpr]; }, p);
     await tap(await xy(at.find((x) => x[2])), 500); ok(await label('Руна в темноте'), 'итог скрыт'); await shot('boss-blind');
     await act("const f=s.hand.find((v)=>!s.darkMarks.has(v)&&!s.selected.has(v.card.uid)); f.card.element='fire';"); 
-    const f = await S("const v=s.hand.find((v)=>!s.darkMarks.has(v)&&v.card.element==='fire'); return [v.x,v.y]"); await tap(await xy(f), 400);
+    const f = await S("const v=s.hand.find((v)=>!s.darkMarks.has(v)&&v.card.element==='fire'); return [v.x,v.y]"); await tap(await xy(f), 400); ok(!(await label('Руна в темноте')) && await S('return s.darkMarks.size') === 0, 'выбранный Огонь осветил руны');
     await press('Ударить', 420); await shot('boss-play1'); await sleep(900); await shot('boss-play2');
-    await wait(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy && s.b.phase === 'def'; }); ok(await S('return s.b.dark.length + s.darkMarks.size') === 0, 'Огонь открыл руны'); await shot('boss-light');
+    await wait(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy && s.b.phase === 'def'; }); ok(await S('return s.b.dark.length') === 1 && await S('return s.darkMarks.size') === 1, 'в Защите оставшаяся снова спрятана'); await shot('boss-light');
     await act("s.b.hero.hp=100; s.b.heroShield=99999; window.__cw=1;");
   }
   for (const [k, hp, n] of [['p2', 0.6, 2], ['p3', 0.3, 4]]) if (has(k)) {

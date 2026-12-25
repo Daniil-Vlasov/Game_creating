@@ -78,7 +78,7 @@ export const SOULS = [0.1, 0.19, 0.265, 0.325, 0.37, 0.405, 0.435, 0.46, 0.482, 
 const D: Record<string, Death> = {
   // тает: стекает каплями, внутри открываются кости тех, кого он съел; лужа уходит в землю
   slime: { ms: 3800, px(b, p, t, plot) {
-    const face = p.q < 0.3 ? seg(t, 0.06, 0.2) : 0, tone = lerpColor(p.c, 0x4aa050, face), drip = vn(p.x * 0.16, 3), k = io(seg(t, 0.1 + drip * 0.22, 0.62 + drip * 0.14)), u = p.x - b.cx, sig = Math.sin(t * 30 + p.x * 0.2) * 0.6 * (1 - k) * seg(t, 0, 0.1);
+    const dark = ((p.c >> 8) & 255) < 0x40, white = (p.c & 255) > 0xa0, v = (b.g - p.y) / b.h, face = (dark || white) && v > 0.07 && v < 0.72 && Math.abs(p.x - b.cx) < b.w * 0.36 ? seg(t, 0.06, 0.2) : 0, tone = lerpColor(p.c, 0x4aa050, face), drip = vn(p.x * 0.16, 3), k = io(seg(t, 0.1 + drip * 0.22, 0.62 + drip * 0.14)), u = p.x - b.cx, sig = Math.sin(t * 30 + p.x * 0.2) * 0.6 * (1 - k) * seg(t, 0, 0.1);
     const x = b.cx + u * (1 + k * (0.35 + p.q * 0.25)), y = b.g - (b.g - p.y) * (1 - k * 0.95) + sig, a = 1 - seg(t, 0.74 + p.n * 0.16, 0.9 + p.n * 0.1);
     plot(x, y, lerpColor(tone, 0x1c3a22, k * 0.55), a); plot(x + 0.5, y, lerpColor(tone, 0x1c3a22, k * 0.55), a);
   }, extra(b, t, plot) {
@@ -98,7 +98,7 @@ const D: Record<string, Death> = {
   } },
   // оседает на колени, роняет голову, и ветер сдувает его пылью; монеты остаются
   goblin: { ms: 3600, px(b, p, t, plot) {
-    const k = io(seg(t, 0.1, 0.32)), y = bow(b, slump(b, p.y, k), io(seg(t, 0.3, 0.44))), x = p.x + Math.sin(t * 46) * 0.4 * (1 - seg(t, 0.3, 0.4)), c = lerpColor(p.c, 0x4a4a3c, seg(t, 0.3, 0.55) * 0.75);
+    const k = io(seg(t, 0.1, 0.32)), y = bow(b, slump(b, p.y, k), io(seg(t, 0.3, 0.44))), x = p.x + Math.sin(t * 46) * 0.4 * (1 - seg(t, 0.3, 0.4)), c = lerpColor(t > 0.08 && (p.c === 0xf0f0e0 || p.c === 0x3a1010) ? (Math.abs(p.x - b.cx) < 2.5 ? 0x3a1010 : 0x5c7a36) : p.c, 0x4a4a3c, seg(t, 0.3, 0.55) * 0.75);
     if (!decay(b, p, t, x, y, c, plot, { from: 0.46, to: 0.96, order: topFirst, edge: 0x8a8464, col: 0x5a5444, dx: 34, up: 12 })) plot(x, y, c);
   }, extra(b, t, plot) {
     puff(plot, seg(t, 0.26, 0.5), b, b.cx, 24, 18, [0x6a5e50, 0x4a423a]);

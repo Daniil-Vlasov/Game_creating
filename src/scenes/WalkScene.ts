@@ -162,7 +162,7 @@ export class WalkScene extends Phaser.Scene {
     if (this.pastFerry()) riverTail(this, 420, ambientTint(this.tEnd * 0.5));
     this.layFallen(spots);
     this.layWar(spots);
-    this.lore = new LoreTaps(this, depthOf(this.place) ? 'deep' : 'road', [...this.farSpots(), ...spots], () => this.arrived || this.forkOpen || this.held || !!this.guest || !!this.overlay?.open || dialogOpen());
+    this.lore = new LoreTaps(this, depthOf(this.place) ? 'deep' : 'road', [...this.farSpots(), ...spots], () => this.arrived || this.forkOpen || this.held || !!this.guest || !!this.overlay?.open || dialogOpen(), (x) => Math.abs(x - this.poiX + this.cameras.main.scrollX) < 90);
     this.lantern = lanternGlow(this, 60, 330, 1.6, 0.35 + this.dStart * 0.4);
     this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(this.tStart));
     // Камера за героем — вручную (follow/setBounds Phaser не совместимы с зумом viewport.ts): герой на x≈240 зоны

@@ -26,7 +26,7 @@ export class LoreTaps {
   private plate: { box: Phaser.GameObjects.Container; w: number; s: LoreSpot } | null = null;
   private hide?: Phaser.Time.TimerEvent;
 
-  constructor(private scene: Phaser.Scene, private world: LoreWorld, spots: LoreSpot[], private busy: () => boolean) {
+  constructor(private scene: Phaser.Scene, private world: LoreWorld, spots: LoreSpot[], private busy: () => boolean, private covered: (x: number) => boolean = () => false) {
     // ниже места и доски указов: касание места важнее
     spots.filter((s) => LORE[world][s.kind]).forEach((s, i) => {
       const bottom = s.bottom ?? 302, h = Math.max(TAP, bottom - s.top);
@@ -64,7 +64,7 @@ export class LoreTaps {
   update(time: number): void {
     const v = vp();
     for (const it of this.items) {
-      const x = it.s.x(), on = x > v.left + 8 && x < v.right - 8;
+      const x = it.s.x(), on = x > v.left + 8 && x < v.right - 8 && !this.covered(x); // за местом события касание забирает оно, и блеск не зовет
       it.zone.setX(x);
       it.spark.setX(x);
       // слабый отблеск раз в несколько секунд
