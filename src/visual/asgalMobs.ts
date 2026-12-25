@@ -1,125 +1,162 @@
-import { Raster, ramp, type Ramp } from './spriteKit';
+import { Fine, type Paint, type Stuff } from './fineKit';
+import { ramp, type Raster } from './spriteKit';
 
 /**
- * Враги Асгала (эскизы на выбор владельцу, 2026-12-25): стражи Дора, звери и духи, живые цветы. Красивые и опасные:
- * слишком длинные руки, лица без рта или без глаз, свет под кожей. Без черепов, крови и эльфов-штампов.
+ * Враги Асгала (эскизы на выбор владельцу, 2026-12-25; второй заход - мелкой кистью, «слишком остропиксельные»).
+ * Стражи Дора, звери и духи, живые цветы. Красивые и опасные: слишком длинные руки, спокойные лица, свет под кожей.
  */
-const P = (b: number): Ramp => ramp(b, 0xfff4e0, 0x241a50);
-const SKIN = P(0xd8d4ec), PEARL = P(0xeef0f4), LILAC = P(0x9a78cc), DEEP = P(0x5a4690), TEAL = P(0x2f9c98), SEA = P(0x1f6470), LEAF = P(0x46b08c), GOLD = P(0xe0c070), BARK = P(0x6a5e88), BLUSH = P(0xe0a8d8);
-const GLOW = 0x9ffff0, HOT = 0xf4ffff, INKY = 0x1a1238;
-/** Холст с запасом сверху: рисуем от прежнего нуля. */
-class Tall extends Raster {
-  constructor(w: number, h: number, private readonly dy: number) { super(w, h + dy); }
-  override set(x: number, y: number, col: number): void { super.set(x, Math.round(y) + this.dy, col); }
-  override get(x: number, y: number): number { return super.get(x, y + this.dy); }
-}
-type R = Raster;
+const P = (b: number, m: Stuff): Paint => ({ r: ramp(b, 0xfff4e6, 0x2a1e58), m });
+const SKIN = P(0xd4cce8, 'skin'), WHITE = P(0xe2e2ee, 'fur'), SILK = P(0xdcdcee, 'silk'), LILAC = P(0x9c7ccc, 'fur'), WING = P(0x9a78cc, 'silk'), DEEP = P(0x5c4892, 'silk'), TEAL = P(0x2f9490, 'leaf'), SEA = P(0x226a72, 'leaf'), LEAF = P(0x4cae8a, 'leaf'), BARK = P(0x6c6088, 'bark'), HORN = P(0x7c6c90, 'bark'), BLUSH = P(0xe2aad6, 'leaf'), VIOLET = P(0x9a78cc, 'leaf'), PLUM = P(0x64489a, 'leaf'), HOOF = P(0x4c3c78, 'skin'), CREAM = P(0xf0dcc0, 'leaf'), WATER = P(0x3c9cb4, 'water'), FOAM = P(0xa8c4e8, 'water');
+const GLOW = 0x7ff0e4, DARK = 0x1a1238, GOLD = 0xffdc8a;
 const both = (f: (s: number) => void): void => { f(-1); f(1); };
-/** Гибкая плоть: цепочка шаров вдоль ломаной. */
-function limb(r: R, pts: readonly (readonly [number, number])[], w0: number, w1: number, c: Ramp, bias = 0): void {
-  const n = pts.length - 1; for (let i = 0; i < n; i++) for (let k = 0; k <= 12; k++) { const t = k / 12, a = pts[Math.max(0, i - 1)], b = pts[i], d = pts[i + 1], e = pts[Math.min(n, i + 2)], w = w0 + (w1 - w0) * ((i + t) / n);
-    const f = (q: number): number => 0.5 * (2 * b[q] + (d[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * d[q] - e[q]) * t * t + (3 * b[q] - a[q] - 3 * d[q] + e[q]) * t * t * t); r.ellipse(f(0), f(1), w, w, c, { bias, noHi: w < 1.4 }); }
-}
-/** Светящаяся жилка поверх тела. */
-const vein = (r: R, x0: number, y0: number, x1: number, y1: number): void => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); for (let i = 0; i <= n; i++) r.paint(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), i % 4 ? GLOW : HOT); };
-/** Лепесток от (x, y) под углом a. */
-function petal(r: R, x: number, y: number, a: number, len: number, w: number, c: Ramp, bias = 0): void {
-  const u = Math.cos(a), v = Math.sin(a), at = (l: number, q: number): [number, number] => [x + u * l - v * q, y + v * l + u * q];
-  r.poly([at(0, -w * 0.25), at(len * 0.4, -w * 0.5), at(len * 0.75, -w * 0.42), at(len, 0), at(len * 0.75, w * 0.42), at(len * 0.4, w * 0.5), at(0, w * 0.25)], c, { bias, round: 0.9 });
-  for (let l = 2; l < len * 0.7; l++) { const [X, Y] = at(l, 0); r.paint(Math.round(X), Math.round(Y), c[1]); }
-}
-const leaf = (r: R, x: number, y: number, a: number, len: number, c: Ramp = LEAF): void => petal(r, x, y, a, len, len * 0.55, c);
+const rnd = (seed: number) => (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
-/** Страж с копьем-ветвью: высокий, рога-ветви вместо шлема, на гладком лице только глаза. */
-export function warden(): R {
-  const r = new Tall(50, 56, 4), c = 24;
-  limb(r, [[42, 2], [40.5, 20], [42, 38], [40.5, 55]], 0.9, 1.1, BARK); r.poly([[42, -1], [45.5, 8], [42.5, 14], [39.5, 8]], PEARL, { round: 0.9 }); vein(r, 42, 3, 42, 12); leaf(r, 41, 17, 0.5, 6); leaf(r, 41, 20, 2.7, 6, TEAL);
-  r.poly([[c - 9, 20], [c + 9, 20], [c + 12, 38], [c + 16, 55], [c - 16, 55], [c - 12, 38]], SEA, { round: 0.95 });
-  for (let y = 26; y < 56; y += 5) for (let x = -14; x <= 14; x += 4) if (Math.abs(x) < 7 + (y - 20) * 0.26 && Math.abs(x) > 3) petal(r, c + x + (y % 2) * 2, y - 1, 1.57 + x * 0.03, 7, 5, (x + y) % 3 ? TEAL : SEA, x < 0 ? 0.04 : -0.08);
-  r.poly([[c - 4, 20], [c + 4, 20], [c + 5, 55], [c - 5, 55]], PEARL, { round: 0.85, bias: -0.06 }); vein(r, c, 25, c - 1, 40); vein(r, c - 1, 40, c + 1, 53); vein(r, c - 1, 38, c - 3, 46);
-  limb(r, [[c - 8, 22], [c - 14, 31], [c - 11, 42], [c - 9, 47]], 2, 1.2, SKIN); for (const d of [-2, 0, 2]) r.line(c - 9 + d * 0.6, 47, c - 9 + d * 1.2, 53, SKIN[2]);
-  limb(r, [[c + 8, 22], [c + 14, 30], [c + 17, 26]], 2, 1.3, SKIN); r.ellipse(41, 25.5, 2, 2.3, SKIN); both((s) => { for (let i = 0; i < 4; i++) petal(r, c + s * (5 + i), 20 + i * 0.6, 1.57 - s * (1.35 - i * 0.28), 9 - i, 5, i % 2 ? LEAF : TEAL, s < 0 ? 0.05 : -0.05); });
-  limb(r, [[c, 21], [c, 16]], 1.8, 1.8, SKIN); r.poly([[c - 5, 6], [c, 3], [c + 5, 6], [c + 4.4, 12], [c, 18.5], [c - 4.4, 12]], SKIN, { round: 0.9, bias: 0.05 });
-  both((s) => { r.line(c + s * 1.5, 11, c + s * 3.8, 9.4, INKY); r.set(c + s * 2, 10, GLOW); r.set(c + s * 3, 10, HOT); limb(r, [[c + s * 3, 6], [c + s * 7, 2], [c + s * 8, -2]], 1.1, 0.7, BARK); limb(r, [[c + s * 6.4, 3.4], [c + s * 12, 3], [c + s * 14, -1]], 0.9, 0.6, BARK); leaf(r, c + s * 12, 3, s < 0 ? 2.6 : 0.5, 5); leaf(r, c + s * 8, 1, s < 0 ? 3.4 : -0.3, 4, LILAC); });
-  vein(r, c, 5, c, 9); r.set(c, 16, SKIN[1]); return r;
+/** Цветок из лепестков с сердцевиной. */
+function bloom(r: Fine, x: number, y: number, s: number, a: Paint, b: Paint = a, n = 6): void {
+  for (let i = 0; i < n; i++) r.petal(x, y, i * 6.283 / n + 0.3, s, s * 0.85, a, -0.05); for (let i = 0; i < n - 1; i++) r.petal(x, y, i * 6.283 / (n - 1) + 0.8, s * 0.62, s * 0.55, b, 0.08);
+  r.dot(x, y, s * 0.17, GOLD); r.dot(x - s * 0.04, y - s * 0.05, s * 0.07, 0xffffff);
 }
-/** Страж-мотылек: маска без глаз, крылья складываются плащом, на них чужие глаза. */
-export function moth(): R {
-  const r = new Tall(62, 54, 2), c = 31;
-  both((s) => { r.poly([[c + s * 3, 17], [c + s * 13, 6], [c + s * 26, 3], [c + s * 30.5, 11], [c + s * 28, 24], [c + s * 17, 30], [c + s * 4, 29]], LILAC, { round: 0.55, bias: s < 0 ? 0.08 : -0.02 }); r.poly([[c + s * 4, 27], [c + s * 17, 28], [c + s * 24, 37], [c + s * 21, 50], [c + s * 14, 45], [c + s * 11, 53], [c + s * 4, 42]], DEEP, { round: 0.6, bias: s < 0 ? 0.1 : 0 });
-    for (let i = 0; i < 5; i++) { r.line(c + s * 5, 19 + i, c + s * (27 - i), 6 + i * 5, LILAC[1]); }
-    r.ellipse(c + s * 19, 15, 5.6, 5.6, PEARL); r.ellipse(c + s * 19, 15, 4.2, 4.2, TEAL); r.ellipse(c + s * 19, 15, 2.2, 2.6, INKY); r.set(c + s * 19 - 1, 14, HOT); r.ellipse(c + s * 15, 38, 3.2, 3.2, BLUSH); r.ellipse(c + s * 15, 38, 1.6, 1.8, INKY); r.set(c + s * 15, 37, GLOW);
-    for (let i = 0; i < 9; i++) r.paint(Math.round(c + s * (28 - i * 1.1)), 5 + i * 2, PEARL[3]); });
-  r.poly([[c - 5, 19], [c + 5, 19], [c + 4, 34], [c + 7, 53], [c - 7, 53], [c - 4, 34]], PEARL, { round: 0.9 }); vein(r, c, 24, c, 37); vein(r, c, 37, c - 3, 50); vein(r, c, 37, c + 3, 48);
-  for (let i = 0; i < 9; i++) r.ellipse(c - 8 + i * 2, 19.5 - Math.sin(i / 8 * 3.14) * -1.6, 2.2, 2.4, i % 2 ? PEARL : SKIN);
-  limb(r, [[c - 4, 23], [c - 9, 31], [c - 3, 36]], 1.5, 1, SKIN); limb(r, [[c + 4, 23], [c + 9, 31], [c + 3, 36]], 1.5, 1, SKIN, -0.08); for (const d of [-2, 0, 2]) r.line(c + d, 36, c + d * 1.4, 41, SKIN[2]);
-  r.poly([[c - 5, 7], [c - 2, 4], [c + 2, 4], [c + 5, 7], [c + 4, 13], [c, 18.5], [c - 4, 13]], P(0xe8d0e4), { round: 0.9, bias: 0.05 }); r.set(c, 6, GLOW); r.set(c, 7, GLOW); r.rect(c - 1, 15, 3, 1, BLUSH[1]); both((s) => { r.line(c + s * 2, 11, c + s * 4, 11, DEEP[2]); r.set(c + s * 3, 12, DEEP[2]); r.set(c + s * 3, 9, LILAC[2]); limb(r, [[c + s * 2, 5], [c + s * 6, 0], [c + s * 11, 0]], 0.8, 0.5, GOLD); for (let i = 0; i < 4; i++) r.line(c + s * (4 + i * 2), 2 - (i > 1 ? 1 : 0), c + s * (5 + i * 2), 4, GOLD[2]); });
+/** Лицо: узкий овал, закрытый рот, тень под скулами. */
+function face(r: Fine, x: number, y: number, w: number, h: number, p: Paint = SKIN): void {
+  r.shape([[x - w * 0.62, y - h * 0.42], [x, y - h * 0.56], [x + w * 0.62, y - h * 0.42], [x + w * 0.56, y + h * 0.05], [x + w * 0.3, y + h * 0.38], [x, y + h * 0.54], [x - w * 0.3, y + h * 0.38], [x - w * 0.56, y + h * 0.05]], p, { bias: 0.1, soft: w * 0.4 });
+  r.hair([[x + w * 0.05, y - h * 0.08], [x + w * 0.07, y + h * 0.08], [x - w * 0.02, y + h * 0.14]], p.r[1], 1, 0.6); r.hair([[x - w * 0.14, y + h * 0.28], [x, y + h * 0.3], [x + w * 0.14, y + h * 0.28]], 0x8a4a86, 1, 0.8); r.hair([[x - w * 0.08, y + h * 0.335], [x + w * 0.08, y + h * 0.335]], BLUSH.r[3], 1, 0.6);
+  both((s) => r.hair([[x + s * w * 0.42, y + h * 0.12], [x + s * w * 0.24, y + h * 0.26]], p.r[1], 2, 0.35));
+}
+/** Кисть с длинными пальцами. a - куда смотрит. */
+function hand(r: Fine, x: number, y: number, a: number, len: number, p: Paint, spread = 0.26): void {
+  for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * spread, k = len * (i === 1 || i === 2 ? 1 : 0.82); r.tube([[x, y], [x + Math.cos(b) * k * 0.55, y + Math.sin(b) * k * 0.55], [x + Math.cos(b + 0.12) * k, y + Math.sin(b + 0.12) * k]], 0.62, 0.24, p); } r.blob(x, y, 1.15, 1.25, p);
+}
+
+export function warden(): Raster {
+  const r = new Fine(52, 54, 6), c = 23, q = rnd(7);
+  // волосы за спиной
+  both((s) => { for (let i = 0; i < 9; i++) r.tube([[c + s * 1.5, 5], [c + s * (5 + i * 0.35), 13], [c + s * (4 + i * 0.75), 24 + i * 1.6]], 1, 0.3, SILK, -0.18 - i * 0.01); });
+  // плащ из листьев: ряды снизу вверх
+  r.shape([[c - 7, 20], [c + 7, 20], [c + 13, 38], [c + 16, 56], [c - 16, 56], [c - 13, 38]], SEA, { soft: 5, bias: -0.1 });
+  for (let k = 7; k >= 0; k--) { const y = 19 + k * 4.4, w = 7 + k * 1.25, n = 6 + k; for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1; if (Math.abs(u) * w < 3.2 && k > 0) continue; r.petal(c + u * w, y, 1.57 - u * 0.32, 8.4, 4.6, [TEAL, SEA, LEAF][Math.floor(q() * 2.4)], -u * 0.1 - 0.02 + q() * 0.05); } }
+  // нижнее платье, свет в груди
+  r.shape([[c - 3, 18], [c + 3, 18], [c + 3.6, 34], [c + 5.5, 56], [c - 5.5, 56], [c - 3.6, 34]], SILK, { soft: 3 }); r.vein([[c, 22], [c - 0.8, 30], [c + 0.7, 40], [c - 0.4, 54]]); r.vein([[c - 0.6, 29], [c - 2.6, 34]]); r.vein([[c + 0.5, 38], [c + 3, 44]]);
+  // копье-ветвь
+  r.tube([[40, 0], [39.2, 18], [40.4, 36], [39.4, 56]], 0.75, 0.95, BARK); r.petal(40, 5, -1.5, 13, 4.4, SILK, 0.12); r.vein([[40.1, 3.6], [40.5, -5]]); r.petal(39.6, 9, -0.5, 5.5, 2.6, LEAF); r.petal(39.4, 11, 3.6, 5.5, 2.6, TEAL); r.tube([[40, 7], [38.6, 9], [40.8, 11], [38.9, 13]], 0.35, 0.3, LEAF);
+  // руки: слишком длинные
+  r.tube([[c - 6.5, 21], [c - 11.5, 30], [c - 10, 41]], 1.7, 0.95, SKIN); hand(r, c - 10, 41.5, 1.6, 7, SKIN, 0.17); r.tube([[c + 6.5, 21], [c + 12, 29.5], [39.4, 25]], 1.7, 0.95, SKIN, -0.04); for (let i = 0; i < 4; i++) r.tube([[38, 23.2 + i * 1.15], [40.4, 23 + i * 1.15], [41.3, 23.9 + i * 1.15]], 0.55, 0.4, SKIN);
+  both((s) => { for (let i = 0; i < 5; i++) r.petal(c + s * (3 + i * 0.7), 19.4 + i * 0.35, 1.57 - s * (1.5 - i * 0.24), 9.5 - i * 0.7, 4, i % 2 ? LEAF : TEAL, s < 0 ? 0.08 : -0.03); });
+  r.tube([[c, 20.5], [c, 14]], 1.6, 1.5, SKIN, -0.1); r.hair([[c - 2.6, 19.6], [c, 21], [c + 2.6, 19.6]], GOLD, 1); r.dot(c, 21.2, 0.8, GLOW);
+  // рога-ветви и лицо
+  both((s) => { r.tube([[c + s * 2.6, 4], [c + s * 6, 1.6], [c + s * 7.4, -5]], 0.95, 0.35, HORN); r.tube([[c + s * 5.4, 2.2], [c + s * 11, 1], [c + s * 13.6, -3.6]], 0.75, 0.3, HORN); r.tube([[c + s * 10.6, 1], [c + s * 14.6, 2]], 0.45, 0.25, HORN); r.petal(c + s * 7.4, -4, s < 0 ? -2.3 : -0.85, 4.4, 2.2, LEAF); r.petal(c + s * 13.4, -2.8, s < 0 ? -2.5 : -0.6, 4.4, 2.2, TEAL); r.petal(c + s * 14, 2, s < 0 ? 2.6 : 0.55, 4, 2, LEAF); bloom(r, c + s * 9.6, 0.4, 1.9, BLUSH); });
+  face(r, c, 9.4, 7.6, 14.6); both((s) => { r.eye(c + s * 1.9, 9.2, s, 1.35, 0.62, GLOW, 0.3); r.hair([[c + s * 0.8, 7.9], [c + s * 2, 7.1], [c + s * 3.5, 6.9]], SKIN.r[1], 1, 0.7); r.tube([[c + s * 0.8, 3], [c + s * 3.6, 5], [c + s * 4.3, 12], [c + s * 5.2, 19]], 0.75, 0.25, SILK, s < 0 ? 0.05 : -0.08); for (let i = 0; i < 6; i++) r.tube([[c, 1.4 + i * 0.12], [c + s * (1.8 + i * 0.35), 2 + i * 0.35], [c + s * (3.4 + i * 0.2), 5 + i * 0.4], [c + s * (4.3 + i * 0.12), 11 + i]], 0.75, 0.3, SILK, (s < 0 ? 0.08 : -0.04) - i * 0.03); }); r.vein([[c, 4], [c, 6]]);
   return r;
 }
-/** Белый олень: рога цветут, грудь светится, шерсть до земли. */
-export function stag(): R {
-  const r = new Tall(60, 58, 4), c = 29;
-  for (const [x, s] of [[c - 8, -1], [c + 8, 1]] as const) { limb(r, [[x, 38], [x + s, 47], [x - s * 0.5, 56]], 2.8, 1.5, PEARL, s < 0 ? 0 : -0.12); r.poly([[x - 2.5, 54], [x + 2.5, 54], [x + 3, 58], [x - 3, 58]], DEEP); }
-  r.ellipse(c, 34, 12.5, 10, PEARL, { bias: -0.05 }); for (const [x, s] of [[c - 4, -1], [c + 4, 1]] as const) { limb(r, [[x, 40], [x + s * 0.4, 49], [x, 57]], 2.6, 1.4, PEARL); r.poly([[x - 2.4, 55], [x + 2.4, 55], [x + 3, 58], [x - 3, 58]], DEEP); }
-  r.poly([[c - 6, 22], [c + 6, 22], [c + 9, 32], [c + 5, 44], [c, 49], [c - 5, 44], [c - 9, 32]], PEARL, { round: 0.9, bias: 0.06 }); for (let i = -7; i <= 7; i += 2) r.line(c + i * 0.7, 30, c + i * 0.55, 42 - Math.abs(i), i % 4 ? SKIN[1] : SKIN[2]);
-  vein(r, c, 32, c, 43); vein(r, c, 36, c - 4, 32); vein(r, c, 36, c + 4, 32); vein(r, c, 40, c - 3, 37); vein(r, c, 40, c + 3, 37);
-  both((s) => { leaf(r, c + s * 4, 17, s < 0 ? 3.35 : -0.2, 8, PEARL); }); r.poly([[c - 4.8, 13], [c + 4.8, 13], [c + 3.4, 21], [c + 2.6, 28], [c - 2.6, 28], [c - 3.4, 21]], PEARL, { round: 0.9, bias: 0.04 }); r.ellipse(c, 27.6, 2.2, 1.5, DEEP); both((s) => { r.ellipse(c + s * 3.4, 18.4, 1.4, 1.6, INKY); r.set(c + s * 3.4, 18, GLOW); });
-  vein(r, c, 14, c, 22);
-  both((s) => { limb(r, [[c + s * 2.6, 13], [c + s * 9, 9], [c + s * 17, 8], [c + s * 23, 0]], 1.5, 0.7, BARK, 0.08); for (const [x, y, X, Y] of [[8, 9.6, 8, 2], [13, 8.4, 14, 0], [18, 7, 25, 7]] as const) limb(r, [[c + s * x, y], [c + s * X, Y]], 1, 0.6, BARK, 0.08);
-    for (const [x, y, k] of [[8, 3, 0], [14, 2, 1], [23, 2, 0], [25, 7, 1], [18, 9, 2], [11, 6, 2]] as const) if (k === 2) leaf(r, c + s * x, y, 1.6, 5); else { for (let q = 0; q < 5; q++) petal(r, c + s * x, y, q * 1.257, 3.6, 3, k ? BLUSH : LILAC); r.set(c + s * x, y, GOLD[4]); } });
+
+export function moth(): Raster {
+  const r = new Fine(66, 52, 4), c = 33;
+  both((s) => { const X = (v: number): number => c + s * v, b = s < 0 ? 0.06 : -0.03;
+    r.shape([[X(2), 25], [X(12), 26], [X(21), 33], [X(22), 41], [X(17.5), 45], [X(14.5), 54], [X(10.5), 46], [X(5), 43]], DEEP, { soft: 5, bias: b }); r.shape([[X(2), 16], [X(10), 8], [X(22), 1], [X(31), 1], [X(31.5), 9], [X(27), 20], [X(18), 28], [X(4), 28]], WING, { soft: 6, bias: b });
+    // жилки и кайма
+    for (let i = 0; i < 7; i++) r.hair([[X(4), 19 + i], [X(14), 11 + i * 2.6], [X(29 - i * 1.4), 3 + i * 3.6]], WING.r[1], 1, 0.4, true); for (let i = 0; i < 5; i++) r.hair([[X(4), 30 + i], [X(11), 34 + i * 1.6], [X(20 - i * 2.2), 36 + i * 3]], DEEP.r[3], 1, 0.35, true);
+    for (let i = 0; i < 12; i++) { const t = i / 11, x = 30.4 - t * t * 11, y = 3.4 + t * 23; r.dot(X(x), y, 0.75 - t * 0.2, 0xf6e8ff, 0.8); r.dot(X(x - 2.2), y + 0.6, 0.4, GLOW, 0.8); } for (let i = 0; i < 6; i++) r.dot(X(20 - i * 1.3), 38 + i * 2.1, 0.5, 0xe2aad6, 0.9);
+    // глаза на крыльях
+    for (const [x, y, w] of [[19.5, 12.5, 5.2], [14.5, 36, 3.2]] as const) { r.blob(X(x), y, w, w, SILK, { bias: 0.05 }); r.blob(X(x), y, w * 0.8, w * 0.8, TEAL, { bias: 0.1 }); r.dot(X(x), y, w * 0.52, DARK); r.dot(X(x), y, w * 0.24, 0x4a3a90); r.dot(X(x) - w * 0.2, y - w * 0.24, w * 0.15, 0xffffff); for (let i = 0; i < 14; i++) { const a = i * 0.449; r.hair([[X(x) + Math.cos(a) * w * 0.55, y + Math.sin(a) * w * 0.55], [X(x) + Math.cos(a) * w * 0.76, y + Math.sin(a) * w * 0.76]], GLOW, 1, 0.55); } } });
+  // тело в шелке
+  r.shape([[c - 3.4, 18], [c + 3.4, 18], [c + 3, 30], [c + 5.4, 42], [c + 7, 54], [c - 7, 54], [c - 5.4, 42], [c - 3, 30]], SILK, { soft: 3.6 }); r.vein([[c, 25], [c + 0.5, 34], [c - 0.6, 44], [c + 0.4, 53]]); r.vein([[c, 36], [c - 2.6, 43]]); r.vein([[c, 36], [c + 2.6, 43]]);
+  both((s) => { r.tube([[c + s * 3.6, 21], [c + s * 8, 28], [c + s * 5, 34], [c + s * 1.4, 33]], 1.35, 0.8, SKIN, s < 0 ? 0.03 : -0.05); }); hand(r, c - 1, 33, 0.5, 5.4, SKIN, 0.18); hand(r, c + 1, 33.6, 2.6, 5.4, SKIN, 0.18);
+  // меховой ворот
+  for (let i = 0; i < 26; i++) { const u = i / 25 * 2 - 1; r.tube([[c + u * 5, 18.4 + (1 - u * u) * 1.6], [c + u * 7.6, 21.4 + (1 - u * u) * 2.6]], 1.05, 0.25, WHITE, -u * 0.08); }
+  both((s) => { r.tube([[c + s * 1.4, 4.6], [c + s * 5, -0.6], [c + s * 11, -1.4]], 0.45, 0.25, HORN); for (let i = 0; i < 11; i++) { const t = i / 10, x = 2.6 + t * 8, y = 2.2 - Math.sin(t * 1.7) * 3.5; r.hair([[c + s * x, y], [c + s * (x + 1.4), y + 3.4 - t * 1.4]], GOLD, 1, 0.9); r.hair([[c + s * x, y], [c + s * (x + 0.4), y - 1.8 + t * 0.7]], 0xc89a5a, 1, 0.9); } });
+  face(r, c, 10.6, 7.8, 13.6, P(0xe4d0e6, 'skin')); both((s) => { r.hair([[c + s * 0.9, 10.4], [c + s * 2, 11.1], [c + s * 3.3, 10.2]], DARK, 1.6); r.hair([[c + s * 3.3, 10.2], [c + s * 4, 10.6]], DARK, 1); r.hair([[c + s * 1, 8.2], [c + s * 2.4, 7.4], [c + s * 3.6, 7.7]], 0x7a5a9c, 1, 0.7); r.dot(c + s * 2.4, 13.2, 0.8, 0xe2a0cc, 0.35); for (let i = 0; i < 9; i++) r.tube([[c, 3 + i * 0.1], [c + s * (2 + i * 0.3), 3 + i * 0.3], [c + s * (3.8 + i * 0.12), 6.4 + i * 0.5], [c + s * (4.6 + i * 0.3), 12 + i * 0.9]], 0.8, 0.2, WHITE, (s < 0 ? 0.06 : -0.06) - i * 0.02); }); r.vein([[c, 5.4], [c, 7.6]]);
   return r;
 }
-/** Рысь с хвостом-папоротником, припала перед прыжком. */
-export function lynx(): R {
-  const r = new Tall(60, 46, 3), c = 27;
-  limb(r, [[40, 32], [52, 30], [55, 16], [46, 6]], 2, 1, DEEP); for (let i = 0; i < 12; i++) { const t = i / 11, x = 52 + Math.sin(t * 2.6) * 4 - t * t * 9, y = 29 - t * 23; leaf(r, x, y, -0.3 - t * 1.2, 9 - t * 4, i % 2 ? TEAL : LEAF); leaf(r, x, y, 3.3 - t * 0.6, 9 - t * 4, i % 2 ? LEAF : TEAL); }
-  r.ellipse(c + 9, 30, 13, 10, LILAC, { bias: -0.08 }); both((s) => { limb(r, [[c + s * 7, 30], [c + s * 11, 37], [c + s * 9, 43]], 4, 2.6, LILAC, s < 0 ? 0.04 : -0.08); r.ellipse(c + s * 9, 43.4, 4.6, 2.4, LILAC, { bias: s < 0 ? 0.08 : -0.02 }); for (const d of [-2, 0, 2]) r.set(c + s * 9 + d, 45, PEARL[3]); });
-  r.ellipse(c, 31, 9.5, 9, PEARL, { bias: -0.05 }); for (let i = -6; i <= 6; i += 2) r.line(c + i, 30, c + i * 0.7, 38, PEARL[1]); vein(r, c, 32, c, 39); vein(r, c, 34, c - 3, 31); vein(r, c, 34, c + 3, 31);
-  both((s) => { r.poly([[c + s * 3, 11], [c + s * 9, 13], [c + s * 11, 0]], LILAC, { bias: s < 0 ? 0.08 : -0.05 }); r.poly([[c + s * 5, 11], [c + s * 8, 12], [c + s * 9.6, 5]], BLUSH); leaf(r, c + s * 11, 2, -1.57 + s * 0.3, 5, TEAL); });
-  r.ellipse(c, 18, 11, 9.4, LILAC, { bias: 0.04 }); both((s) => { for (const q of [0, 2, 4]) petal(r, c + s * 7, 19 + q * 0.8, s < 0 ? 2.75 - q * 0.16 : 0.39 + q * 0.16, 7, 3.4, q === 2 ? LILAC : PEARL); r.poly([[c + s * 2, 19], [c + s * 5, 14.6], [c + s * 9, 14], [c + s * 7, 18.6]], INKY); r.poly([[c + s * 3, 18.4], [c + s * 5, 15.8], [c + s * 8, 15], [c + s * 6.4, 18]], TEAL); r.line(c + s * 5.4, 15.6, c + s * 5.4, 18, HOT); r.line(c + s * 3, 10, c + s * 5, 12, DEEP[2]); r.line(c + s * 1.4, 9, c + s * 2, 12, DEEP[2]); });
-  r.ellipse(c, 22.6, 4.4, 3.4, PEARL); r.poly([[c - 1.8, 20], [c + 1.8, 20], [c, 22.4]], BLUSH); r.line(c, 22, c, 24, INKY); both((s) => { r.line(c, 24, c + s * 3, 25, INKY); r.rect(c + (s < 0 ? -3 : 2), 25, 1, 2, HOT); r.line(c + s * 4, 22, c + s * 13, 20.5, PEARL[3]); r.line(c + s * 4, 23, c + s * 12, 24, PEARL[3]); }); vein(r, c, 9, c, 13);
+
+export function stag(): Raster {
+  const r = new Fine(62, 52, 8), c = 31, q = rnd(5);
+  both((s) => { r.tube([[c + s * 7, 34], [c + s * 8.4, 45], [c + s * 7.4, 56]], 2.5, 0.95, WHITE, -0.16); r.shape([[c + s * 7.4 - 1.5, 52.6], [c + s * 7.4 + 1.5, 52.6], [c + s * 7.4 + 1.9, 57], [c + s * 7.4 - 1.9, 57]], HOOF, { bias: -0.05 }); });
+  r.shape([[c - 7, 24], [c + 7, 24], [c + 10.6, 31], [c + 10, 39], [c + 5, 42], [c - 5, 42], [c - 10, 39], [c - 10.6, 31]], WHITE, { bias: -0.12, soft: 5 }); both((s) => { r.tube([[c + s * 4, 36], [c + s * 4.4, 47], [c + s * 3.8, 56]], 2.4, 0.95, WHITE, s < 0 ? 0 : -0.06); r.shape([[c + s * 3.8 - 1.6, 53], [c + s * 3.8 + 1.6, 53], [c + s * 3.8 + 2, 58], [c + s * 3.8 - 2, 58]], HOOF); });
+  r.shape([[c - 5, 20], [c + 5, 20], [c + 8.4, 30], [c + 6, 40], [c, 47], [c - 6, 40], [c - 8.4, 30]], WHITE, { soft: 6, bias: 0.03 });
+  // грива прядями
+  for (let i = 0; i < 90; i++) { const k = i / 90, y = 41 - k * 19, u = q() * 2 - 1, w = 6.4 - Math.abs(y - 30) * 0.12; r.tube([[c + u * w, y - 2], [c + u * w * 0.95, y + 1.5], [c + u * w * 0.72, y + 5]], 0.8, 0.12, WHITE, -u * 0.12 - 0.06 + q() * 0.16); }
+  r.vein([[c, 28], [c, 42]]); for (const y of [30, 34, 38]) both((s) => r.vein([[c, y + 2], [c + s * 2.4, y + 0.4], [c + s * 4.4, y - 2.6]]));
+  // рога: цветущие ветви
+  both((s) => { r.tube([[c + s * 2, 9], [c + s * 7, 6.5], [c + s * 14, 6.4], [c + s * 20, 2], [c + s * 23, -4]], 1.15, 0.35, HORN, 0.04); for (const p of [[[6, 6.8], [6, 1], [8, -4]], [[12, 6.4], [13, 1], [16, -3.6]], [[17, 4.6], [23, 5], [27, 1.6]], [[9, 6.4], [10, 9], [13, 10.6]]] as const) r.tube(p.map(([x, y]) => [c + s * x, y] as const), 0.75, 0.28, HORN, 0.04);
+    for (const [x, y, a] of [[7, 0, -2.2], [13.4, 0, -0.5], [20, 2, 1.4], [24, 4.6, 1.2], [15, 6.4, 1.7], [12, 10, 1], [21.6, -1, -0.4]] as const) r.petal(c + s * x, y, s < 0 ? 3.14 - a : a, 4, 2, a > 1 ? LEAF : TEAL); for (const [x, y, z, k] of [[8, -3.6, 2.9, 0], [16, -3, 3.1, 1], [23, -3.6, 2.8, 0], [27, 2, 2.4, 1], [18.5, 3.4, 2.1, 0], [10.4, 5.4, 2, 1]] as const) bloom(r, c + s * x, y, z, k ? BLUSH : VIOLET, k ? CREAM : BLUSH); });
+  both((s) => { r.petal(c + s * 3.6, 13.6, s < 0 ? 3.3 : -0.16, 9, 4.4, WHITE, s < 0 ? 0.05 : -0.05); r.petal(c + s * 4.8, 13.7, s < 0 ? 3.3 : -0.16, 6, 2, BLUSH, -0.08); });
+  r.shape([[c - 4.2, 10], [c, 8.4], [c + 4.2, 10], [c + 4, 15], [c + 2.6, 20], [c + 2.3, 25], [c, 26.6], [c - 2.3, 25], [c - 2.6, 20], [c - 4, 15]], WHITE, { soft: 3, bias: 0.08 }); r.shape([[c - 1.7, 24.2], [c + 1.7, 24.2], [c + 1, 26.2], [c - 1, 26.2]], HOOF, { bias: 0.1 }); both((s) => { r.eye(c + s * 3, 15.6, s, 1.25, 0.9, GLOW, -0.35); r.hair([[c + s * 1.9, 14.2], [c + s * 3.4, 13.8], [c + s * 4.2, 15]], WHITE.r[0], 1, 0.6); }); r.vein([[c, 10.6], [c, 18]]); for (let i = 0; i < 9; i++) r.tube([[c + (i - 4) * 0.55, 9], [c + (i - 4) * 0.9, 11.6 + (i % 3)]], 0.5, 0.15, WHITE, 0.05);
   return r;
 }
-/** Дух озера: тело из воды, лицо одно, а отражений в нем три. */
-export function nymph(): R {
-  const r = new Tall(52, 56, 4), c = 26, W1: Ramp = [0x1a4a6a, 0x2a7c98, 0x54b8c4, 0xa4ecdf, 0xf0fffa], W2: Ramp = [0x2a2a66, 0x4a56a0, 0x7a8cd0, 0xb8c4f0, 0xf4f4ff];
-  for (let i = 0; i < 4; i++) r.ellipse(c, 52 - i, 25 - i * 5, 3.4 - i * 0.3, i % 2 ? W1 : W2);
-  both((s) => { limb(r, [[c + s * 4, 10], [c + s * 13, 18], [c + s * 10, 32], [c + s * 17, 48]], 3.4, 1, W2, s < 0 ? 0.08 : -0.02); limb(r, [[c + s * 3, 8], [c + s * 9, 20], [c + s * 7, 36], [c + s * 11, 50]], 2.6, 1.2, W1); });
-  r.poly([[c - 5, 21], [c + 5, 21], [c + 4, 31], [c + 8, 42], [c + 11, 52], [c - 11, 52], [c - 8, 42], [c - 4, 31]], W1, { round: 0.9 }); for (let y = 24; y < 52; y += 4) for (let x = -10; x < 11; x++) r.paint(c + x, Math.round(y + Math.sin(x * 0.7 + y) * 1.4), y % 8 ? W1[3] : W1[1]);
-  limb(r, [[c - 5, 23], [c - 13, 27], [c - 20, 21], [c - 22, 14]], 1.7, 0.9, W1, 0.08); limb(r, [[c + 5, 23], [c + 13, 28], [c + 19, 24], [c + 23, 17]], 1.7, 0.9, W1); for (const [x, y, s] of [[c - 22, 14, -1], [c + 23, 17, 1]] as const) for (const d of [-2, 0, 2]) r.line(x, y, x + d + s, y - 6, W1[3]);
-  limb(r, [[c, 21], [c, 17]], 1.7, 1.7, W1); r.ellipse(c, 10, 6.4, 8.6, W2); r.poly([[c - 4.6, 7], [c, 4], [c + 4.6, 7], [c + 3.6, 14], [c, 18.6], [c - 3.6, 14]], SKIN, { round: 0.9, bias: 0.08 }); both((s) => { r.rect(c + (s < 0 ? -4 : 2), 10, 2, 2, INKY); r.set(c + s * 2.6, 10, HOT); r.line(c + s * 3, 12.5, c + s * 2.4, 15, GLOW); }); r.rect(c - 1, 15, 2, 1, BLUSH[1]);
-  for (const [x, y] of [[c, 1], [c - 4, 2], [c + 4, 2]]) { for (let q = 0; q < 5; q++) petal(r, x, y + 1, -2.8 + q * 0.62, 3.8, 3, PEARL); r.set(x, y, GOLD[3]); } vein(r, c, 24, c, 33); for (const [x, y] of [[6, 44], [47, 42], [41, 9], [10, 8]]) { r.set(x, y, W1[4]); r.set(x, y + 1, W1[2]); }
+
+export function lynx(): Raster {
+  const r = new Fine(62, 50, 7), c = 27, q = rnd(9);
+  // хвост-папоротник
+  const tail = (t: number): [number, number] => [42 + Math.sin(t * 2.1) * 12.5, 38 - t * 36]; r.tube([0, 0.25, 0.5, 0.75, 1].map(tail), 1.7, 0.4, PLUM); for (let i = 0; i < 26; i++) { const t = 0.14 + i / 25 * 0.86, [x, y] = tail(t), L = 8.4 * Math.sin(Math.min(1, t * 1.02 + 0.16) * 2.9) + 1.6; r.petal(x, y, -0.15 - t * 1.25, L, 2.3, i % 2 ? TEAL : LEAF, -0.05); r.petal(x, y, -2.7 - t * 0.2 + (1 - t) * -0.4, L, 2.3, i % 2 ? LEAF : TEAL, 0.05); }
+  r.blob(c + 9, 32, 13, 11.4, LILAC, { bias: -0.12 }); r.blob(c + 14, 40, 8, 7, LILAC, { bias: -0.08 });
+  for (let i = 0; i < 26; i++) { const x = c + 8 + q() * 13, y = 24 + q() * 14; r.dot(x, y, 0.5 + q() * 0.55, LILAC.r[0], 0.4); }
+  both((s) => { r.tube([[c + s * 6, 30], [c + s * 8.8, 38], [c + s * 7.6, 46]], 3.7, 2.4, LILAC, s < 0 ? 0.03 : -0.07); r.blob(c + s * 8, 47, 4.3, 2.6, LILAC, { bias: s < 0 ? 0.1 : 0.02 }); for (const d of [-2, 0, 2]) { r.hair([[c + s * 8 + d - 0.6, 46.6], [c + s * 8 + d - 0.7, 49]], LILAC.r[0], 1, 0.6); r.tube([[c + s * 8 + d, 48.6], [c + s * 8 + d + s * 0.3, 50]], 0.4, 0.15, SILK, 0.2); } });
+  // манишка
+  for (let i = 0; i < 80; i++) { const y = 42 - i / 80 * 17, u = q() * 2 - 1, w = 7.5 - Math.abs(y - 30) * 0.22; r.tube([[c + u * w, y - 2], [c + u * w * 0.9, y + 1.4], [c + u * w * 0.6, y + 4.4]], 0.85, 0.12, WHITE, -u * 0.1 - 0.06 + q() * 0.14); } r.vein([[c, 30], [c, 41]]); both((s) => { r.vein([[c, 35], [c + s * 3.4, 30.4]]); r.vein([[c, 39], [c + s * 2.6, 35.6]]); });
+  both((s) => { r.shape([[c + s * 2.4, 11], [c + s * 6, 3], [c + s * 9.8, -1.6], [c + s * 10.4, 6], [c + s * 9.6, 14]], LILAC, { bias: s < 0 ? 0.05 : -0.05, soft: 2.4 }); r.shape([[c + s * 5, 11], [c + s * 7.6, 4], [c + s * 9.2, 2], [c + s * 9, 9], [c + s * 8.4, 13]], BLUSH, { bias: -0.12, soft: 2 }); r.petal(c + s * 9.6, 0, s < 0 ? -1.9 : -1.24, 6, 2.2, TEAL); r.petal(c + s * 9.4, 0.6, s < 0 ? -1.4 : -1.74, 4.4, 1.7, LEAF); });
+  r.blob(c, 17.6, 11, 9.6, LILAC, { bias: 0.02 }); both((s) => { for (let i = 0; i < 11; i++) { const a = 0.1 + i * 0.12; r.tube([[c + s * 7.4, 18 + i * 0.36], [c + s * (7.4 + Math.cos(a) * 4), 18 + Math.sin(a) * 4 + i * 0.3], [c + s * (7 + Math.cos(a) * 7.5), 18.6 + Math.sin(a) * 8.4]], 1, 0.14, i % 4 === 2 ? LILAC : WHITE, s < 0 ? 0 : -0.08); }
+    for (const [x, y] of [[1.4, 9], [3.6, 9.8]] as const) r.tube([[c + s * x, y], [c + s * (x + 0.2), y + 4]], 0.5, 0.2, PLUM); for (let i = 0; i < 3; i++) r.hair([[c + s * 8, 16 + i * 1.7], [c + s * 10.6, 15.6 + i * 1.9]], LILAC.r[0], 2, 0.5, true);
+    r.shape([[c + s * 1.4, 19], [c + s * 4, 14], [c + s * 8, 13.4], [c + s * 7.6, 18], [c + s * 4, 20.4]], WHITE, { bias: 0, soft: 2 }); r.eye(c + s * 4.7, 16.9, s, 2.6, 1.5, 0x4ad8cc, 0.34); });
+  both((s) => r.blob(c + s * 1.9, 22, 2.8, 2.3, WHITE, { bias: 0.06 })); r.blob(c, 24.4, 2, 1.5, WHITE, { bias: -0.04 }); r.shape([[c - 1.7, 19.2], [c + 1.7, 19.2], [c, 21.4]], P(0xd880a8, 'skin'), { bias: 0.08 }); r.hair([[c, 21], [c, 22.6]], DARK, 1); both((s) => { r.hair([[c, 22.6], [c + s * 1.4, 23.6], [c + s * 3.2, 23]], DARK, 1); r.tube([[c + s * 2, 23.4], [c + s * 2.1, 25.4]], 0.42, 0.12, SILK, 0.25); for (let i = 0; i < 3; i++) r.hair([[c + s * 3.4, 21.6 + i * 0.6], [c + s * 9, 20.6 + i * 1.3], [c + s * 14.6, 21.6 + i * 2]], 0xffffff, 1, 0.85); }); r.vein([[c, 8.6], [c, 13.4]]);
   return r;
 }
-/** Плакучая ива: лицо спит в коре, ветви тянутся сами. */
-export function willow(): R {
-  const r = new Tall(64, 60, 6), c = 32;
-  for (const [x, y] of [[-20, 58], [-11, 59], [12, 59], [21, 57]] as const) limb(r, [[c + x * 0.25, 44], [c + x * 0.7, 52], [c + x, y]], 3.4, 1, BARK, x < 0 ? 0.05 : -0.1);
-  r.poly([[c - 8, 16], [c + 8, 16], [c + 7, 32], [c + 10, 54], [c - 10, 54], [c - 7, 32]], BARK, { round: 0.95 }); for (let i = -7; i <= 7; i += 2) for (let y = 18; y < 54; y++) if (Math.sin(y * 0.4 + i) > 0.1) r.paint(Math.round(c + i + Math.sin(y * 0.2 + i) * 1.4), y, i % 4 ? BARK[1] : BARK[3]);
-  r.poly([[c - 5.4, 25], [c, 21], [c + 5.4, 25], [c + 4.6, 34], [c, 41], [c - 4.6, 34]], SKIN, { round: 0.9 }); both((s) => { r.line(c + s * 1.4, 30.4, c + s * 4, 30, INKY); r.set(c + s * 2.6, 31, INKY); r.line(c + s * 2.6, 32, c + s * 2.2, 37, GLOW); }); r.line(c, 30, c, 34, SKIN[1]); r.line(c - 1, 37, c + 1, 37, BLUSH[1]); vein(r, c, 23, c, 27); vein(r, c - 5, 44, c - 7, 52); vein(r, c + 4, 42, c + 6, 52);
-  for (const [x, y, a, b, t] of [[0, 9, 17, 9, 0], [-14, 13, 14, 9, 1], [14, 13, 14, 9, 1], [-6, 6, 13, 7, 0], [9, 6, 12, 6, 0]] as const) for (let i = 0; i < 26; i++) { const q = i * 2.4, d = Math.sqrt(i / 26); r.ellipse(c + x + Math.cos(q) * d * a, y + Math.sin(q) * d * b, 3.2, 2.6, t ? TEAL : LEAF, { bias: 0.1 - (Math.sin(q) * d) * 0.16 }); }
-  for (let i = 0; i < 15; i++) { const x = 3 + i * 4.15, m = Math.abs(x - c), L = m < 8 ? 6 : 17 + (i * 7) % 13; for (let y = 0; y < L; y++) { const X = x + Math.sin(y * 0.22 + i) * 1.6, Y = 13 + m * 0.16 + y, k = i % 3 ? TEAL : LEAF; r.set(X, Y, k[y < L * 0.4 ? 1 : 2]); if (y % 3 === 0) { r.set(X - 1, Y, k[3]); r.set(X + 1, Y + 1, k[1]); } if (y === L - 1 && i % 2) { r.ellipse(X, Y + 1, 1.7, 1.7, BLUSH); r.set(X, Y + 1, HOT); } } }
-  limb(r, [[c - 7, 28], [c - 17, 33], [c - 24, 45]], 2, 1, BARK); limb(r, [[c + 7, 28], [c + 18, 34], [c + 24, 44]], 2, 1, BARK, -0.05); for (const [x, y, s] of [[c - 24, 45, -1], [c + 24, 44, 1]] as const) for (const d of [-2, 0, 2]) r.line(x, y, x + d + s, y + 7, BARK[2]);
+
+export function nymph(): Raster {
+  const r = new Fine(58, 52, 4), c = 29, q = rnd(13);
+  for (const [w, h, p] of [[27, 4, FOAM], [20, 3, WATER], [13, 2, FOAM]] as const) r.blob(c, 52, w, h, p, { bias: -0.05 });
+  // волосы-течение
+  both((s) => { for (let i = 0; i < 12; i++) r.tube([[c + s * 1.4, 4 + i * 0.1], [c + s * (6 + i * 0.5), 12 + i * 0.5], [c + s * (4.5 + i * 0.7), 26], [c + s * (8 + i * 1.1), 40 + (i % 4)], [c + s * (10 + i * 1.2), 51]], 1.25, 0.3, i % 3 === 1 ? WATER : FOAM, (s < 0 ? 0.04 : -0.06) - i * 0.012); });
+  r.shape([[c - 3.8, 20], [c + 3.8, 20], [c + 3, 28], [c + 6, 38], [c + 11, 53], [c - 11, 53], [c - 6, 38], [c - 3, 28]], WATER, { soft: 4, bias: 0.02 }); for (let i = 0; i < 9; i++) { const u = i / 8 * 2 - 1; r.tube([[c + u * 2.4, 29], [c + u * 5, 39], [c + u * 10.5, 53]], 1, 0.7, i % 2 ? FOAM : WATER, -u * 0.08); }
+  r.vein([[c, 23], [c + 0.6, 30], [c - 0.8, 38], [c + 0.6, 50]]); r.vein([[c - 0.4, 37], [c - 4.6, 48]]); r.vein([[c, 37], [c + 4.6, 48]]);
+  // руки и капли
+  r.tube([[c - 3.8, 21.5], [c - 11, 27], [c - 18, 22], [c - 20.6, 14]], 1.5, 0.75, WATER, 0.1); hand(r, c - 20.7, 13.4, -1.65, 6.6, WATER, 0.24); r.tube([[c + 3.8, 21.5], [c + 11, 28], [c + 17.6, 25], [c + 21.4, 18]], 1.5, 0.75, WATER, 0.05); hand(r, c + 21.5, 17.4, -1.45, 6.6, WATER, 0.24);
+  for (const [x, y, z] of [[c - 20.6, 2.6, 1.3], [c + 22, 6.8, 1.5], [c - 15, 9, 0.8], [c + 15.6, 13, 0.9], [c - 23, 34, 0.9], [c + 22, 37, 1.1]] as const) { r.blob(x, y, z, z * 1.2, WATER, { bias: 0.15 }); r.dot(x - z * 0.3, y - z * 0.4, z * 0.28, 0xffffff); }
+  r.tube([[c, 21.4], [c, 15]], 1.45, 1.4, SKIN, -0.12); face(r, c, 10.8, 7.8, 13.8, P(0xc4d8ea, 'skin')); both((s) => { r.eye(c + s * 1.95, 10.8, s, 1.4, 0.8, 0x4ad0e0, 0.12); r.hair([[c + s * 0.9, 9], [c + s * 2.2, 8.3], [c + s * 3.5, 8.7]], 0x5a7aa8, 1, 0.7); r.hair([[c + s * 2.1, 12.2], [c + s * 2.4, 15]], GLOW, 1, 0.9); r.tube([[c + s * 0.4, 3.8], [c + s * 3.8, 6], [c + s * 4.4, 13], [c + s * 3.6, 22], [c + s * 5.6, 31]], 1, 0.35, FOAM, s < 0 ? 0.1 : -0.02); });
+  for (let i = 0; i < 7; i++) { const u = i / 6 * 2 - 1; r.petal(c + u * 4.2, 5 - (1 - u * u) * 1.8, -1.57 + u * 1.2, 3.4, 1.8, i % 2 ? LEAF : TEAL); } for (const [x, y, z] of [[-3.8, 4.4, 1.9], [3.8, 4.4, 1.9], [0, 2.8, 2.4]] as const) bloom(r, c + x, y, z, SILK, CREAM);
+  for (let i = 0; i < 9; i++) { const x = c + (q() * 2 - 1) * 22; r.hair([[x, 51.5 + q()], [x + 4, 51.2 + q()]], 0xf0fffa, 1, 0.8, true); } return r;
+}
+
+export function willow(): Raster {
+  const r = new Fine(66, 52, 6), c = 33, q = rnd(21);
+  // ветви позади
+  const strand = (x: number, y: number, L: number, k: number, front: boolean): void => { const d = (x - c) * 0.05; r.hair([[x, y], [x + d, y + L * 0.5], [x + d * 1.3, y + L]], front ? LEAF.r[1] : SEA.r[0], 1); for (let i = 0; i < L; i += 1.1) { const X = x + d * Math.min(1.3, i / L * 1.6), a = 1.57 + (Math.round(i / 1.1) % 2 ? 0.55 : -0.55); r.petal(X, y + i, a, 2.9, 1.2, front ? (k % 3 ? LEAF : TEAL) : SEA, (front ? 0.02 : -0.12) - (x - c) * 0.003); } if (front && k % 3 === 0) bloom(r, x + d * 1.3, y + L, 1.7, BLUSH, CREAM, 5); };
+  for (let i = 0; i < 22; i++) strand(5 + i * 2.68, 10 + q() * 3, 20 + q() * 9, i, false);
+  for (const [x, y] of [[-23, 54], [-13, 56], [13, 56], [24, 54], [4, 57]] as const) r.tube([[c + x * 0.22, 42], [c + x * 0.55, 49], [c + x, y]], 3.1, 0.6, BARK, x < 0 ? 0 : -0.08);
+  r.shape([[c - 7, 10], [c + 7, 10], [c + 5.6, 26], [c + 7, 42], [c + 9.6, 56], [c - 9.6, 56], [c - 7, 42], [c - 5.6, 26]], BARK, { soft: 5, bias: 0.03 });
+  both((s) => { r.tube([[c + s * 5, 25], [c + s * 13, 30], [c + s * 19, 40]], 2, 0.95, BARK, s < 0 ? 0.05 : -0.05); hand(r, c + s * 19, 40.4, 1.57 - s * 0.35, 9.4, BARK, 0.22); r.petal(c + s * 11, 28.6, s < 0 ? -2 : -1.1, 4.4, 2, LEAF); });
+  // лицо спит в коре
+  r.shape([[c - 5.8, 19], [c, 15.4], [c + 5.8, 19], [c + 5, 30], [c, 36.4], [c - 5, 30]], BARK, { bias: -0.14, soft: 1.4 }); face(r, c, 26, 8.6, 17.4, P(0xc8bcd8, 'skin')); both((s) => { r.hair([[c + s * 0.9, 25.4], [c + s * 2.2, 26.3], [c + s * 3.9, 25.2]], DARK, 1.6); for (const d of [1.5, 2.3, 3.1]) r.hair([[c + s * d, 26], [c + s * (d + 0.25), 27.2]], DARK, 1, 0.6); r.hair([[c + s * 0.9, 22.8], [c + s * 2.6, 21.9], [c + s * 4.2, 22.6]], BARK.r[1], 1, 0.8); r.hair([[c + s * 3.6, 29], [c + s * 4.4, 23], [c + s * 3, 19.4]], BARK.r[1], 1, 0.45); r.vein([[c + s * 2.4, 27.4], [c + s * 2.6, 31]]); });
+  r.vein([[c, 38], [c - 1.6, 45], [c - 5, 53]]); r.vein([[c, 40], [c + 2, 47], [c + 5, 54]]);
+  // крона облаками листьев
+  for (let i = 0; i < 330; i++) { const y = 15 - i / 330 * 17, a = q() * 6.283, d = Math.sqrt(q()), x = c + Math.cos(a) * d * (27 - Math.abs(y - 7) * 0.7), k = (x - c) / 27, top = -4 + k * k * 9; if (y < top || (Math.abs(x - c) < 6 && y > 12)) continue; r.petal(x, y, 1.57 - k * 0.9 + (q() - 0.5) * 0.9, 4.4, 2.5, q() < 0.55 ? LEAF : q() < 0.7 ? TEAL : SEA, 0.16 - (y + 3) * 0.014 - k * 0.07); }
+  for (let i = 0; i < 17; i++) { const x = 5.5 + i * 3.45, m = Math.abs(x - c); if (m < 9) continue; strand(x, 12 + m * 0.1, 15 + q() * 12, i, true); } for (const [x, y] of [[-17, 6], [-5, 1], [9, 3], [19, 8], [-11, 11]] as const) bloom(r, c + x, y, 2.2, BLUSH, CREAM);
   return r;
 }
-/** Цветок-танцовщица: юбка из лепестков, вместо лица раскрытый бутон с зубчиками. */
-export function dancer(): R {
-  const r = new Tall(56, 56, 3), c = 28;
-  for (const [x, X] of [[-3, -5], [3, 6]] as const) { limb(r, [[c + x, 40], [c + X, 48], [c + X * 0.7, 55]], 1.4, 0.8, SEA); }
-  for (let i = 0; i < 9; i++) { const a = 0.1 + i * 0.367; petal(r, c, 31, a, 23 - Math.abs(4 - i) * 0.4, 10, i % 2 ? LILAC : DEEP, 0.1 - i * 0.02); } for (let i = 0; i < 7; i++) petal(r, c, 29, 0.35 + i * 0.41, 16, 8, i % 2 ? BLUSH : LILAC, 0.08 - i * 0.02);
-  r.poly([[c - 4, 19], [c + 4, 19], [c + 2.6, 26], [c + 5, 33], [c - 5, 33], [c - 2.6, 26]], TEAL, { round: 0.9 }); vein(r, c, 21, c, 31);
-  limb(r, [[c - 4, 21], [c - 12, 24], [c - 18, 15], [c - 15, 5]], 1.5, 0.9, TEAL, 0.08); limb(r, [[c + 4, 21], [c + 13, 22], [c + 21, 27], [c + 26, 21]], 1.5, 0.9, TEAL); leaf(r, c - 15, 5, -1.1, 7); leaf(r, c - 15, 5, -2.2, 6, TEAL); leaf(r, c + 26, 21, -0.6, 5); leaf(r, c + 25, 22, -1.8, 6, TEAL);
-  for (let i = 0; i < 9; i++) petal(r, c, 11, -1.57 + i * 0.698, 11, 7, i % 2 ? LILAC : BLUSH, 0.04); r.ellipse(c, 11, 5.4, 5.4, DEEP); r.ellipse(c, 11, 3.8, 3.8, INKY); for (let i = 0; i < 10; i++) { const a = i * 0.628; r.set(c + Math.cos(a) * 3.6, 11 + Math.sin(a) * 3.6, PEARL[4]); } r.ellipse(c, 11, 1.4, 1.4, GOLD); r.set(c, 10, HOT);
-  for (const [x, y] of [[9, 12], [45, 8], [49, 36], [6, 30]]) { r.set(x, y, GOLD[3]); r.set(x + 1, y, GOLD[4]); } return r;
+
+export function dancer(): Raster {
+  const r = new Fine(62, 52, 6), c = 30;
+  r.tube([[c - 2, 38], [c - 4.5, 46], [c - 2.6, 57]], 1.25, 0.5, SEA); r.tube([[c + 2, 38], [c + 6, 45], [c + 4, 57]], 1.25, 0.5, SEA);
+  // юбка: три яруса лепестков
+  for (let i = 0; i < 13; i++) { const u = i / 12 * 2 - 1; r.petal(c + u * 2, 30, 1.57 - u * 1.42, 23 - Math.abs(u) * 1.5, 7.6, i % 2 ? PLUM : VIOLET, -u * 0.08 - 0.08, -u * 0.18); } for (let i = 0; i < 10; i++) { const u = i / 9 * 2 - 1; r.petal(c + u * 2, 29.4, 1.57 - u * 1.25, 17.5, 6.6, i % 2 ? VIOLET : BLUSH, -u * 0.08, -u * 0.16); } for (let i = 0; i < 7; i++) { const u = i / 6 * 2 - 1; r.petal(c + u * 1.6, 28.6, 1.57 - u * 1.15, 10.5, 5, i % 2 ? BLUSH : CREAM, -u * 0.08, -u * 0.1); }
+  r.shape([[c - 3.2, 18], [c + 3.2, 18], [c + 2, 24], [c + 3.2, 31], [c - 3.2, 31], [c - 2, 24]], TEAL, { soft: 2.6, bias: 0.06 }); r.vein([[c, 19], [c, 30]]); both((s) => r.petal(c + s * 0.4, 29.6, 1.57 - s * 0.7, 6, 2.6, LEAF)); r.tube([[c, 19], [c, 12]], 1.05, 0.95, TEAL);
+  // руки-стебли
+  r.tube([[c - 2.8, 19.4], [c - 11, 22], [c - 17, 13], [c - 14, 2]], 1.15, 0.6, TEAL, 0.08); r.tube([[c + 2.8, 19.4], [c + 12, 20], [c + 20, 26], [c + 25.4, 20]], 1.15, 0.6, TEAL); for (const [x, y, a] of [[c - 14, 2, -1.3], [c + 25.4, 20, -0.95]] as const) for (let i = 0; i < 4; i++) r.petal(x, y, a + (i - 1.5) * 0.5, 6.4 - Math.abs(i - 1.5), 1.7, i % 2 ? LEAF : TEAL); for (const [x, y, a] of [[c - 13.6, 18.6, -2.6], [c - 16.4, 9.4, 3.4], [c + 12, 20, -1], [c + 19.8, 25.8, 1.6]] as const) r.petal(x, y, a, 4.6, 2.2, LEAF);
+  // бутон вместо лица
+  for (let i = 0; i < 12; i++) r.petal(c, 8, i * 0.5236, 13, 5.4, i % 2 ? VIOLET : PLUM, -0.02); for (let i = 0; i < 11; i++) r.petal(c, 8, 0.26 + i * 0.571, 10, 4.6, i % 2 ? BLUSH : VIOLET, 0.05); for (let i = 0; i < 9; i++) r.petal(c, 8, i * 0.698, 7, 3.6, i % 2 ? CREAM : BLUSH, 0.08);
+  r.blob(c, 8, 4.2, 4.2, PLUM, { bias: -0.1 }); r.dot(c, 8, 3.4, DARK); for (let i = 0; i < 14; i++) { const a = i * 0.4488; r.tube([[c + Math.cos(a) * 3.8, 8 + Math.sin(a) * 3.8], [c + Math.cos(a) * 2, 8 + Math.sin(a) * 2]], 0.5, 0.1, SILK, 0.18); } r.dot(c, 8, 1.35, 0xb88a3a); r.dot(c, 8, 1, GOLD); r.dot(c - 0.3, 7.6, 0.4, 0xffffff);
+  for (const [x, y] of [[7, 12], [50, 6], [54, 33], [6, 33], [44, 1], [19, -3]] as const) { r.dot(x, y, 0.6, GOLD); r.dot(x - 0.1, y - 0.2, 0.25, 0xffffff); } return r;
 }
-/** Терновый змей: плеть роз, голова - бутон. */
-export function briar(): R {
-  const r = new Tall(60, 56, 9);
-  const body: [number, number][] = [[50, 52], [34, 54], [12, 51], [9, 41], [25, 38], [46, 40], [49, 30], [36, 25], [22, 26], [15, 17], [24, 8]];
-  limb(r, body, 4.6, 3.4, SEA); for (let i = 0; i < body.length - 1; i++) for (const t of [0.2, 0.7]) { const x = body[i][0] + (body[i + 1][0] - body[i][0]) * t, y = body[i][1] + (body[i + 1][1] - body[i][1]) * t; leaf(r, x, y, i * 1.7 + t * 3, 7, (i + (t > 0.5 ? 1 : 0)) % 2 ? LEAF : TEAL); r.line(x, y, x + Math.cos(i * 2.1 + t) * 6, y + Math.sin(i * 2.1 + t) * 6, PEARL[3]); }
-  const rose = (x: number, y: number, s: number, k: Ramp): void => { for (let i = 0; i < 6; i++) petal(r, x, y, i * 1.047 + 0.3, 5.4 * s, 5 * s, k); r.ellipse(x, y, 2.8 * s, 2.6 * s, k, { bias: 0.1 }); r.line(x - s, y, x + s, y - s, k[1]); r.set(x, y - 1, k[4]); }; rose(13, 48, 1, LILAC); rose(41, 40, 1.15, BLUSH); rose(27, 53, 0.9, BLUSH); rose(46, 29, 0.9, LILAC); rose(20, 27, 0.8, BLUSH);
-  // голова: бутон раскрыт пастью, внутри свет
-  for (const [a, k] of [[-2.2, DEEP], [-1.5, LILAC], [-0.85, LILAC], [0.95, DEEP], [0.4, BLUSH], [-0.3, BLUSH]] as const) petal(r, 25, 11, a, 15, 9, k, 0.06); r.poly([[27, 8], [40, 5], [36, 11], [40, 16], [27, 14]], INKY); for (let i = 0; i < 4; i++) { r.line(30 + i * 2.6, 7 - i * 0.4, 30.6 + i * 2.6, 9.4, PEARL[4]); r.line(30 + i * 2.6, 14.6 + i * 0.4, 30.6 + i * 2.6, 12.4, PEARL[4]); } vein(r, 27, 11, 35, 11); r.ellipse(25, 6.6, 2, 1.6, INKY); r.set(25, 6, GLOW); r.set(26, 6, HOT);
+
+export function briar(): Raster {
+  const r = new Fine(62, 50, 7), q = rnd(31);
+  const coil = (pts: readonly (readonly [number, number])[], w0: number, w1: number, bias: number, k: number): void => { r.tube(pts, w0, w1, SEA, bias); // чешуя-листья вдоль тела
+    for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < 7; j++) { const t = j / 7, x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t, a = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]) + 3.14; r.petal(x + (q() - 0.5) * w0, y + (q() - 0.6) * w0, a + (q() - 0.5) * 1.2, 5, 2.7, [TEAL, LEAF, SEA][(j + k) % 3], bias + 0.02); }
+    for (let i = 1; i < pts.length; i++) { const [x, y] = pts[i]; for (const a of [-1.9, -1.1]) r.tube([[x + Math.cos(a) * w1 * 0.7, y + Math.sin(a) * w1 * 0.8], [x + Math.cos(a) * (w1 + 3), y + Math.sin(a) * (w1 + 3.2)]], 0.62, 0.1, SILK); } };
+  coil([[56, 50], [44, 53], [26, 53], [10, 50], [7, 43]], 3.4, 4.4, -0.08, 0); coil([[7, 43], [12, 36], [28, 36], [44, 38], [51, 32]], 4.5, 4.3, -0.02, 1); coil([[51, 32], [48, 24], [36, 23], [25, 24], [18, 17]], 4.3, 3.9, 0.02, 2); coil([[18, 17], [17, 10], [24, 4]], 3.8, 3.2, 0.04, 0);
+  for (const [x, y, z, k] of [[11, 47, 4.6, 0], [30, 51, 4, 1], [40, 37, 5, 1], [22, 35, 3.8, 0], [50, 30, 4, 0], [33, 22, 4.2, 1], [17, 18, 3.4, 0], [47, 51, 3.2, 0]] as const) { bloom(r, x, y, z, k ? BLUSH : VIOLET, k ? CREAM : BLUSH, 7); }
+  // голова: бутон раскрыт пастью
+  for (const [a, p, L] of [[-2.5, PLUM, 13], [2.5, PLUM, 12], [-1.95, VIOLET, 13], [1.95, VIOLET, 11], [-1.4, PLUM, 12]] as const) r.petal(25, 5, a, L, 7, p, -0.04);
+  r.shape([[24, 4], [32, 3], [40, 5], [38, 9], [30, 10], [24, 9]], P(0x3a1c4c, 'skin'), { bias: -0.25 }); r.petal(23, 8.4, 0.34, 18, 7, PLUM, 0, -0.18); for (let i = 0; i < 6; i++) r.tube([[28.5 + i * 1.9, 9.6 + i * 0.1], [28.9 + i * 1.9, 7 + i * 0.12]], 0.5, 0.1, SILK, 0.2); r.petal(22, 2.8, -0.12, 21, 9.4, VIOLET, 0.05, 0.12); r.petal(21, 1.4, -0.3, 14, 6, BLUSH, 0.06, 0.18); for (let i = 0; i < 7; i++) r.tube([[28 + i * 1.95, 5.2 - i * 0.02], [28.5 + i * 1.95, 8 - i * 0.1]], 0.55, 0.1, SILK, 0.22);
+  r.vein([[24, 7.6], [29, 7.4], [35, 7.2]]); r.eye(29.6, 1.6, -1, 1.7, 1, GLOW, 0.3); r.hair([[27.4, 0.9], [29.6, -0.6], [32, 0]], PLUM.r[0], 1.4, 0.8); for (const [x, y, a] of [[20, 2, -2.7], [21, -1, -2.2], [20, 6, 2.8]] as const) r.petal(x, y, a, 6, 2.6, LEAF);
   return r;
 }
-export const ASGAL_MOBS: Record<string, () => R> = { warden, moth, stag, lynx, nymph, willow, dancer, briar };
+export const ASGAL_MOBS: Record<string, () => Raster> = { warden, moth, stag, lynx, nymph, willow, dancer, briar };

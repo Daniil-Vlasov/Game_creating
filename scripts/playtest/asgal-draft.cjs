@@ -30,7 +30,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
       s.children.moveBelow(s.add.image(-280, 0, gk).setOrigin(0), s.enemyShadow);
       s.enemy.setTexture(mk).clearTint();
       // голова ниже полосы HP: рослые стоят ближе, ноги за краем стола
-      s.enemyPose.y = Math.max(226, 84 + s.enemy.height * 3); s.enemy.y = s.enemyPose.y; s.enemyLift = 0; s.hero.clearTint(); s.enemyAura.setTint(0x9ffff0).setAlpha(0.12);
+      s.enemyPose.s = 1; s.enemyPose.y = Math.max(226, 82 + s.enemy.height); s.enemy.y = s.enemyPose.y; s.enemyLift = 0; s.hero.clearTint(); s.enemyAura.setTint(0x9ffff0).setAlpha(0.12);
       const old = s.b.enemy.def.name; let n = 0; const walk = (o) => { if (o.type === 'Text' && o.text.includes(old)) { o.setText(o.text.replace(old, name)); n++; } (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return n;
     }, [glade, mob, NAMES[mob]]);
     await sleep(700); await page.screenshot({ path: path.join(OUT, `${id}-${glade}-${mob}.png`), timeout: 90000 }); ok(done > 0, `${shot}: имя заменено ${done}`);

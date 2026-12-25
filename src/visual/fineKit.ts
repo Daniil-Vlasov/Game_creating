@@ -74,7 +74,7 @@ export class Fine extends Raster {
   tube(pts: readonly P2[], w0: number, w1: number, p: Paint, bias = 0): void {
     const c = this.curve(pts), W = Math.max(w0, w1) * F, n = c.length - 1, xs = c.map((a) => a[0]), ys = c.map((a) => a[1]);
     for (let y = Math.floor(Math.min(...ys) - W); y <= Math.max(...ys) + W; y++) for (let x = Math.floor(Math.min(...xs) - W); x <= Math.max(...xs) + W; x++) {
-      let best = 1, u = 0, v = 0; for (let i = 0; i <= n; i++) { const w = (w0 + (w1 - w0) * (i / n)) * F, a = (x + 0.5 - c[i][0]) / w, b = (y + 0.5 - c[i][1]) / w, d = a * a + b * b; if (d < best) { best = d; u = a; v = b; } }
+      let best = 1, u = 0, v = 0; for (let i = 0; i < n; i++) { const ex = c[i + 1][0] - c[i][0], ey = c[i + 1][1] - c[i][1], t = Math.max(0, Math.min(1, ((x + 0.5 - c[i][0]) * ex + (y + 0.5 - c[i][1]) * ey) / (ex * ex + ey * ey || 1))), w = (w0 + (w1 - w0) * ((i + t) / n)) * F, a = (x + 0.5 - c[i][0] - ex * t) / w, b = (y + 0.5 - c[i][1] - ey * t) / w, d = a * a + b * b; if (d < best) { best = d; u = a; v = b; } }
       if (best < 1) this.put(x, y, this.lit(x, y, u * 0.96, v * 0.96, p, bias));
     }
   }
