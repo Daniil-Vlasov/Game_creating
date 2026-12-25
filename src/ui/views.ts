@@ -171,7 +171,8 @@ export function spellView(scene: Phaser.Scene, x: number, y: number, spell: Spel
     if (spell.penalty) c.add(scene.add.image(h - 6, -h + 6, 'icon-skull'));
   }
   const num: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text)[] = [];
-  c.showNumber = (on) => num.forEach((o) => o.setVisible(on));
+  let shown = true;
+  c.showNumber = (on) => { shown = on; num.forEach((o) => o.setVisible(on && !count.text)); };
   if (index >= 0) {
     num.push(scene.add.rectangle(-h + 6, -h + 6, 12, 12, 0x120a0e, spell ? 1 : 0.7));
     num.push(txt(scene, -h + 7, -h + 7, String(index + 1), FS.body, spell ? '#ffe8a0' : '#8a7a6a'));
@@ -183,6 +184,7 @@ export function spellView(scene: Phaser.Scene, x: number, y: number, spell: Spel
   c.setCounter = (text) => {
     if (count.text === text) return;
     count.setText(text);
+    c.showNumber(shown); // вместе в углу тесно: место и так видно по порядку
   };
   c.spell = spell;
   c.index = index;

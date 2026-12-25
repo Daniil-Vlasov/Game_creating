@@ -62,7 +62,7 @@ export class ResultScene extends Phaser.Scene {
     add(this.add.image(mid + 8, y + 68, lanternIcon()).setScale(1.5));
     add(txt(this, mid + 22, y + 61, lanternState(), FS.body, INK.main, [0, 0]));
     const fresh = SPELLS.filter((s) => r.opened?.includes(s.id));
-    y += fresh.length ? 72 : 88;
+    y += fresh.length ? 79 : 88;
     add(txt(this, L, y + 14, R.artifacts, FS.body, INK.dim, [0, 0]));
     const arts = r.artifacts.map((id) => SPELLS.find((s) => s.id === id)).filter((s) => s !== undefined);
     if (!arts.length) add(txt(this, X2, y + 14, R.noArtifacts, FS.body, INK.main, [1, 0]));
@@ -70,7 +70,7 @@ export class ResultScene extends Phaser.Scene {
 
     // что открылось за забег: чем больше, тем теснее значки
     if (fresh.length) {
-      y += 42;
+      y += 40;
       add(txt(this, L, y + 14, `${R.opened}: ${fresh.length}`, FS.body, INK.green, [0, 0]));
       // места на семь значков, остальное - в списке по касанию
       const few = fresh.slice(0, 7), more = fresh.length - few.length, right = X2 - 16 - (more ? 34 : 0);

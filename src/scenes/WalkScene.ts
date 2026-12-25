@@ -177,7 +177,7 @@ export class WalkScene extends Phaser.Scene {
     this.layFallen(spots);
     this.layYard(spots);
     this.layWar(spots);
-    this.lore = new LoreTaps(this, depthOf(this.place) ? 'deep' : 'road', [...this.farSpots(), ...spots], () => this.arrived || this.forkOpen || this.held || !!this.guest || !!this.overlay?.open || dialogOpen(), (x) => Math.abs(x - this.poiX + this.cameras.main.scrollX) < 90);
+    this.lore = new LoreTaps(this, depthOf(this.place) ? 'deep' : 'road', [...this.farSpots(), ...spots], () => this.arrived || this.forkOpen || this.held || !!this.guest || !!this.overlay?.open || dialogOpen(), (x) => Math.abs(x - this.poiX + this.cameras.main.scrollX) < 90, () => this.signRect());
     this.lantern = lanternGlow(this, 60, 330, 1.6, 0.35 + this.dStart * 0.4);
     this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(this.tStart));
     // Камера за героем — вручную (follow/setBounds Phaser не совместимы с зумом viewport.ts): герой на x≈240 зоны
@@ -276,11 +276,19 @@ export class WalkScene extends Phaser.Scene {
   }
 
   /** Детали дальних слоев: крупный объект места и ближний план залов. Слои едут с параллаксом 0,4 и 0,55. */
+  /** Табличка места на экране (имя и польза). */
+  private signRect(): Phaser.Geom.Rectangle | null {
+    const p = this.caption?.parts[2] as Phaser.GameObjects.Rectangle | undefined;
+    return p ? new Phaser.Geom.Rectangle(p.x - p.width / 2 - this.cameras.main.scrollX, p.y, p.width, p.height) : null;
+  }
+
   private farSpots(): LoreSpot[] {
     const cam = this.cameras.main, deep = depthOf(this.place), out: LoreSpot[] = [];
     out.push({ kind: deep ?? `landmark${this.place}`, x: () => { const x = (320 - (cam.scrollX + this.from) * 0.4) % 640; return x < -160 ? x + 640 : x; }, top: deep ? 150 : 190, bottom: 290, w: 90 });
     const v = vp();
-    for (const [kind, x, h] of this.layers.spots) for (const k of [-1, 0, 1]) { const at = ((x - this.from * 0.55) % 640 + 640) % 640 + k * 640; if (at > v.left && at < v.right + this.camMaxX * 0.55 + 260) out.push({ kind, x: () => at - cam.scrollX * 0.55, top: 300 - h - 6, bottom: 302 }); }
+    for (const [what, x, h] of this.layers.spots) for (const k of [-1, 0, 1]) { // за столом сапог не видно, а в трапезной и у трона пыль стирают
+      const kind = what === 'dwarf' && (deep === 'feast' || deep === 'throne') ? 'dwarfSit' : what;
+      const at = ((x - this.from * 0.55) % 640 + 640) % 640 + k * 640; if (at > v.left && at < v.right + this.camMaxX * 0.55 + 260) out.push({ kind, x: () => at - cam.scrollX * 0.55, top: 300 - h - 6, bottom: 302 }); }
     return out;
   }
 
