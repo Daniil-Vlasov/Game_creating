@@ -108,4 +108,13 @@ export class Fine extends Raster {
     for (let j = -H - 6; j <= H + 6; j++) for (let i = -W; i <= W; i++) { const u = i / W, q = (j + u * s * tilt * W) / H, e = u * u + Math.abs(q) ** 1.6; if (e > 1) continue; const d = Math.hypot(i / (H * 0.95), (j + 0.5) / (H * 0.95)); this.put(Math.round(X + i), Math.round(Y + j), e > 0.74 ? 0x120c2a : d < 0.38 ? 0x0c0820 : d < 0.95 ? (j > 0 ? lerpColor(c, 0xffffff, 0.35) : c) : 0x241a44); }
     this.put(Math.round(X - 1), Math.round(Y - H * 0.4), 0xffffff); this.put(Math.round(X), Math.round(Y - H * 0.4), 0xffffff);
   }
+
+  /** Теплый свет на правом краю: от строки y0 до y1 (в единицах), внутрь на deep мелких пикселей. */
+  rim(y0: number, y1: number, c: number, k: number, minX = 0, deep = 7): void {
+    let last = -1, age = 99; // край прыгнул с рукава на плащ: свет нарастает заново
+    for (let y = Math.max(0, Math.round((y0 + this.top) * F)); y <= Math.min(this.h - 1, (y1 + this.top) * F); y++) for (let x = this.w - 1; x >= minX * F; x--) {
+      if (!this.has(x, y)) continue;
+      age = last >= 0 && Math.abs(x - last) > 5 ? 0 : age + 1; last = x; const e = Math.min(1, age / 20) * Math.sin(Math.PI * Math.max(0.12, Math.min(0.88, (y / F - this.top - y0) / (y1 - y0 || 1)))); for (let i = 0; i < deep; i++) if (this.has(x - i, y)) this.put(x - i, y, c, k * e * (1 - i / deep) ** 1.4); break;
+    }
+  }
 }

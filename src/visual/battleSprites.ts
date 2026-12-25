@@ -1,6 +1,7 @@
 import { boar, drowned, raven, robber, toad } from './mobSprites';
 import { lichSprite } from './ashLich';
 import { deepSprites } from './deepMobs';
+import { heroStand } from './heroLift';
 import { lastKing } from './lastKing';
 import { lerpColor } from './palette';
 import { Raster, ramp } from './spriteKit';
@@ -34,84 +35,8 @@ export function rimRight(r: Raster, y0: number, y1: number, warm: number, k: num
 
 // ------------------------------------------------------------------ герой со спины
 
-/** lit = false — фонарь пуст: тёмное стекло, красный уголёк, тёплого отсвета на плаще нет.
- * Герой со спины: капюшон, наплечная пелерина, плащ, тёмно-синий шарф, фонарь в правой руке. 36×46 (+обводка). */
-export function heroBack(lit = true): SpriteArt {
-  const r = new Raster(36, 46);
-  // плащ и пелерина — бирюзовые, блики холодные (иначе тёплый свет «сереет» ткань)
-  const cloak = ramp(0x2a4e62, 0x8ad0d0, 0x140a2a);
-  const mantle = ramp(0x3a6c78, 0xa8e0d0, 0x140a2a);
-  const scarf = ramp(0x2a3a92, 0x90a8f0, 0x0c0828); // тёмно-синий: красный издалека читался бородой
-  const leather = P(0x6a4426);
-  const glass = lit ? [0xff9a30, 0xffd060, 0xfff2b0, 0xffffff] as const : [0xc84a20, 0x2a2230, 0x3a2c38, 0x4a3440] as const;
-
-  // плащ (низ скрыт краем стола)
-  r.poly([[6, 15], [26, 15], [28, 28], [31, 45], [1, 45], [4, 28]], cloak, { round: 0.95 });
-  // складки плаща: тёмная борозда + светлый край слева
-  for (const [fx, spread] of [[9, -0.18], [15, 0.02], [21, 0.2]] as const) {
-    for (let y = 23; y < 46; y++) {
-      const x = Math.round(fx + (y - 23) * spread);
-      r.paint(x, y, cloak[0]);
-      r.paint(x - 1, y, cloak[y % 5 === 0 ? 2 : 3]);
-    }
-  }
-  // ремень сумки по диагонали и сумка на левом бедре
-  for (let t = 0; t <= 1; t += 0.02) {
-    const x = Math.round(25 - t * 19), y = Math.round(20 + t * 13);
-    r.paint(x, y, leather[2]);
-    r.paint(x, y + 1, leather[1]);
-    r.paint(x, y - 1, leather[3]);
-  }
-  r.ellipse(6.5, 34.5, 3.2, 3, leather);
-  r.rect(4, 32, 6, 1, leather[1]);
-  r.set(6, 33, GOLD[3]);
-  // правый рукав (вниз-вбок, к фонарю)
-  r.poly([[23, 17], [28, 16], [32, 22], [30, 24], [26, 22]], mantle, { round: 0.7, bias: -0.06 });
-  // пелерина на плечах
-  r.poly([[9, 11], [23, 11], [28, 17], [26.5, 21], [21, 22], [16, 23], [11, 22], [5.5, 21], [4, 17]], mantle, { round: 0.95 });
-  // кромка пелерины: тёмный подгиб с фестонами
-  for (let x = 4; x <= 28; x++) {
-    let y = 23;
-    while (y > 10 && !r.has(x, y)) y--;
-    if (y > 15) { r.paint(x, y, mantle[0]); if (x % 3 === 0) r.paint(x, y - 1, mantle[1]); }
-  }
-  // шарф вокруг шеи
-  r.poly([[8.5, 11.5], [23.5, 11.5], [24.5, 15.5], [7.5, 15.5]], scarf, { round: 0.9 });
-  for (let x = 9; x <= 23; x += 3) r.paint(x, 13, scarf[1]);
-  // капюшон: «капля» с острым концом
-  r.poly([[15.5, -0.4], [19.5, 1.2], [22.5, 4.5], [23.2, 9], [21.8, 13], [16, 14.2], [10.2, 13], [8.8, 9], [9.5, 4.5], [12, 1.2]], cloak, { round: 1, bias: 0.06 });
-  // шов капюшона и складка у шеи
-  for (let y = 1; y <= 13; y++) r.paint(16, y, y < 4 ? cloak[2] : cloak[1]);
-  for (let y = 4; y <= 12; y++) r.paint(15, y, cloak[3]);
-  for (let x = 11; x <= 21; x++) r.paint(x, 13, cloak[0]);
-  // хвост шарфа — по спине слева, развевается
-  r.poly([[10, 13], [14, 13], [13.5, 19], [14.5, 25], [12.5, 27], [11, 25], [9.5, 19]], scarf, { round: 0.8, bias: 0.05 });
-  r.set(11, 28, scarf[1]); r.set(13, 28, scarf[1]);
-  for (let y = 15; y <= 25; y += 3) r.paint(12, y, scarf[1]);
-  // кисть и фонарь
-  r.ellipse(30.5, 23.5, 1.8, 1.8, leather);
-  const lx = 28, ly = 26;
-  r.set(30, ly - 1, GOLD[1]); r.set(31, ly - 1, GOLD[2]);
-  r.rect(lx + 1, ly, 3, 1, GOLD[3]);
-  r.rect(lx, ly + 1, 5, 1, GOLD[2]); r.set(lx, ly + 1, GOLD[3]);
-  for (let y = ly + 2; y <= ly + 6; y++) {
-    r.set(lx, y, GOLD[1]); r.set(lx + 4, y, GOLD[0]);
-    for (let x = lx + 1; x <= lx + 3; x++) {
-      const edge = y === ly + 2 || y === ly + 6;
-      r.set(x, y, edge ? glass[1] : x === lx + 2 ? (y === ly + 4 ? glass[3] : glass[2]) : glass[1]);
-    }
-  }
-  r.set(lx + 2, ly + 6, glass[0]);
-  if (!lit) r.set(lx + 2, ly + 5, 0x7a2a1c);
-  r.rect(lx, ly + 7, 5, 1, GOLD[2]); r.set(lx, ly + 7, GOLD[3]);
-  r.rect(lx + 1, ly + 8, 3, 1, GOLD[0]);
-  // тёплый отсвет фонаря на правом боку плаща и капюшона
-  if (lit) {
-    rimRight(r, 4, 13, 0xffb050, 0.35, 12);
-    rimRight(r, 16, 40, 0xffb050, 0.5, 14);
-  }
-  return { key: lit ? 'hero-back' : 'hero-back-off', raster: r.outlined() };
-}
+/** lit = false - фонарь пуст: темное стекло и красный уголек. Рисует `heroLift.ts` мелкой кистью (0.15), масштаб делить на HERO_F. */
+export const heroBack = (lit = true): SpriteArt => ({ key: lit ? 'hero-back' : 'hero-back-off', raster: heroStand(lit) });
 
 // ------------------------------------------------------------------ враги в анфас
 

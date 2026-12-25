@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HERO_F } from '../visual/heroLift';
 import { betaOneHit } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
@@ -366,7 +367,7 @@ export class BattleScene extends Phaser.Scene {
     this.windLight = this.add.image(ENEMY_X, ENEMY_Y - 58, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a20).setVisible(false);
     this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(this.foeScale).setTint(ambientTint(pd * 0.6));
     if (e.looks) this.crack = this.add.image(ENEMY_X, ENEMY_Y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa040).setAlpha(0.6);
-    this.hero = this.add.image(HERO_X, HERO_Y, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(pd * 0.85));
+    this.hero = this.add.image(HERO_X, HERO_Y, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(HERO_SCALE / HERO_F).setTint(ambientTint(pd * 0.85));
     this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 1.5, 0.45 + d * 0.4);
     // виньетка неба — по краям видимой области (на телефоне шире 640), низ — у края стола
     const vig = addVignette(this, pd, 5);
@@ -584,7 +585,7 @@ export class BattleScene extends Phaser.Scene {
     // Дыхание героя: плечи поднимаются на 1–2 px (целые пиксели — без «мыла»)
     const h = this.heroPose;
     const breath = Math.round((Math.sin(time * 0.0028) + 1) * 0.9);
-    this.hero.setPosition(Math.round(h.x), Math.round(h.y - breath)).setScale(h.s);
+    this.hero.setPosition(Math.round(h.x), Math.round(h.y - breath)).setScale(h.s / HERO_F);
     const k = h.s / HERO_SCALE;
     this.lantern.setPosition(Math.round(h.x + LANTERN_DX * k), Math.round(h.y - breath + LANTERN_DY * k));
     // Враг: лёгкое покачивание (парящие — сильнее), тень остаётся на земле

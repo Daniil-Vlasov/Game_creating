@@ -4,13 +4,15 @@ import { STR } from '../core/data';
 import { profile } from '../core/save';
 import { ELEMENT_GLYPHS } from '../visual/prepareArt';
 import { canvasTexture } from '../visual/pixelArt';
-import { DROP, FALL, LIFT, floorLamp, heroFall, heroLift, liftLantern } from '../visual/heroLift';
+import { DROP, FALL, HERO_F, LIFT, floorLamp, heroFall, heroLift, liftLantern } from '../visual/heroLift';
 import { fullRect } from './viewport';
 import { posterTex as tex } from './vsPoster';
 import { FS, W, txt } from './widgets';
 
 const ADD = Phaser.BlendModes.ADD;
 const D = 600, X = W / 2, G = 306, S = 3, RX = 150, RY = 36;
+/** Масштаб мелко нарисованного героя и фонаря. */
+const A = S / HERO_F;
 /** Половина ширины плоского чертежа круга в пикселях арта. */
 const R = 60;
 
@@ -48,11 +50,11 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
   const floor = add(scene.add.image(X, G - 2, 'glow').setBlendMode(ADD).setTint(0xa05020).setScale(7, 1.7).setAlpha(0).setDepth(D + 1));
   const flat = [0, 1, 2].map((k) => add(scene.add.image(0, 0, circleTexture(scene, k as 0 | 1 | 2)).setBlendMode(ADD).setTint(k === 1 ? 0xffe8a8 : 0xffb850).setAlpha(0)));
   const ground = add(scene.add.container(X, G, flat).setDepth(D + 2)).setScale(RX / R, RY / R);
-  const hero = add(scene.add.image(o.from.x, o.from.y, tex(scene, `hero-fall-${lit ? 1 : 0}-0`, () => heroFall(0, lit))).setOrigin(0.5, 1).setScale(S).setDepth(D + 5));
+  const hero = add(scene.add.image(o.from.x, o.from.y, tex(scene, `hero-fall-${lit ? 1 : 0}-0`, () => heroFall(0, lit))).setOrigin(0.5, 1).setScale(A).setDepth(D + 5));
   const lampKey = tex(scene, `floor-lamp-${lit ? 1 : 0}`, () => floorLamp(lit)), at = liftLantern(3);
-  const lamp = add(scene.add.image(0, 0, lampKey).setScale(S).setDepth(D + 6).setVisible(false));
+  const lamp = add(scene.add.image(0, 0, lampKey).setScale(A).setDepth(D + 6).setVisible(false));
   // точка вращения - середина самого фонаря, а не всего холста
-  lamp.setOrigin((lamp.width / 2 + at.x) / lamp.width, (lamp.height + at.y) / lamp.height);
+  lamp.setOrigin((lamp.width / 2 + at.x * HERO_F) / lamp.width, (lamp.height + at.y * HERO_F) / lamp.height);
   const glow = add(scene.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(lit ? 0xffb050 : 0xe06020).setScale(1.6).setAlpha(0).setDepth(D + 7));
 
   const spark = (x: number, y: number, n: number, up: number, spread: number): void => {
@@ -80,7 +82,7 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
         } });
         T.delayedCall(340, () => { Sound.heroFall(1); spark(x1 - 20, y1, 8, 26, 14); });
       }
-      if (i === 5) { Sound.heroFall(2); hero.setScale(S * 1.03, S * 0.97); scene.tweens.add({ targets: hero, scaleX: S, scaleY: S, duration: 260 }); }
+      if (i === 5) { Sound.heroFall(2); hero.setScale(A * 1.03, A * 0.97); scene.tweens.add({ targets: hero, scaleX: A, scaleY: A, duration: 260 }); }
       await wait(FALL[i].ms);
     }
     // фонарь разгорается
@@ -120,7 +122,7 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
     Sound.heroFall(5);
     const h0 = hero.height, top = G - 62 * S;
     await tw({ targets: ring, y: G, duration: o.line ? 1300 : 1050, ease: 'Sine.easeInOut', onUpdate: () => {
-      const gone = Math.max(0, h0 - (G - ring.y) / S);
+      const gone = Math.max(0, h0 - (G - ring.y) / A);
       hero.setCrop(0, gone, hero.width, h0 - gone);
       beam.setAlpha(0.2 + ((ring.y - top) / (G - top)) * 0.35);
       if (gone > 0 && gone < h0) spark(X, ring.y, 3, 120, 96);

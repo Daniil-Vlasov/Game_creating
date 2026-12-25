@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HERO_F } from '../visual/heroLift';
 import { Sound } from '../audio/SoundEngine';
 import { CURIO_SLOTS, FORGE, curioById, type ForgeWork } from '../core/curios';
 import { ELEMENTS, RULES, STR } from '../core/data';
@@ -83,7 +84,7 @@ export class ForgeScene extends Phaser.Scene {
     const lit = profile.lantern.charged;
     this.add.ellipse(HERO.x, HERO.y, 74, 10, 0x000000, 0.45).setDepth(19);
     this.add.image(HERO.x + HERO.lx, HERO.y + HERO.ly, 'glow').setBlendMode(ADD).setTint(lit ? 0xffb050 : 0xe07030).setScale(1.3).setAlpha(0.5).setDepth(21);
-    this.hero = this.add.image(HERO.x, HERO.y, lit ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(2).setTint(0xe6cfc0).setDepth(20);
+    this.hero = this.add.image(HERO.x, HERO.y, lit ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(2 / HERO_F).setTint(0xe6cfc0).setDepth(20);
 
     this.refreshBar = topBar(this, F.title);
     this.plate = this.add.rectangle(W / 2, 44, 10, 10, 0x0a0608, 0.76).setDepth(39);
@@ -226,7 +227,7 @@ export class ForgeScene extends Phaser.Scene {
       this.time.delayedCall(i * 50, () => { c.setAlpha(1); Sound.coin(); });
     }
     this.hero.setTexture(posterTex(this, `hero-cast-${lit ? 1 : 0}`, () => heroCast(lit)));
-    const lamp = this.add.image(HERO.x, HERO.y, posterTex(this, `floor-lamp-${lit ? 1 : 0}`, () => floorLamp(lit))).setOrigin(0.5, 1).setScale(2).setDepth(20);
+    const lamp = this.add.image(HERO.x, HERO.y, posterTex(this, `floor-lamp-${lit ? 1 : 0}`, () => floorLamp(lit))).setOrigin(0.5, 1).setScale(2 / HERO_F).setDepth(20);
     const hand = { x: HERO.x + CAST_HAND.x * 2, y: HERO.y + CAST_HAND.y * 2 };
     const palm = this.add.image(hand.x, hand.y, 'glow').setBlendMode(ADD).setTint(0xffd080).setScale(0.8).setAlpha(0.8).setDepth(21);
     const spots = from.map((c, i) => ({ x: MASTER.x + (i - (from.length - 1) / 2) * 92, y: KY, el: c.element }));

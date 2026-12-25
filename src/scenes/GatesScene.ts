@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HERO_F } from '../visual/heroLift';
 import { Sound } from '../audio/SoundEngine';
 import { HALT, ROUTE_CFG, STR } from '../core/data';
 import { fmt } from '../core/format';
@@ -82,8 +83,8 @@ export class GatesScene extends Phaser.Scene {
     const lit = profile.lantern.charged;
     this.shade = this.add.ellipse(HERO.x, HERO.y, 74, 10, 0x000000, 0.45).setDepth(19);
     this.halo = this.add.image(HERO.x + HERO.lx, HERO.y + HERO.ly, 'glow').setBlendMode(ADD).setTint(lit ? 0xffb050 : 0xe07030).setScale(1.3).setAlpha(0.5).setDepth(21);
-    this.hero = this.add.image(HERO.x, HERO.y, posterTex(this, `hero-lift-${lit ? 1 : 0}-idle`, () => heroLift(-1, lit))).setOrigin(0.5, 1).setScale(2).setTint(0xd4d8ec).setDepth(20);
-    this.lamp = this.add.image(HERO.x, HERO.y, posterTex(this, `floor-lamp-${lit ? 1 : 0}`, () => floorLamp(lit))).setOrigin(0.5, 1).setScale(2).setDepth(20);
+    this.hero = this.add.image(HERO.x, HERO.y, posterTex(this, `hero-lift-${lit ? 1 : 0}-idle`, () => heroLift(-1, lit))).setOrigin(0.5, 1).setScale(2 / HERO_F).setTint(0xd4d8ec).setDepth(20);
+    this.lamp = this.add.image(HERO.x, HERO.y, posterTex(this, `floor-lamp-${lit ? 1 : 0}`, () => floorLamp(lit))).setOrigin(0.5, 1).setScale(2 / HERO_F).setDepth(20);
 
     this.refreshBar = topBar(this, G.title);
     this.plate = this.add.rectangle(W / 2, 55, 10, 10, 0x05070c, 0.72).setDepth(39);
@@ -215,7 +216,7 @@ export class GatesScene extends Phaser.Scene {
         this.tweens.add({ targets: p, alpha: { from: 0.5, to: 0 }, y: p.y - 14 - Math.random() * 36, x: p.x + (p.x - GATE.x) * 0.35, scale: { from: 0.8, to: 2.6 }, delay: Math.random() * (OPEN.ms - 800), duration: 1700 });
       }
       this.tweens.add({ targets: this.shade, y: GATE.ground + 14, scale: 0.68, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
-      this.tweens.add({ targets: this.hero, y: GATE.ground + 14, scale: 1.35, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: this.hero, y: GATE.ground + 14, scale: 1.35 / HERO_F, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
       this.tweens.add({ targets: this.halo, y: GATE.ground + 14 + liftLantern(LIFT.length - 1).y * 1.35, x: HERO.x + liftLantern(LIFT.length - 1).x * 1.35, scale: 1.6, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
       this.time.delayedCall(OPEN.walk + 1400, done);
     });

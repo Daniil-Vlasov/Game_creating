@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HERO_F } from '../visual/heroLift';
 import { profile } from '../core/save';
 import { addCampFire, registerCampArt } from '../visual/campArt';
 import { MENU, MENU_SCALE, menuLayer, registerMenuArt, registerTrunk } from '../visual/menuArt';
@@ -133,7 +134,7 @@ export function nightCamp(scene: Phaser.Scene): NightCamp {
 
   const depart = (done: () => void): void => {
     const cam = scene.cameras.main, x0 = cam.scrollX;
-    const stand = scene.add.image(MENU.heroX - 10, MENU.heroY + 14, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(3).setDepth(19).setTint(0x9aa0c8).setAlpha(0);
+    const stand = scene.add.image(MENU.heroX - 10, MENU.heroY + 14, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(3 / HERO_F).setDepth(19).setTint(0x9aa0c8).setAlpha(0);
     scene.tweens.add({ targets: hero, alpha: 0, y: hero.y - 14, duration: 260 });
     scene.tweens.add({ targets: stand, alpha: 1, y: MENU.heroY + 4, duration: 380, ease: 'Sine.easeOut' });
     scene.tweens.add({ targets: [lamp, lampGlow], alpha: 0, duration: 200, delay: 160 });
