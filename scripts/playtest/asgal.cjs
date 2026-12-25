@@ -26,7 +26,7 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
   dump = state;
   const go = async (k) => { await page.evaluate((k) => { const s = window.__game.scene.getScenes(true).find((x) => x.scene.key !== 'Plate'); s.scene.start(k); }, k); await on(k); };
   if (parts.includes('map')) {
-    await fresh(5); await go('Wood'); await sleep(900); await shot('map');
+    await fresh(5); await go('Wood'); await sleep(6500); await shot('map');
     const st = await page.evaluate(async () => { const M = await import('/src/core/wood.ts'); return M.woodMap(window.__run.wood.seed).map((g) => ({ x: g.x, y: g.y, kind: g.kind, cost: g.cost, foe: g.foe, rule: g.rule })); });
     ok(st.filter((g) => g.kind === 'fire').length === 2, `костров 2, полян ${st.length}`);
     await tap(st[1].x, st[1].y); await sleep(400); await shot('pick');
@@ -73,8 +73,7 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
   }
   if (parts.includes('road')) {
     await fresh(5); await page.evaluate(() => { const w = window.__run.wood; w.spent = 9; w.at = 9; for (const i of [1, 4, 7, 9]) w.done[i] = { won: true, visits: 1, when: i }; });
-    await go('Wood'); await sleep(900); await shot('road-map'); await page.evaluate(() => { window.__run.wood.road = true; }); await go('Glade'); await sleep(5200); await shot('road');
-    await tap(510, 366); await on('Result'); await sleep(1400); await shot('result');
+    await go('Wood'); await sleep(900); await shot('road-map'); await page.evaluate(() => { window.__run.wood.road = true; }); await go('Glade'); await sleep(5200); await shot('road'); // дальше - scripts/playtest/dor.cjs
   }
   if (parts.includes('save')) {
     await fresh(5); await go('Wood'); await sleep(400);

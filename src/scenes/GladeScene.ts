@@ -3,7 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { game } from '../core/GameState';
 import { dorKills, saveRun, spilled, type RunRecord } from '../core/save';
-import { bossLine, roadVoice } from '../core/story';
+import { bossLine, noteTempt, roadVoice } from '../core/story';
 import { DOR, artOf, glade } from '../core/wood';
 import { dorTempts, dorVoice, lampDies, pathTexture } from '../ui/dorScene';
 import { battleSay } from '../ui/speech';
@@ -109,6 +109,7 @@ export class GladeScene extends Phaser.Scene {
       await said;
       await new Promise<void>((ok) => { this.time.delayedCall(300, () => ok()); });
       if (!(await dorTempts(this))) { saveRun('Battle'); return fadeTo(this, 'Battle'); }
+      noteTempt();
       const record = dorKills(game);
       await lampDies(this, spilled);
       fadeTo(this, 'Result', { record });

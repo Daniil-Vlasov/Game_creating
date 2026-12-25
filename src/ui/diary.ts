@@ -5,7 +5,7 @@ import { clock, fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
 import { DOSSIER } from '../core/dossier';
 import { dossierNews, foeMet, knownFoes, profile, saveProfile, type RunRecord } from '../core/save';
-import { HINTS } from '../core/story';
+import { HINTS, diaryHints } from '../core/story';
 import { SONGS, SONG_MOODS, type SongMood } from '../core/songs';
 import { Sound } from '../audio/SoundEngine';
 import type { Counts } from '../core/tally';
@@ -204,8 +204,8 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
   const words = (p: number, add: Add): void => {
     const T = STR.story;
     if (p) add(txt(scene, PAGE.rx + PAGE.w / 2, 230, fmt(T.count, { n: profile.hints.length, t: HINTS.length }), FS.body, INK.red).setWordWrapWidth(PAGE.w - 30));
-    HINTS.slice(p * 6, p * 6 + 6).forEach((h, i) => {
-      const x = i < 3 ? PAGE.lx : PAGE.rx, y = PAGE.y + 6 + (i % 3) * 88, open = profile.hints.includes(h.id);
+    diaryHints().slice(p * 6, p * 6 + 6).forEach((h, i) => {
+      const x = i < 3 ? PAGE.lx : PAGE.rx, y = PAGE.y + 6 + (i % 3) * 88, open = h.id === 'tempt' || profile.hints.includes(h.id);
       if (i % 3) add(scene.add.rectangle(x, y - 8, PAGE.w, 1, 0x3a2414, 0.3).setOrigin(0, 0));
       add(txt(scene, x, y, open ? h.who : T.unknown, FS.body, open ? INK.red : INK.dim, [0, 0]));
       if (open) sayText(scene, x, y + 17, PAGE.w, h.text, { color: INK.main, scarlet: SCARLET.ink }).parts.forEach((t) => add(t));
@@ -238,7 +238,7 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
     { label: D.tabs.runes, pages: () => 1, render: runes },
     { label: D.tabs.artifacts, pages: () => 1, render: artifacts },
     { label: D.tabs.games, pages: () => 1, render: games },
-    { label: D.tabs.words, pages: () => Math.ceil(HINTS.length / 6), render: words },
+    { label: D.tabs.words, pages: () => Math.ceil(diaryHints().length / 6), render: words },
     { label: D.tabs.songs, pages: () => 2, render: songs },
     { label: D.tabs.runs, pages: () => Math.max(1, Math.ceil(profile.runHistory.length / (RUNS_PER * 2))), render: runs },
   ], () => { Sound.stopSong(); onClose?.(); }, undefined, atDossier ? 2 : 0);
