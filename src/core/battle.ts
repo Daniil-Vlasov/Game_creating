@@ -366,6 +366,8 @@ export class Battle {
   /** Враг встал в новом облике: с героя снято все, что тот на него наложил, HP не меняется. */
   private newShape(ev: BEvent[]): void {
     const en = this.enemy;
+    // эффекты добивающего удара (Магма, Молния) достались прежнему облику
+    en.hp = en.maxHp; en.status = {}; en.burns = [];
     this.held = [];
     this.curses.clear();
     this.dark = [];

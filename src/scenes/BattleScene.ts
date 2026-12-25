@@ -254,6 +254,8 @@ export class BattleScene extends Phaser.Scene {
   private defRow!: ScoreRow;
   private scoreHeads: Phaser.GameObjects.Text[] = [];
   private hintText!: Phaser.GameObjects.Text;
+  /** Какая фаза Дора сейчас на экране: логика уходит вперед на время удара. */
+  private formShown = 0;
   private warnText!: Phaser.GameObjects.Text;
   private deckText!: Phaser.GameObjects.Text;
   private confirmBtn!: Button;
@@ -387,8 +389,9 @@ export class BattleScene extends Phaser.Scene {
     this.windLight = this.add.image(ENEMY_X, ENEMY_Y - 58, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a20).setVisible(false);
     this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(this.foeScale).setTint(ambientTint(pd * 0.6));
     if (e.looks) this.crack = this.add.image(ENEMY_X, ENEMY_Y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xb0584a).setAlpha(0.5);
-    this.hero = this.add.image(HERO_X, HERO_Y, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(HERO_SCALE / HERO_F).setTint(ambientTint(pd * 0.85));
-    this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 1.5, 0.45 + d * 0.4);
+    this.hero = this.add.image(HERO_X, HERO_Y, profile.lantern.charged && !this.b.lampOut ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(HERO_SCALE / HERO_F).setTint(ambientTint(pd * 0.85));
+    this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 1.5, 0.45 + d * 0.4).setVisible(!this.b.lampOut);
+    this.formShown = this.b.enemy.phase;
     // виньетка неба — по краям видимой области (на телефоне шире 640), низ — у края стола
     const vig = addVignette(this, pd, 5);
     const fitVig = () => { const v = vp(); vig.setPosition(v.left, v.top).setDisplaySize(v.width, TABLE_TOP + 6 - v.top); };
@@ -1188,6 +1191,8 @@ export class BattleScene extends Phaser.Scene {
       // в панели под числами есть свободная строка: на кромке стола объяснение не прочесть
       if (phase === 'atk' && !this.outcomeLine.text) this.outcomeLine.setText(why).setColor('#ffb0a0'); else bad.push(why);
     }
+    // рекорд для Дора - главное в фазе: в панель, а не на кромку стола
+    if (phase === 'atk' && b.enemy.rules.pride && bad.length && !this.outcomeLine.text) this.outcomeLine.setText(bad.shift()!).setColor('#ff8a8a');
     if (sc.silenced) bad.push(STR.v2.silencedNote);
     if (p.selfLethal) bad.push(fmt(STR.v2.selfLethal, { v: p.hpLoss }));
     // одна строка эффекта на реакцию (у одной руны — почему эффекта нет)
@@ -2124,7 +2129,7 @@ export class BattleScene extends Phaser.Scene {
     if (eyes) this.enemy.setTexture(dorKey('1s'));
     await this.tweenP({ targets: this.enemyPose, y: ENEMY_Y - 5, duration: 240, ease: 'Sine.easeOut' });
     if (this.acting === 'petals') await dorPetals(this, { x: ENEMY_X - 40, y: 190 }, { x: this.hero.x, y: this.hero.y - 70 }, this.hero.depth + 2);
-    else await dorRoots(this, HERO_X, TABLE_TOP, this.hero.depth + 1);
+    else await dorRoots(this, HERO_X, TABLE_TOP, this.hero);
     void this.tweenP({ targets: this.enemyPose, y: ENEMY_Y, duration: 260, ease: 'Sine.easeInOut' }).then(() => { if (eyes && !this.b.enemy.phase) this.updateEnemyUi(); });
   }
 
@@ -2376,6 +2381,8 @@ export class BattleScene extends Phaser.Scene {
   private updateEnemyUi(hpOverride?: number): void {
     const f = this.b.enemy;
     const hp = Math.max(0, hpOverride ?? f.hp);
+    // Дор еще не спустился: добивающий удар доигрывает по глазам, полоса пуста
+    if (f.def.sprite === DOR_SPRITE && f.phase > this.formShown) { this.enemy.setTexture(dorKey('1s')); this.enemyBar.width = 0; this.enemyHpText.setText(`0/${f.def.phases![this.formShown].hp}`); return; }
     this.enemy.setTexture(packTexture(f, hp));
     this.darken();
     this.enemyBar.width = Math.max(0, BAR_W * (hp / f.maxHp));
@@ -2603,6 +2610,7 @@ export class BattleScene extends Phaser.Scene {
     });
     this.posesLocked = false;
     column.forEach((o) => o.setAlpha(1));
+    this.formShown = this.b.enemy.phase;
     this.updateEnemyUi();
     this.updateIntent(true);
     this.updateHeroUi();

@@ -111,7 +111,7 @@ export class GladeScene extends Phaser.Scene {
       if (!(await dorTempts(this))) { saveRun('Battle'); return fadeTo(this, 'Battle'); }
       noteTempt();
       const record = dorKills(game);
-      await lampDies(this, spilled);
+      await lampDies(this, spilled, spilled > 0);
       fadeTo(this, 'Result', { record });
     })();
   }
@@ -123,12 +123,14 @@ export class GladeScene extends Phaser.Scene {
     const shade = this.children.list[this.children.list.length - 1] as Phaser.GameObjects.Ellipse;
     const dor = this.add.image(x, GROUND, dorKey('2l')).setOrigin(0.5, 1).setScale(0.62).setDepth(9);
     this.hero.setX(this.stopX);
+    this.lamp.setVisible(false); // Дор погасил его в бою
     const wait = (ms: number): Promise<void> => new Promise((ok) => { this.time.delayedCall(ms, () => ok()); });
     const tw = (c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> => new Promise((ok) => { this.tweens.add({ ...c, onComplete: () => ok() }); });
     await wait(900);
     await battleSay(this, A.dor, bossLine(DOR, 'death') ?? '', 'dor', 44);
-    void tw({ targets: shade, x: x - 74, duration: 1500, ease: 'Sine.easeInOut' });
-    await tw({ targets: dor, x: x - 74, duration: 1500, ease: 'Sine.easeInOut' });
+    // отступает к стволу, прочь от героя
+    void tw({ targets: shade, x: x - 34, y: shade.y - 34, scale: 0.86, duration: 1700, ease: 'Sine.easeInOut' });
+    await tw({ targets: dor, x: x - 34, y: GROUND - 34, scale: 0.55, duration: 1700, ease: 'Sine.easeInOut' });
     Sound.lanternLit();
     const light = this.add.image(650, 224, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff0c0).setScale(5, 3).setAlpha(0).setDepth(4);
     await tw({ targets: [path, light], alpha: 1, duration: 1800, ease: 'Sine.easeInOut' });

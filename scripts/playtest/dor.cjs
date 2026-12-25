@@ -51,7 +51,8 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
     for (let i = 0; i < 20 && (await play(() => window.__game.scene.getScene('Battle').busy)); i++) { await tap(320, 200); await sleep(700); }
     await quiet(); await sleep(400);
     if (parts.includes('two')) {
-      await shot('two'); ok(await play(() => window.__game.scene.getScene('Battle').b.enemy.maxHp === 30000), 'вторая полоса 30 000');
+      await shot('two'); await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.bestHit = 10; s.b.hero.hp = 1e5; if (s.b.phase === 'def') void s.onSkip(); }); await quiet(); await play(pick); await sleep(300); await shot('record');
+ ok(await play(() => window.__game.scene.getScene('Battle').b.enemy.maxHp === 30000), 'вторая полоса 30 000');
       await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.hero.hp = 1e5; void s.onSkip(); }); for (let i = 0; i < 5; i++) { await sleep(330); await shot(`two-roots${i}`); } await quiet(); await sleep(300); await shot('two-turn2');
       for (let k = 0; k < 4; k++) { const at = await play(() => window.__game.scene.getScene('Battle').b.enemy.intent.type); await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.hero.hp = 1e5; if (s.b.phase === 'atk') void s.onSkip(); }); await quiet(); await play(() => { const s = window.__game.scene.getScene('Battle'); if (s.b.phase === 'def') void s.onSkip(); }); if (at === 'petals') for (let i = 0; i < 6; i++) { await sleep(260); await shot(`petals${i}`); } await quiet(); }
       ok(await play(() => window.__game.scene.getScene('Battle').b.enemy.intent !== undefined), 'бой идет');
@@ -62,6 +63,12 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
     } else if (parts.includes('lose')) {
       await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.hero.hp = 1; void s.onSkip(); }); await sleep(2600); for (let i = 0; i < 12; i++) { await sleep(700); await shot(`lose${String(i).padStart(2, '0')}`); } await on('Result'); ok(true, 'итоги после поражения');
     }
+  }
+  if (parts.includes('resume')) {
+    await fight(4); await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 1; s.b.hero.hp = 90; }); await play(pick); await play(confirm); await sleep(7000);
+    for (let i = 0; i < 20 && (await play(() => window.__game.scene.getScene('Battle').busy)); i++) { await tap(320, 200); await sleep(600); }
+    await quiet(); ok(await page.evaluate(() => window.__save.profile.lantern.charged), 'заряд в профиле цел'); await page.reload(); await on('Title'); await sleep(900); await press('Продолжить'); await on('Battle'); await sleep(2500); await shot('resume');
+    ok(await play(() => { const s = window.__game.scene.getScene('Battle'); return s.b.enemy.phase === 1 && s.hero.texture.key === 'hero-back-off' && !s.lantern.visible; }), 'вернулся в бой: фонарь темный');
   }
   if (parts.includes('beta')) { await page.goto(`http://localhost:${opt('port', '5231')}/?test=gates&adapt=0`); await page.waitForFunction(() => window.__game && window.__game.scene.isActive('Title')); await sleep(600); await go('Beta'); await sleep(1500); await shot('beta0'); }
   if (parts.includes('shimell')) {

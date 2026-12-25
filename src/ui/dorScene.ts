@@ -45,8 +45,9 @@ export function heldTexture(scene: Phaser.Scene, w: number, h: number): string {
 }
 
 /** Корни из земли: бьют под героем и уходят обратно. */
-export function dorRoots(scene: Phaser.Scene, x: number, y: number, depth: number): Promise<void> {
-  const list = [-52, -22, 6, 34, 60].map((dx, k) => scene.add.image(x + dx, y + 134, rootTexture(scene, k % 4)).setOrigin(0.5, 1).setAngle(dx * 0.16).setDepth(depth));
+export function dorRoots(scene: Phaser.Scene, x: number, y: number, hero: Phaser.GameObjects.Image): Promise<void> {
+  const list = [-52, -22, 6, 34, 60].map((dx, k) => scene.add.image(x + dx, y + 134, rootTexture(scene, k % 4)).setOrigin(0.5, 1).setAngle(dx * 0.16).setDepth(hero.depth));
+  list.forEach((r) => scene.children.moveTo(r as Phaser.GameObjects.GameObject, scene.children.getIndex(hero as Phaser.GameObjects.GameObject) + 1)); // стол нарисован позже и закрывает низ: корни растут из травы
   Sound.kingStep(6, false);
   return new Promise((ok) => {
     list.forEach((r, k) => scene.tweens.add({ targets: r, y: y + 22 + (k % 2) * 14, duration: 170, delay: k * 34, ease: 'Back.easeOut' }));
@@ -117,9 +118,9 @@ export async function dorDescends(scene: Phaser.Scene, o: { eyes: Phaser.GameObj
 
 /**
  * Дор убил героя: постер «Фонарь погас!», очки испаряются, фонарь вытаскивает героя и отбрасывает назад.
- * points - сколько очков сгорело; 0 - фонарь не был заряжен, строки про очки нет.
+ * points - сколько очков сгорело; 0 - фонарь не был заряжен, строки про очки нет. lit - фонарь еще горел: гаснет на постере, иначе он темный сразу.
  */
-export async function lampDies(scene: Phaser.Scene, points: number): Promise<void> {
+export async function lampDies(scene: Phaser.Scene, points: number, lit = false): Promise<void> {
   const s = stage(scene, 3), D = 1410, X = W / 2, v = vp();
   Sound.stopMusic();
   Sound.defeat();
@@ -129,14 +130,13 @@ export async function lampDies(scene: Phaser.Scene, points: number): Promise<voi
   for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283, b = a + 0.17; g.fillStyle(0x3a4c8c, i % 2 ? 0.34 : 0.2).fillTriangle(0, 0, Math.cos(a) * 520, Math.sin(a) * 520, Math.cos(b) * 520, Math.sin(b) * 520); }
   scene.tweens.add({ targets: g, angle: 24, duration: 9000 });
   const glow = s.add(scene.add.image(X, 186, 'glow').setBlendMode(ADD).setTint(0xffb050).setScale(5).setAlpha(0)).setDepth(D + 1);
-  const lamp = s.add(scene.add.image(X, 190, posterTex(scene, 'floor-lamp-1', () => floorLamp(true))).setScale(4).setAlpha(0)).setDepth(D + 2), at = liftLantern(GRAB);
+  const lamp = s.add(scene.add.image(X, 190, posterTex(scene, lit ? 'floor-lamp-1' : 'floor-lamp-0', () => floorLamp(lit))).setScale(4).setAlpha(0)).setDepth(D + 2), at = liftLantern(GRAB);
   lamp.setOrigin((lamp.width / 2 + at.x * HERO_F) / lamp.width, (lamp.height + at.y * HERO_F) / lamp.height); // холст как у героя: вращаем и ставим по самому фонарю
-  void s.tw({ targets: [lamp, glow], alpha: 1, duration: 320 });
+  void s.tw({ targets: lit ? [lamp, glow] : lamp, alpha: 1, duration: 320 });
   void s.tw({ targets: g, alpha: 1, duration: 900 });
   // огонек бьется и гаснет
-  for (const a of [0.45, 0.9, 0.3, 0.7, 0.16, 0.4]) await s.tw({ targets: glow, alpha: a, scale: 3 + a * 3, duration: 130 });
-  await s.tw({ targets: glow, alpha: 1, scale: 8, duration: 170, ease: 'Cubic.easeIn' });
-  Sound.snuffOut();
+  if (lit) for (const a of [0.45, 0.9, 0.3, 0.7, 0.16, 0.4]) await s.tw({ targets: glow, alpha: a, scale: 3 + a * 3, duration: 130 });
+  if (lit) { await s.tw({ targets: glow, alpha: 1, scale: 8, duration: 170, ease: 'Cubic.easeIn' }); Sound.snuffOut(); } else await s.wait(500);
   glow.setAlpha(0);
   lamp.setTexture(posterTex(scene, 'floor-lamp-0', () => floorLamp(false))).setTint(0x8a94c0);
   // фонарь отбрасывает героя назад: он улетает влево, прочь от дерева

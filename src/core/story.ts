@@ -48,7 +48,8 @@ function opener(id: string, t: Talk, m: BossMemory, rnd: () => number): string |
   // забеги после той встречи были, и до босса герой не дошел
   if (profile.stats.runs - m.run > 1 && last?.end === 'lose' && last.killer && last.killer !== id && sameWorld(id, last.killer)) return fmt(pick(t.killed, rnd), { who: shortName(last.killer) });
   // каждую третью встречу он вспоминает счет, а не прошлый раз
-  if (m.end && (m.met + 1) % 3) return pick(t[m.end], rnd);
+  // «*» - строка про горящий фонарь: только если он и правда заряжен
+  if (m.end && (m.met + 1) % 3) return pick(t[m.end].filter((l) => profile.lantern.charged || !l.startsWith('*')), rnd).replace(/^\*/, '');
   return fmt(pick(t.many, rnd), { n: m.met + 1 });
 }
 
