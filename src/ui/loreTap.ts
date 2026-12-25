@@ -27,9 +27,10 @@ export class LoreTaps {
   private hide?: Phaser.Time.TimerEvent;
 
   constructor(private scene: Phaser.Scene, private world: LoreWorld, spots: LoreSpot[], private busy: () => boolean) {
+    // ниже места и доски указов: касание места важнее
     spots.filter((s) => LORE[world][s.kind]).forEach((s, i) => {
       const bottom = s.bottom ?? 302, h = Math.max(TAP, bottom - s.top);
-      const zone = scene.add.zone(0, bottom - h / 2, Math.max(TAP, s.w ?? 0), h).setScrollFactor(0).setInteractive({ useHandCursor: true });
+      const zone = scene.add.zone(0, bottom - h / 2, Math.max(TAP, s.w ?? 0), h).setScrollFactor(0).setDepth(-1).setInteractive({ useHandCursor: true });
       const spark = scene.add.image(0, s.top + 7, 'px').setScrollFactor(0).setTint(0xfff0c0).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
       let down = false;
       zone.on('pointerdown', () => { down = true; });
