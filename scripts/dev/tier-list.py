@@ -11,7 +11,7 @@ X = np.zeros((n, m)); y = np.zeros((n, 3))
 for i, r in enumerate(R):
     for s in r['forced']: X[i, ix[s]] = 1
     y[i] = [sum(b['won'] for b in r['battles']), r['lich'] == 2, r['won']]
-C = X - X.mean(0); inv = np.linalg.pinv(C.T @ C + np.eye(m) * 1e-6)
+C = X - X.mean(0); inv = np.linalg.pinv(C.T @ C, rcond=1e-9)  # в каждом забеге ровно три: сумма столбцов постоянна, сила - против среднего
 Y = y - y.mean(0); beta = inv @ C.T @ Y; res = Y - C @ beta
 se = np.sqrt(np.outer(np.diag(inv), (res ** 2).sum(0) / (n - m)))
 beta -= beta.mean(0)
