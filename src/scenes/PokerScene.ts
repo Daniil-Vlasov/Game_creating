@@ -17,7 +17,7 @@ import { ensureMinigameTextures, opponentPortrait, playingCard, type PlayingCard
 
 import { FS, W, button, fadeTo, panel, topBar, txt, type Button } from '../ui/widgets';
 import { fullRect, pin, vp } from '../ui/viewport';
-import { RIVALS, actLine, rivalGreet, rivalHost, rivalsDone, tableTalk, taleTold } from '../core/tavern';
+import { RIVALS, actLine, rivalGreet, rivalHost, pairTold, rivalsDone, tableTalk, taleTold } from '../core/tavern';
 import { sayPlaque, type Plaque } from '../ui/speech';
 import { HAND_EDGE, HAND_H, HAND_LAMP, HAND_W } from '../visual/pokerSprites';
 import { uiPalette } from '../visual/palette';
@@ -115,6 +115,8 @@ export class PokerScene extends Phaser.Scene {
     this.data0 = saved ? { table: saved.visit.tableId, eventId: saved.eventId, optionIndex: saved.optionIndex } : data;
     ensureMinigameTextures(this);
     this.returned = false;
+    this.spoke.clear();
+    this.quiet = 0;
     this.plaque = null;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.chatGen++; this.plaque = null; });
     this.v = null;
@@ -259,12 +261,17 @@ export class PokerScene extends Phaser.Scene {
     this.plaque = null;
   }
 
+  /** Кто уже сказал слово к ходу (каждый - раз за вечер) и с какой раздачи можно снова. */
+  private spoke = new Set<number>();
+  private quiet = 0;
+
   /** Разговор за столом в начале раздачи: плашки у говорящих по очереди, карты на столе не закрывают (третий игрок говорит слева). */
   private async chatter(): Promise<void> {
     const v = this.v!, gen = ++this.chatGen;
     const seats = this.opps.map((id, i) => ({ seat: i + 1, id })).filter((s) => v.stacks[s.seat] > 0);
     for (const s of tableTalk(v.handsPlayed + 1, seats)) {
       if (gen !== this.chatGen || !this.sys.isActive()) return;
+      if (s.pair) pairTold(s.pair);
       const p = this.say(s.seat, s.line);
       await p.done;
       if (s.tale && this.sys.isActive() && !p.cut) { taleTold(s.tale); if (game.poker) game.poker.told = true; this.keep(); }
@@ -552,7 +559,7 @@ export class PokerScene extends Phaser.Scene {
         s.bubble.setText(this.actionText(ev, prev));
         s.portrait?.tell(false);
         // слова к ходу говорят вместе с ходом, чужой рассказ не перебивают
-        if (ev.seat && !ev.allIn && !this.fast && !this.replaying && !this.plaque?.root.active) { const line = actLine(this.opps[ev.seat - 1], ev.kind); if (line) this.say(ev.seat, line); }
+        if (ev.seat && !ev.allIn && !this.fast && !this.replaying && !this.plaque?.root.active && !this.spoke.has(ev.seat) && this.v!.handsPlayed >= this.quiet) { const line = actLine(this.opps[ev.seat - 1], ev.kind); if (line) { this.spoke.add(ev.seat); this.quiet = this.v!.handsPlayed + 2; this.say(ev.seat, line); } }
         if (ev.kind === 'fold') {
           // карты героя лежат лицом — гасим без прозрачности, чтобы номинал и масть читались
           s.cards.forEach((c) => (ev.seat === 0 ? c.setDim(true) : c.setAlpha(0.3)));

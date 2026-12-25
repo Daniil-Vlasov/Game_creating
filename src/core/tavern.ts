@@ -11,6 +11,8 @@ export const TALES = json.tales as Record<string, string[][]>;
 export const HALL = json.hall as Record<string, string[]>;
 export const SUSPICION = json.suspicion as string[][];
 export const DUO = json.duo as string[][];
+/** Свои разговоры у каждой пары: «кто начинает:кто отвечает», строки по очереди. */
+export const PAIRS = json.pairs as Record<string, string[][]>;
 
 /** Глава ждет чужой истории: [кто, сколько глав он уже рассказал]. Кремень не помянет Гришку, пока Гриша его не нашел. */
 const AFTER: Record<string, [string, number][]> = { 'miner:5': [['prentice', 4]] };
@@ -66,15 +68,36 @@ export function actLine(id: string, kind: string, rnd: () => number = Math.rando
   return line && rnd() < 0.35 ? line : '';
 }
 
-/** tale - чья глава истории: засчитать ее, когда договорит (taleTold). */
-export interface Said { seat: number; line: string; tale?: string }
+/** tale - чья глава истории: засчитать ее, когда договорит (taleTold); pair - разговор пары подошел к концу (pairTold). */
+export interface Said { seat: number; line: string; tale?: string; pair?: string }
 /** Глава дослушана: в следующую встречу пойдет дальше. */
 export function taleTold(id: string): void {
   const m = mem(id);
   profile.rivals[id] = { ...m, tale: m.tale + 1 };
   saveProfile();
 }
-/** Разговор в начале раздачи hand (с 1). seats - кто еще за столом: место и id. Пусто - играют молча. */
+/** Разговор пары услышан: в другой раз у них будет следующий. */
+export function pairTold(key: string): void { profile.heard[`pair:${key}`] = (profile.heard[`pair:${key}`] ?? 0) + 1; saveProfile(); }
+/**
+ * Разговор двоих: сперва те пары за столом, у кого есть неслышанное, из них - кого слышали реже.
+ * Все услышано - общие перебранки, а когда и они кончились, пары начинают сначала.
+ */
+function pairTalk(seats: readonly { seat: number; id: string }[], rnd: () => number): Said[] {
+  const at = (id: string): { seat: number; id: string } | undefined => seats.find((s) => s.id === id);
+  const own = Object.entries(PAIRS).map(([key, talks]) => { const [a, b] = key.split(':').map(at), n = profile.heard[`pair:${key}`] ?? 0; return { key, a, b, n, talks }; })
+    .filter((p) => p.a && p.b).sort((p, q) => p.n - q.n), few = own.filter((p) => p.n === own[0].n), p = few[Math.floor(rnd() * few.length)], shared = profile.heard.duo ?? 0;
+  if (p && (p.n < p.talks.length || shared >= DUO.length)) {
+    const lines = p.talks[p.n % p.talks.length];
+    return lines.map((line, i) => ({ seat: (i % 2 ? p.b! : p.a!).seat, line, ...(i === lines.length - 1 ? { pair: p.key } : {}) }));
+  }
+  const i = Math.floor(rnd() * seats.length), a = seats[i], b = seats[(i + 1 + Math.floor(rnd() * (seats.length - 1))) % seats.length];
+  const names = { a: RIVALS[a.id].call, b: RIVALS[b.id].call }, d = DUO[(profile.heard.duo = shared + 1) % DUO.length];
+  const say = (t: string): string => { const l = fmt(t, names); return l[0].toUpperCase() + l.slice(1); };
+  return [{ seat: a.seat, line: say(d[0]) }, { seat: b.seat, line: say(d[1]) }];
+}
+/**
+ * Говорят трижды за вечер из десяти раздач (владелец, 0.13.38: «в два раза поменьше»): на 2-й, 5-й и 8-й.
+ * Разговор в начале раздачи hand (с 1). seats - кто еще за столом: место и id. Пусто - играют молча. */
 export function tableTalk(hand: number, seats: readonly { seat: number; id: string }[], rnd: () => number = Math.random): Said[] {
   if (!seats.length) return [];
   // вторая раздача - своя история у кого-то из шестерых: у того, кто рассказал меньше
@@ -85,14 +108,9 @@ export function tableTalk(hand: number, seats: readonly { seat: number; id: stri
       return lines.map((line, i) => (i === lines.length - 1 ? { seat: t.seat, line, tale: t.id } : { seat: t.seat, line }));
     }
   }
-  if (hand % 2) return [];
-  if (seats.length > 1 && hand % 4 === 0) {
-    const i = Math.floor(rnd() * seats.length), a = seats[i], b = seats[(i + 1 + Math.floor(rnd() * (seats.length - 1))) % seats.length];
-    const names = { a: RIVALS[a.id].call, b: RIVALS[b.id].call };
-    const d = DUO[(profile.heard.duo = (profile.heard.duo ?? 0) + 1) % DUO.length];
-    const say = (t: string): string => { const l = fmt(t, names); return l[0].toUpperCase() + l.slice(1); };
-    return [{ seat: a.seat, line: say(d[0]) }, { seat: b.seat, line: say(d[1]) }];
-  }
+  if (hand % 3 !== 2) return [];
+  // двоим есть что сказать друг другу; одному - раз за вечер
+  if (seats.length > 1 && (hand < 8 || seats.length > 2)) return pairTalk(seats, rnd);
   const s = seats[Math.floor(rnd() * seats.length)];
   return [{ seat: s.seat, line: next(`chat:${s.id}`, RIVALS[s.id].chat) }];
 }
