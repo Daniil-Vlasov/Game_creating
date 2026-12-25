@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { STR, eventById } from '../core/data';
 import { fmt } from '../core/format';
-import { placeGains, type Gain } from '../core/gains';
+import { foeMet } from '../core/save';
+import { dangerOf, placeGains, type Gain } from '../core/gains';
 import { game } from '../core/GameState';
 import type { RouteNode } from '../core/types';
 import { LONG_RIVER, RIVERSIDE, placeArts, riverRaster, type PlaceFx } from '../visual/placeArt';
@@ -207,7 +208,7 @@ export function placeMini(scene: Phaser.Scene, x: number, y: number, w: number, 
     scene.add.image(0, 0, vistaTexture(scene, w, h, 1, 0.8, 0.12)).setDisplaySize(w, h),
     scene.add.image(0, h / 2 - 2, key).setOrigin(0.5, 1).setScale(Math.min(1, (w - 2) / src.width, (h - 4) / src.height)),
   ]);
-  const icons = [...g.good.map((k) => GAIN_ICON[k]), ...(g.risk ? ['icon-skull'] : [])].slice(0, 3);
+  const icons = [...g.good.map((k) => GAIN_ICON[k]), ...(g.risk ? [n.type === 'enemy' && !foeMet(game.enemyOf(n).id) ? 'icon-unknown' : 'icon-skull'] : [])].slice(0, 3);
   icons.forEach((k, i) => {
     const img = scene.add.image((i - (icons.length - 1) / 2) * 13, h / 2 + 10, k);
     c.add(img.setScale(Math.min(1.2, 11 / img.width)));
@@ -218,28 +219,29 @@ export function placeMini(scene: Phaser.Scene, x: number, y: number, w: number, 
 /** Польза и риск места значками со словом, строками по ширине w. Возвращает контейнер с верхом в (x, y) и его высоту. */
 export function gainRow(scene: Phaser.Scene, x: number, y: number, n: RouteNode, w: number): { box: Phaser.GameObjects.Container; h: number } {
   const g = placeGains(n, game), T = STR.gains;
-  const items = g.good.map((k): [string, string, string] => [GAIN_ICON[k], k === 'gold' && g.gold ? fmt(T.reward, { n: g.gold }) : k === 'spell' && g.elite ? T.pack : T[k], GLOW.main]);
-  if (g.risk) items.push(['icon-skull', n.type === 'enemy' ? T.fight : T.risk, GLOW.red]);
+  const items: [string, string, string, number?][] = g.good.map((k): [string, string, string] => [GAIN_ICON[k], k === 'gold' && g.gold ? fmt(T.reward, { n: g.gold }) : k === 'spell' && g.elite ? T.pack : T[k], GLOW.main]);
+  // сила врага видна, только если герой с ним уже дрался
+  const foe = n.type === 'enemy' ? game.enemyOf(n) : null, met = !!foe && foeMet(foe.id);
+  if (g.risk) items.push([foe && !met ? 'icon-unknown' : 'icon-skull', foe ? T.fight : T.risk, GLOW.red, met && foe ? dangerOf(foe) : 1]);
   const box = scene.add.container(x, y);
   const LH = 17;
   let line: { obj: (Phaser.GameObjects.Image | Phaser.GameObjects.Text)[]; w: number }[] = [], used = 0, row = 0;
   const flush = (): void => {
     let cx = -used / 2;
     for (const it of line) {
-      (it.obj[0] as Phaser.GameObjects.Image).setPosition(cx + 6, row * LH + 8);
-      (it.obj[1] as Phaser.GameObjects.Text).setPosition(cx + 15, row * LH + 8);
+      it.obj.forEach((o, i) => o.setPosition(i === it.obj.length - 1 ? cx + 3 + 12 * i : cx + 6 + 12 * i, row * LH + 8));
       cx += it.w + 10;
     }
     row++; line = []; used = 0;
   };
-  for (const [icon, text, color] of items) {
+  for (const [icon, text, color, times = 1] of items) {
     const img = scene.add.image(0, 0, icon), t = txt(scene, 0, 0, text, FS.body, color, [0, 0.5]);
     img.setScale(Math.min(1.4, 13 / img.width));
-    const iw = 15 + Math.ceil(t.width);
+    const more = Array.from({ length: times - 1 }, () => scene.add.image(0, 0, icon).setScale(img.scale)), iw = 3 + 12 * times + Math.ceil(t.width);
     if (line.length && used + 10 + iw > w) flush();
     used += (line.length ? 10 : 0) + iw;
-    line.push({ obj: [img, t], w: iw });
-    box.add([img, t]);
+    line.push({ obj: [img, ...more, t], w: iw });
+    box.add([img, ...more, t]);
   }
   flush();
   return { box, h: row * LH };

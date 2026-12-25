@@ -1,4 +1,4 @@
-import { ECONOMY, eventById } from './data';
+import { HARD_FOES, ECONOMY, eventById } from './data';
 import type { GameState } from './GameState';
 import type { RouteNode } from './types';
 
@@ -14,6 +14,9 @@ export interface PlaceGains {
 }
 
 /** Польза места до входа - прямо из исходов события, чтобы подсказка не расходилась с делом. */
+/** Черепа врага, 1-3 (показываем, только если герой его уже встречал). */
+export const dangerOf = (e: { id: string; elite?: boolean; boss?: boolean }): number => (e.boss ? 3 : 1 + (HARD_FOES.includes(e.id) ? 1 : 0) + (e.elite ? 1 : 0));
+
 export function placeGains(n: RouteNode, st: GameState): PlaceGains {
   if (n.type === 'enemy') {
     const e = st.enemyOf(n);

@@ -45,6 +45,7 @@ export const ENEMIES = enemiesJson.enemies as unknown as EnemyDef[];
 /** v0.8: сменный резист врагов. */
 export const RESIST = (enemiesJson as unknown as { resist: ResistDef }).resist;
 /** Элита (enemies.json → elite): множители, вторая пассивка и пак в награду. */
+export const HARD_FOES: readonly string[] = enemiesJson.danger.hard;
 export const ELITE = enemiesJson.elite as unknown as { steps: { from: number; hp: number; hit: number }[]; soft: Record<string, number>; reward: number; pack: PackId; tiers: [number, number][]; extra: string[] };
 /** Рост врагов по слоям пути (enemies.json → growth). */
 export const GROWTH = enemiesJson.growth as unknown as { home: Record<string, [number, number]>; hp: number[]; hit: number[] };
