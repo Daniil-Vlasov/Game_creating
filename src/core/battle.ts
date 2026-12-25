@@ -177,6 +177,9 @@ export class Battle {
   energyNextBonus = 0;
   heroShield = 0;
   frozen = 0;
+  /** Стоячая вода: сколько Щита пришло с прошлого хода (в конце этого он гаснет) и сколько поставлено сейчас. */
+  oldShield = 0;
+  newShield = 0;
   nextShield = 0;
   thorns = 0;
   silenced = false;
@@ -444,7 +447,7 @@ export class Battle {
     this.energy = Math.max(0, this.actEnergy + this.carry - this.drainNow);
     this.carry = 0;
     this.drained = 0;
-    this.heroShield = this.nextShield;
+    this.heroShield = this.oldShield = this.nextShield;
     this.nextShield = 0;
     this.reforgedThisTurn = false;
     this.turnCount.clear();
@@ -1176,6 +1179,7 @@ export class Battle {
     const ev: BEvent[] = [];
     if (this.over) return ev;
     if (this.phase === 'atk' || this.phase === 'def') this.phase = 'enemy';
+    this.newShield = Math.max(0, this.heroShield - this.oldShield);
     this.enemyAct(ev);
     if (this.checkEnd(ev, 'act')) return ev;
     this.ticks(ev);
@@ -1347,7 +1351,7 @@ export class Battle {
     }
     this.burnHeld = false;
     this.thorns = this.thornsBase;
-    this.nextShield = this.frozen + (en.rules.still ? this.heroShield : 0);
+    this.nextShield = Math.max(this.frozen, en.rules.still ? Math.min(this.heroShield, this.newShield) : 0);
     this.heroShield = 0;
     this.frozen = 0;
     this.fog = 0;

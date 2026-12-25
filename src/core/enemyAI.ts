@@ -130,6 +130,9 @@ export class EnemyState {
   hand: FoeRune[] = [];
   /** Какие две стихии зовет сыграть (Плясунья) и как ответил герой: множитель удара, %. */
   steps: ElementId[] = [];
+  /** Стоячая вода: Щит, поставленный в этот ход, и тот, что достоял с прошлого. */
+  fresh = 0;
+  stale = 0;
   danced = 100;
   /** Реакция его Защиты до следующего его хода: шанс промаха героя, ожог напавшему, слабее Атака героя, доля Щита на потом (%). */
   guard = { veil: 0, sear: 0, damp: 0, keep: 0 };
@@ -516,9 +519,9 @@ export class EnemyState {
   beginAct(): EnemyEvent[] {
     const events: EnemyEvent[] = [];
     this.turn++;
-    const kept = this.rules.still ? this.shield : Math.floor((this.shield * this.guard.keep) / 100);
+    const kept = this.rules.still ? Math.min(this.shield, this.fresh) : Math.floor((this.shield * this.guard.keep) / 100);
     if (this.shield > kept) events.push({ kind: 'shieldExpired', amount: this.shield - kept });
-    this.shield = kept;
+    this.shield = this.stale = kept;
     this.guard = { veil: 0, sear: 0, damp: 0, keep: 0 };
     if (this.turn >= this.rageDef.from && this.rageDef.step > 0) {
       this.rage += this.rageDef.step;
@@ -536,6 +539,7 @@ export class EnemyState {
   endAct(struck: boolean): void {
     if (struck) { this.setSt('weak', 0); this.grudge = 0; this.stoke = 0; }
     this.cut = 0;
+    this.fresh = Math.max(0, this.shield - this.stale);
   }
 
   /** Мгновенные действия без урона: block / buff / heal (также onEnter фазы). */

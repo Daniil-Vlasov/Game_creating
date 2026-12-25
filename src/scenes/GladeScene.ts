@@ -10,6 +10,8 @@ import { menuButton } from '../ui/menuButton';
 import { HERO_SCALE } from '../ui/placeView';
 import { fullRect, vp } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
+import { addCampFire, registerCampArt } from '../visual/campArt';
+import { canvasTexture } from '../visual/pixelArt';
 import { gladeBackdrop, gladeTexture, sleeper, woodFoeTexture } from '../ui/woodArt';
 import { BATTLE_TABLE_TOP } from '../ui/views';
 
@@ -71,7 +73,8 @@ export class GladeScene extends Phaser.Scene {
   }
 
   private fireAhead(): void {
-    this.add.image(452, GROUND + 2, 'place-campfire').setOrigin(0.5, 1).setScale(2.6).setDepth(9);
+    registerCampArt(this);
+    addCampFire(this, 452, GROUND + 2, 4);
     this.onStop = () => { this.time.delayedCall(250, () => fadeTo(this, 'Encounter')); };
   }
 
@@ -84,8 +87,9 @@ export class GladeScene extends Phaser.Scene {
 
   /** Конец пробной дороги: вдали светится трон, дальше - следующая версия. */
   private dorRoad(): void {
-    const glow = this.add.image(560, 170, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffe6a0).setScale(5).setAlpha(0.5);
-    this.tweens.add({ targets: glow, alpha: 0.8, scale: 5.6, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    if (!this.textures.exists('wood-sun')) canvasTexture(this, 'wood-sun', 240, 200, (p) => { for (let y = 0; y < 200; y++) for (let x = 0; x < 240; x++) { const d = Math.hypot((x - 120) / 120, (y - 100) / 100); if (d < 1) p.px(x, y, 0xffe6a0, (1 - d) ** 2); } });
+    const glow = this.add.image(328, 150, 'wood-sun').setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.65);
+    this.tweens.add({ targets: glow, alpha: 1, scale: 1.08, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.onStop = () => this.caption([A.roadText, A.roadEnd], A.roadDone, () => { const record = endRun('win'); fadeTo(this, 'Result', { record }); });
   }
 
@@ -94,7 +98,7 @@ export class GladeScene extends Phaser.Scene {
     const t = lines.map((s, i) => { const x = txt(this, W / 2, 92 + (i - (lines.length - 1) / 2) * 24, s, FS.title, i ? '#ffe6a0' : '#f4fff8').setDepth(21).setAlpha(0); if (x.width > 440) x.setScale(440 / x.width); return x; });
     this.tweens.add({ targets: [plate, ...t], alpha: 1, duration: 400 });
     let gone = false;
-    menuButton(this, W / 2, 376, 180, 32, label, () => { if (gone) return; gone = true; go(); }, { hot: true }).setDepth(21);
+    menuButton(this, W - 130, 366, 180, 34, label, () => { if (gone) return; gone = true; go(); }, { hot: true }).setDepth(21);
   }
 
   update(_t: number, dt: number): void {

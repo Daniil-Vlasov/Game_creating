@@ -526,11 +526,14 @@ export class EncounterScene extends Phaser.Scene {
     else fullRect(this, 0x07040c, 0.55).setDepth(5);
     // стоянка та же, что на дороге: палатка наверху, ящик и обломок колонны внизу; котелок снят с огня и стоит рядом
     const under = !game.wood && !!depthOf(game.place);
-    this.add.image(CAMP_POT, CAMP_GROUND + 4, 'camp-pot').setOrigin(0.5, 1).setScale(2).setDepth(17);
-    this.add.particles(CAMP_POT, CAMP_GROUND - 30, 'px', { lifespan: 1700, speedY: { min: -16, max: -9 }, speedX: { min: -4, max: 5 }, x: { min: -8, max: 8 }, scale: { start: 1, end: 2.4 }, alpha: { start: 0.28, end: 0 }, tint: 0xc8c4cc, frequency: 260 }).setDepth(17);
-    this.add.image(W / 2 + (under ? 3 : -8), CAMP_GROUND + 2, under ? 'place-campdeep' : 'place-campfire').setOrigin(0.5, 1).setScale(3.4).setTint(0xb08a78).setDepth(6);
+    // в Асгале людей нет: ни палатки, ни котелка, только огонь на траве
+    if (!game.wood) {
+      this.add.image(CAMP_POT, CAMP_GROUND + 4, 'camp-pot').setOrigin(0.5, 1).setScale(2).setDepth(17);
+      this.add.particles(CAMP_POT, CAMP_GROUND - 30, 'px', { lifespan: 1700, speedY: { min: -16, max: -9 }, speedX: { min: -4, max: 5 }, x: { min: -8, max: 8 }, scale: { start: 1, end: 2.4 }, alpha: { start: 0.28, end: 0 }, tint: 0xc8c4cc, frequency: 260 }).setDepth(17);
+      this.add.image(W / 2 + (under ? 3 : -8), CAMP_GROUND + 2, under ? 'place-campdeep' : 'place-campfire').setOrigin(0.5, 1).setScale(3.4).setTint(0xb08a78).setDepth(6);
+    }
     this.fire = addCampFire(this, W / 2, CAMP_GROUND, 10);
-    this.add.image(W / 2 - 150, CAMP_GROUND - 4, 'hero-sit').setOrigin(0.5, 1).setScale(CAMP_SCALE).setDepth(8)
+    this.add.image(W / 2 - (game.wood ? 118 : 150), CAMP_GROUND - 4, 'hero-sit').setOrigin(0.5, 1).setScale(CAMP_SCALE).setDepth(8)
       .setTint(lerpColor(0xffffff, 0xffb070, 0.35));
     this.campMenu();
   }

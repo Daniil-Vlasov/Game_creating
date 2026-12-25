@@ -49,6 +49,17 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
     await sleep(3200); await shot(`${foe}-won`);
     ok(await page.evaluate(() => window.__run.wood.trophies === 1 && !!window.__run.offer && !window.__run.wood.inside), `${foe}: трофей и пак`);
   }
+  // то, что нашел критик: уход рогача, шаги наоборот, унесенная руна, Эхо, окно врага. --shots=away,back,snatch,window
+  if (parts.includes('critic')) for (const what of opt('shots', 'away,back,snatch,window').split(',')) {
+    const [foe, rule] = { away: ['stag', 'echoFirst'], back: ['dancer', 'backward'], snatch: ['lynx', 'echoFirst'], window: ['warden', 'still'] }[what];
+    await fresh(5);
+    await page.evaluate(async ([foe, rule, turn]) => { const M = await import('/src/core/wood.ts'), g = window.__run; for (let s = 1; s < 3000; s++) { const m = M.woodMap(s), i = m.findIndex((x) => x.foe === foe && x.rule === rule); if (i >= 0) { g.enterWood(s); g.wood.spent = 7; M.enterGlade(g.wood, i); return; } } throw new Error('нет поляны'); }, [foe, rule]);
+    await go('Battle'); await page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy; }); await sleep(300);
+    if (what === 'away') { await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.turn = 3; s.updateIntent(false); s.layoutEnemyColumn(); }); await sleep(200); }
+    if (what === 'window') { await shot('window0'); await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.openEnemyState(); }); await sleep(900); }
+    if (what === 'snatch') { await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); const c = s.b.hand.find((x) => s.b.preview([x.uid])?.knocks.length) ?? s.b.hand[0]; s.selected.add(c.uid); s.updatePreview(); void s.onConfirm(); }); for (let i = 0; i < 8; i++) { await sleep(330); await shot(`snatch${i}`); } }
+    await shot(what); ok(true, what);
+  }
   if (parts.includes('quiet')) {
     await fresh(5); await page.evaluate(async (foe) => { const M = await import('/src/core/wood.ts'), w = window.__run.wood, m = M.woodMap(w.seed), i = m.findIndex((x) => x.foe === foe); M.enterGlade(w, i); M.leaveGlade(w, true); M.enterGlade(w, i); }, foes[0]);
     await go('Glade'); await sleep(5200); await shot('quiet');
@@ -63,7 +74,7 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
   if (parts.includes('road')) {
     await fresh(5); await page.evaluate(() => { const w = window.__run.wood; w.spent = 9; w.at = 9; for (const i of [1, 4, 7, 9]) w.done[i] = { won: true, visits: 1, when: i }; });
     await go('Wood'); await sleep(900); await shot('road-map'); await page.evaluate(() => { window.__run.wood.road = true; }); await go('Glade'); await sleep(5200); await shot('road');
-    await tap(320, 376); await on('Result'); await sleep(1400); await shot('result');
+    await tap(510, 366); await on('Result'); await sleep(1400); await shot('result');
   }
   if (parts.includes('save')) {
     await fresh(5); await go('Wood'); await sleep(400);

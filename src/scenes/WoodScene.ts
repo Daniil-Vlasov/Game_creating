@@ -19,8 +19,8 @@ import { VIEW_MAX } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 
 const A = STR.asgal;
-/** Панель выбранной поляны внизу экрана. */
-const PANEL = { y: 356, w: 440, h: 62 };
+/** Панель выбранной поляны: под верхней полосой, полян там нет, соседние видны все. */
+const PANEL = { y: 52, w: 440, h: 50 };
 
 /** Карта Асгала (0.15.0, анкета): поляны и тропы сверху. Касание соседней поляны - ее правило и цена, потом «Идти». */
 export class WoodScene extends Phaser.Scene {
@@ -113,12 +113,11 @@ export class WoodScene extends Phaser.Scene {
     this.panel?.destroy();
     this.hint?.setVisible(false);
     this.ring.setPosition(x, y).setRadius(r).setVisible(true);
-    // нижние поляны панель закрыла бы: тогда она наверху
-    const py = y > 250 ? 74 : PANEL.y, c = this.panel = this.add.container(W / 2, py).setDepth(20), L = -PANEL.w / 2 + 16, wide = PANEL.w - (go ? 150 : 32);
+    const py = PANEL.y, c = this.panel = this.add.container(W / 2, py).setDepth(20), L = -PANEL.w / 2 + 16, wide = PANEL.w - (go ? 150 : 32);
     c.add(this.add.rectangle(0, 0, PANEL.w, PANEL.h, 0x141030, 0.94).setStrokeStyle(2, 0x90e0c8, 0.9).setInteractive());
-    c.add(bold(txt(this, L, -19, title, FS.title, GLOW.gold, [0, 0.5]), GLOW.gold));
-    if (price) c.add(txt(this, L + wide, -18, price, FS.body, '#dcc6f6', [1, 0.5]));
-    const t = txt(this, L, -7, text, FS.body, '#e8f4f0', [0, 0]).setAlign('left').setLineSpacing(-2).setWordWrapWidth(wide);
+    c.add(bold(txt(this, L, -16, title, FS.title, GLOW.gold, [0, 0.5]), GLOW.gold));
+    if (price) c.add(txt(this, L + wide, -16, price, FS.body, '#dcc6f6', [1, 0.5]));
+    const t = txt(this, L, -9, text, FS.body, '#e8f4f0', [0, 0]).setAlign('left').setLineSpacing(-2).setWordWrapWidth(wide);
     c.add(t);
     if (go) c.add(menuButton(this, PANEL.w / 2 - 66, 0, 112, 34, label, () => { if (!this.blocked) go(); }, { hot: true }));
     c.setAlpha(0);

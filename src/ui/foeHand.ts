@@ -69,14 +69,15 @@ export class FoeHand {
   }
 
   /** Плясунья показывает, какими двумя рунами начать Атаку. */
-  steps(els: readonly ElementId[]): void {
+  steps(els: readonly ElementId[], back = false): void {
     this.dance.removeAll(true);
     if (!els.length) return;
     const label = txt(this.scene, 0, 0, `${STR.asgal.steps}:`, FS.body, '#f4d2ee', [0, 0.5]).setStroke('#000000', 2), w = label.width + 58, x = -w / 2;
     label.setX(x);
     this.dance.add([this.scene.add.rectangle(0, 0, w + 12, 18, 0x2a1440, 0.85).setStrokeStyle(1, 0xdcc6f6), label]);
-    els.forEach((el, i) => this.dance.add(this.scene.add.image(x + label.width + 14 + i * 32, 0, `icon-${elementById(el).icon}`).setScale(1.3)));
-    this.dance.add(this.scene.add.triangle(x + label.width + 30, 0, 0, 0, 5, 4, 0, 8, 0xf4d2ee));
+    // на «Порядке наоборот» руны играют справа налево: рисуем, как их класть в руке
+    (back ? [...els].reverse() : els).forEach((el, i) => this.dance.add(this.scene.add.image(x + label.width + 14 + i * 32, 0, `icon-${elementById(el).icon}`).setScale(1.3)));
+    this.dance.add(this.scene.add.triangle(x + label.width + 30, 0, 0, 0, 5, 4, 0, 8, 0xf4d2ee).setAngle(back ? 180 : 0));
   }
 
   /** Какие руны выбьет выбранная Атака. */

@@ -18,7 +18,7 @@ let shotLast = async () => {}, bad = 0; const ok = (c, what) => { if (!c) bad++;
   const tapAt = async (x, y) => { const p = await page.evaluate(([x, y]) => { const v = window.__vp(); return [(v.originX + v.zoom * x) / v.dpr, (v.originY + v.zoom * y) / v.dpr]; }, [x, y]); await page.touchscreen.tap(p[0], p[1]); await sleep(300); };
   const url = `http://localhost:5231/?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`;
   await page.goto(url); await on('Title'); await sleep(700);
-  await press('Новый забег'); await on('Beta'); await sleep(400); await press('Старт'); await press('Готовый набор'); await press('Асгал'); if (part === 'start') { const p = await text('Включено', true); await page.touchscreen.tap(p[0], p[1]); await sleep(300); } await shot('beta'); await press('В путь'); await on('Wood'); await sleep(500);
+  await press('Новый забег'); await on('Beta'); await sleep(400); await press('Старт'); await press('Готовый набор'); await press('Асгал'); if (part === 'run') await press('Выключено'); if (part === 'start') { const p = await text('Включено', true); await page.touchscreen.tap(p[0], p[1]); await sleep(300); } await shot('beta'); await press('В путь'); await on('Wood'); await sleep(500);
   ok(await page.evaluate(() => !!window.__run.wood && window.__run.spells.length === 5), 'старт у портала Асгала');
   if (part === 'start') {
     await page.reload(); await on('Title'); await sleep(900); await shot('title'); await press('Продолжить'); await on('Wood'); ok(true, 'продолжение забега на карте');

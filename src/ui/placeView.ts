@@ -186,16 +186,20 @@ export function vistaTexture(scene: Phaser.Scene, w: number, h: number, seed = 1
 }
 
 /** Картинка на фоне вида: рамка w×h с центром (x, y), место стоит на земле. */
-export function placeFrame(scene: Phaser.Scene, x: number, y: number, w: number, h: number, key: string, o: { scale?: number; seed?: number; elite?: boolean } = {}): Phaser.GameObjects.Container {
+export function placeFrame(scene: Phaser.Scene, x: number, y: number, w: number, h: number, key: string, o: { scale?: number; seed?: number; elite?: boolean; back?: string } = {}): Phaser.GameObjects.Container {
   const c = scene.add.container(x, y);
   const d = placeDarkness(game.place, game.darkness);
   c.add(scene.add.rectangle(0, 0, w + 6, h + 6, 0x120a0a));
   c.add(scene.add.rectangle(0, 0, w + 3, h + 3, o.elite ? 0xb060e0 : 0xb08038));
-  c.add(scene.add.image(0, 0, vistaTexture(scene, w, h, o.seed ?? 1, 0.8, key.startsWith('enemy-') ? 0.12 : undefined)).setDisplaySize(w, h));
+  if (o.back) {
+    // Асгал: за врагом его поляна, вырезка по середине
+    const src = scene.textures.get(o.back).getSourceImage(), s = h / src.height, cw = w / s;
+    c.add(scene.add.image(0, 0, o.back).setCrop((src.width - cw) / 2, 0, cw, src.height).setScale(s));
+  } else c.add(scene.add.image(0, 0, vistaTexture(scene, w, h, o.seed ?? 1, 0.8, key.startsWith('enemy-') ? 0.12 : undefined)).setDisplaySize(w, h));
   const src = scene.textures.get(key).getSourceImage();
   const enemy = key.startsWith('enemy-');
   const scale = o.scale ?? Math.min(enemy ? 2.4 : 3, (w - 6) / src.width, (h - (enemy ? 14 : 8)) / src.height);
-  if (enemy) c.add(scene.add.image(0, h / 2 - 24 - (src.height * scale) / 3, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(o.elite ? 0xa040ff : 0xff5040).setScale(2.2).setAlpha(0.45));
+  if (enemy && !o.back) c.add(scene.add.image(0, h / 2 - 24 - (src.height * scale) / 3, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(o.elite ? 0xa040ff : 0xff5040).setScale(2.2).setAlpha(0.45));
   c.add(livePlace(scene, 0, h / 2 - (enemy ? 8 : 6), key, { scale, tint: ambientTint(d * 0.35) }));
   return c;
 }
