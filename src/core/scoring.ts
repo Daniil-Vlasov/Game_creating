@@ -297,6 +297,8 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   });
   // Пассивки врага, которые глушат отдельные руны Атаки
   const foe: FoeRules = phase === 'atk' ? ctx.foe : {};
+  const { sleep, echoFirst } = ctx.foe;
+  const lead = echoFirst ? played.findIndex((c) => live.includes(c)) : -1;
   const top = foe.topRune ? own.reduce((m, r, i) => (r.contrib > own[m].contrib ? i : m), 0) : -1;
   const lastDef = phase === 'def' ? ctx.foe.lastDef : undefined;
   for (const [i, c] of played.entries()) {
@@ -308,6 +310,8 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     if (i === top) hush(foe.topRune);
     if (i === played.length - 1) hush(lastDef);
     if (live.includes(c) && c.element === ctx.lastAtk.element) hush(foe.echoElement);
+    if (live.includes(c) && c.element === sleep?.v) hush({ v: 0.5, name: sleep.name });
+    if (i === lead && contrib > 0) { contrib *= 2; by = echoFirst!.name; }
     track.power += contrib;
     runes.push({ card: c, contrib, ratio, cursed });
     push({ kind: 'card', card: c, cursed, contrib, ratio, element: c.element, resisted, foe: by });
@@ -402,6 +406,8 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   const foeCut = (name: string, pct: number): void => mult(-pct, fmt(STR.foe.cut, { name, v: pct }), name);
   const thin = phase === 'atk' ? ctx.foe.thinAtk : ctx.foe.thinDef;
   if (thin && physical <= thin.v.max) foeCut(thin.name, thin.v.pct);
+  if (foe.damp) foeCut(foe.damp.name, foe.damp.v);
+  if (foe.evade && ctx.turn % foe.evade.v === 0) foeCut(foe.evade.name, 100);
   if (foe.repeatAtk && reaction.kind !== 'none' && reaction.id === ctx.lastAtk.reaction) foeCut(foe.repeatAtk.name, foe.repeatAtk.v);
   for (const f of fx) f.n = fxAmount(f, phase, total, rules.healBonus?.value ?? 0, ctx.foe.healMult?.v ?? 1);
 

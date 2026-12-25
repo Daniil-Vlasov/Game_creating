@@ -9,8 +9,9 @@ import eventsJson from '../data/events.json';
 import stringsJson from '../data/strings.json';
 import economyJson from '../data/economy.json';
 import progressJson from '../data/progress.json';
+import asgalJson from '../data/asgal.json';
 import type {
-  Affinity, ResistDef, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
+  Affinity, ResistDef, TraitRule, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
   RouteNode, SpellDef, StatusDef, TraitDef,
 } from './types';
 
@@ -29,6 +30,22 @@ export const REFORGE = cardsJson.reforge;
 export const REACTIONS = reactionsJson.reactions as unknown as ReactionDef[];
 export const STATUSES = statusesJson.statuses as unknown as StatusDef[];
 export const TRAITS = statusesJson.traits as unknown as TraitDef[];
+/** Асгал (asgal.json): карта, правила полян, враги с рукой рун. */
+export type GladeArt = 'meadow' | 'giants' | 'lakes' | 'crowns' | 'gardens';
+export interface GladeRule { id: string; name: string; desc: string; rule: TraitRule }
+type FoeFx = Record<'pure' | 'circle' | 'steam' | 'magma' | 'flare' | 'storm' | 'sandwall' | 'spring', number>;
+export const ASGAL = asgalJson as unknown as {
+  moves: number;
+  map: { start: { x: number; y: number; links: number[] }; throne: { x: number; y: number }; spots: { x: number; y: number; links: number[] }[]; fires: number; years: number[] };
+  arts: Record<GladeArt, { name: string; foes: string[] }>;
+  hand: { by: [number, number][]; spread: number };
+  growth: { hp: number; hit: number };
+  foeFx: { atk: FoeFx; def: FoeFx; burnTurns: number };
+  rules: GladeRule[];
+  foes: EnemyDef[];
+  traits: TraitDef[];
+};
+export const gladeRule = (id: string): GladeRule | undefined => ASGAL.rules.find((r) => r.id === id);
 export const MASTERY = masteryJson as unknown as {
   maxLevel: number;
   tracks: MasteryTrack[];
@@ -113,7 +130,7 @@ export const nativePhase = (id: ElementId): Phase => (isAttackElement(id) ? 'atk
 export const pairReaction = (a: ElementId, b: ElementId): ReactionDef =>
   REACTIONS.find((r) => r.pair && a !== b && r.pair.includes(a) && r.pair.includes(b))!;
 export const enemyById = (id: string) => {
-  const e = ENEMIES.find((x) => x.id === id);
+  const e = ENEMIES.find((x) => x.id === id) ?? ASGAL.foes.find((x) => x.id === id);
   if (!e) throw new Error(`Unknown enemy ${id}`);
   return e;
 };
@@ -128,7 +145,7 @@ export const reactionById = (id: string): ReactionDef => {
   return r;
 };
 export const statusById = (id: string): StatusDef | undefined => STATUSES.find((s) => s.id === id);
-export const traitById = (id: string): TraitDef | undefined => TRAITS.find((t) => t.id === id);
+export const traitById = (id: string): TraitDef | undefined => TRAITS.find((t) => t.id === id) ?? ASGAL.traits.find((t) => t.id === id);
 export const runeByRank = (rank: number) => RUNES.find((r) => r.rank === rank) ?? RUNES[Math.max(0, Math.min(RUNES.length - 1, rank - 1))];
 export const masteryTrack = (id: string): MasteryTrack | undefined => MASTERY.tracks.find((t) => t.id === id);
 

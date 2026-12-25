@@ -1,6 +1,7 @@
-import { ENEMY_PACING, RESIST, STR, statusById, traitById } from './data';
+import { ASGAL, ENEMY_PACING, RESIST, STR, gladeRule, statusById, traitById } from './data';
 import { fmt, pluralRu } from './format';
-import type { ElementId, EnemyAction, EnemyActions, EnemyActionType, EnemyDef, RageDef, TraitRule } from './types';
+import { detectReaction } from './scoring';
+import type { FoeRune, Phase, ReactionDef, ElementId, EnemyAction, EnemyActions, EnemyActionType, EnemyDef, RageDef, TraitRule } from './types';
 
 /**
  * ИИ врага: намерения, Щит, ярость, фазы босса и статусы на враге (v0.4). Чистая логика без Phaser.
@@ -68,8 +69,8 @@ export type FoeRules = { [K in keyof TraitRule]?: { v: NonNullable<TraitRule[K]>
 
 const rulesCache = new Map<string, FoeRules>();
 /** Правила набора пассивок (набор меняется только со сменой фазы — считаем один раз). */
-export function foeRules(traits: readonly string[]): FoeRules {
-  const key = traits.join();
+export function foeRules(traits: readonly string[], glade?: string): FoeRules {
+  const key = `${traits.join()}|${glade ?? ''}`;
   let r = rulesCache.get(key);
   if (!r) {
     r = {};
@@ -77,6 +78,8 @@ export function foeRules(traits: readonly string[]): FoeRules {
       const t = traitById(id)!;
       for (const [k, v] of Object.entries(t.rule ?? {})) (r as Record<string, unknown>)[k] = { v, name: t.name };
     }
+    const g = glade ? gladeRule(glade) : undefined;
+    if (g) for (const [k, v] of Object.entries(g.rule)) (r as Record<string, unknown>)[k] = { v, name: g.name };
     rulesCache.set(key, r);
   }
   return r;
@@ -123,6 +126,13 @@ export class EnemyState {
   hushed = false;
   /** Закопченное стекло: до этого хода резиста сопротивления нет. */
   bareUntil = 0;
+  /** Асгал: рука рун этого хода (пусто - у врага рук нет, бьет как обычно). */
+  hand: FoeRune[] = [];
+  /** Какие две стихии зовет сыграть (Плясунья) и как ответил герой: множитель удара, %. */
+  steps: ElementId[] = [];
+  danced = 100;
+  /** Реакция его Защиты до следующего его хода: шанс промаха героя, ожог напавшему, слабее Атака героя, доля Щита на потом (%). */
+  guard = { veil: 0, sear: 0, damp: 0, keep: 0 };
   intent!: EnemyAction;
   intentIndex = -1;
   private cursor = 0;
@@ -142,6 +152,7 @@ export class EnemyState {
       while (this.rolled.length < n && left.length) this.rolled.push(left.splice(Math.floor(rnd() * left.length), 1)[0]);
     }
     this.pickNext();
+    this.dealHand();
   }
 
   /** Снимок для сохранения боя: всё, кроме описания врага и ГПСЧ. */
@@ -174,7 +185,75 @@ export class EnemyState {
   }
 
   get rules(): FoeRules {
-    return foeRules(this.traits);
+    const r = foeRules(this.traits, this.def.glade);
+    return this.guard.damp ? { ...r, damp: { v: this.guard.damp, name: STR.asgal.damp } } : r;
+  }
+
+  // ---------------------------------------------------------------- рука рун (Асгал)
+
+  /** Новая рука: стихии из набора врага, доли удара чуть разные, вместе дают весь удар. */
+  dealHand(): void {
+    const { runes, hand } = this.def;
+    if (!runes || !hand) return;
+    const raw = Array.from({ length: hand }, () => ({ el: runes[Math.floor(this.rnd() * runes.length)], w: 1 + (this.rnd() * 2 - 1) * ASGAL.hand.spread }));
+    const sum = raw.reduce((s, r) => s + r.w, 0);
+    this.hand = raw.map((r) => ({ el: r.el, w: r.w / sum, out: false }));
+  }
+
+  /** Какие руны врага выбьют руны героя таких стихий: одна за одну, слева направо. [номер руны героя, номер руны врага] */
+  knocks(els: readonly ElementId[]): [number, number][] {
+    const out: [number, number][] = [], gone = new Set<number>();
+    els.forEach((el, i) => {
+      const k = this.hand.findIndex((r, j) => !r.out && r.el === el && !gone.has(j));
+      if (k >= 0) { gone.add(k); out.push([i, k]); }
+    });
+    return out;
+  }
+
+  /** Все руны выбиты: в этот ход он ничего не сделает. */
+  get disarmed(): boolean {
+    return this.hand.length > 0 && this.hand.every((r) => r.out);
+  }
+
+  /** Что он делает рунами: бьет или закрывается. */
+  get handPhase(): Phase {
+    return this.intent.type === 'block' ? 'def' : 'atk';
+  }
+
+  /** Реакция оставшихся рун - по тем же правилам, что у героя. */
+  get handReaction(): ReactionDef | null {
+    if (!this.hand.length) return null;
+    return this.reactionOf(this.hand.filter((r) => !r.out));
+  }
+  private reactionOf(live: FoeRune[]): ReactionDef | null {
+    if (!live.length) return null;
+    const row = this.rules.reverse ? [...live].reverse() : live;
+    return detectReaction(row.map((r) => r.el)).reaction;
+  }
+
+  /** Число эффекта реакции врага в этой фазе (0 - реакция другая). */
+  fxOf(id: keyof typeof ASGAL.foeFx.atk, phase: Phase = this.handPhase): number {
+    return this.handReaction?.id === id ? ASGAL.foeFx[phase][id] : 0;
+  }
+
+  /** Какая доля удара или Щита осталась у руки: доли рун, правило поляны, реакция. whole - как если бы ничего не выбили. */
+  private handShare(phase: Phase, whole = false): number {
+    if (!this.hand.length) return 1;
+    const live = whole ? this.hand : this.hand.filter((r) => !r.out);
+    if (!live.length) return 0;
+    const { sleep, echoFirst, reverse } = this.rules, first = reverse ? live[live.length - 1] : live[0];
+    const sum = live.reduce((s, r) => s + r.w * (r.el === sleep?.v ? 0.5 : 1) * (echoFirst && r === first ? 2 : 1), 0);
+    const id = this.reactionOf(live)!.id, fx = ASGAL.foeFx[phase];
+    const pct = id === 'pure' ? fx.pure : id === 'circle' ? fx.circle : id === 'steam' && phase === 'atk' ? fx.steam : 0;
+    return sum * (1 + pct / 100);
+  }
+
+  /** Сила руны врага, как она написана на экране: сколько уйдет из удара (или Щита) вместе с ней. */
+  runePower(i: number): number {
+    const r = this.hand[i], def = this.handPhase === 'def', { sleep, echoFirst, reverse } = this.rules;
+    const live = this.hand.filter((x) => !x.out), first = reverse ? live[live.length - 1] : live[0];
+    const full = def ? Math.max(0, this.intent.value ?? 0) : ((this.intent.value ?? 0) + this.buff + this.projectedRage) * this.temper;
+    return Math.round(full * r.w * (r.el === sleep?.v ? 0.5 : 1) * (echoFirst && r === first ? 2 : 1));
   }
 
   /** Иммунитет к статусу по чертам (Огнеупорный → burn). */
@@ -354,12 +433,13 @@ export class EnemyState {
   /** Урон одного удара без статусов (value + buff + ярость). */
   rawPerHit(a: EnemyAction = this.intent, rage = this.projectedRage): number {
     if (!isDamaging(a)) return 0;
-    return (a.value ?? 0) + this.buff + rage + Math.floor(this.grudge / Math.max(1, hitsOf(a)));
+    return Math.floor(((a.value ?? 0) + this.buff + rage + Math.floor(this.grudge / Math.max(1, hitsOf(a)))) * this.handShare('atk', true) + 1e-6);
   }
 
   /** Урон одного удара со Слабостью (до Щита героя). weak — подменить Слабость (превью). */
   perHit(a: EnemyAction = this.intent, rage = this.projectedRage, weak = this.st('weak'), poison = this.st('poison'), cut = this.cut, boost = this.boost): number {
-    return Math.floor(this.rawPerHit(a, rage) * (1 + boost / 100) * this.temper * EnemyState.weakMult(weak) * EnemyState.weakMult(poison) * EnemyState.weakMult(cut) + 1e-6);
+    const hand = this.hand.length ? this.handShare('atk') / this.handShare('atk', true) : 1;
+    return Math.floor(this.rawPerHit(a, rage) * hand * (this.danced / 100) * (1 + boost / 100) * this.temper * EnemyState.weakMult(weak) * EnemyState.weakMult(poison) * EnemyState.weakMult(cut) + 1e-6);
   }
 
   /** Сила готовящегося удара к его ходу: с Яростью, которая до него нарастет, и без Слабости (она спадет). */
@@ -370,7 +450,8 @@ export class EnemyState {
 
   /** Величина block/buff/heal. */
   instantValue(a: EnemyAction = this.intent): number {
-    return Math.max(0, a.value ?? 0);
+    const v = Math.max(0, a.value ?? 0);
+    return a.type === 'block' ? Math.round(v * this.handShare('def')) : v;
   }
 
   describeIntent(): IntentView {
@@ -404,7 +485,7 @@ export class EnemyState {
     };
     const inst = this.instantValue(a);
     const label = mk(per, inst);
-    const baseLabel = mk(raw, Math.max(0, a.value ?? 0));
+    const baseLabel = mk(raw, Math.round(Math.max(0, a.value ?? 0) * (a.type === 'block' ? this.handShare('def', true) : 1)));
     const v = a.type === 'charge' ? this.crushAt(a) : isDamaging(a) ? per : inst;
     const n = a.type === 'charge' ? a.turns ?? 1 : a.type === 'multi' ? hits : a.type === 'drain' ? a.energy ?? 0 : a.count ?? 0;
     const hint = fmt(s.hint, { v, n, g: a.gold ?? 0, d: this.windLeft, r: pluralRu(n, a.type === 'charge' ? STR.intents.charge.turnForms : STR.intents.curse.runeForms) });
@@ -435,10 +516,10 @@ export class EnemyState {
   beginAct(): EnemyEvent[] {
     const events: EnemyEvent[] = [];
     this.turn++;
-    if (this.shield > 0) {
-      events.push({ kind: 'shieldExpired', amount: this.shield });
-      this.shield = 0;
-    }
+    const kept = this.rules.still ? this.shield : Math.floor((this.shield * this.guard.keep) / 100);
+    if (this.shield > kept) events.push({ kind: 'shieldExpired', amount: this.shield - kept });
+    this.shield = kept;
+    this.guard = { veil: 0, sear: 0, damp: 0, keep: 0 };
     if (this.turn >= this.rageDef.from && this.rageDef.step > 0) {
       this.rage += this.rageDef.step;
       events.push({ kind: 'rage', added: this.rageDef.step, total: this.rage });
@@ -462,8 +543,8 @@ export class EnemyState {
     let v = this.instantValue(a);
     switch (a.type) {
       case 'block':
-        this.shield = v;
-        return [{ kind: 'block', shield: v }];
+        this.shield += v;
+        return [{ kind: 'block', shield: this.shield }];
       case 'buff':
         this.buff += v;
         return [{ kind: 'buff', value: v, total: this.buff }];
@@ -490,6 +571,7 @@ export class EnemyState {
     const a = this.intent;
     if (!ev && a.type === 'charge') this.intent = (a.turns ?? 1) > 1 ? { ...a, turns: (a.turns ?? 1) - 1 } : { type: 'crush', value: a.value };
     else this.pickNext();
+    this.dealHand();
     return ev;
   }
 

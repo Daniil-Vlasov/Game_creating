@@ -9,7 +9,8 @@ import { fmt } from './format';
 import { dealTableOpponents, mulberry32, type Visit } from './holdem';
 import { handSizeOf, roadSum } from './spells';
 import { bump, newTally, type Tally } from './tally';
-import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, PackDef, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
+import { glade, leaveGlade, newWood, woodFoe, type WoodState } from './wood';
+import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, PackDef, PackId, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
 /** Покер в сохранении. brawl — место того, кто полез в драку (кубик еще не брошен); paid — золото уже выдано, left — неоткрытые трофеи. */
 export interface PokerSave {
@@ -109,6 +110,8 @@ export class GameState {
   forged: Record<ForgeWork, number> = { merge: 0, element: 0, temper: 0 };
   /** Закалки за рекламу на точке node. */
   adTempers = { node: -1, n: 0 };
+  /** Асгал: забег по карте полян (null - герой еще на тракте или в Кхарадуне). */
+  wood: WoodState | null = null;
 
   reset(): void {
     Object.assign(this, new GameState());
@@ -202,12 +205,13 @@ export class GameState {
   }
 
   get current(): RouteNode {
+    if (this.wood) return glade(this.wood)?.kind === 'fire' ? { type: 'campfire', next: [] } : { type: 'enemy', id: glade(this.wood)?.foe ?? 'warden', next: [] };
     const i = this.choice >= 0 ? this.choice : this.options[0];
     return this.optionNode(i);
   }
 
   get isLastNode(): boolean {
-    return this.node >= ROUTE_LAYERS.length - 1;
+    return !this.wood && this.node >= ROUTE_LAYERS.length - 1;
   }
 
   /** На этой точке босс (Лич или босс глубины): фонарь поднимает героя в том же бою, а не уносит с него. */
@@ -233,6 +237,15 @@ export class GameState {
     return base + roadSum(this.spells, 'temperBonus');
   }
 
+  /** Герой вошел в Асгал: золото превратилось в листья. */
+  enterWood(seed = this.runSeed): void {
+    this.node = ROUTE_LAYERS.length - 1;
+    this.wood = newWood(seed);
+    this.gold = 0;
+    this.offer = null;
+    this.eventDone = false;
+  }
+
   /** Герой в подземелье: здесь встречаются и его собственные артефакты. */
   get isDeep(): boolean {
     return locationOf(this.node).id === 'depth';
@@ -246,7 +259,7 @@ export class GameState {
   }
 
   get darkness(): number {
-    return this.darknessAt(this.node);
+    return this.wood ? 0 : this.darknessAt(this.node);
   }
 
   enemyOf(n: RouteNode): EnemyDef {
@@ -274,7 +287,7 @@ export class GameState {
   }
 
   get enemy(): EnemyDef {
-    return this.enemyOf(this.current);
+    return this.wood ? woodFoe(this.wood) : this.enemyOf(this.current);
   }
 
   /** Размер руки: phases.handSize + правила handSize заклинаний (Пустая корона −1). */
@@ -297,6 +310,7 @@ export class GameState {
   }
 
   advance(): void {
+    if (this.wood) { leaveGlade(this.wood, this.wonHere); this.wonHere = this.eventDone = false; return; }
     const cur = this.current;
     if (cur.type === 'event' && !this.visitedEvents.includes(cur.id)) this.visitedEvents.push(cur.id);
     if (cur.type === 'enemy') this.met.push(cur.id);
@@ -346,6 +360,7 @@ export class GameState {
    */
   applyVictory(s: BattleStats, rnd: () => number = Math.random): VictoryResult {
     this.wonHere = true;
+    if (this.wood) return this.woodVictory(s, rnd);
     const lines = victoryGoldLines(this.gold, this.enemy.reward, this.spells, s);
     // находка в подземелье: диковинка, а в полные слоты - золото
     let curio: string | undefined;
@@ -369,6 +384,23 @@ export class GameState {
     const practice = practiceTrack(this.mastery, s);
     if (practice) this.mastery[practice.track] = practice.level;
     return { lines, gold, practice, curio };
+  }
+
+  /** Победа на поляне: трофей уснувшего и пак, один из трех. Где идут годы - пак редких артефактов. Золота в Асгале нет. */
+  private woodVictory(s: BattleStats, rnd: () => number): VictoryResult {
+    const w = this.wood!, years = (glade(w)?.cost ?? 1) > 1;
+    w.trophies++;
+    this.tally.turns += s.turns;
+    this.tally.damageTaken += s.damageTaken;
+    bump(this.tally.kills, this.enemy.id);
+    const kinds = (years ? ['spellRare'] : ['spell', 'mastery', 'rune']) as PackId[], first = Math.floor(rnd() * kinds.length);
+    for (let i = 0; i < kinds.length && !this.offer; i++) {
+      const pack = packById(kinds[(first + i) % kinds.length]), cards = openPackCards(this, pack, rnd);
+      if (cards.length) this.offer = { pack, cards };
+    }
+    const practice = practiceTrack(this.mastery, s);
+    if (practice) this.mastery[practice.track] = practice.level;
+    return { lines: [], gold: 0, practice };
   }
 
   randomSpell(rarity?: Rarity, rnd: () => number = Math.random): SpellDef | null {
@@ -565,6 +597,7 @@ export class GameState {
 
   /** Цена закалки у костра; Ручной горн делает одну бесплатной. */
   get temperCost(): number {
+    if (this.wood) return 0; // в Асгале платят трофеем
     return this.freeTemper < 0 ? ROUTE_CFG.campfire.temperCost : 0;
   }
   private get freeTemper(): number {
@@ -573,9 +606,11 @@ export class GameState {
 
   /** Закалить руну в костре за золото или за рекламу (ad). Возвращает новый уровень закалки, 0 - не хватило золота или предел. */
   campTemper(uid: number, ad = false): number {
-    const cost = ad ? 0 : this.temperCost, free = ad ? -1 : this.freeTemper;
+    const cost = ad ? 0 : this.temperCost, free = ad ? -1 : this.freeTemper, w = ad ? null : this.wood;
+    if (w && free < 0 && w.trophies < 1) return 0;
     if (this.gold < cost || (ad && this.temperAds <= 0)) return 0;
     const level = this.temperCard(uid, this.temperPower(ROUTE_CFG.campfire.upgradeAmount));
+    if (level && w && free < 0) w.trophies--;
     if (level) { this.gold -= cost; this.tally.camp.temper++; this.deed('temper'); if (ad) this.spendAd(); if (free >= 0) this.curios.splice(free, 1); }
     return level;
   }

@@ -131,7 +131,27 @@ export interface TraitRule {
   scorch?: { over: number; hp: number };
   /** Гаснущий зал: огней turns, каждый ход гаснет один; погас последний - смерть. back - сколько зажигает фонарь, когда поднимает героя. */
   dusk?: { turns: number; back: number };
+  // --- Асгал (asgal.json): правила полян действуют и на героя, и на врага
+  /** Руны этой стихии дают половину Силы. */
+  sleep?: ElementId;
+  /** Первая руна фазы дает Силу дважды. */
+  echoFirst?: boolean;
+  /** Щит держится до следующего хода. */
+  still?: boolean;
+  /** Каждый N-й ход Атака героя не наносит урона. */
+  evade?: number;
+  /** Руна, которой выбили руну врага, пропадает до конца боя. */
+  snatch?: boolean;
+  /** Щит в начале хода t: N % макс. HP, умноженные на t. */
+  tide?: number;
+  /** Показывает две стихии: Атака, начатая ими, - удар hit % от обычного, иначе miss %. */
+  dance?: { hit: number; miss: number };
+  /** Гроза врага в Защите: ближайшая Атака героя слабее на N %. */
+  damp?: number;
 }
+
+/** Руна в руке врага (Асгал): доля удара, которую она несет; out - выбита. */
+export interface FoeRune { el: ElementId; w: number; out: boolean }
 
 /** Сменный резист (enemies.json → resist): руны этой стихии дают powerMult Силы, реакцию дают как обычно. */
 export interface ResistDef { every: number; powerMult: number }
@@ -343,6 +363,11 @@ export interface EnemyDef {
   traitPool?: { pool: string[]; roll: [number, number] };
   /** Элитный враг: собран GameState.enemyOf из обычного. */
   elite?: boolean;
+  /** Асгал: какие стихии приходят в руку, сколько рун в руке, правило поляны (asgal.json → rules), сильный враг. */
+  runes?: ElementId[];
+  hand?: number;
+  glade?: string;
+  strong?: boolean;
 }
 
 // ---------------------------------------------------------------- маршрут и события

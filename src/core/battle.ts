@@ -1,4 +1,4 @@
-import { ELEMENT_ORDER, BURN_TURNS, ENERGY, MASTERY, PHASES, REFORGE, STR, actOf, statusById, traitById, woundOf } from './data';
+import { ASGAL, ELEMENT_ORDER, BURN_TURNS, ENERGY, MASTERY, PHASES, REFORGE, STR, actOf, statusById, traitById, woundOf } from './data';
 import { curioById, type CurioDef } from './curios';
 import { BattleDeck } from './deck';
 import { EnemyState, hitsOf, isDamaging, pickCurseTargets, type EnemyEvent, type PhaseEvent } from './enemyAI';
@@ -78,6 +78,12 @@ export type BEvent =
   | { k: 'phaseChange'; ev: PhaseEvent }
   | { k: 'gold'; amount: number }
   | { k: 'curio'; id: string }
+  /** Асгал: руны героя (uid) выбили руны врага (номера в руке); taken - эти руны он унес до конца боя. */
+  | { k: 'knock'; pairs: { uid: number; foe: number }[]; taken: boolean }
+  /** Враг взял новую руку; показал шаги; герой попал в шаг или сбился; враг остался без рун и пропускает ход. */
+  | { k: 'hand' } | { k: 'steps'; els: ElementId[] } | { k: 'danced'; right: boolean } | { k: 'disarmed' }
+  /** Герой загорелся от Магмы врага (hp за ход, turns ходов) или горит. */
+  | { k: 'scald'; hp: number; turns: number }
   | { k: 'resist'; element: ElementId | null; prev: ElementId | null }
   | { k: 'victory' }
   | { k: 'defeat' };
@@ -136,6 +142,9 @@ export interface Preview {
   /** Среди выбранных есть руна, спрятанная темнотой: итог игроку не показываем. */
   blind: boolean;
   notes: PreviewNote[];
+  /** Асгал, Атака: какие руны врага она выбьет (номера в руке) и чем он тогда ответит: удар или Щит. null - рук нет. */
+  knocks: number[];
+  foeAfter: number | null;
 }
 
 /** Доля итога фазы, с которой взаимное усиление двух джокеров заметно. */
@@ -186,6 +195,8 @@ export class Battle {
   streak = 0;
   /** Герой терял HP после прошлой Атаки. */
   hurt = false;
+  /** Герой горит от Магмы врага: HP за ход и сколько ходов осталось. */
+  scald = { hp: 0, left: 0 };
   /** Прошлая Атака: реакция и стихия первой руны (пассивки, которые её помнят). */
   lastAtk: { reaction: string | null; element: ElementId | null } = { reaction: null, element: null };
   /** Артефакт, который сейчас молчит из-за пассивки врага. */
@@ -445,6 +456,66 @@ export class Battle {
     this.fade(ev);
     this.checkEnd(ev, 'start');
     this.dim(ev);
+    if (!this.over) this.foeTurn(ev);
+  }
+
+  /** Асгал, начало хода: Прилив поднимает Щит, Плясунья показывает два шага. Рука рун уже сдана. */
+  private foeTurn(ev: BEvent[]): void {
+    const en = this.enemy, { tide, dance } = en.rules;
+    if (en.hand.length) ev.push({ k: 'hand' });
+    if (tide) {
+      en.shield += Math.round((en.maxHp * tide.v * this.turn) / 100);
+      ev.push({ k: 'foe', name: tide.name }, { k: 'enemy', ev: { kind: 'block', shield: en.shield } });
+    }
+    en.danced = 100;
+    en.steps = [];
+    if (!dance) return;
+    // шаги берутся из руки героя: станцевать можно всегда, порядок рун в руке меняется перетаскиванием
+    const own = this.hand.filter((c) => !this.isCursed(c.uid)), duos = own.flatMap((a) => own.filter((b) => b !== a && this.cost([a, b]) <= this.energy).map((b) => [a.element, b.element]));
+    if (!duos.length) return;
+    en.steps = duos[Math.floor(this.rnd() * duos.length)];
+    ev.push({ k: 'steps', els: [...en.steps] });
+  }
+
+  /** Стихии рун Атаки, которые идут в счет: по ним выбиваются руны врага и сверяются шаги. */
+  private liveRunes(played: Card[]): Card[] {
+    return played.filter((c) => !this.isCursed(c.uid) || this.rules.cursedPowerRatio > 0);
+  }
+
+  /** Попал ли герой в шаги Плясуньи. */
+  private inStep(played: Card[]): boolean {
+    const live = this.liveRunes(played);
+    return this.enemy.steps.every((el, i) => live[i]?.element === el);
+  }
+
+  /** Руны Атаки выбивают руны врага той же стихии. Возвращает uid рун, которые он унес. */
+  private knockOut(played: Card[], ev: BEvent[]): Set<number> {
+    const en = this.enemy, live = this.liveRunes(played), taken = new Set<number>();
+    if (en.isDead) return taken;
+    if (en.steps.length) {
+      const right = this.inStep(played);
+      en.danced = right ? en.rules.dance?.v.hit ?? 100 : en.rules.dance?.v.miss ?? 100;
+      ev.push({ k: 'danced', right });
+    }
+    const pairs = en.knocks(live.map((c) => c.element)).map(([i, k]) => ({ uid: live[i].uid, foe: k }));
+    if (!pairs.length) return taken;
+    for (const p of pairs) { en.hand[p.foe].out = true; if (en.rules.snatch) taken.add(p.uid); }
+    this.deed('knock');
+    ev.push({ k: 'knock', pairs, taken: taken.size > 0 });
+    return taken;
+  }
+
+  /** Чем враг ответит, если сыграть такую Атаку: рука и шаги меняются на миг и возвращаются. */
+  private foeAfter(played: Card[]): number | null {
+    const en = this.enemy;
+    if (!en.hand.length) return null;
+    const was = en.hand.map((r) => r.out), step = en.danced;
+    for (const [, k] of en.knocks(this.liveRunes(played).map((c) => c.element))) en.hand[k].out = true;
+    if (en.steps.length && en.rules.dance) en.danced = this.inStep(played) ? en.rules.dance.v.hit : en.rules.dance.v.miss;
+    const v = isDamaging(en.intent) ? en.perHit(en.intent) * hitsOf(en.intent) : en.instantValue();
+    en.hand.forEach((r, i) => { r.out = was[i]; });
+    en.danced = step;
+    return v;
   }
 
   /** Огни зала (враг с правилом dusk): сколько горит. null - у врага такого нет. */
@@ -638,6 +709,8 @@ export class Battle {
     }
     if (phase === 'atk') hpLoss += this.scorchOf(played.length);
     const notes = this.previewNotes(score);
+    const knocks = phase === 'atk' ? this.enemy.knocks(this.liveRunes(played).map((c) => c.element)).map(([, k]) => k) : [];
+    if (phase === 'atk' && this.enemy.guard.veil > 0) notes.push({ text: fmt(STR.asgal.veil, { v: this.enemy.guard.veil }), bad: true });
     let lethal = false;
     let willTake = 0;
     let dodge = 0;
@@ -676,17 +749,19 @@ export class Battle {
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
       lethal, willTake: standing ? this.hero.hp - 1 : willTake, standing, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes, blind: played.some((c) => this.dark.includes(c.uid)) && !this.lamplit(uids),
+      knocks, foeAfter: phase === 'atk' ? this.foeAfter(played) : null,
     };
   }
 
   /** Сколько HP заберёт текущее намерение врага при заданной обороне (без промаха и без смерти врага от Шипов). */
   projectIncoming(shield = this.heroShield, weak = this.enemy.st('weak'), poison = this.enemy.st('poison'), status = this.enemy.status, boost = this.enemy.boost): number {
     const a = this.enemy.intent;
-    if (!isDamaging(a)) return 0;
+    if (!isDamaging(a) || this.enemy.disarmed) return 0;
+    const past = this.enemy.fxOf('storm');
     const d = this.enemy.perHit(a, this.enemy.projectedRage, weak, poison, this.strikeCut(a, status), boost);
     let taken = 0;
     for (let i = 0; i < hitsOf(a); i++) {
-      const b = Math.min(shield, d);
+      const b = Math.min(shield, d - Math.floor((d * past) / 100));
       shield -= b;
       taken += woundOf(d - b, d * hitsOf(a));
     }
@@ -777,8 +852,10 @@ export class Battle {
     for (const id of score.clearStored) { this.stored[id] = 0; this.stacks[id] = 0; }
 
     if (phase === 'atk') {
+      const veiled = this.enemy.guard.veil > 0 && this.rnd() * 100 < this.enemy.guard.veil;
+      if (veiled) this.blankAttack(score, ev);
       this.rollDouble(score, ev);
-      this.nextAtk = 0;
+      if (score.total > 0) this.nextAtk = 0; // заряд не сгорает на ударе, который не достал врага
       const hpBefore = this.enemy.hp;
       const r = this.enemy.takeAttack(score.total, !!this.rules.pierce);
       if (this.oneHit) { r.damage += this.enemy.hp; this.enemy.hp = 0; this.enemy.shield = 0; }
@@ -786,6 +863,7 @@ export class Battle {
       this.lastAttack = score.total;
       if (this.enemy.isDead) this.overkill = Math.max(0, score.total - r.absorbed - hpBefore);
       ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, hp: this.enemy.hp });
+      if (this.enemy.guard.sear > 0 && !this.enemy.isDead) this.burnHero(this.enemy.guard.sear, ev);
       if (r.capped) ev.push({ k: 'foe', name: this.enemy.rules.capHit!.name });
       const feed = this.enemy.rules.feed, hot = feed ? score.runes.filter((x) => !x.cursed && x.card.element === feed.v.element).length : 0;
       if (feed && hot > 0 && !this.enemy.isDead) { this.enemy.stoke += hot * feed.v.pct; ev.push({ k: 'foe', name: feed.name, text: `+${this.enemy.stoke} %` }); }
@@ -822,9 +900,24 @@ export class Battle {
     if (slots.length > 1) ev.push({ k: 'chain', slots });
     this.lastReaction = score.reaction.kind === 'none' ? null : score.reaction.id;
     this.lastElems = played.map((c) => c.element);
-    this.leaveHand(played, returnUids, ev);
+    const taken = phase === 'atk' ? this.knockOut(played, ev) : new Set<number>();
+    this.leaveHand(played, returnUids, ev, taken);
     if (!this.checkEnd(ev, phase)) this.nextPhase(phase, ev);
     return { score, events: ev };
+  }
+
+  /** Туман врага: Атака прошла мимо - ни урона, ни того, что считается от удара. */
+  private blankAttack(score: PhaseScore, ev: BEvent[]): void {
+    score.steps.push({ kind: 'mult', text: STR.asgal.missed, from: score.total, total: 0, foe: STR.asgal.missed });
+    score.total = 0;
+    for (const f of score.fx) f.n = 0;
+    ev.push({ k: 'foe', name: STR.asgal.missed });
+  }
+
+  /** Магма врага поджигает героя: горит от сильнейшего огня, срок обновляется. */
+  private burnHero(hp: number, ev: BEvent[]): void {
+    this.scald = { hp: Math.max(hp, this.scald.left > 0 ? this.scald.hp : 0), left: ASGAL.foeFx.burnTurns };
+    ev.push({ k: 'scald', hp: this.scald.hp, turns: this.scald.left });
   }
 
   /** Вспышка в Атаке: бросок при ударе — превью показывает только шанс. Удача удваивает итог шагом подсчёта. */
@@ -944,7 +1037,7 @@ export class Battle {
     const ev: BEvent[] = [];
     if (this.phase !== 'atk' && this.phase !== 'def') return ev;
     const phase = this.phase;
-    if (phase === 'atk') { this.lastAtk = { reaction: null, element: null }; this.waited = true; }
+    if (phase === 'atk') { this.lastAtk = { reaction: null, element: null }; this.waited = true; this.knockOut([], ev); }
     this.fullRow = 0;
     this.lastReaction = null;
     this.lastElems = [];
@@ -1046,9 +1139,10 @@ export class Battle {
   }
 
   /** Сыгранные руны уходят в сброс (проклятие с них спадает); Петля времени возвращает выбранную в руку. */
-  private leaveHand(played: Card[], returnUids: number[], ev: BEvent[]): void {
+  private leaveHand(played: Card[], returnUids: number[], ev: BEvent[], taken: ReadonlySet<number> = new Set()): void {
     const discard: Card[] = [];
     for (const c of played) {
+      if (taken.has(c.uid)) { this.curses.delete(c.uid); continue; } // унесена до конца боя: ни в руку, ни в сброс
       if (returnUids.includes(c.uid)) {
         this.hand.push(c);
         ev.push({ k: 'rune', uid: c.uid, text: STR.v2.fxReturn });
@@ -1117,20 +1211,30 @@ export class Battle {
   private enemyDeed(ev: BEvent[]): void {
     const en = this.enemy, lost = this.damageTaken;
     for (const e of en.beginAct()) ev.push({ k: 'enemy', ev: e });
-    const a: EnemyAction = en.intent;
+    let a: EnemyAction = en.intent;
+    if (en.disarmed) {
+      ev.push({ k: 'disarmed' });
+      en.endAct(false);
+      this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status, hurt: this.damageTaken > lost }, heroShieldLeft: this.heroShield });
+      return;
+    }
+    // Вспышка врага: шанс ударить дважды
+    if (isDamaging(a) && this.rnd() * 100 < en.fxOf('flare')) { a = { ...a, type: 'multi', hits: hitsOf(a) * 2 }; ev.push({ k: 'foe', name: en.handReaction!.name, text: 'x2' }); }
+    const past = en.fxOf('storm'), fxNow = en.handReaction?.id ?? '', phaseNow = en.handPhase;
     if (a.type === 'crush') en.release();
     ev.push({ k: 'action', type: a.type, by: isDamaging(a) ? this.boostBy(this.hero.hp, this.hero.gold) : [] });
     if (isDamaging(a)) {
       // Туман: у каждого удара свой бросок; если мимо прошли все, не случилось и то, что шло с ударом
-      const past = Array.from({ length: hitsOf(a) }, () => this.fog > 0 && this.rnd() * 100 < this.fog), landed = past.some((m) => !m);
+      const gone = Array.from({ length: hitsOf(a) }, () => this.fog > 0 && this.rnd() * 100 < this.fog), landed = gone.some((m) => !m);
       let missed = 0;
       if (landed) this.fire('onEnemyAct', ev, { cond: { action: a.type, gold: this.hero.gold, enemy: en.status } });
       const hits = hitsOf(a);
-      let takenTotal = 0, guarded = false;
+      let takenTotal = 0, guarded = false, dealt = 0;
       for (let i = 0; i < hits; i++) {
         const d = en.strikeDamage(a);
-        if (past[i]) { missed += d; ev.push({ k: 'miss', index: i, hits }); continue; }
-        const blocked = Math.min(this.heroShield, d);
+        if (gone[i]) { missed += d; ev.push({ k: 'miss', index: i, hits }); continue; }
+        const blocked = Math.min(this.heroShield, d - Math.floor((d * past) / 100));
+        dealt += d;
         this.heroShield -= blocked;
         const taken = woundOf(d - blocked, d * hits);
         takenTotal += taken;
@@ -1166,10 +1270,12 @@ export class Battle {
         this.drained = Math.min(statusById('drained')?.maxStack ?? 3, this.drained + (a.energy ?? 0));
         ev.push({ k: 'drain', energy: a.energy ?? 0 });
       }
+      if (landed) this.foeAttackFx(fxNow, dealt, ev);
       en.endAct(landed);
     } else {
       if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
       for (const e of en.applyInstant(a)) ev.push({ k: 'enemy', ev: e });
+      if (phaseNow === 'def') this.foeGuardFx(fxNow, ev);
       en.endAct(false);
     }
     const sip = en.rules.shieldFeed;
@@ -1180,6 +1286,31 @@ export class Battle {
     const dues = Math.min(this.hero.gold, en.rules.tribute?.v.gold ?? 0);
     if (dues > 0 && en.rules.tribute && this.hero.gold >= en.rules.tribute.v.gold) { this.hero.gold -= dues; ev.push({ k: 'steal', gold: dues, by: en.rules.tribute.name }); }
     this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status, hurt: this.damageTaken > lost }, heroShieldLeft: this.heroShield });
+  }
+
+  private foeHeal(pct: number, ev: BEvent[]): void {
+    const en = this.enemy, v = Math.min(en.maxHp - en.hp, Math.round((en.maxHp * pct) / 100));
+    if (v > 0) { en.hp += v; ev.push({ k: 'enemy', ev: { kind: 'heal', amount: v, hp: en.hp } }); }
+  }
+
+  /** Реакция рук врага после удара: те же эффекты, что у героя в Атаке. */
+  private foeAttackFx(id: string, dealt: number, ev: BEvent[]): void {
+    const fx = ASGAL.foeFx.atk, en = this.enemy;
+    if (en.isDead || this.hero.hp <= 0) return;
+    if (id === 'magma') this.burnHero(fx.magma, ev);
+    if (id === 'sandwall') { en.shield += Math.round((dealt * fx.sandwall) / 100); ev.push({ k: 'enemy', ev: { kind: 'block', shield: en.shield } }); }
+    if (id === 'spring') this.foeHeal(fx.spring, ev);
+  }
+
+  /** Реакция рук врага в Защите: держится до его следующего хода. */
+  private foeGuardFx(id: string, ev: BEvent[]): void {
+    const fx = ASGAL.foeFx.def, g = this.enemy.guard;
+    if (id === 'steam') g.veil = fx.steam;
+    if (id === 'magma') g.sear = fx.magma;
+    if (id === 'storm') g.damp = fx.storm;
+    if (id === 'sandwall') g.keep = fx.sandwall;
+    if (id === 'flare') this.enemy.stoke += fx.flare;
+    if (id === 'spring') this.foeHeal(fx.spring, ev);
   }
 
   /** Горение, Шипы и отраженный удар: урон мимо Щита с учетом «Белого жара». */
@@ -1203,10 +1334,15 @@ export class Battle {
       if (!this.rules.burnForever && !this.burnHeld && en.fadeBurn() <= 0) ev.push({ k: 'statusRemoved', id: 'burn' });
       if (this.rules.burnGrow > 1) en.growBurn(this.rules.burnGrow, statusById('burn')?.maxStack ?? 999);
     }
+    if (this.scald.left > 0) {
+      this.scald.left--;
+      this.loseHp(this.scald.hp, ev);
+      ev.push({ k: 'scald', hp: this.scald.hp, turns: this.scald.left });
+    }
     this.burnHeld = false;
     this.thorns = this.thornsBase;
+    this.nextShield = this.frozen + (en.rules.still ? this.heroShield : 0);
     this.heroShield = 0;
-    this.nextShield = this.frozen;
     this.frozen = 0;
     this.fog = 0;
     this.burnGuard = 0;

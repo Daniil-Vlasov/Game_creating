@@ -1,0 +1,66 @@
+{
+  "_doc": "Асгал (0.15.0, анкеты владельца 2026-12-25: docs/feedback/answers/2026-12-25-Асгал-*.md). Карта полян, их правила, враги с рукой рун. Пока только по ссылке беты.",
+  "moves": 9,
+  "map": {
+    "_doc": "spots - поляны на карте (вид сверху): место на экране 640x400 и соседи по тропам; start - опушка, откуда герой входит; throne - куда ведет дорога к Дору. Что на какой поляне, решает сид забега (core/wood.ts).",
+    "start": { "x": 72, "y": 318, "links": [0, 1] },
+    "throne": { "x": 566, "y": 86 },
+    "spots": [
+      { "x": 108, "y": 212, "links": [1, 2, 3] },
+      { "x": 194, "y": 304, "links": [0, 3, 4] },
+      { "x": 162, "y": 116, "links": [0, 3, 5] },
+      { "x": 244, "y": 206, "links": [0, 1, 2, 4, 5, 6] },
+      { "x": 326, "y": 300, "links": [1, 3, 6, 7] },
+      { "x": 302, "y": 112, "links": [2, 3, 6, 8] },
+      { "x": 390, "y": 208, "links": [3, 4, 5, 7, 8, 9] },
+      { "x": 462, "y": 302, "links": [4, 6, 9] },
+      { "x": 446, "y": 116, "links": [5, 6, 9] },
+      { "x": 536, "y": 214, "links": [6, 7, 8] }
+    ],
+    "fires": 2,
+    "years": [2, 2, 3]
+  },
+  "arts": {
+    "meadow": { "name": "Луг", "foes": ["stag", "lynx"] },
+    "giants": { "name": "Лес великанов", "foes": ["warden", "lynx"] },
+    "lakes": { "name": "Озера", "foes": ["nymph", "warden"] },
+    "crowns": { "name": "Город в кронах", "foes": ["warden", "lynx"] },
+    "gardens": { "name": "Сады", "foes": ["dancer", "stag"] }
+  },
+  "hand": { "_doc": "Рун в руке врага: сколько переходов уже потрачено - сколько рун.", "by": [[0, 2], [3, 3], [6, 4]], "spread": 0.25 },
+  "growth": { "_doc": "Рост врагов: % к HP и к удару за каждый потраченный переход.", "hp": 3, "hit": 2 },
+  "foeFx": {
+    "_doc": "Реакции врага - те же, что у героя. steam: % к удару. magma: герой горит, HP за ход и ходов. flare: шанс ударить дважды. storm: % удара мимо Щита. sandwall: % удара в свой Щит. spring: % HP. В Защите: туман - шанс, что Атака героя пройдет мимо; вспышка - % к его удару; гроза - % от Атаки героя; пыль - % Щита на следующий ход.",
+    "atk": { "pure": 25, "circle": 50, "steam": 20, "magma": 4, "flare": 25, "storm": 20, "sandwall": 50, "spring": 4 },
+    "def": { "pure": 25, "circle": 50, "steam": 30, "magma": 4, "flare": 25, "storm": 35, "sandwall": 50, "spring": 4 },
+    "burnTurns": 3
+  },
+  "rules": [
+    { "id": "sleepFire", "name": "Огонь спит", "desc": "Руны Огня у тебя и у врага дают половину Силы.", "rule": { "sleep": "fire" } },
+    { "id": "sleepAir", "name": "Воздух спит", "desc": "Руны Воздуха у тебя и у врага дают половину Силы.", "rule": { "sleep": "air" } },
+    { "id": "sleepEarth", "name": "Земля спит", "desc": "Руны Земли у тебя и у врага дают половину Силы.", "rule": { "sleep": "earth" } },
+    { "id": "sleepWater", "name": "Вода спит", "desc": "Руны Воды у тебя и у врага дают половину Силы.", "rule": { "sleep": "water" } },
+    { "id": "backward", "name": "Порядок наоборот", "desc": "Руны у тебя и у врага играют справа налево.", "rule": { "reverse": true } },
+    { "id": "echoFirst", "name": "Эхо", "desc": "Первая руна в Атаке и в Защите дает Силу дважды. У врага тоже.", "rule": { "echoFirst": true } },
+    { "id": "still", "name": "Стоячая вода", "desc": "Щит не пропадает до следующего хода. У врага тоже.", "rule": { "still": true } }
+  ],
+  "foes": [
+    { "id": "warden", "name": "Долгий", "sprite": "warden", "traits": ["stance"], "hp": 28000, "reward": 0, "boss": false, "runes": ["earth", "earth", "air", "water", "fire"], "rage": { "from": 7, "step": 40 },
+      "actions": { "mode": "cycle", "list": [{ "type": "block", "value": 4200 }, { "type": "heavy", "value": 1700 }] } },
+    { "id": "stag", "name": "Лунный рогач", "sprite": "stag", "traits": ["elusive"], "hp": 26500, "reward": 0, "boss": false, "strong": true, "runes": ["air", "air", "earth", "water"], "rage": { "from": 7, "step": 40 },
+      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1000 }, { "type": "heavy", "value": 1220 }, { "type": "attack", "value": 1000 }] } },
+    { "id": "lynx", "name": "Кисточка", "sprite": "lynx", "traits": ["snatch"], "hp": 29000, "reward": 0, "boss": false, "runes": ["fire", "air", "air", "earth"], "rage": { "from": 7, "step": 40 },
+      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1000 }, { "type": "attack", "value": 1000 }, { "type": "heavy", "value": 1220 }] } },
+    { "id": "nymph", "name": "Тихая вода", "sprite": "nymph", "traits": ["tide"], "hp": 24500, "reward": 0, "boss": false, "strong": true, "runes": ["water", "water", "earth", "air"], "rage": { "from": 7, "step": 40 },
+      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 980 }, { "type": "attack", "value": 980 }, { "type": "heavy", "value": 1200 }] } },
+    { "id": "dancer", "name": "Плясунья", "sprite": "dancer", "traits": ["dance"], "hp": 28500, "reward": 0, "boss": false, "runes": ["fire", "water", "earth", "air"], "rage": { "from": 7, "step": 40 },
+      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1180 }] } }
+  ],
+  "traits": [
+    { "id": "stance", "name": "Стойка и выпад", "tier": 4, "immune": [], "poster": "Ход закрывается, на следующий бьет вдвое сильнее", "desc": "Один ход закрывается Щитом, на следующий бьет вдвое сильнее. Щит держится до его удара." },
+    { "id": "elusive", "name": "Уходит от удара", "tier": 4, "immune": [], "poster": "Каждый третий ход до него не достать", "desc": "Каждый третий ход Атака не наносит ему урона. Выбить его руны можно и тогда.", "rule": { "evade": 3 } },
+    { "id": "snatch", "name": "Уносит руну", "tier": 4, "immune": [], "poster": "Выбил ее руну - лишился своей", "desc": "Руна, которой ты выбил ее руну, пропадает до конца боя.", "rule": { "snatch": true } },
+    { "id": "tide", "name": "Прилив", "tier": 4, "immune": [], "poster": "Чем дольше бой, тем толще Щит", "desc": "Каждый ход встает новый Щит, и он больше прошлого.", "rule": { "tide": 0.9 } },
+    { "id": "dance", "name": "Зовет на танец", "tier": 4, "immune": [], "poster": "Показывает два шага, за ошибку бьет сильнее", "desc": "Каждый ход показывает две стихии по порядку. Начни ими Атаку, и удар будет вполсилы. Собьешься - в полтора раза сильнее.", "rule": { "dance": { "hit": 50, "miss": 150 } } }
+  ]
+}
