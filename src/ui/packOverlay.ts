@@ -4,6 +4,7 @@ import { MASTERY, RARITIES, STR, elementById, nativePhase, packById } from '../c
 import { masteryCardInfo, trackTitle, type MasteryCardInfo } from '../core/economy';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { growArrow } from './growArrow';
 import { noteSeen } from '../core/save';
 import type { ElementId, PackCard, PackOffer, Phase, Rarity } from '../core/types';
 import { SparkFx } from './sparkFx';
@@ -487,7 +488,7 @@ function masteryCard(scene: Phaser.Scene, c: Extract<PackCard, { kind: 'mastery'
   out.push(scene.add.rectangle(x, py, inner, 80, 0x2a2228).setStrokeStyle(2, 0x140c12));
   socket(scene, out, x - d, py - 10, art, 0x9ab8e0);
   out.push(scene.add.image(x - d, py - 10, elIcon(el)).setScale(art));
-  out.push(txt(scene, x, py - 10, '→', FS.title, '#f2dfb8'));
+  out.push(growArrow(scene, x, py - 10));
   socket(scene, out, x + d, py - 10, art, ph === 'atk' ? 0xc06a50 : 0x6a8ad0);
   out.push(scene.add.image(x + d, py - 10, ph === 'atk' ? 'icon-intent-attack' : 'icon-intent-block').setScale(art));
   out.push(txt(scene, x, py + 26, fmt(E.affinityRecipe, { el: elementById(el).name, where }), FS.body, '#f2dfb8').setWordWrapWidth(inner - 8));
@@ -495,7 +496,7 @@ function masteryCard(scene: Phaser.Scene, c: Extract<PackCard, { kind: 'mastery'
   // ключевое число: «было → стало»
   const ny = top + 174;
   const fromT = txt(scene, 0, ny, `${Math.round(info.ratioFrom * 100)} %`, FS.title, ui.textDim);
-  const arrow = txt(scene, 0, ny, '→', FS.title, ui.textDim);
+  const arrow = growArrow(scene, 0, ny);
   const toT = txt(scene, 0, ny, `${Math.round(info.ratioTo * 100)} %`, FS.big, good);
   const gap = 6;
   const w = fromT.width + arrow.width + toT.width + gap * 2;
@@ -541,7 +542,7 @@ export function masteryStrip(scene: Phaser.Scene, track: string, a: number, b: n
   const parts: { o: Phaser.GameObjects.Image | Phaser.GameObjects.Text; gap: number }[] = [
     ...icons.map((k, i) => ({ o: scene.add.image(0, 0, k).setScale(2), gap: i === icons.length - 1 ? 12 : 3 })),
     { o: txt(scene, 0, 0, from, FS.title, ui.textDim), gap: 6 },
-    { o: txt(scene, 0, 0, '→', FS.title, ui.textDim), gap: 6 },
+    { o: growArrow(scene, 0, 0), gap: 6 },
     { o: txt(scene, 0, 0, to, FS.title, ui.style === 'light' ? '#1f6a1a' : '#9ae07a'), gap: 0 },
   ];
   let cx = -parts.reduce((w, p) => w + p.o.displayWidth + p.gap, 0) / 2;

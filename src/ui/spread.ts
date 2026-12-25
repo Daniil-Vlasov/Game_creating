@@ -66,7 +66,7 @@ export function inkBar(scene: Phaser.Scene, x: number, y: number, w: number, fra
   return scene.add.image(x, y, key).setOrigin(0, 0.5).setScale(2);
 }
 
-export interface SpreadTab { label: string; pages: () => number; render: (page: number, add: <T extends Phaser.GameObjects.GameObject>(o: T) => T, refresh: () => void) => void }
+export interface SpreadTab { label: string; pages: () => number; render: (page: number, add: <T extends Phaser.GameObjects.GameObject>(o: T) => T, refresh: () => void) => void; /** Есть непрочитанное: огонек на закладке. */ news?: () => boolean }
 
 /** Книга на весь экран: закладки сверху, разворот, внизу листание и «Закрыть». */
 export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[], onClose?: () => void, closeLabel: string = STR.itemClose): void {
@@ -77,16 +77,21 @@ export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[]
   layer.add(txt(scene, W / 2, 12, title, FS.title, '#ffe9b8').setStroke('#1a0c10', 3));
   let tab = 0, page = 0;
   const tw = Math.min(110, Math.floor((SPREAD.w - 24) / tabs.length));
+  // закладок много - ширина по слову, иначе поровну
+  const labels = tabs.map((t) => txt(scene, 0, 36, t.label, FS.body, INK.main)), need = labels.map((l) => Math.ceil(l.width) + 10);
+  const spare = (SPREAD.w - 24 - need.reduce((a, b) => a + b, 0)) / tabs.length, even = Math.max(...need) <= tw;
+  let from = W / 2 - (even ? tw * tabs.length : SPREAD.w - 24) / 2;
   const marks = tabs.map((t, i) => {
-    const x = W / 2 + (i - (tabs.length - 1) / 2) * tw;
-    const bg = scene.add.rectangle(x, 36, tw - 6, 24, 0x8a5a2b).setStrokeStyle(2, 0x1a0e0a).setInteractive({ useHandCursor: true });
-    const l = txt(scene, x, 36, t.label, FS.body, INK.main);
+    const w = even ? tw : need[i] + spare, x = Math.round(from + w / 2);
+    from += w;
+    const bg = scene.add.rectangle(x, 36, Math.round(w) - 6, 24, 0x8a5a2b).setStrokeStyle(2, 0x1a0e0a).setInteractive({ useHandCursor: true });
+    const l = labels[i].setX(x), dot = scene.add.circle(x + w / 2 - 6, 26, 4, 0xff4a34).setStrokeStyle(1, 0x2a0608).setVisible(!!t.news?.());
     let down = false;
     bg.on('pointerdown', () => { down = true; });
     bg.on('pointerout', () => { down = false; });
     bg.on('pointerup', () => { if (!down) return; down = false; if (tab === i) return; tab = i; page = 0; Sound.pageTurn(); render(); });
-    layer.add([bg, l]);
-    return { bg, l };
+    layer.add([bg, l, dot]);
+    return { bg, l, dot, news: t.news };
   });
   let body = scene.add.container(0, 0);
   layer.add(body);
@@ -105,6 +110,7 @@ export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[]
     next.setVisible(page < n - 1);
     num.setText(n > 1 ? fmt(STR.diary.page, { n: page + 1, m: n }) : '');
     tabs[tab].render(page, (o) => { body.add(o); return o; }, render);
+    marks.forEach((m) => m.dot.setVisible(!!m.news?.()));
   }
   render();
   layer.setAlpha(0);

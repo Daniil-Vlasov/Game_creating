@@ -6,7 +6,7 @@ import { GATES_AT, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusB
 import type { EnemyEvent, EnemyState, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
-import { loseBattle, reviveInBattle, notePlay, noteSeen, profile, saveRun, traitSeen, winBattle, type RunRecord, type WonBattle } from '../core/save';
+import { loseBattle, reviveInBattle, notePlay, noteSeen, profile, saveRun, foeSeen, traitSeen, winBattle, type RunRecord, type WonBattle } from '../core/save';
 import { playDeath } from '../ui/deathFx';
 import { lanternLine, playFall } from '../ui/fallScene';
 import { lanternGlow, lanternIcon } from '../ui/lantern';
@@ -2309,7 +2309,7 @@ export class BattleScene extends Phaser.Scene {
   private async intro(): Promise<void> {
     if (this.resumed && (!hasTalk(this.b.enemy.def.id) || game.metNode === game.node)) return;
     const ids = this.b.enemy.traits;
-    noteSeen(ids.map(traitSeen));
+    noteSeen([foeSeen(this.b.enemy.def.id), ...ids.map(traitSeen)]);
     const talk = meetBoss(this.b.enemy.def.id);
     if (talk.length) {
       bossMet(await bossTalk(this, this.b.enemy.def, talk));

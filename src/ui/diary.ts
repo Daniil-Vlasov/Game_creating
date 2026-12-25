@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { ELEMENTS, ENEMIES, REACTIONS, SPELLS, STR, reached, stepArgs } from '../core/data';
 import { clock, fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
-import { profile, type RunRecord } from '../core/save';
+import { DOSSIER } from '../core/dossier';
+import { dossierNews, profile, saveProfile, type RunRecord } from '../core/save';
 import { HINTS } from '../core/story';
 import { SONGS, SONG_MOODS, type SongMood } from '../core/songs';
 import { Sound } from '../audio/SoundEngine';
@@ -54,7 +55,7 @@ export function trailMap(scene: Phaser.Scene, add: Add, x: number, y: number, w:
 }
 
 /** «Дневник путника»: вся статистика и последние 20 забегов. */
-export function openDiary(scene: Phaser.Scene): void {
+export function openDiary(scene: Phaser.Scene, onClose?: () => void): void {
   ensureMinigameTextures(scene);
   const S = profile.stats;
   const big = (add: Add, x: number, y: number, w: number, value: string, label: string, color: string = INK.main): void => {
@@ -161,6 +162,17 @@ export function openDiary(scene: Phaser.Scene): void {
   };
 
   /** Песни барда по настроениям; услышанную можно включить и выключить касанием. */
+  /** Досье: те же записи, что под лицом в забеге. Открыл страницу - прочитал. */
+  const dossier = (p: number, add: Add): void => {
+    profile.dossier.seen = profile.dossier.open.length;
+    saveProfile();
+    DOSSIER.slice(p * 4, p * 4 + 4).forEach((r, i) => {
+      const x = i < 2 ? PAGE.lx : PAGE.rx, open = profile.dossier.open.includes(r.id);
+      const y = pageHead(scene, add, x, PAGE.y + (i % 2) * 134, open ? r.title : STR.dossier.closed);
+      add(txt(scene, x, y, open ? r.text : r.hint, FS.body, open ? INK.main : INK.dim, [0, 0]).setWordWrapWidth(PAGE.w).setAlign('left'));
+    });
+  };
+
   const songs = (p: number, add: Add, refresh: () => void): void => {
     const column = (x: number, mood: SongMood): void => {
       const top = pageHead(scene, add, x, PAGE.y, SONG_MOODS[mood]) - 2;
@@ -216,11 +228,12 @@ export function openDiary(scene: Phaser.Scene): void {
   openSpread(scene, D.title, [
     { label: D.tabs.all, pages: () => 1, render: all },
     { label: D.tabs.enemies, pages: () => Math.ceil(ENEMIES.length / 6), render: enemies },
+    { label: D.tabs.dossier, pages: () => Math.ceil(DOSSIER.length / 4), render: dossier, news: dossierNews },
     { label: D.tabs.runes, pages: () => 1, render: runes },
     { label: D.tabs.artifacts, pages: () => 1, render: artifacts },
     { label: D.tabs.games, pages: () => 1, render: games },
     { label: D.tabs.words, pages: () => Math.ceil(HINTS.length / 6), render: words },
     { label: D.tabs.songs, pages: () => 2, render: songs },
     { label: D.tabs.runs, pages: () => Math.max(1, Math.ceil(profile.runHistory.length / (RUNS_PER * 2))), render: runs },
-  ], () => Sound.stopSong());
+  ], () => { Sound.stopSong(); onClose?.(); });
 }

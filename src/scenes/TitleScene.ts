@@ -3,7 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { STR, stepArgs } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { endRun, leaveRun, loadRun, resetProgress, savedNode, settings } from '../core/save';
+import { dossierNews, endRun, leaveRun, loadRun, openRecords, resetProgress, savedNode, settings } from '../core/save';
 import { betaMode } from '../core/testRun';
 import { canPromptInstall, isIOS, isStandalone, needsHomeScreenHint, onInstallStateChange, promptInstall } from '../pwa';
 import { openDialog } from '../ui/dialog';
@@ -110,7 +110,15 @@ export class TitleScene extends Phaser.Scene {
     if (node !== null) add(M.continue, () => this.resume(), { hot: true, h: 36 });
     add(STR.newRun, () => this.askNew(node), { hot: node === null, h: node === null ? 36 : 32 });
     add(M.glossary, () => openGlossary(this));
-    add(M.stats, () => openDiary(this));
+    openRecords();
+    add(M.stats, () => openDiary(this, () => this.renderMenu()));
+    if (dossierNews()) {
+      // новая запись в досье: ярлычок на кнопке дневника, пока не прочитана
+      const t = txt(this, 0, 0, STR.dossier.badge, FS.body, '#fff2dc'), tag = this.add.container(BTN_W / 2 - 4, y - 38, [this.add.rectangle(0, 0, t.width + 14, 18, 0xa82a1c).setStrokeStyle(1, 0xffc860), t]);
+      tag.x += t.width / 2 + 2; // не закрывает слово на кнопке
+      this.menu.add(tag);
+      this.tweens.add({ targets: tag, scale: 1.06, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
     add(M.settings, () => this.openSettings());
     const half = (BTN_W - 6) / 2;
     this.menu.add(menuButton(this, -(half + 6) / 2, y, half, 32, M.abyss, () => this.say(M.abyssLocked), { locked: true }));

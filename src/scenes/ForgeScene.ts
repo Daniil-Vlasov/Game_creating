@@ -7,6 +7,7 @@ import { game } from '../core/GameState';
 import { profile, saveRun } from '../core/save';
 import type { Card, ElementId } from '../core/types';
 import { curioRow, curioSlot, openCurio, openMyCurio } from '../ui/curioView';
+import { growArrow } from '../ui/growArrow';
 import { openDeckPicker } from '../ui/deckPicker';
 import { askTemper, payTemper, temperFull } from '../ui/temperPay';
 import { circleTexture } from '../ui/fallScene';
@@ -188,7 +189,7 @@ export class ForgeScene extends Phaser.Scene {
     const y = top + 96;
     for (const c of from) { layer.add(cardView(this, x, y, c)); x += 66; }
     x += 25 - 33;
-    layer.add(txt(this, x, y, '→', FS.big, GLOW.gold));
+    layer.add(growArrow(this, x, y, 2));
     x += 25 + step / 2;
     for (const r of results) {
       layer.add(cardView(this, x, y, r));

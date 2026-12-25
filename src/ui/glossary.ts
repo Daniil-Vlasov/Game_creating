@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { termLines } from './spellText';
 import { Sound } from '../audio/SoundEngine';
-import { PROGRESS, RARITIES, REACTIONS, SPELLS, STATUSES, STR, TRAITS, elementById } from '../core/data';
+import { ECONOMY, ENEMIES, GATES_AT, MASTERY, PROGRESS, RARITIES, REACTIONS, ROUTE_CFG, SPELLS, STATUSES, STR, TRAITS, elementById } from '../core/data';
 import { reactionDesc } from '../core/economy';
 import { CURIOS, curioText } from '../core/curios';
 import { fmt } from '../core/format';
-import { profile, curioSeen, traitSeen } from '../core/save';
+import { profile, curioSeen, foeMet, foeTraits, traitSeen } from '../core/save';
+import { curiosOpen } from './curioView';
+import { enemyIcon } from './diary';
 import type { Phase, Rarity, ReactionDef, SpellDef } from '../core/types';
 import { registerMenuArt } from '../visual/menuArt';
 import { icon16KeyOf, icon16Raster } from '../visual/spellIcons';
@@ -20,7 +22,6 @@ const REACT = REACTIONS.filter((r) => r.kind !== 'none');
 const ORDER = Object.keys(RARITIES) as Rarity[];
 /** Артефакты по редкости: так силуэты стоят рядом с похожими. */
 const ARTS = [...SPELLS].sort((a, b) => ORDER.indexOf(a.rarity) - ORDER.indexOf(b.rarity));
-const TRAITS_PER = 8, BOSS_TIER = 4;
 /** Намерения с объяснением; «Сбит» понятен сам. */
 const INTENTS = Object.entries(STR.intents).filter(([id]) => id !== 'stagger'), INTENTS_PER = 6, INTENT_PAGES = Math.ceil(INTENTS.length / INTENTS_PER);
 const CURIOS_PER = 6;
@@ -47,6 +48,19 @@ export function openGlossary(scene: Phaser.Scene): void {
   const para = (add: Add, x: number, y: number, s: string, color: string = INK.main, w: number = PAGE.w): number => {
     const t = add(txt(scene, x, y, s, FS.body, color, [0, 0]).setWordWrapWidth(w).setAlign('left'));
     return y + Math.ceil(t.height);
+  };
+
+  /** Что растет в забеге: мастерство, закалка, кубик. */
+  const growth = (_p: number, add: Add): void => {
+    const e = ECONOMY.mastery, c = ROUTE_CFG.campfire;
+    const args = { min: e.practiceMin, cap: e.practiceCap, max: MASTERY.maxLevel, p: c.upgradeAmount, c: c.temperCost, t: c.temperMax, a: c.temperAds };
+    let y = pageHead(scene, add, PAGE.lx, PAGE.y, G.growthRun);
+    G.growth.forEach((r, i) => {
+      if (i === 3) y = pageHead(scene, add, PAGE.rx, PAGE.y, G.growthRoad);
+      const x = i >= 3 ? PAGE.rx : PAGE.lx;
+      y = para(add, x, y, r.t, INK.red);
+      y = para(add, x, y, fmt(r.d, args)) + 9;
+    });
   };
 
   const rules = (_p: number, add: Add): void => {
@@ -107,19 +121,42 @@ export function openGlossary(scene: Phaser.Scene): void {
     for (const s of STATUSES.filter((x) => x.on === 'hero')) y = row(PAGE.rx, y, s.icon, s.name, stText(s));
   };
 
-  /** Пассивки: восемь на разворот, по силе - те, что встречаются раньше, идут первыми. */
-  const traits = (p: number, add: Add): void => {
-    const list = [...TRAITS].sort((a, b) => a.tier - b.tier).slice(p * TRAITS_PER, (p + 1) * TRAITS_PER);
-    let y = 0;
-    list.forEach((t, i) => {
-      const right = i >= TRAITS_PER / 2, x = right ? PAGE.rx : PAGE.lx;
-      if (i === 0) y = pageHead(scene, add, PAGE.lx, PAGE.y, G.traits);
-      if (i === TRAITS_PER / 2) y = PAGE.y + 34;
-      // пассивки боссов - сюрприз: имя открывается после первой встречи
-      const known = t.tier < BOSS_TIER || profile.seen.includes(traitSeen(t.id));
-      y = para(add, x, y, known ? t.name : G.unknown, INK.red);
-      y = para(add, x, y, known ? t.desc : G.unknownTrait, known ? INK.main : INK.dim) + 12;
+  /** Враги: слева все, кого можно встретить, незнакомые - тенью; справа портрет, счет и способность. */
+  let foe = '';
+  const foes = (_p: number, add: Add, refresh: () => void): void => {
+    const cols = 5, cell = 52;
+    ENEMIES.forEach((e, i) => {
+      const x = PAGE.lx + cell / 2 + (i % cols) * cell, y = PAGE.y + cell / 2 + Math.floor(i / cols) * cell, met = foeMet(e.id);
+      add(scene.add.rectangle(x, y, 48, 48, met ? 0xe2cc98 : 0xb59c72, met ? 0.9 : 0.7).setStrokeStyle(e.id === foe ? 2 : 1, e.id === foe ? 0xc8501c : 0x7a5a3a));
+      const im = add(enemyIcon(scene, e.id, x, y + 22));
+      im.setScale(Math.min(1, 44 / im.width, 44 / im.height));
+      if (!met) im.setTintFill(0x2a1a16).setAlpha(0.75);
+      const z = add(scene.add.zone(x, y, cell, cell).setInteractive({ useHandCursor: true }));
+      let down = false;
+      z.on('pointerdown', () => { down = true; });
+      z.on('pointerout', () => { down = false; });
+      z.on('pointerup', () => { if (!down) return; Sound.click(); foe = e.id; refresh(); });
     });
+    let y = pageHead(scene, add, PAGE.rx, PAGE.y, fmt(G.found, { n: ENEMIES.filter((e) => foeMet(e.id)).length, m: ENEMIES.length }));
+    const e = ENEMIES.find((v) => v.id === foe);
+    if (!e) { para(add, PAGE.rx, y, G.pickFoe, INK.dim); return; }
+    const met = foeMet(e.id), cx = PAGE.rx + PAGE.w / 2, im = add(enemyIcon(scene, e.id, cx, y + 100));
+    im.setScale(Math.min(1, 150 / im.width, 96 / im.height));
+    if (!met) im.setTintFill(0x2a1a16).setAlpha(0.75);
+    y += 106;
+    add(txt(scene, cx, y + 8, met ? e.name : G.unknown, FS.title, INK.main).setWordWrapWidth(PAGE.w));
+    y += 24;
+    if (!met) { para(add, PAGE.rx, y, G.unknownFoe, INK.dim); return; }
+    add(txt(scene, cx, y + 6, fmt(G.foeCount, { k: profile.stats.kills[e.id] ?? 0, d: profile.stats.deaths[e.id] ?? 0 }), FS.body, INK.dim));
+    y += 20;
+    for (const id of foeTraits(e)) {
+      const t = TRAITS.find((v) => v.id === id)!, known = !e.boss || profile.seen.includes(traitSeen(id));
+      if (!known) continue; // способности боссов открываются по одной, в бою
+      y = para(add, PAGE.rx, y, t.name, INK.red);
+      y = para(add, PAGE.rx, y, t.desc) + 5;
+    }
+    const left = e.boss ? foeTraits(e).filter((id) => !profile.seen.includes(traitSeen(id))).length : 0;
+    if (left) para(add, PAGE.rx, y, fmt(G.moreTraits, { n: left }), INK.dim);
   };
 
   /** Намерения: значок над врагом и что он сделает, по три на лист. */
@@ -137,6 +174,7 @@ export function openGlossary(scene: Phaser.Scene): void {
 
   /** Диковинки: по три на лист, незнакомые скрыты. */
   const curios = (p: number, add: Add): void => {
+    add(txt(scene, PAGE.rx + PAGE.w / 2, PAGE.bottom - 4, fmt(G.found, { n: CURIOS.filter((c) => profile.seen.includes(curioSeen(c.id))).length, m: CURIOS.length }), FS.body, INK.red));
     let y: number = PAGE.y;
     CURIOS.slice(p * CURIOS_PER, (p + 1) * CURIOS_PER).forEach((c, i) => {
       if (i === CURIOS_PER / 2) y = PAGE.y;
@@ -182,10 +220,12 @@ export function openGlossary(scene: Phaser.Scene): void {
   };
 
   openSpread(scene, G.title, [
-    { label: G.tabs.rules, pages: () => 2, render: (p, add) => (p === 0 ? rules(p, add) : lantern(p, add)) },
+    { label: G.tabs.rules, pages: () => 3, render: (p, add) => [rules, growth, lantern][p](p, add) },
     { label: G.tabs.reactions, pages: () => 1, render: reactions },
-    { label: G.tabs.statuses, pages: () => 1 + INTENT_PAGES + Math.ceil(TRAITS.length / TRAITS_PER), render: (p, add) => (p === 0 ? statuses(p, add) : p <= INTENT_PAGES ? intents(p - 1, add) : traits(p - 1 - INTENT_PAGES, add)) },
+    { label: G.tabs.statuses, pages: () => 1 + INTENT_PAGES, render: (p, add) => (p === 0 ? statuses(p, add) : intents(p - 1, add)) },
+    { label: G.tabs.foes, pages: () => 1, render: foes },
     { label: G.tabs.artifacts, pages: () => Math.ceil(ARTS.length / PER), render: artifacts },
-    { label: STR.curio.title, pages: () => Math.ceil(CURIOS.length / CURIOS_PER), render: curios },
+    // о диковинках знают только в Кхарадуне
+    ...(curiosOpen() || profile.stats.far > GATES_AT || profile.seen.some((v) => v.startsWith('curio:')) ? [{ label: STR.curio.title, pages: () => Math.ceil(CURIOS.length / CURIOS_PER), render: curios }] : []),
   ]);
 }

@@ -1,7 +1,7 @@
 import { betaImmortal, betaMode } from './testRun';
 import { game, type GameState } from './GameState';
 import type { Battle, BattleSnap, BEvent } from './battle';
-import { LOCATIONS, PROGRESS, ROUTE_LAYERS, packById, SPELLS } from './data';
+import { ENEMIES, LOCATIONS, PROGRESS, ROUTE_LAYERS, packById, SPELLS } from './data';
 import { bumpUid } from './deck';
 import { roadSum } from './spells';
 import { bump, newTally, type Counts, type Tally } from './tally';
@@ -168,6 +168,11 @@ export function resetProgress(): void {
 
 /** Метка встреченной пассивки врага в profile.seen (артефакты лежат там под своими id). */
 export const traitSeen = (id: string): string => `trait:${id}`;
+/** Враг встречен: бой с ним начинался (или есть в старой статистике). */
+export const foeSeen = (id: string): string => `foe:${id}`;
+export const foeMet = (id: string): boolean => profile.seen.includes(foeSeen(id)) || !!profile.stats.kills[id] || !!profile.stats.deaths[id];
+/** Все способности врага: свои, из набора босса и по фазам. */
+export const foeTraits = (e: (typeof ENEMIES)[number]): string[] => [...new Set([...(e.traits ?? []), ...(e.traitPool?.pool ?? []), ...(e.phases ?? []).flatMap((p) => p.traits ?? [])])];
 
 /** Артефакты встретились игроку (карта пака, награда события) — в глоссарии они больше не силуэты. */
 export function noteSeen(ids: readonly string[]): void {
