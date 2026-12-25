@@ -139,7 +139,7 @@
       "id": "toad",
       "name": "Жаба-ведьма",
       "traits": ["evilEye"],
-      "hp": 12200,
+      "hp": 11300,
       "reward": 10,
       "sprite": "toad",
       "boss": false,
@@ -147,11 +147,11 @@
       "actions": {
         "mode": "weighted",
         "list": [
-          {"type": "curse", "value": 250, "count": 1, "weight": 2},
-          {"type": "attack", "value": 450, "weight": 3},
+          {"type": "curse", "value": 225, "count": 1, "weight": 2},
+          {"type": "attack", "value": 405, "weight": 3},
           {"type": "heal", "value": 1100, "weight": 1},
-          {"type": "silence", "value": 230, "weight": 1},
-          {"type": "heavy", "value": 760, "weight": 1}
+          {"type": "silence", "value": 207, "weight": 1},
+          {"type": "heavy", "value": 684, "weight": 1}
         ]
       },
       "resists": ["earth", "air", "water", "fire"]
@@ -160,7 +160,7 @@
       "id": "wraith",
       "name": "Призрак кургана",
       "traits": ["echo"],
-      "hp": 16430,
+      "hp": 15000,
       "reward": 10,
       "sprite": "wraith",
       "boss": false,
@@ -168,11 +168,11 @@
       "actions": {
         "mode": "weighted",
         "list": [
-          {"type": "curse", "count": 1, "value": 284, "weight": 3},
-          {"type": "attack", "value": 494, "weight": 2},
+          {"type": "curse", "count": 1, "value": 256, "weight": 3},
+          {"type": "attack", "value": 445, "weight": 2},
           {"type": "block", "value": 1769, "weight": 1},
-          {"type": "heavy", "value": 862, "weight": 1},
-          {"type": "silence", "value": 246, "weight": 1}
+          {"type": "heavy", "value": 776, "weight": 1},
+          {"type": "silence", "value": 221, "weight": 1}
         ]
       },
       "resists": ["fire", "air", "water", "earth"]
@@ -181,7 +181,7 @@
       "id": "lich",
       "name": "Лич Пепельной башни",
       "traits": [],
-      "hp": 20000,
+      "hp": 23000,
       "reward": 20,
       "sprite": "lich",
       "boss": true,
@@ -193,9 +193,9 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "curse", "count": 2, "value": 325},
-              {"type": "attack", "value": 537},
-              {"type": "silence", "value": 281},
+              {"type": "curse", "count": 2, "value": 351},
+              {"type": "attack", "value": 580},
+              {"type": "silence", "value": 303},
               {"type": "block", "value": 2094}
             ]
           }
@@ -206,10 +206,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "attack", "value": 537},
-              {"type": "heavy", "value": 908},
-              {"type": "curse", "count": 2, "value": 364},
-              {"type": "heavy", "value": 1079}
+              {"type": "attack", "value": 580},
+              {"type": "heavy", "value": 981},
+              {"type": "curse", "count": 2, "value": 393},
+              {"type": "heavy", "value": 1165}
             ]
           }
         },
@@ -220,9 +220,9 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "multi", "hits": 3, "value": 252},
-              {"type": "heavy", "value": 995},
-              {"type": "drain", "value": 212, "energy": 1},
+              {"type": "multi", "hits": 3, "value": 291},
+              {"type": "heavy", "value": 1150},
+              {"type": "drain", "value": 245, "energy": 1},
               {"type": "heal", "value": 1904}
             ]
           }
@@ -243,10 +243,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "multi", "value": 127, "hits": 5, "pack": true},
-          {"type": "multi", "value": 162, "hits": 5, "pack": true},
-          {"type": "steal", "value": 464, "gold": 3},
-          {"type": "multi", "value": 143, "hits": 5, "pack": true}
+          {"type": "multi", "value": 140, "hits": 5, "pack": true},
+          {"type": "multi", "value": 178, "hits": 5, "pack": true},
+          {"type": "steal", "value": 511, "gold": 3},
+          {"type": "multi", "value": 158, "hits": 5, "pack": true}
         ]
       },
       "resists": ["water", "fire", "earth", "air"]
@@ -262,7 +262,7 @@
       "rage": {"from": 5, "step": 10},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "attack", "value": 520}, {"type": "block", "value": 2300}, {"type": "heavy", "value": 760}, {"type": "attack", "value": 560}]
+        "list": [{"type": "attack", "value": 546}, {"type": "block", "value": 2300}, {"type": "heavy", "value": 661}, {"type": "attack", "value": 588}]
       },
       "resists": ["fire", "earth", "air", "water"]
     },
@@ -278,10 +278,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "attack", "value": 510},
-          {"type": "drain", "value": 380, "energy": 2},
-          {"type": "multi", "value": 250, "hits": 2},
-          {"type": "heavy", "value": 740}
+          {"type": "attack", "value": 563},
+          {"type": "drain", "value": 419, "energy": 2},
+          {"type": "multi", "value": 275, "hits": 2},
+          {"type": "heavy", "value": 676}
         ]
       },
       "resists": ["air", "water", "fire", "earth"]
@@ -297,7 +297,7 @@
       "rage": {"from": 5, "step": 10},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "charge", "value": 1180, "turns": 2, "break": 34}, {"type": "attack", "value": 500}, {"type": "block", "value": 2600}]
+        "list": [{"type": "charge", "value": 1078, "turns": 2, "break": 34}, {"type": "attack", "value": 551}, {"type": "block", "value": 2600}]
       },
       "resists": ["earth", "air", "water", "fire"]
     },
@@ -313,9 +313,9 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "multi", "value": 191, "hits": 4, "pack": true},
-          {"type": "curse", "value": 418, "count": 1},
-          {"type": "multi", "value": 220, "hits": 4, "pack": true}
+          {"type": "multi", "value": 185, "hits": 4, "pack": true},
+          {"type": "curse", "value": 404, "count": 1},
+          {"type": "multi", "value": 213, "hits": 4, "pack": true}
         ]
       },
       "resists": ["water", "fire", "earth", "air"]
@@ -324,14 +324,14 @@
       "id": "ringer",
       "name": "Мертвый звонарь",
       "traits": ["toll"],
-      "hp": 17000,
+      "hp": 15800,
       "reward": 12,
       "sprite": "ringer",
       "boss": false,
       "rage": {"from": 5, "step": 10},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "attack", "value": 391}, {"type": "charge", "value": 663, "turns": 2, "break": 18}, {"type": "silence", "value": 289}]
+        "list": [{"type": "attack", "value": 370}, {"type": "charge", "value": 519, "turns": 2, "break": 13}, {"type": "silence", "value": 273}]
       },
       "resists": ["fire", "earth", "air", "water"]
     },
@@ -339,7 +339,7 @@
       "id": "furnace",
       "name": "Голем-печь",
       "traits": ["stoke"],
-      "hp": 23500,
+      "hp": 22500,
       "reward": 13,
       "sprite": "furnace",
       "boss": false,
@@ -347,9 +347,9 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "attack", "value": 590},
-          {"type": "heavy", "value": 860},
-          {"type": "charge", "value": 1300, "turns": 1, "break": 24},
+          {"type": "attack", "value": 501},
+          {"type": "heavy", "value": 606},
+          {"type": "charge", "value": 915, "turns": 1, "break": 24},
           {"type": "heal", "value": 1700}
         ]
       },
@@ -367,10 +367,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "drain", "value": 490, "energy": 2},
-          {"type": "attack", "value": 684},
-          {"type": "curse", "value": 456, "count": 2},
-          {"type": "heavy", "value": 958}
+          {"type": "drain", "value": 514, "energy": 2},
+          {"type": "attack", "value": 718},
+          {"type": "curse", "value": 479, "count": 2},
+          {"type": "heavy", "value": 833}
         ]
       },
       "resists": ["earth", "air", "water", "fire"]
@@ -379,7 +379,7 @@
       "id": "king",
       "name": "Воевода без головы",
       "traits": ["watch", "reverse"],
-      "hp": 21000,
+      "hp": 23500,
       "reward": 17,
       "sprite": "king",
       "boss": false,
@@ -388,10 +388,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "charge", "value": 1240, "turns": 2, "break": 34},
-          {"type": "heavy", "value": 780},
+          {"type": "charge", "value": 1208, "turns": 2, "break": 34},
+          {"type": "heavy", "value": 760},
           {"type": "block", "value": 2600},
-          {"type": "attack", "value": 560}
+          {"type": "attack", "value": 658}
         ]
       },
       "resists": ["earth", "air", "water", "fire"]
@@ -400,7 +400,7 @@
       "id": "brood",
       "name": "Крысиная матка",
       "traits": ["swarm", "net"],
-      "hp": 21500,
+      "hp": 24000,
       "reward": 17,
       "sprite": "brood",
       "boss": false,
@@ -409,10 +409,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "multi", "value": 151, "hits": 5, "pack": true},
+          {"type": "multi", "value": 177, "hits": 5, "pack": true},
           {"type": "heal", "value": 1500},
-          {"type": "multi", "value": 189, "hits": 5, "pack": true},
-          {"type": "steal", "value": 531, "gold": 4}
+          {"type": "multi", "value": 223, "hits": 5, "pack": true},
+          {"type": "steal", "value": 625, "gold": 4}
         ]
       },
       "resists": ["water", "fire", "earth", "air"]
@@ -421,7 +421,7 @@
       "id": "snuffer",
       "name": "Павший король: Шимелл 3",
       "traits": [],
-      "hp": 40000,
+      "hp": 26000,
       "reward": 30,
       "sprite": "snuffer",
       "boss": true,
@@ -506,12 +506,12 @@
       "brood": [19500, 545]
     },
     "hp": [1700, 1700, 4200, 5000, 6500, 8000, 9000, 9500, 11500, 13000, 14000, 14000, 14000, 13000, 14500, 16000, 16000, 17500, 19000, 20500, 20500, 22000, 23500, 23500],
-    "hit": [200, 200, 265, 300, 330, 375, 400, 410, 435, 480, 500, 500, 500, 560, 580, 600, 600, 620, 640, 660, 660, 680, 700, 700]
+    "hit": [200, 200, 265, 300, 345, 395, 420, 430, 445, 485, 505, 505, 505, 545, 560, 580, 580, 600, 620, 640, 640, 660, 680, 680]
   },
   "elite": {
-    "_doc": "Элитный враг (route.json: elite) - обычный враг с усилением и второй пассивкой из extra (не строже слоя: tier <= tierFrom с наибольшим слоем). hp, hit - множители HP и ударов; reward - множитель золота; pack - пак, который открывается в лавке бесплатно.",
-    "hp": 1.2,
-    "hit": 1.05,
+    "_doc": "Элитный враг (route.json: elite) - обычный враг с усилением и второй пассивкой из extra (не строже слоя: tier <= tierFrom с наибольшим слоем). steps - множители HP и ударов со слоя from (владелец, 2026-12-25: почти мини-босс, в начале тракта мягче); reward - множитель золота; pack - пак, который открывается в лавке бесплатно.",
+    "steps": [{ "from": 0, "hp": 1.3, "hit": 1.1 }, { "from": 4, "hp": 1.5, "hit": 1.25 }],
+    "soft": { "toad": 0.9, "wraith": 0.85 },
     "reward": 1.5,
     "pack": "spellRare",
     "tiers": [[0, 1], [4, 2], [8, 3]],

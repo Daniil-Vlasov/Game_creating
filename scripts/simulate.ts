@@ -31,7 +31,9 @@
  *   --eye Q[,Q2,R]      доля наборов рун, которые игрок замечает (1 - бот перебирает все; под смертельным ударом - тоже все); с Q2,R - растет от Q до Q2 за R забегов (опыт)
  *   --ads true          закалка за рекламу на каждом привале
  *   --lock N            артефакты закрыты и в паках: открыта стартовая часть, после каждого забега открывается N случайных
+ *   --plan true         открытия по плану владельца (scripts/unlock-plan.json); без --series - паки на 10-м забеге: старт и тракт
  *   --lock0 true        в паках и находках только стартовые артефакты
+ *   --tier N            с начала забега N случайных закрепленных артефактов: замер для тир-листа (с --dump)
  *   --dump F            все бои и забеги в JSON (сводка по слоям - scripts/dev/balance-sum.py)
  *   --brief             короткий вывод (одна строка на политику)
  */
@@ -49,6 +51,7 @@ import { curioById } from '../src/core/curios';
 import { Battle } from '../src/core/battle';
 import type { BEvent, Preview } from '../src/core/battle';
 import { isDamaging } from '../src/core/enemyAI';
+import PLAN from './unlock-plan.json';
 import GROUPS_JSON from './joker-groups.json';
 import { condOk, roadSum, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
@@ -94,7 +97,7 @@ let EYE = EYES[0];
 const eyeAt = (run: number): number => (EYES.length < 3 ? EYES[0] : EYES[0] + (EYES[1] - EYES[0]) * Math.min(1, run / EYES[2]));
 /** --series: открытые артефакты профиля, --dump: записи забегов. */
 let OPENED: string[] | null = null;
-interface RunRec { profile: number; run: number; lich: 0 | 1 | 2; won: boolean; death: string | null; gold: number; spells: string[]; temper: number; saved: boolean; battles: BattleRec[] }
+interface RunRec { profile: number; run: number; lich: 0 | 1 | 2; won: boolean; death: string | null; gold: number; spells: string[]; forced: string[]; temper: number; saved: boolean; battles: BattleRec[] }
 const DUMP: RunRec[] = [];
 /** --lantern: заряд между забегами одной политики. */
 const LAMP = { on: opt.lantern === 'true', points: 0, charged: false, used: 0, wins: 0 };
@@ -108,7 +111,7 @@ const POLICY_NAMES = policyArg === 'all' ? ['random', 'greedy', 'smart'] : polic
 
 const DATA: Record<string, unknown> = {
   cards: cardsJson, enemies: enemiesJson, events: eventsJson, route: routeJson, spells: spellsJson,
-  reactions: reactionsJson, statuses: statusesJson, mastery: masteryJson, economy: economyJson,
+  reactions: reactionsJson, statuses: statusesJson, mastery: masteryJson, economy: economyJson, progress: PROGRESS as unknown,
 };
 
 function stepInto(cur: unknown, seg: string): unknown {
@@ -526,7 +529,8 @@ function smartFork(st: GameState, opts: number[], mode: 'smart' | 'avoid' | 'fig
       if (mode === 'avoid') return -100;
       if (mode === 'fight') return 100;
       const el = opt.elite ?? 'smart'; // --elite yes | no | smart
-      if (n.elite) return el === 'yes' ? 50 : el === 'no' || st.hp < 70 ? -6 : 7;
+      // элита - почти мини-босс: в начале при здоровье, дальше только со сборкой
+      if (n.elite) return el === 'yes' ? 50 : el === 'no' || st.hp < (st.node < 4 ? 80 : 90) || (st.node >= 4 && st.spells.length < 4) ? -6 : 7;
       return st.hp - DANGER[n.id] * 1.3 < 20 ? -5 : 6;
     }
     if (n.type === 'campfire') {
@@ -940,7 +944,7 @@ function runOnce(p: Policy, S: Stats): void {
 
   S.runs++;
   const won = deathAt === null;
-  if (opt.dump) DUMP.push({ profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
+  if (opt.dump) DUMP.push({ profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), forced: FORCE_SPELLS.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
   if (OPENED) for (const id of everSpells) if (!OPENED.includes(id)) OPENED.push(id);
   if (won && saved) LAMP.wins++;
   if (won) { S.wins++; S.winFights.push(fights); S.winPacks.push(spellPacks(S) - packs0); } else inc(S.deathLayer, deathAt!);
@@ -1206,15 +1210,27 @@ if (opt.series) {
   const upto = Number(opt.upto ?? 40), full = [...SPELLS], S = newStats('series');
   for (PROFILE = 0; PROFILE < Number(opt.series); PROFILE++) {
     Object.assign(LAMP, { points: 0, charged: false });
-    OPENED = [...PROGRESS.startArts];
+    OPENED = opt.plan ? [...PLAN.start] : [...PROGRESS.startArts];
+    let far = 0; const beaten = new Set<string>();
     let lichAt = 0, endAt = 0;
     for (RUN_NO = 1; RUN_NO <= upto && !endAt; RUN_NO++) {
       rng = mulberry32((SEED * 1_000_003 + PROFILE * 7919 + RUN_NO * 104729) | 0);
       EYE = eyeAt(RUN_NO - 1);
-      if (opt.lock) SPELLS.splice(0, SPELLS.length, ...full.filter((s) => OPENED!.includes(s.id)));
+      const seen0 = S.battles.length;
+      if (opt.lock || opt.plan) SPELLS.splice(0, SPELLS.length, ...full.filter((s) => OPENED!.includes(s.id)));
       const w = [S.lichWins, S.wins];
       runOnce(POLICIES[policyArg === 'all' ? 'smart' : policyArg], S);
       if (opt.lock) for (let k = 0; k < Number(opt.lock); k++) { const shut = full.filter((s) => !OPENED!.includes(s.id)); if (shut.length) OPENED.push(shut[rint(shut.length)].id); }
+      if (opt.plan) {
+        // открытие - за новую точку, первую победу над врагом (элита отдельно) и по подвигу за забег
+        const got = S.battles.slice(seen0), pool = (l: string[]): void => { const shut = l.filter((x) => !OPENED!.includes(x)); if (shut.length) OPENED!.push(shut[rint(shut.length)]); };
+        const deep = Math.max(0, ...got.map((b) => b.layer));
+        for (let l = far + 1; l <= deep; l++) pool(l <= 11 ? PLAN.road : PLAN.depth);
+        for (const b of got) if (b.won && !beaten.has(b.enemy)) { beaten.add(b.enemy); pool(b.layer <= 11 ? PLAN.road : PLAN.depth); }
+        far = Math.max(far, deep);
+        pool(PLAN.road); if (deep > 12) pool(PLAN.depth);
+        if (RUN_NO % 3 === 0) pool(PLAN.feats);
+      }
       if (!lichAt && S.lichWins > w[0]) lichAt = RUN_NO;
       if (S.wins > w[1]) endAt = RUN_NO;
     }
@@ -1224,6 +1240,7 @@ if (opt.series) {
   process.exit(0);
 }
 
+if (opt.plan) SPELLS.splice(0, SPELLS.length, ...SPELLS.filter((s) => [...PLAN.start, ...PLAN.road].includes(s.id)));
 if (opt.lock0) SPELLS.splice(0, SPELLS.length, ...SPELLS.filter((s) => PROGRESS.startArts.includes(s.id)));
 const results: Stats[] = [];
 const t0 = Date.now();
@@ -1233,6 +1250,8 @@ for (const pn of POLICY_NAMES) {
   const S = newStats(pn);
   for (let i = 0; i < RUNS; i++) {
     rng = mulberry32(SEED * 1_000_003 + i * 7919); RUN_NO = i + 1;
+    // --tier N: N случайных артефактов с начала забега (закреплены), сила каждого - регрессией, scripts/dev/tier-list.py
+    if (opt.tier) { LOCK_FORCED = true; FORCE_SPELLS = []; while (FORCE_SPELLS.length < Number(opt.tier)) { const c = SPELLS[rint(SPELLS.length)]; if (!FORCE_SPELLS.includes(c)) FORCE_SPELLS.push(c); } }
     runOnce(p, S);
   }
   results.push(S);

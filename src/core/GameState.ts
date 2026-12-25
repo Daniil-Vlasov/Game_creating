@@ -261,9 +261,11 @@ export class GameState {
     const tier = ELITE.tiers.reduce((t, [from, v]) => (this.node >= from ? v : t), 1);
     const pool = ELITE.extra.filter((t) => !own.includes(t) && traitById(t)!.tier <= tier && traitById(t)!.tier >= tier - 1);
     const extra = pool[hashStr(`elite:${this.runSeed}:${this.node}:${id}`) % pool.length];
-    const list = def.actions!.list.map((a) => (a.value ? { ...a, value: Math.round(a.value * ELITE.hit) } : a));
+    const step = ELITE.steps.reduce((s, x) => (this.node >= x.from ? x : s)), soft = ELITE.soft[id] ?? 1;
+    const k = { hp: step.hp * soft, hit: step.hit * soft };
+    const list = def.actions!.list.map((a) => (a.value ? { ...a, value: Math.round(a.value * k.hit) } : a));
     return {
-      ...def, elite: true, hp: Math.round(def.hp * ELITE.hp), reward: Math.round(def.reward * ELITE.reward),
+      ...def, elite: true, hp: Math.round(def.hp * k.hp), reward: Math.round(def.reward * ELITE.reward),
       traits: [...own, extra], actions: { ...def.actions!, list },
     };
   }
