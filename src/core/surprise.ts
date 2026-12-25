@@ -79,6 +79,7 @@ export interface SurpriseResult { text: string; log: string[]; lost?: SpellDef; 
 export function resolveSurprise(st: GameState, s: { def: SurpriseDef; grab: number }, index: number, rnd: () => number = rndOf(st, 5000 + st.node * 10 + index)): SurpriseResult {
   const opt = s.def.options[index], item = st.spells[s.grab];
   if (opt.cost) st.gold -= opt.cost;
+  st.deed(`ev:${s.def.id}`);
   const r = rollOption(opt, rnd);
   const hp = st.hp, gold = st.gold, had = new Set(st.spells), things = st.curios.length;
   const lost = r.result.lose && item ? item : undefined;

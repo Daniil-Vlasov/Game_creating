@@ -60,6 +60,8 @@ import { aiDecide, buyIn as holdemBuyIn, cashOut as holdemCashOut, createVisit, 
 import { ENEMIES, PROGRESS, REACTIONS, ROUTE_CFG, ROUTE_LAYERS, RULES, SHOP, SPELLS, enemyById, eventById, packById } from '../src/core/data';
 import { openPackCards } from '../src/core/economy';
 import { giftChoices, givePack, giveArtifact } from '../src/core/gifts';
+import { START_ARTS, freshArts, keepDeeds, setPool } from '../src/core/unlocks';
+import type { Counts } from '../src/core/tally';
 import { resolveSurprise, surpriseNow } from '../src/core/surprise';
 import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
@@ -97,6 +99,13 @@ let EYE = EYES[0];
 const eyeAt = (run: number): number => (EYES.length < 3 ? EYES[0] : EYES[0] + (EYES[1] - EYES[0]) * Math.min(1, run / EYES[2]));
 /** --series: открытые артефакты профиля, --dump: записи забегов. */
 let OPENED: string[] | null = null;
+/** --series с --unlock true: открытия как в игре (core/unlocks.ts), DEEDS - дела прошлых забегов. */
+let DEEDS: Counts = {};
+function noteUnlocks(st: GameState): void {
+  if (!opt.unlock || !OPENED) return;
+  const fresh = freshArts(OPENED, st, DEEDS);
+  if (fresh.length) { OPENED.push(...fresh); setPool(OPENED); }
+}
 interface RunRec { earned: number; packs: number; profile: number; run: number; lich: 0 | 1 | 2; won: boolean; death: string | null; gold: number; spells: string[]; forced: string[]; temper: number; saved: boolean; battles: BattleRec[] }
 const DUMP: RunRec[] = [];
 /** --lantern: заряд между забегами одной политики. */
@@ -821,7 +830,7 @@ function runOnce(p: Policy, S: Stats): void {
   st.spells.push(...FORCE_SPELLS);
   if (opt.gifts === 'pack' || opt.gifts === 'both') { const o = givePack(st); if (o) { if (p.name.startsWith('smart')) smartPick(st, o, S); else takeCard(st, o, 0, S); } st.offer = null; }
   if (opt.gifts === 'art' || opt.gifts === 'both') {
-    const open = opt.arts === 'all' ? SPELLS.map((s) => s.id) : OPENED ?? PROGRESS.startArts;
+    const open = opt.arts === 'all' ? SPELLS.map((s) => s.id) : OPENED ?? [...START_ARTS];
     const can = giftChoices(open).filter((s) => !st.spells.includes(s));
     const top = Math.max(...can.map((s) => prio(s, st))), best = can.filter((s) => prio(s, st) === top);
     const pick = opt.art ? can.find((s) => s.id === opt.art) : p.name.startsWith('smart') ? best[rint(best.length)] : can[rint(can.length)];
@@ -888,14 +897,14 @@ function runOnce(p: Policy, S: Stats): void {
         st.rescue(); // тропа идёт дальше
         continue;
       }
-      if (!out.won) { deathAt = `${layer}:${def.id}`; S.battleDeaths++; break; }
+      if (!out.won) { out.b.noteFall(); deathAt = `${layer}:${def.id}`; S.battleDeaths++; break; }
       if (isLich) {
         S.lichWins++;
         spellsNow.forEach((id) => { S.spellAtLich.get(id)!.wins++; });
       }
       if (LAMP.on && !LAMP.charged) {
         LAMP.points += (def.boss ? PROGRESS.lantern.boss : PROGRESS.lantern.mob) + roadSum(st.spells, 'lanternOil');
-        if (LAMP.points >= PROGRESS.lantern.need) { LAMP.points = 0; LAMP.charged = true; }
+        if (LAMP.points >= PROGRESS.lantern.need) { LAMP.points = 0; LAMP.charged = true; st.deed('lit'); }
       }
       const b = out.b;
       const vr = st.applyVictory({
@@ -951,13 +960,17 @@ function runOnce(p: Policy, S: Stats): void {
       st.heal(st.restHp(ROUTE_CFG.campfire.healPercent));
       campTemper(st);
     }
+    noteUnlocks(st);
     if (!st.isLastNode) st.advance();
+    noteUnlocks(st);
   }
 
+  noteUnlocks(st);
+  if (opt.unlock) keepDeeds(DEEDS, st.tally.deeds);
   S.runs++;
   const won = deathAt === null;
   if (opt.dump) DUMP.push({ earned: st.tally.gold, packs: spellPacks(S) - packs0, profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), forced: FORCE_SPELLS.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
-  if (OPENED) for (const id of everSpells) if (!OPENED.includes(id)) OPENED.push(id);
+  if (OPENED && !opt.unlock) for (const id of everSpells) if (!OPENED.includes(id)) OPENED.push(id);
   if (won && saved) LAMP.wins++;
   if (won) { S.wins++; S.winFights.push(fights); S.winPacks.push(spellPacks(S) - packs0); } else inc(S.deathLayer, deathAt!);
   S.fightsPerRun.push(fights);
@@ -1222,9 +1235,9 @@ if (opt.series) {
   const upto = Number(opt.upto ?? 40), full = [...SPELLS], S = newStats('series');
   for (PROFILE = 0; PROFILE < Number(opt.series); PROFILE++) {
     Object.assign(LAMP, { points: 0, charged: false });
-    OPENED = opt.plan ? [...PLAN.start] : [...PROGRESS.startArts];
+    OPENED = [...START_ARTS]; DEEDS = {}; if (opt.unlock) setPool(OPENED);
     let far = 0; const beaten = new Set<string>();
-    let lichAt = 0, endAt = 0;
+    let lichAt = 0, endAt = 0; const marks: string[] = [];
     for (RUN_NO = 1; RUN_NO <= upto && !endAt; RUN_NO++) {
       rng = mulberry32((SEED * 1_000_003 + PROFILE * 7919 + RUN_NO * 104729) | 0);
       EYE = eyeAt(RUN_NO - 1);
@@ -1232,6 +1245,7 @@ if (opt.series) {
       if (opt.lock || opt.plan) SPELLS.splice(0, SPELLS.length, ...full.filter((s) => OPENED!.includes(s.id)));
       const w = [S.lichWins, S.wins];
       runOnce(POLICIES[policyArg === 'all' ? 'smart' : policyArg], S);
+      if ([1, 3, 5, 10, 15, 20, 25, 30].includes(RUN_NO)) marks.push(`${RUN_NO}:${OPENED.length}`);
       if (opt.lock) for (let k = 0; k < Number(opt.lock); k++) { const shut = full.filter((s) => !OPENED!.includes(s.id)); if (shut.length) OPENED.push(shut[rint(shut.length)].id); }
       if (opt.plan) {
         // открытие - за новую точку, первую победу над врагом (элита отдельно) и по подвигу за забег
@@ -1246,14 +1260,14 @@ if (opt.series) {
       if (!lichAt && S.lichWins > w[0]) lichAt = RUN_NO;
       if (S.wins > w[1]) endAt = RUN_NO;
     }
-    console.log(`игрок ${PROFILE + 1}: Лич ${lichAt || '-'} Шимелл ${endAt || '-'} открыто ${OPENED.length}`);
+    console.log(`игрок ${PROFILE + 1}: Лич ${lichAt || '-'} Шимелл ${endAt || '-'} открыто ${OPENED.length}${opt.unlock ? ` после ${marks.join(' ')} | закрыты ${full.filter((s) => !OPENED!.includes(s.id)).map((s) => s.id).join(',')}` : ''}`);
   }
   if (opt.dump) fs.writeFileSync(opt.dump, JSON.stringify(DUMP));
   process.exit(0);
 }
 
 if (opt.plan) SPELLS.splice(0, SPELLS.length, ...SPELLS.filter((s) => [...PLAN.start, ...PLAN.road].includes(s.id)));
-if (opt.lock0) SPELLS.splice(0, SPELLS.length, ...SPELLS.filter((s) => PROGRESS.startArts.includes(s.id)));
+if (opt.lock0) SPELLS.splice(0, SPELLS.length, ...SPELLS.filter((s) => START_ARTS.includes(s.id)));
 const results: Stats[] = [];
 const t0 = Date.now();
 for (const pn of POLICY_NAMES) {

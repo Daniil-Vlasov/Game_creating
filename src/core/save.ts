@@ -7,6 +7,7 @@ import { roadSum } from './spells';
 import { bump, newTally, type Counts, type Tally } from './tally';
 import { earnedRecords } from './dossier';
 import { pickSong, type SongDef, type SongMood } from './songs';
+import { START_ARTS, freshArts, keepDeeds, setPool } from './unlocks';
 import type { BossMemory } from './story';
 import type { RivalMemory } from './tavern';
 import type { PhaseScore } from './scoring';
@@ -84,6 +85,8 @@ export interface RunRecord {
   best: number;
   artifacts: string[];
   lantern: boolean;
+  /** Артефакты, открытые в этом забеге (в старых записях нет). */
+  opened?: string[];
   /** Время забега, мс (в старых записях нет). */
   ms?: number;
 }
@@ -99,8 +102,10 @@ export interface Profile {
   runHistory: RunRecord[];
   /** Досье: открытые записи по порядку и сколько из них игрок уже видел. */
   dossier: { open: string[]; seen: number };
-  /** Артефакты, которые герой уже держал в руках: круг перед дорогой может их отдать. */
-  arts: string[];
+  /** Открытые артефакты (v0.14): только они выпадают в паках и находках, их же отдает круг перед дорогой. */
+  open: string[];
+  /** Дела за все забеги, за которые открываются артефакты. */
+  deeds: Counts;
   /** Песни барда, которые игрок услышал: их можно включить в дневнике. */
   songs: string[];
   /** Люди дороги: что герой выбрал при последней встрече (id - номер ответа). */
@@ -119,7 +124,7 @@ const newProfile = (): Profile => ({
   v: FORMAT, route: ROUTE_LAYERS.length, lantern: { points: 0, charged: false }, seen: [],
   stats: { ...newTally(), runs: 0, wins: 0, quits: 0, far: 0, deaths: {}, artifactRuns: {}, artifactWins: {}, places: {}, timed: 0, fastWin: 0 }, runHistory: [],
   dossier: { open: [], seen: 0 },
-  arts: [...PROGRESS.startArts], songs: [], met: {}, bosses: {}, hints: [], rivals: {}, heard: {},
+  open: [...START_ARTS], deeds: {}, songs: [], met: {}, bosses: {}, hints: [], rivals: {}, heard: {},
 });
 
 /** Дополнить старое сохранение полями, которых в нём ещё не было. */
@@ -148,22 +153,37 @@ function loadProfile(): Profile {
     p.stats.far = oldRoad(p.stats.far, saved.route);
     p.runHistory = p.runHistory.map((r) => ({ ...r, node: oldRoad(r.node, saved.route) }));
   }
-  // сохранение до v0.12: все встреченные и взятые раньше артефакты считаются открытыми (решение владельца)
-  if (saved && !saved.arts) p.arts = [...new Set([...p.arts, ...p.seen.filter((id) => SPELLS.some((s) => s.id === id)), ...Object.keys(p.stats.artifactRuns)])];
   return p;
 }
 
 export let profile: Profile = loadProfile();
+setPool(profile.open);
 export const saveProfile = (): void => storage.set(PROFILE_KEY, JSON.stringify(profile));
 
 /** Перечитать с устройства (тесты). */
-export const reloadProfile = (): void => { profile = loadProfile(); };
+export const reloadProfile = (): void => { profile = loadProfile(); setPool(profile.open); };
 
 /** Настройки → «Сбросить прогресс»: и профиль, и незаконченный забег. */
 export function resetProgress(): void {
   storage.del(PROFILE_KEY);
   storage.del(RUN_KEY);
   profile = newProfile();
+  setPool(profile.open);
+}
+
+/** Открытые, но еще не показанные плашкой артефакты (ui/unlockPlate.ts). */
+export const newArts: string[] = [];
+
+/** Проверить дела забега: что-то открылось - в профиль, в итоги забега и на плашку. */
+export function checkArts(st: GameState = game): string[] {
+  const fresh = freshArts(profile.open, st, profile.deeds);
+  if (!fresh.length) return fresh;
+  profile.open.push(...fresh);
+  st.opened.push(...fresh);
+  newArts.push(...fresh);
+  setPool(profile.open);
+  noteSeen(fresh);
+  return fresh;
 }
 
 /** Метка встреченной пассивки врага в profile.seen (артефакты лежат там под своими id). */
@@ -195,11 +215,13 @@ function addTally(to: Tally, t: Tally): void {
 
 /** Забег закончен: счётчики — в профиль, запись — в историю, сохранение забега убрать. */
 export function endRun(end: RunEnd, st: GameState = game, now = Date.now()): RunRecord {
+  checkArts(st);
+  keepDeeds(profile.deeds, st.tally.deeds);
   const s = profile.stats;
   const artifacts = st.spells.map((x) => x.id);
   const rec: RunRecord = {
     at: now, end, node: end === 'win' ? st.routeLength : st.node, place: st.place, killer: end === 'lose' ? st.enemy.id : null, best: st.tally.best, artifacts,
-    lantern: st.tally.lantern > 0, ms: st.tally.ms,
+    lantern: st.tally.lantern > 0, opened: [...st.opened], ms: st.tally.ms,
   };
   addTally(s, st.tally);
   s.runs++;
@@ -267,7 +289,7 @@ export function chargeLantern(boss: boolean): boolean {
   const l = profile.lantern;
   if (l.charged) return false;
   l.points += (boss ? PROGRESS.lantern.boss : PROGRESS.lantern.mob) + roadSum(game.spells, 'lanternOil');
-  if (l.points >= PROGRESS.lantern.need) { l.points = 0; l.charged = true; }
+  if (l.points >= PROGRESS.lantern.need) { l.points = 0; l.charged = true; game.deed('lit'); }
   saveProfile();
   return l.charged;
 }
@@ -321,6 +343,7 @@ export function winBattle(b: Battle, st: GameState = game): WonBattle {
     distinctReactions: b.reactionsPlayed.size, trackPlays: b.trackPlays, trackLast: b.trackLast,
   });
   const lit = chargeLantern(boss);
+  checkArts(st);
   return { ...r, lit, record: st.isLastNode ? endRun('win', st) : undefined };
 }
 
@@ -337,7 +360,7 @@ export function reviveInBattle(b: Battle, st: GameState = game): BEvent[] | null
 export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
   st.tally.damageTaken += b.damageTaken;
   st.tally.turns += b.turn;
-  if (b.swallowed || !useLantern(st)) return endRun('lose', st);
+  if (b.swallowed || !useLantern(st)) { b.noteFall(); return endRun('lose', st); }
   if (st === game) saveRun('Walk');
   return null;
 }
@@ -364,15 +387,12 @@ let screen: RunScreen | null = null;
 
 type SavedCard = { kind: 'spell'; id: string } | Exclude<PackCard, { kind: 'spell' }>;
 
-/** Артефакты в руках героя открыты для круга перед дорогой. */
 /** Запись в profile.seen о диковинке. */
 export const curioSeen = (id: string): string => `curio:${id}`;
 
-function noteArts(): void {
-  const fresh = game.spells.map((s) => s.id).filter((id) => !profile.arts.includes(id));
+function noteCurios(): void {
   const things = [...game.curios, ...game.shelf].filter((id): id is string => id !== null).map(curioSeen).filter((id) => !profile.seen.includes(id));
-  if (!fresh.length && !things.length) return;
-  profile.arts.push(...fresh);
+  if (!things.length) return;
   profile.seen.push(...new Set(things));
   saveProfile();
 }
@@ -380,7 +400,8 @@ function noteArts(): void {
 /** Записать забег. */
 export function saveRun(where: RunScreen, battle?: Battle): void {
   screen = where;
-  noteArts();
+  noteCurios();
+  checkArts();
   const { spells, packs, offer, runTrackPlays, resume: _r, spare, ...rest } = { ...game } as GameState;
   const state = {
     ...rest, spare: spare?.id ?? null, spells: spells.map((s) => s.id), packs: packs.map((p) => p?.id ?? null), runTrackPlays: [...runTrackPlays],

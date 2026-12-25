@@ -59,11 +59,20 @@ export class ResultScene extends Phaser.Scene {
     add(txt(this, mid, y + 44, R.lantern, FS.body, INK.dim, [0, 0]));
     add(this.add.image(mid + 8, y + 68, lanternIcon()).setScale(1.5));
     add(txt(this, mid + 22, y + 61, lanternState(), FS.body, INK.main, [0, 0]));
-    y += 88;
+    const fresh = SPELLS.filter((s) => r.opened?.includes(s.id));
+    y += fresh.length ? 72 : 88;
     add(txt(this, L, y + 14, R.artifacts, FS.body, INK.dim, [0, 0]));
     const arts = r.artifacts.map((id) => SPELLS.find((s) => s.id === id)).filter((s) => s !== undefined);
     if (!arts.length) add(txt(this, X2, y + 14, R.noArtifacts, FS.body, INK.main, [1, 0]));
     arts.forEach((s, i) => add(spellView(this, X2 - 20 - (arts.length - 1 - i) * 46, y + 22, s)));
+
+    // что открылось за забег: чем больше, тем теснее значки
+    if (fresh.length) {
+      y += 42;
+      add(txt(this, L, y + 14, `${R.opened}: ${fresh.length}`, FS.body, INK.green, [0, 0]));
+      const step = Math.min(38, (X2 - L - 130) / Math.max(1, fresh.length - 1));
+      fresh.forEach((s, i) => add(spellView(this, X2 - 16 - (fresh.length - 1 - i) * step, y + 20, s).setScale(0.8)));
+    }
 
     page.setAlpha(0).setY(14);
     this.tweens.add({ targets: page, alpha: 1, y: 0, duration: 500, delay: 250, ease: 'Sine.easeOut' });

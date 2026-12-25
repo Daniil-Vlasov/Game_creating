@@ -1,0 +1,50 @@
+import Phaser from 'phaser';
+import { Sound } from '../audio/SoundEngine';
+import { SPELLS, STR } from '../core/data';
+import { fmt } from '../core/format';
+import { newArts } from '../core/save';
+import { GLOW } from '../ui/scorched';
+import { spellView } from '../ui/views';
+import { edgeTop } from '../ui/viewport';
+import { FS, txt } from '../ui/widgets';
+
+/** Открылось сразу больше - одна общая плашка: только значки и число. */
+const ONE_BY_ONE = 2, MAX_ICONS = 6;
+
+/** Поверх всех сцен (v0.14): плашка «Открыт артефакт». Касаний не забирает, игру не останавливает. */
+export class PlateScene extends Phaser.Scene {
+  private busy = false;
+  private box?: Phaser.GameObjects.Container;
+
+  constructor() {
+    super('Plate');
+  }
+
+  update(): void {
+    // на экране итогов открытое уже показано списком
+    if (this.scene.isActive('Result')) { newArts.length = 0; this.tweens.killAll(); this.box?.destroy(); this.busy = false; return; }
+    if (this.busy || !newArts.length) return;
+    const ids = newArts.length > ONE_BY_ONE ? newArts.splice(0) : newArts.splice(0, 1);
+    this.busy = true;
+    this.show(ids);
+  }
+
+  private show(ids: string[]): void {
+    const arts = SPELLS.filter((s) => ids.includes(s.id)), one = arts.length === 1, k = 0.8, step = 40;
+    const icons = arts.slice(0, MAX_ICONS);
+    const t = txt(this, 0, one ? -8 : 0, one ? STR.unlock.one : fmt(STR.unlock.many, { n: arts.length }), FS.body, GLOW.gold, [0, 0.5]);
+    const name = one ? txt(this, 0, 8, arts[0].name, FS.body, GLOW.main, [0, 0.5]) : null;
+    const w = 20 + icons.length * step + Math.max(t.width, name?.width ?? 0) + 8, h = 46;
+    const box = this.add.container(320, 0, [this.add.rectangle(0, 0, w, h, 0x120a0e, 0.94).setStrokeStyle(1, 0xc89a50)]);
+    this.box = box;
+    icons.forEach((s, i) => box.add(spellView(this, -w / 2 + 8 + step / 2 + i * step, 0, s).setScale(k)));
+    for (const o of [t, name]) if (o) box.add(o.setX(-w / 2 + 14 + icons.length * step));
+    const y = edgeTop(0) + 58;
+    box.setY(y - 26).setAlpha(0);
+    Sound.pageTurn();
+    this.tweens.chain({
+      targets: box, onComplete: () => { box.destroy(); this.busy = false; },
+      tweens: [{ y, alpha: 1, duration: 260, ease: 'Cubic.easeOut' }, { y: y - 14, alpha: 0, duration: 300, delay: one ? 2100 : 3000 }],
+    });
+  }
+}

@@ -12,6 +12,7 @@ import { BattleScene } from './scenes/BattleScene';
 import { ShopScene } from './scenes/ShopScene';
 import { EncounterScene } from './scenes/EncounterScene';
 import { PokerScene } from './scenes/PokerScene';
+import { PlateScene } from './scenes/PlateScene';
 import { ResultScene } from './scenes/ResultScene';
 import * as save from './core/save';
 import { game as runState } from './core/GameState';
@@ -63,10 +64,10 @@ void loadFonts().then(() => {
     roundPixels: true,
     scale: { mode: Phaser.Scale.NONE },
     input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
-    scene: [BootScene, SplashScene, TitleScene, PrepareScene, WalkScene, GatesScene, ForgeScene, StonesScene, BetaScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene],
+    scene: [BootScene, SplashScene, TitleScene, PrepareScene, WalkScene, GatesScene, ForgeScene, StonesScene, BetaScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene, PlateScene],
   });
   g.events.once(Phaser.Core.Events.READY, () => installViewport(g));
-  installFallLog(__APP_VERSION__, () => `${g.scene.getScenes(true).map((s) => s.scene.key).join('+')} ${runState.node + 1}`,
+  installFallLog(__APP_VERSION__, () => `${g.scene.getScenes(true).map((s) => s.scene.key).filter((k) => k !== 'Plate').join('+')} ${runState.node + 1}`,
     () => Math.round(Object.values(g.textures.list as Record<string, Phaser.Textures.Texture>).reduce((n, t) => n + t.source.reduce((a, s) => a + s.width * s.height * 4, 0), 0) / 1e6));
   // время забега - по часам: шаг движка сглажен и на медленном устройстве отстает
   let last = performance.now();

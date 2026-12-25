@@ -15,6 +15,7 @@ export class BootScene extends Phaser.Scene {
     Sound.setMusicOff(!settings.music);
     generateStaticTextures(this);
     registerPlaces(this);
+    this.scene.launch('Plate');
     this.scene.start('Splash');
   }
 }

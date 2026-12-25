@@ -1,4 +1,5 @@
 import type { BattleSnap } from './battle';
+import { canDrop } from './unlocks';
 import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_CFG, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, eventById, locationOf, packById, traitById } from './data';
 import { CURIO_DROP, CURIO_SLOTS, FORGE, curioById, rollCurios, type ForgeWork } from './curios';
 import type { StoneGame } from './stones';
@@ -75,6 +76,8 @@ export class GameState {
   offer: PackOffer | null = null;
   /** Где стоят артефакты: id по слотам, null - пусто. Порядок в spells всегда как в слотах (seat()). */
   seats: (string | null)[] = [];
+  /** Артефакты, открытые в этом забеге (для итогов). */
+  opened: string[] = [];
   /** Запасной слот: сюда уходит артефакт, уступивший место; в лавке продается сам. */
   spare: SpellDef | null = null;
   /** Что продалось из запасного слота при входе в лавку. */
@@ -297,6 +300,9 @@ export class GameState {
     const cur = this.current;
     if (cur.type === 'event' && !this.visitedEvents.includes(cur.id)) this.visitedEvents.push(cur.id);
     if (cur.type === 'enemy') this.met.push(cur.id);
+    if (cur.type === 'event') this.deed(`ev:${cur.id}`);
+    if (cur.type === 'campfire') this.deed('camp');
+    if (this.packsNode === this.node && this.gold === 0) this.deed('broke');
     const foes = this.rolledFoes.filter((id): id is string => !!id);
     if (foes.length) this.offered = foes;
     if (cur.type !== 'event' || eventById(cur.id).kind !== 'tavern') this.fought = cur.type === 'enemy';
@@ -313,8 +319,12 @@ export class GameState {
     this.eventDone = false;
   }
 
+  /** Дело сделано: по этим счетчикам открываются артефакты. */
+  deed(k: string): void { bump(this.tally.deeds, k); }
+
   heal(n: number): number {
     const before = this.hp;
+    if (n > 0 && before >= this.maxHp) this.deed('overheal');
     this.hp = Math.max(0, Math.min(this.maxHp, this.hp + n));
     if (this.hp >= this.maxHp * PROGRESS.lantern.muteBelow) this.rescued = false;
     if (this.hp > before) this.tally.healed += this.hp - before;
@@ -363,8 +373,11 @@ export class GameState {
 
   randomSpell(rarity?: Rarity, rnd: () => number = Math.random): SpellDef | null {
     const owned = new Set(this.spells.map((s) => s.id));
-    const pool = SPELLS.filter((s) => !owned.has(s.id) && (this.isDeep || !s.where) && (!rarity || s.rarity === rarity));
-    return this.weightedPick(pool, rnd);
+    const pool = SPELLS.filter((s) => !owned.has(s.id) && (this.isDeep || !s.where) && canDrop(s));
+    // нужной редкости еще нет среди открытых - берем из ближайшей попроще
+    const want = rarity ? pool.filter((s) => s.rarity === rarity) : pool;
+    if (rarity && !want.length) { const low = FALLBACK[rarity]; return low ? this.randomSpell(low, rnd) : null; }
+    return this.weightedPick(want, rnd);
   }
 
   // ---------------------------------------------------------------- лавка паков (раздел 4)
@@ -374,6 +387,7 @@ export class GameState {
     if (this.spare) {
       this.spareSold = { name: this.spare.name, gold: this.sellPrice(this.spare) };
       this.gold += this.spareSold.gold;
+      this.deed('sell');
       this.spare = null;
     }
     if (this.packsNode === this.node && this.packs.length > 0) return;
@@ -396,6 +410,7 @@ export class GameState {
     if (this.gold < this.rerollCost) return false;
     this.gold -= this.rerollCost;
     this.rerolls++;
+    this.deed('reroll');
     this.packs = rerollShopPacks(this.node, this.packs, rnd);
     return true;
   }
@@ -444,7 +459,7 @@ export class GameState {
         if (replaceSlot === undefined || replaceSlot < 0 || replaceSlot >= this.spells.length) return false;
         const old = this.spells[replaceSlot], seat = this.seat().indexOf(old);
         const sold = toSpare ? this.spare : old;
-        if (sold) this.gold += this.sellPrice(sold);
+        if (sold) { this.gold += this.sellPrice(sold); this.deed('sell'); }
         if (toSpare) this.spare = old;
         this.spells[replaceSlot] = c.spell;
         this.seats[seat] = c.spell.id;
@@ -561,7 +576,7 @@ export class GameState {
     const cost = ad ? 0 : this.temperCost, free = ad ? -1 : this.freeTemper;
     if (this.gold < cost || (ad && this.temperAds <= 0)) return 0;
     const level = this.temperCard(uid, this.temperPower(ROUTE_CFG.campfire.upgradeAmount));
-    if (level) { this.gold -= cost; this.tally.camp.temper++; if (ad) this.spendAd(); if (free >= 0) this.curios.splice(free, 1); }
+    if (level) { this.gold -= cost; this.tally.camp.temper++; this.deed('temper'); if (ad) this.spendAd(); if (free >= 0) this.curios.splice(free, 1); }
     return level;
   }
 
@@ -589,6 +604,7 @@ export class GameState {
     if (!id || this.curios.length >= CURIO_SLOTS || this.gold < this.curioPrice(id)) return false;
     this.gold -= this.curioPrice(id);
     this.curios.push(id);
+    this.deed('buyCurio');
     this.shelf[i] = null;
     return true;
   }
@@ -598,6 +614,8 @@ export class GameState {
     if (this.gold < p) return false;
     this.gold -= p;
     this.forged[w]++;
+    if (w !== 'temper') this.deed('forge');
+    if (w === 'merge') this.deed('merge');
     return true;
   }
 
@@ -654,6 +672,7 @@ export class GameState {
       if (!card || (c.do === 'remove' && !this.canThin)) return null;
     }
     this.curios.splice(slot, 1);
+    this.deed('curio');
     this.gold += roadSum(this.spells, 'curioGold');
     if (c.do === 'heal') this.heal(c.value);
     if (c.do === 'remove') this.removeCard(card!.uid);
@@ -670,6 +689,8 @@ export class GameState {
   tableBonus(total: number): number {
     const g = total > 0 ? roadSum(this.spells, 'tableGold') : 0;
     this.gold += g;
+    if (total > 0) this.deed('tableWin');
+    if (total < 0 && this.gold <= 0) this.deed('tableBust');
     return g;
   }
 
@@ -751,6 +772,7 @@ export class GameState {
 }
 
 
+const FALLBACK: Partial<Record<Rarity, Rarity>> = { legendary: 'epic', cursed: 'rare', epic: 'rare', rare: 'uncommon', uncommon: 'common' };
 const RARITY_ORDER = Object.keys(RARITIES) as Rarity[];
 const foes: { key: string; row: (string | undefined)[] } = { key: '', row: [] };
 

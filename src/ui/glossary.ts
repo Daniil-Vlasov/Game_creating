@@ -6,6 +6,7 @@ import { reactionDesc } from '../core/economy';
 import { CURIOS, curioText } from '../core/curios';
 import { fmt } from '../core/format';
 import { profile, curioSeen, foeMet, foeTraits, traitSeen } from '../core/save';
+import { unlockOf } from '../core/unlocks';
 import { curiosOpen } from './curioView';
 import { enemyIcon } from './diary';
 import type { Phase, Rarity, ReactionDef, SpellDef } from '../core/types';
@@ -19,6 +20,8 @@ import { FS, rarityChip, txt } from './widgets';
 
 const G = STR.glossary;
 const REACT = REACTIONS.filter((r) => r.kind !== 'none');
+/** Артефакт открыт и уже попадался: виден целиком. Закрытый - тень и условие. */
+const artKnown = (s: SpellDef): boolean => profile.open.includes(s.id) && profile.seen.includes(s.id);
 const ORDER = Object.keys(RARITIES) as Rarity[];
 /** Артефакты по редкости: так силуэты стоят рядом с похожими. */
 const ARTS = [...SPELLS].sort((a, b) => ORDER.indexOf(a.rarity) - ORDER.indexOf(b.rarity));
@@ -193,7 +196,7 @@ export function openGlossary(scene: Phaser.Scene): void {
     const list = ARTS.slice(p * PER, (p + 1) * PER);
     list.forEach((s, i) => {
       const x = PAGE.lx + CELL / 2 + (i % COLS) * CELL, y = PAGE.y + CELL / 2 - 2 + Math.floor(i / COLS) * CELL;
-      const seen = profile.seen.includes(s.id);
+      const seen = artKnown(s);
       const v = add(spellView(scene, x, y, seen ? s : null));
       if (!seen) v.add(silhouette(scene, s));
       if (s.id === picked) v.add(scene.add.rectangle(0, 0, 42, 42).setStrokeStyle(2, 0xffb030));
@@ -203,17 +206,18 @@ export function openGlossary(scene: Phaser.Scene): void {
       v.on('pointerout', () => { down = false; });
       v.on('pointerup', () => { if (!down) return; Sound.click(); picked = s.id; refresh(); });
     });
-    const n = SPELLS.filter((s) => profile.seen.includes(s.id)).length;
-    let y = pageHead(scene, add, PAGE.rx, PAGE.y, fmt(G.found, { n, m: SPELLS.length }));
+    const n = SPELLS.filter((s) => profile.open.includes(s.id)).length;
+    let y = pageHead(scene, add, PAGE.rx, PAGE.y, fmt(STR.unlock.count, { n, m: SPELLS.length }));
     const s = list.find((x) => x.id === picked);
     if (!s) { para(add, PAGE.rx, y, G.pick, INK.dim); return; }
-    const seen = profile.seen.includes(s.id);
+    const seen = artKnown(s), shut = profile.open.includes(s.id) ? undefined : unlockOf(s.id);
     y += 6;
     const v = add(spellView(scene, PAGE.rx + 22, y + 22, seen ? s : null));
     if (!seen) v.add(silhouette(scene, s));
     add(txt(scene, PAGE.rx + 54, y + 10, seen ? s.name : G.unknown, FS.title, INK.main, [0, 0.5]).setWordWrapWidth(PAGE.w - 54).setAlign('left'));
-    if (seen) { const chip = add(rarityChip(scene, 0, y + 34, s.rarity)); chip.x = PAGE.rx + 54 + chip.width / 2; }
+    if (seen || shut) { const chip = add(rarityChip(scene, 0, y + 34, s.rarity)); chip.x = PAGE.rx + 54 + chip.width / 2; }
     y += 58;
+    if (shut) { y = para(add, PAGE.rx, y, STR.unlock.how, INK.red); para(add, PAGE.rx, y, shut.text); return; }
     y = para(add, PAGE.rx, y, seen ? s.full : G.unknownDesc, seen ? INK.main : INK.dim) + 8;
     if (seen) for (const l of termLines(s)) y = para(add, PAGE.rx, y, l, INK.dim) + 5;
     if (seen && s.slotHint) para(add, PAGE.rx, y, `${STR.v2.itemSlotHint} ${s.slotHint}`, INK.dim);

@@ -17,6 +17,8 @@ export interface Tally {
   poker: { visits: number; hands: number; won: number; net: number; best: number; trophies: number };
   dice: { rolls: number; sum: number; six: number; one: number };
   camp: { rest: number; temper: number };
+  /** Дела забега, за которые открываются артефакты (core/unlocks.ts). */
+  deeds: Counts;
   events: number;
   lantern: number;
   /** Время в забеге, мс. */
@@ -26,5 +28,5 @@ export interface Tally {
 export const newTally = (): Tally => ({
   best: 0, bestReaction: '', gold: 0, damageTaken: 0, healed: 0, turns: 0, kills: {}, elements: {}, reactions: {},
   poker: { visits: 0, hands: 0, won: 0, net: 0, best: 0, trophies: 0 }, dice: { rolls: 0, sum: 0, six: 0, one: 0 },
-  camp: { rest: 0, temper: 0 }, events: 0, lantern: 0, ms: 0,
+  camp: { rest: 0, temper: 0 }, deeds: {}, events: 0, lantern: 0, ms: 0,
 });

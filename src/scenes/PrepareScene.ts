@@ -158,7 +158,7 @@ export class PrepareScene extends Phaser.Scene {
 
   /** Артефакт на выбор: перебирает то, что круг может отдать. */
   private mystery(): Phaser.GameObjects.Container {
-    const ids = Phaser.Utils.Array.Shuffle(giftChoices(profile.arts).map((s) => s.id));
+    const ids = Phaser.Utils.Array.Shuffle(giftChoices(profile.open).map((s) => s.id));
     const img = this.add.image(0, 0, `sicon-${ids[0]}`).setScale(4);
     let i = 0;
     this.time.addEvent({ delay: 1500, loop: true, callback: () => {
@@ -239,8 +239,8 @@ export class PrepareScene extends Phaser.Scene {
 
   private choose(): void {
     const owned = new Set(game.spells.map((s) => s.id));
-    openGiftPicker(this, giftChoices(profile.arts).filter((s) => !owned.has(s.id)), (s: SpellDef) => {
-      if (!giveArtifact(game, s.id, profile.arts)) return;
+    openGiftPicker(this, giftChoices(profile.open).filter((s) => !owned.has(s.id)), (s: SpellDef) => {
+      if (!giveArtifact(game, s.id, profile.open)) return;
       noteSeen([s.id]);
       Sound.packRarity(s.rarity);
       saveRun('Prepare');

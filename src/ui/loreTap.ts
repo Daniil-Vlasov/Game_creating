@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import lore from '../data/lore.json';
+import { game } from '../core/GameState';
+import { touchRun } from '../core/save';
 import { GLOW } from './scorched';
 import { vp } from './viewport';
 import { FS, txt } from './widgets';
@@ -42,6 +44,7 @@ export class LoreTaps {
 
   private show(s: LoreSpot): void {
     Sound.click();
+    if (this.world === 'deep') { game.deed(`lore:${s.kind}`); touchRun(); }
     this.clear();
     const t = txt(this.scene, 0, 0, nextLine(this.world, s.kind), FS.body, GLOW.main).setWordWrapWidth(228).setAlign('center');
     const w = Math.ceil(t.width) + 20, h = Math.ceil(t.height) + 12;

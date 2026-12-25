@@ -6,6 +6,7 @@ import * as Story from '../src/core/story';
 import * as War from '../src/core/war';
 import * as Tavern from '../src/core/tavern';
 import { SURPRISES, greeting, resolveSurprise, surpriseNodes, surpriseNow } from '../src/core/surprise';
+import { START_ARTS, UNLOCKS, freshArts, pool } from '../src/core/unlocks';
 import * as H from '../src/core/holdem';
 /**
  * Постоянные тесты ядра (v0.10.0): npm run core-test. Без Phaser.
@@ -487,6 +488,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
     J('workMitten', G('workMitten', 19).forgePrice('merge') === FORGE.merge.base - num('workMitten', 'value') && G('workMitten', 19).forgePrice('temper') >= 1);
     { const g = G('sieve', 16), h = G('', 16), s1 = { rage: 0, damageTaken: 0, enemyMaxHp: 1, overkill: 0, distinctReactions: 0, turns: 1, trackPlays: new Map() } as unknown as Parameters<GameState['applyVictory']>[0]; g.applyVictory(s1, () => 0.99); h.applyVictory(s1, () => 0.99); J('sieve', g.enemy.boss || (g.curios.length === 1 && h.curios.length === 0)); }
     // только в подземелье: наверху такие артефакты не выпадают ни из пака, ни из исхода, ни в дар
+    pool.open = null;
     const deepIds = SPELLS.filter((s) => s.where === 'deep').map((s) => s.id), up = new Set<string>(), down = new Set<string>();
     for (let i = 0; i < 3000; i++) { const a = G('').randomSpell(), c = G('', 20).randomSpell(); if (a) up.add(a.id); if (c) down.add(c.id); }
     ok(deepIds.length > 0 && deepIds.every((id) => !up.has(id) && down.has(id)), 'артефакты глубины - только внизу');
@@ -666,7 +668,7 @@ for (let i = 0; i < 6000; i++) {
   ok(save.loseBattle(lost) === null && game.hp === 1 && game.node === 5 && game.gold === 11 && game.rescued, 'спасение: 1 HP, следующая точка, без награды');
   ok(!save.profile.lantern.charged && save.loadRun() === 'Walk', 'заряд потрачен, забег продолжается');
   { const mult = (rescued: boolean) => { const b = battle('atk', [], { spells: ['lastBreath'], hp: 1 }); b.hero.rescued = rescued; return play(b, 'ff').score!.total; }; ok(mult(true) < mult(false), '«Последний вздох» после спасения молчит'); }
-  game.heal(23); ok(game.rescued, '24 HP — ещё молчит'); game.heal(1); ok(!game.rescued, 'четверть HP — снова работает');
+  game.heal(32); ok(game.rescued, '33 HP — ещё молчит'); game.heal(1); ok(!game.rescued, 'треть HP — снова работает');
   // Песни барда: ноты сходятся с размером, неуслышанные идут первыми, к третьей встрече - колыбельная
   {
     ok(SONGS.length === 30 && new Set(SONGS.map((x) => x.id)).size === 30 && new Set(SONGS.map((x) => x.name)).size === 30 && new Set(SONGS.map((x) => x.a)).size === 30, 'песен 30, все разные');
@@ -729,18 +731,18 @@ for (let i = 0; i < 6000; i++) {
   ok(save.profile.dossier.open.includes('dawn') && new Set(save.profile.dossier.open).size === save.profile.dossier.open.length && save.profile.stats.timed === 1, 'досье: 15 забегов, без повторов, забеги без времени не в среднем');
   // Дары круга (v0.12): пак один раз, артефакт - только открытый и не выше редкого
   save.resetProgress(); game.reset();
-  eq(save.profile.arts.length, 23, 'с начала открыта треть артефактов');
-  eq(giftChoices(save.profile.arts).length, 23, 'все стартовые круг может отдать');
+  eq(save.profile.open.length, 40, 'с начала открыто 40 артефактов');
+  eq(giftChoices(save.profile.open).length, 40, 'все стартовые круг может отдать');
   ok(!!givePack(game) && game.offer!.cards.length === 3 && givePack(game) === null, 'пак - один раз за забег');
   save.saveRun('Prepare'); const packIds = JSON.stringify(game.offer!.cards);
   eq(save.loadRun(), 'Prepare', 'круг в сохранении');
   eq(JSON.stringify(game.offer!.cards), packIds, 'тот же пак после перезапуска');
   const t0 = game.tally.ms; save.tickRun(500); eq(game.tally.ms, t0, 'у круга время забега не идет');
   game.offer = null; game.spells = [];
-  ok(!giveArtifact(game, 'timeLoop', [...save.profile.arts, 'timeLoop']) && !giveArtifact(game, 'mentor', save.profile.arts), 'легендарный и закрытый - нельзя');
-  ok(giveArtifact(game, 'wolfFang', save.profile.arts) && !giveArtifact(game, 'whetstone', save.profile.arts) && game.spells.length === 1, 'артефакт - один');
+  ok(!giveArtifact(game, 'timeLoop', [...save.profile.open, 'timeLoop']) && !giveArtifact(game, 'mentor', save.profile.open), 'легендарный и закрытый - нельзя');
+  ok(giveArtifact(game, 'wolfFang', save.profile.open) && !giveArtifact(game, 'whetstone', save.profile.open) && game.spells.length === 1, 'артефакт - один');
   game.spells.push(SPELLS.find((x) => x.id === 'mentor')!); save.saveRun('Walk');
-  ok(save.profile.arts.includes('mentor') && save.profile.arts.length === 24, 'взятый в забеге артефакт открыт');
+  ok(!save.profile.open.includes('mentor'), 'взять артефакт - еще не открыть');
   // Неожиданные события (v0.12)
   eq(SURPRISES.length, 12, 'двенадцать неожиданных событий');
   const met = new Map<string, number>(); let most = 0, sum = 0;

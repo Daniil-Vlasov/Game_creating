@@ -69,6 +69,7 @@ function finish(st: GameState, g: StoneGame, who: Side, rnd: () => number): void
   if (!who) st.gold += g.bet * 2;
   g.phase = g.wins[who] >= STONES.rounds ? 'end' : 'round';
   if (g.phase === 'end' && !who) {
+    st.deed('stonesWin');
     if (st.curios.length < CURIO_SLOTS) st.curios.push(g.prize = rollCurios(1, st.curios, rnd)[0]);
     else st.gold += g.prizeGold = STONES.prizeGold;
   }

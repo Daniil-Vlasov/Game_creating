@@ -235,6 +235,7 @@ export class SpellRow {
     const s = game.spells[i];
     if (!s) return;
     game.gold += game.sellPrice(s);
+    game.deed('sell');
     game.spells.splice(i, 1);
     Sound.coin();
     this.changed();

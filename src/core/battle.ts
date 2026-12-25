@@ -3,6 +3,7 @@ import { curioById, type CurioDef } from './curios';
 import { BattleDeck } from './deck';
 import { EnemyState, hitsOf, isDamaging, pickCurseTargets, type EnemyEvent, type PhaseEvent } from './enemyAI';
 import { fmt } from './format';
+import { bump, type Counts } from './tally';
 import { type PhaseFx, type PhaseScore, type ScoreCtx, fxText, runeCost, scorePhase } from './scoring';
 import { type BattleRules, type CondCtx, type PerCtx, type RuleRef, buildRules, condOk, counterText, maxRunesOf, perCount, perValue, rulesFor, spellPopup } from './spells';
 import type { Card, ElementId, EnemyAction, EnemyActionType, EnemyDef, Phase, SpellAction, SpellDef, SpellHook, SpellRule } from './types';
@@ -33,6 +34,8 @@ export interface HeroLike {
   /** Диковинки в слотах. */
   curios?: string[];
   heal(n: number): number;
+  /** Счетчики дел забега (core/unlocks.ts). */
+  tally?: { deeds: Counts };
 }
 
 export type BEvent =
@@ -327,6 +330,7 @@ export class Battle {
       if (n === 'rise') ev.push({ k: 'rise', hp: this.enemy.hp });
       else {
         ev.push({ k: 'snap' });
+        this.deed('snap');
         const was = this.mutedId;
         this.refreshRules();
         if (this.mutedId !== was) ev.push({ k: 'mute', slot: this.mutedSlot });
@@ -422,6 +426,7 @@ export class Battle {
   }
 
   private startTurn(ev: BEvent[]): void {
+    if (this.enemy.shield > 0) this.foeShut = true;
     this.drainNow = this.drained;
     this.energy = Math.max(0, this.actEnergy + this.carry - this.drainNow);
     this.carry = 0;
@@ -484,6 +489,7 @@ export class Battle {
       ev.push({ k: 'energySpent', amount: this.reforgeCost, left: this.energy });
     }
     this.reforgeUsed++;
+    this.deed('reforge');
     this.reforgedThisTurn = true;
     this.hand = this.hand.filter((c) => !uids.includes(c.uid));
     for (const c of cards) this.curses.delete(c.uid);
@@ -518,6 +524,8 @@ export class Battle {
     const en = this.enemy, phase = this.phase as Phase;
     this.hero.curios!.splice(slot, 1);
     ev.push({ k: 'curio', id: c.id });
+    this.deed('curio');
+    if (en.def.elite) this.deed('curioElite');
     switch (c.do) {
       case 'blast': {
         const d = en.damageDirect(Math.round((en.maxHp * c.value) / 100));
@@ -735,6 +743,7 @@ export class Battle {
     const ctx = this.scoreCtx(phase, played, this.energy);
     const score = scorePhase(played, ctx);
     const prevAttack = this.lastAttack;
+    if (this.energy === 0) this.deed('energyAll');
     if (phase === 'atk') this.attacks++;
     if (phase === 'atk') this.hurt = false;
     this.fire('onEnergySpent', ev, { phase, cond: { enemy: this.enemy.status, gold: this.hero.gold } });
@@ -763,7 +772,11 @@ export class Battle {
       if (back) this.enemy.grudge = Math.floor((r.damage * back.v) / 100);
       this.lastAtk = { reaction: score.reaction.kind === 'none' ? null : score.reaction.id, element: score.runes.find((r) => !r.cursed || this.rules.cursedPowerRatio > 0)?.card.element ?? null };
       if (vuln > 0 && score.total > 0) this.enemy.setSt('vuln', vuln - 1);
+      if (this.enemy.isDead && score.runes.some((x) => !x.cursed && x.card.element === this.enemy.resist)) this.deed('resistKill');
+      if (this.lastReaction === 'steam' && score.reaction.id === 'steam') this.deed('steamTwice');
     } else {
+      if (this.lastElems.includes('water') && played.some((c) => c.element === 'fire')) this.deed('swap');
+      this.deed(`def:${score.reaction.id}`);
       this.heroShield += score.total;
       ev.push({ k: 'heroShield', amount: score.total, total: this.heroShield });
     }
@@ -862,6 +875,9 @@ export class Battle {
       this.trackLast.set(reaction.id, this.playSeq);
     }
     this.battlePairs += score.pairs;
+    for (const [id, n] of this.trackPlays) { this.peak(`fight:${id}`, n); this.peak('fight:same', n); }
+    this.peak('fight:kinds', this.reactionsPlayed.size);
+    this.peak('fight:pairs', [...this.reactionsPlayed].filter((id) => id !== 'pure' && id !== 'circle').length);
   }
 
   /** Доля HP для условия heroHpBelow; после спасения фонарём, пока герой не подлечится, — как здоровый. */
@@ -907,7 +923,7 @@ export class Battle {
     const ev: BEvent[] = [];
     if (this.phase !== 'atk' && this.phase !== 'def') return ev;
     const phase = this.phase;
-    if (phase === 'atk') this.lastAtk = { reaction: null, element: null };
+    if (phase === 'atk') { this.lastAtk = { reaction: null, element: null }; this.waited = true; }
     this.lastReaction = null;
     this.lastElems = [];
     this.streak = 0;
@@ -949,6 +965,7 @@ export class Battle {
     }
     const next = r.next;
     if (next === cur) return 0;
+    if (id === 'burn') this.lit = true;
     if (id === 'burn') en.addBurn(next - cur, BURN_TURNS + this.rules.burnTurns);
     else en.setSt(id, next);
     ev.push({ k: 'status', target: 'enemy', id, amount: next - cur, total: next });
@@ -1108,6 +1125,9 @@ export class Battle {
         this.fire('onEnemyHit', ev, { cond: { blocked, enemy: en.status }, blocked });
         if (en.isDead || this.hero.hp <= 0) return;
       }
+      if (missed > 0) this.deed('miss');
+      if (hits > 1 && !landed) this.deed('missAll');
+      if (landed && a.type === 'heavy' && takenTotal === 0 && en.def.id === 'lich') this.deed('lichBlock');
       if (missed > 0) this.fire('onEnemyMiss', ev, { cond: { enemy: en.status }, strike: missed });
       if (landed && a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
       const pick = takenTotal > 0 ? Math.min(Math.max(0, this.hero.gold), en.rules.pickpocket?.v ?? 0) : 0;
@@ -1149,6 +1169,9 @@ export class Battle {
 
   private ticks(ev: BEvent[]): void {
     const en = this.enemy;
+    this.burnRow = this.lit ? this.burnRow + 1 : 0;
+    this.lit = false;
+    this.peak('burnRow', this.burnRow);
     const n = en.st('burn');
     if (n > 0) {
       const d = this.direct(n, ev);
@@ -1194,7 +1217,38 @@ export class Battle {
     const cand = this.hand.filter((c) => !this.isCursed(c.uid)).map((c) => c.uid);
     const uids = pickCurseTargets(cand, count, this.rnd);
     for (const u of uids) this.curses.set(u, until);
-    if (uids.length) ev.push({ k: 'curse', uids });
+    if (uids.length) { this.wasCursed = true; ev.push({ k: 'curse', uids }); }
+  }
+
+  // дела для открытия артефактов (core/unlocks.ts)
+  private waited = false;
+  private lit = false;
+  private burnRow = 0;
+  private wasCursed = false;
+  private foeShut = false;
+  private deed(k: string): void { if (this.hero.tally) bump(this.hero.tally.deeds, k); }
+  private peak(k: string, v: number): void { const d = this.hero.tally?.deeds; if (d && v > (d[k] ?? 0)) d[k] = v; }
+
+  private noteWin(): void {
+    const { def } = this.enemy, clean = this.damageTaken === 0, hp = this.hero.hp, deep = this.hero.node > 12;
+    this.deed(`kill:${def.id}`);
+    if (def.elite) { this.deed(`elite:${def.id}`); if (deep) this.deed('eliteDeep'); else if (this.hero.node >= 6) this.deed('eliteRoad'); if (clean) this.deed('cleanElite'); }
+    if (deep) { this.deed('deepWins'); if (!this.foeShut) this.deed('noShieldWin'); }
+    if (clean) this.deed('cleanWin');
+    if (hp < 10) this.deed('thinWin');
+    if (hp <= 10 && def.boss) this.deed('thinBoss');
+    if (this.wasCursed) this.deed('curseWin');
+    if (this.waited) this.deed('skipWin');
+    if (def.id === 'lich' && this.turn < 10) this.deed('fastLich');
+    if ((this.lights?.left ?? 0) >= 4) this.deed('lamps');
+    if (this.hand.filter((c) => this.isCursed(c.uid)).length >= 3) this.deed('cursedWin');
+  }
+
+  /** Герой пал и забег окончен. */
+  noteFall(): void {
+    if (this.enemy.st('burn') > 0) this.deed('dieBurn');
+    if (this.enemy.hp < this.enemy.maxHp * 0.1) this.deed('dieClose');
+    if (this.enemy.def.id === 'snuffer') this.deed('dieShimell');
   }
 
   private checkEnd(ev: BEvent[], at: Phase | 'act' | 'ticks' | 'start'): boolean {
@@ -1204,6 +1258,7 @@ export class Battle {
       this.won = true;
       this.fire('onVictory', ev, { cond: { gold: this.hero.gold, cursedHand: this.hand.filter((c) => this.isCursed(c.uid)).length } });
       this.phase = 'over';
+      this.noteWin();
       ev.push({ k: 'victory' });
       return true;
     }

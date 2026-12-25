@@ -1,0 +1,31 @@
+/* v0.14: открытие артефактов - плашка, итоги забега, глоссарий с условием.
+ * NODE_PATH=$(npm root -g) node scripts/playtest/unlocks.cjs --only=915x412|1280x800 [--dpr=2] [--port=5231] */
+const { chromium } = require('playwright'); const fs = require('fs'), path = require('path');
+const opt = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
+const OUT = path.resolve(__dirname, '../../docs/playtest/v0.14/raw'); fs.mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), id = opt('only', '915x412'), [w, h] = id.split('x').map(Number);
+let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${t}`); };
+(async () => {
+  const browser = await chromium.launch(); const page = await (await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: Number(opt('dpr', 1)), hasTouch: true, isMobile: true })).newPage();
+  page.on('pageerror', (e) => ok(false, `pageerror: ${e.stack}`)); page.on('console', (m) => { if (m.type() === 'error') ok(false, `console: ${m.text()}`); });
+  const scene = (k) => page.waitForFunction((k) => window.__game && window.__game.scene.isActive(k), k, { timeout: 30000 });
+  const shot = (n) => page.screenshot({ path: path.join(OUT, `${id}-unlock-${n}.png`) });
+  const main = () => page.evaluate(() => window.__game.scene.getScenes(true).filter((s) => s.scene.key !== 'Plate')[0].scene.key);
+  const start = async (key, f, data) => { await page.evaluate(([key, f, data]) => { const g = window.__run; new Function('g', 'save', f)(g, window.__save); window.__game.scene.getScenes(true).filter((s) => s.scene.key !== 'Plate')[0].scene.start(key, data); }, [key, f, data]); await sleep(200); await scene(key); await sleep(700); };
+  const at = (x, y) => page.evaluate(([x, y]) => { const v = window.__vp(); return [(v.originX + v.zoom * x) / v.dpr, (v.originY + v.zoom * y) / v.dpr]; }, [x, y]);
+  const tapText = async (s, sc) => { const p = await page.evaluate(([s, sc]) => { let hit; const walk = (o) => { if (o.type === 'Text' && o.text === s && o.visible) { const b = o.getBounds(); hit = hit || [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; window.__game.scene.getScene(sc).children.list.forEach(walk); return hit; }, [s, sc]); ok(!!p, `есть «${s}»`); if (p) await page.touchscreen.tap(...await at(...p)); await sleep(900); };
+  await page.goto(`http://localhost:${opt('port', '5231')}/?adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(900);
+  ok(await page.evaluate(() => window.__save.profile.open.length) === 40, 'на старте открыто 40');
+  await start('Walk', 'g.reset(); g.node=2; g.place=1; g.gold=26; save.saveRun("Walk");'); await shot('one');
+  ok(await page.evaluate(() => window.__save.profile.open.includes('hiredBlade')), '25 золота открывают Жадный клинок');
+  await sleep(3200);
+  await start('Battle', 'g.reset(); g.node=8; g.place=4; g.choice=0; for (const k of ["miss","sell","swap"]) g.deed(k); save.saveRun("Battle");'); await sleep(200); await shot('battle'); await sleep(3500);
+  const rec = await page.evaluate(() => { const g = window.__run; g.node = 11; for (const k of ['kill:raven', 'kill:toad', 'kill:robber', 'kill:drowned', 'kill:wraith', 'cleanWin']) g.deed(k); return window.__save.endRun('lose', g); });
+  await start('Result', '', { record: rec }); await sleep(900); await shot('result'); ok(rec.opened.length > 8, `в итогах открыто: ${rec.opened.length}`);
+  await page.evaluate(() => window.__game.scene.getScene('Result').scene.start('Title')); await scene('Title'); await sleep(900);
+  await tapText('Глоссарий', 'Title'); await sleep(1200); await tapText('Артефакты', 'Title'); await shot('glossary');
+  const cell = await page.evaluate(() => { let hit; const walk = (o) => { if (o.type === 'Container' && o.input && o.list.some((x) => x.type === 'Container' && x.list.some((y) => y.texture && y.texture.key === 'shade-crust'))) { const m = o.getWorldTransformMatrix(); hit = [m.tx, m.ty]; } (o.list || []).forEach(walk); }; window.__game.scene.getScene('Title').children.list.forEach(walk); return hit; });
+  ok(!!cell, 'закрытый артефакт - тень'); if (cell) { await page.touchscreen.tap(...await at(...cell)); await sleep(400); await shot('locked'); }
+  ok(await main() === 'Title', 'на главном экране');
+  console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
+})();
