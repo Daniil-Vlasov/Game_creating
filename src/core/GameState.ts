@@ -341,7 +341,7 @@ export class GameState {
     let curio: string | undefined;
     if (this.isDeep && !this.enemy.boss && rnd() * 100 < (roadSum(this.spells, 'curioAlways') ? 100 : this.enemy.elite ? CURIO_DROP.elite : CURIO_DROP.foe)) {
       if (this.curios.length < CURIO_SLOTS) this.curios.push(curio = rollCurios(1, this.curios, rnd)[0]);
-      else lines.push({ key: 'curio', gold: CURIO_DROP.fullGold });
+      else lines.push({ key: 'curio', gold: CURIO_DROP.fullGold + roadSum(this.spells, 'curioAlways') });
     }
     const gold = lines.reduce((a, l) => a + l.gold, 0);
     this.gold = Math.max(0, this.gold + gold);

@@ -364,7 +364,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
           text = fmt(STR.v2.fxPower, { v: add });
         }
       } else if (a.type === 'strongestTwice') {
-        const v = Math.max(0, ...runes.map((r) => r.contrib));
+        const v = Math.max(0, ...runes.map((r) => r.contrib)) * (a.count ?? 1);
         if (v > 0) { track.power += v; text = fmt(STR.v2.fxPower, { v }); }
       } else if (a.type === 'clearStored') {
         if (!clearStored.includes(ref.spell.id)) clearStored.push(ref.spell.id);

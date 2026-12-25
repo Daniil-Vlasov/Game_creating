@@ -97,13 +97,24 @@ let EYE = EYES[0];
 const eyeAt = (run: number): number => (EYES.length < 3 ? EYES[0] : EYES[0] + (EYES[1] - EYES[0]) * Math.min(1, run / EYES[2]));
 /** --series: открытые артефакты профиля, --dump: записи забегов. */
 let OPENED: string[] | null = null;
-interface RunRec { profile: number; run: number; lich: 0 | 1 | 2; won: boolean; death: string | null; gold: number; spells: string[]; forced: string[]; temper: number; saved: boolean; battles: BattleRec[] }
+interface RunRec { earned: number; packs: number; profile: number; run: number; lich: 0 | 1 | 2; won: boolean; death: string | null; gold: number; spells: string[]; forced: string[]; temper: number; saved: boolean; battles: BattleRec[] }
 const DUMP: RunRec[] = [];
 /** --lantern: заряд между забегами одной политики. */
 const LAMP = { on: opt.lantern === 'true', points: 0, charged: false, used: 0, wins: 0 };
 /** Мягкое предпочтение реакций (--build-power): игрок со сборкой тянется к «своим» реакциям, но не любой ценой. */
 let LEAN: string[] = [];
 const BUILD_LEAN: Record<string, string[]> = { pyre: ['magma'], fog: ['steam'], storm: ['storm'], bulwark: ['sandwall'], spring: ['spring'], gold: ['pure'] };
+/** --farm coin | forge | curio | lamp | mix | hungry: игрок, который сначала растит забег на дорожных артефактах, а с точки --cut меняет их на боевые. */
+const FARM_SETS: Record<string, string[]> = {
+  coin: ['pilgrimPurse', 'goldVein', 'goldTooth', 'honestScales', 'roadBook', 'sleeveAce', 'warmHearth', 'oldFriend'],
+  forge: ['smithApron', 'makerMark', 'firewood', 'workMitten', 'pilgrimPurse', 'goldVein'], lamp: ['longWick', 'mentor', 'copybook', 'warmStew'],
+  curio: ['sieve', 'curioBelt', 'memorySlate', 'oilRag', 'emptyVials', 'dwarfTag'], hungry: [],
+};
+FARM_SETS.mix = [...new Set(Object.values(FARM_SETS).flat())];
+const FARM: string[] | null = opt.farm ? FARM_SETS[opt.farm] : null;
+const FARM_CUT = Number(opt.cut ?? 6);
+/** Боевые вещи набора: после --cut остаются. */
+const FARM_KEEP = ['makerMark', 'curioBelt', 'memorySlate', 'oilRag', 'mentor'];
 const policyArg = opt.policy ?? 'all';
 const POLICY_NAMES = policyArg === 'all' ? ['random', 'greedy', 'smart'] : policyArg.split(',');
 
@@ -315,6 +326,7 @@ const matesOf = (s: SpellDef, owned: SpellDef[]): SpellDef[] => owned.filter((o)
 // Проклятые берутся только как последний шанс (приоритет ниже порога покупки).
 const RARITY_PRIO: Record<string, number> = { common: 3, uncommon: 4, rare: 6, epic: 7, legendary: 8, cursed: 1 };
 const prio = (s: SpellDef, st: GameState): number => {
+  if (FARM?.includes(s.id)) return st.node < FARM_CUT || (st.isDeep && opt.farm === 'curio') ? 9 : FARM_KEEP.includes(s.id) ? 6 : 0;
   if (groupOf(s) === 'road') return 2; // не про бой: бот берет, когда лучше нечего
   const mates = matesOf(s, st.spells).length;
   return (RARITY_PRIO[s.rarity] ?? 2) + Math.min(3, mates) * 1.5;
@@ -374,7 +386,7 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
   const isSpell = (id: string) => id === 'spell' || id === 'spellRare';
   const free = () => st.spells.length < RULES.maxSpellSlots;
   const value = (id: string): number => {
-    if (isSpell(id)) return allowSpells ? (free() ? 10 : 5) + (id === 'spellRare' ? 1 : 0) : -1;
+    if (isSpell(id)) return allowSpells ? (free() ? 10 : FARM ? 8 : 5) + (id === 'spellRare' ? 1 : 0) : -1;
     if (id === 'mastery') return 6;
     if (id === 'rune') return 3;
     return 0;
@@ -397,7 +409,7 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
       smartPick(st, o, S);
       continue;
     }
-    if (allowSpells && free() && rerolls < 2 && !st.packs.some((x) => x && isSpell(x.id)) && st.gold >= st.rerollCost + 7) {
+    if (allowSpells && (free() || FARM) && rerolls < (FARM ? 8 : 2) && !st.packs.some((x) => x && isSpell(x.id)) && st.gold >= st.rerollCost + 7) {
       if (!st.rerollPacks()) break;
       rerolls++;
       S.packRerolls++;
@@ -944,7 +956,7 @@ function runOnce(p: Policy, S: Stats): void {
 
   S.runs++;
   const won = deathAt === null;
-  if (opt.dump) DUMP.push({ profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), forced: FORCE_SPELLS.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
+  if (opt.dump) DUMP.push({ earned: st.tally.gold, packs: spellPacks(S) - packs0, profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), forced: FORCE_SPELLS.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
   if (OPENED) for (const id of everSpells) if (!OPENED.includes(id)) OPENED.push(id);
   if (won && saved) LAMP.wins++;
   if (won) { S.wins++; S.winFights.push(fights); S.winPacks.push(spellPacks(S) - packs0); } else inc(S.deathLayer, deathAt!);
@@ -1252,6 +1264,8 @@ for (const pn of POLICY_NAMES) {
     rng = mulberry32(SEED * 1_000_003 + i * 7919); RUN_NO = i + 1;
     // --tier N: N случайных артефактов с начала забега (закреплены), сила каждого - регрессией, scripts/dev/tier-list.py
     if (opt.tier) { LOCK_FORCED = true; FORCE_SPELLS = []; while (FORCE_SPELLS.length < Number(opt.tier)) { const c = SPELLS[rint(SPELLS.length)]; if (!FORCE_SPELLS.includes(c)) FORCE_SPELLS.push(c); } }
+    // --begin a,b: первый артефакт забега - случайный из списка (или из набора --farm)
+    if (opt.begin) { const ids = opt.begin === 'farm' ? FARM!.filter((x) => !SPELLS.find((q) => q.id === x)?.where) : opt.begin === 'fight' ? SPELLS.filter((q) => !q.where && groupOf(q) !== 'road').map((q) => q.id) : opt.begin.split(','); const id = ids[rint(ids.length)]; FORCE_SPELLS = SPELLS.filter((q) => q.id === id); }
     runOnce(p, S);
   }
   results.push(S);
