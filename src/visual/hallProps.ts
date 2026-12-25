@@ -1,6 +1,6 @@
 import { type EnvPalette, lerpColor, shade } from './palette';
 import { Pix } from './pixelArt';
-import { BRONZE, hash } from './depthScenery';
+import { BRONZE, cobweb, hash } from './depthScenery';
 
 /**
  * Обстановка залов павшего королевства (v0.13.17): по ней видно, как гномы жили и как бежали.
@@ -28,7 +28,7 @@ export function timber(p: Pix, pal: EnvPalette, x: number, base: number, w: numb
 /** Рудничный фонарь на крюке; y - верх. */
 export function lamp(p: Pix, pal: EnvPalette, x: number, y: number, lit: boolean, s = 1): void {
   const R = (a: number, b: number, w: number, h: number, c: number): void => p.rect(Math.round(x + a * s), Math.round(y + b * s), Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s)), c), m = tone(IRON, pal, 0.4);
-  R(0, 0, 1, 5, m); R(-3, 5, 7, 2, m); R(-2, 7, 5, 6, lit ? pal.lampGlow : 0x15151c); if (lit) R(-1, 8, 3, 4, 0xfff0b8); R(-3, 13, 7, 2, m);
+  R(0, 0, 1, 5, m); R(-3, 5, 7, 2, m); R(-2, 7, 5, 6, lit ? 0x6a4626 : 0x15151c); if (lit) { R(-2, 9, 2, 4, 0xa8743a); R(-1, 10, 1, 2, 0xe0a850); } R(-3, 13, 7, 2, m); cobweb(p, Math.round(x + 3 * s), Math.round(y + 5 * s), Math.max(4, Math.round(7 * s)), -1);
 }
 /** Брошенная кирка. */
 export function pick(p: Pix, pal: EnvPalette, x: number, base: number, s = 1, flip = false): void {
@@ -117,7 +117,7 @@ export function table(p: Pix, pal: EnvPalette, x: number, base: number, w: numbe
     const k = hash(i * 3, seed);
     if (k < 0.34) mug(R, a, T + 1, pew, hash(i, seed + 4) < 0.4);
     else if (k < 0.6) { R(a, T + 2, 9, 1.4, pew); R(a + 1, T + 5, 6, 3, tone(0x8a4a2a, pal, 0.15)); R(a + 1, T + 5, 6, 1, tone(0xb87040, pal, 0.1)); R(a + 7, T + 5, 4, 1, tone(BONE, pal, 0.1)); }
-    else if (k < 0.8) { const lit = hash(i, seed + 9) < 0.45; const bz = tone(BRONZE, pal, 0.1); R(a, T + 2, 5, 1.6, bz); R(a + 0.6, T + 7, 4, 5, lit ? 0xffc460 : 0x2a2c34); if (lit) R(a + 1.6, T + 6.4, 2, 3.4, 0xfff4c0); R(a, T + 8.4, 5, 1.6, shade(bz, 0.2)); R(a + 1.8, T + 10, 1.4, 1.6, bz); }
+    else if (k < 0.8) mug(R, a, T + 1, tone(BRONZE, pal, 0.2), true);
     else { R(a, T + 5, 7, 4, tone(0xb08a50, pal, 0.15)); R(a + 1, T + 6, 5, 1, tone(0xd8b070, pal, 0.1)); }
   }
 }
@@ -205,4 +205,5 @@ export function chandelier(p: Pix, pal: EnvPalette, x: number, y: number, r: num
   for (let k = 0; k < y; k++) if (k % 4 < 3) p.px(X(0), k, shade(m, -0.3));
   for (let a = -r; a <= r; a++) { p.px(X(a), y + Math.round(Math.sqrt(Math.max(0, 1 - (a / r) ** 2)) * r * 0.28), m); p.px(X(a), y - Math.round(Math.sqrt(Math.max(0, 1 - (a / r) ** 2)) * r * 0.2), shade(m, -0.3)); if (Math.abs(a) < r) p.px(X(a * 0.9), y - Math.round((1 - Math.abs(a) / r) * r * 0.7), shade(m, -0.2)); }
   for (let i = 0; i < 5; i++) { const a = -r + (i * r) / 2, yy = y + Math.round(Math.sqrt(Math.max(0, 1 - (a / r) ** 2)) * r * 0.28); for (const [dx, k, c] of [[0, 1, m], [-1, 2, 0xffc460], [0, 2, 0xfff4c0], [1, 2, 0xffc460], [-1, 3, 0xffc460], [0, 3, 0xfff4c0], [1, 3, 0xffc460], [0, 4, m]] as const) p.px(X(a + dx), yy - k, i < lit || c === m ? c : 0x2a2c34); }
+  if (!wrapX) { cobweb(p, x - r, y, Math.round(r * 0.7), 1); cobweb(p, x + r, y, Math.round(r * 0.55), -1); }
 }

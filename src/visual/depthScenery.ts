@@ -130,15 +130,23 @@ export function veinTone(x: number, y: number, k = 0): number {
   return shade(lerpColor(0x5e626c, 0xa6abb6, Math.min(1, Math.max(0, id * 0.7 + (lx + ly < 0 ? 0.3 : 0)))), k);
 }
 
-/** Гномья лампа на ноге: стекло в бронзовой клетке, светит ровно и не гаснет сама. */
+/** Паутина в углу: нити из точки (x, y) вправо-вниз (dx = 1) или влево-вниз (dx = -1). */
+export function cobweb(p: Pix, x: number, y: number, n: number, dx: 1 | -1, c = 0xb8bcc8): void {
+  for (const [a, b] of [[1, 0.1], [0.75, 0.62], [0.2, 1]] as const) for (let k = 0; k < n; k++) p.px(x + dx * a * k, y + b * k, c, 0.55);
+  for (const q of [0.45, 0.8]) for (let t = 0; t <= 8; t++) { const f = (t / 8) * Math.PI * 0.47, d = n * q * (1 - Math.sin(t * Math.PI / 4) ** 2 * 0.12); p.px(x + dx * Math.cos(f) * d, y + Math.sin(f) * d, c, 0.5); }
+}
+
+/** Гномий фонарь на стойке (владелец, 0.13.36): в паутине, стекло побито, свет еле тлеет. */
 export function brazier(p: Pix, pal: EnvPalette, x: number, base: number, s = 1): void {
   const R = (a: number, b: number, w: number, h: number, c: number): void => p.rect(x + a * s, base - b * s, Math.max(1, w * s), Math.max(1, h * s), c);
-  const m = lerpColor(BRONZE, pal.stoneDark, 0.35), dk = shade(m, -0.4);
-  R(-1, 16, 3, 16, dk); R(-5, 2, 11, 2, m); R(-3, 4, 7, 2, dk);
-  R(-5, 18, 11, 2, shade(m, 0.25)); R(-4, 16, 9, 1, dk);
-  R(-4, 29, 9, 11, 0xd89038); R(-3, 28, 7, 9, 0xffc460); R(-2, 27, 5, 7, 0xffe8a0); R(-1, 26, 3, 5, 0xfffbe4); R(-4, 29, 1, 11, 0xffe0a0);
+  const m = lerpColor(BRONZE, pal.stoneDark, 0.45), dk = shade(m, -0.45), left = hash(Math.round(x), 3) > 0.5, g = 0x9a6a34;
+  R(-1, 16, 3, 16, dk); R(-5, 2, 11, 2, m); R(-3, 4, 7, 2, dk); R(-5, 18, 11, 2, shade(m, 0.2)); R(-4, 16, 9, 1, dk);
+  // за целым стеклом тлеет, за выбитым темно
+  R(-4, 29, 9, 11, 0x1a1210); R(left ? -4 : 0, 29, 5, 11, shade(g, -0.35)); R(left ? -3 : 1, 26, 3, 7, g); R(left ? -2 : 2, 24, 1.4, 4, 0xe0a850);
+  for (const [a, b] of left ? [[2, 29], [3, 28], [4, 26], [2, 19]] : [[-4, 29], [-3, 28], [-4, 26], [-2, 19]]) R(a, b, 1, 1.4, 0x8a9098); // осколки в раме
   R(-5, 30, 1.4, 12, m); R(4, 30, 1.4, 12, dk); R(-0.5, 30, 1, 12, shade(m, -0.15));
-  R(-6, 31, 13, 2, shade(m, 0.25)); R(-4, 33, 9, 2, m); R(-1, 35, 3, 2, dk);
+  R(-6, 31, 13, 2, shade(m, 0.2)); R(-4, 33, 9, 2, m); R(-1, 35, 3, 2, dk);
+  cobweb(p, x + (left ? 5 : -5) * s, base - 30 * s, Math.round(11 * s), left ? -1 : 1); cobweb(p, x + (left ? -1 : 1) * s, base - 16 * s, Math.round(8 * s), left ? 1 : -1);
 }
 
 export function chain(p: Pix, x: number, y0: number, y1: number, c: number, tile = false): void {

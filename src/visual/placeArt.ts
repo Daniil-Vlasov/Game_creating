@@ -113,6 +113,16 @@ function sitter(r: Raster, x: number, y: number, cloak: Ramp, face: number, bear
   if (beard !== undefined) { r.rect(x, y - 10, 3, 3, beard); r.set(x + 1, y - 7, beard); }
 }
 
+/** Бард с лютней на камне, рядом шапка с двумя монетами; (x, y) - где сидит. */
+function bardMan(r: Raster, x: number, y: number): void {
+  r.ellipse(x + 1, y + 2, 9, 4, STONE); r.rect(x - 7, y + 1, 16, 1, STONE[4]); r.rect(x + 1, y - 1, 3, 6, WOOD[1]); r.rect(x + 6, y, 3, 5, WOOD[0]);
+  sitter(r, x, y + 1, P(0x9a3a4a), 0xd8a882);
+  r.ellipse(x, y - 13, 5, 1.4, P(0x3a6a4a)); r.ellipse(x, y - 14, 3, 1.8, P(0x3a6a4a)); r.line(x + 2, y - 15, x + 7, y - 19, 0xf0e0c0); r.set(x + 7, y - 20, 0xe05040);
+  r.ellipse(x + 3, y - 3, 4, 3.4, P(0xb87a3a)); r.ellipse(x + 3, y - 3, 1.2, 1.2, 0x2a1408); r.line(x + 6, y - 5, x + 13, y - 10, WOOD[1]); r.line(x + 4, y - 3, x + 12, y - 9, 0xf0e8c8);
+  r.set(x - 1, y - 4, 0xd8a882); r.set(x + 9, y - 7, 0xd8a882);
+  r.ellipse(x - 9, y + 4, 4, 1.6, P(0x4a3c5a)); r.set(x - 10, y + 3, 0xd08040); r.set(x - 8, y + 3, 0xd08040);
+}
+
 function crow(r: Raster, x: number, y: number, d = 1): void {
   r.ellipse(x, y, 2.4, 1.6, 0x1c1826); r.set(x + 2 * d, y - 2, 0x1c1826); r.set(x + 3 * d, y - 2, 0xb08a3a); r.set(x + 2 * d, y - 3, 0x1c1826);
   r.set(x - 3 * d, y + 1, 0x1c1826); r.set(x + 2 * d, y - 2, 0xd03030);
@@ -158,27 +168,28 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
     r.ellipse(10, 52, 9, 4, ash); r.ellipse(62, 53, 8, 3, ash); r.set(7, 50, 0xff7030); r.set(12, 51, 0xc04018);
     return { r, fx: [{ k: 'glow', x: 35, y: 39, r: 1.3, c: 0x8cb8e0 }, { k: 'smoke', x: 9, y: 48 }, { k: 'sparks', x: 8, y: 50, c: 0xff8040 }] };
   },
-  /** «Сухое весло»: корчма на сваях у воды, сети и лодка. */
+  /** «Сухое весло»: корчма на сваях, от крыльца в реку уходит причал, у причала лодка. */
   tavern_ferry: () => {
     const r = new Raster(PLACE_W, PLACE_H);
     const water = P(0x3a6a7e);
-    for (let x = 0; x < 72; x++) for (let y = 48; y < 54; y++) r.set(x, y, water[(x * 3 + y * 11) % 13 === 0 ? 4 : y === 48 ? 3 : (x + y) % 7 === 0 ? 1 : 2]);
-    chimney(r, 20, 7, 10);
-    for (const x of [13, 25, 38, 49]) r.rect(x, 42, 3, 10, DARKWOOD[x > 30 ? 1 : 2]);
-    wall(r, 12, 25, 40, 17, P(0x6a6250), 'logs');
-    roof(r, 7, 10, 50, 16, P(0x8a7a48));
-    for (let x = 9; x < 56; x += 3) r.set(x, 26, P(0x8a7a48)[1]);
-    r.rect(8, 41, 50, 2, WOOD[3]); r.rect(8, 43, 50, 1, WOOD[0]);
-    window2(r, 17, 30, 7, 6); door(r, 30, 29, 8, 12);
-    // сеть на стене и сушатся сапоги
-    for (let i = 0; i < 9; i++) for (let k = 0; k < 7; k++) if ((i + k) % 2 === 0) r.set(42 + i, 29 + k + Math.round(Math.sin(i / 3) * 1.5), 0xc8b890);
-    r.rect(44, 38, 2, 3, 0x3a2418); r.rect(48, 38, 2, 3, 0x3a2418);
-    // весло-вывеска
-    r.line(58, 22, 66, 40, WOOD[3]); r.line(59, 22, 67, 40, WOOD[1]); r.ellipse(66.5, 42, 2.2, 3.4, WOOD);
-    // лодка
-    r.poly([[54, 45], [71, 45], [68, 50], [57, 50]], P(0x5a3a28)); r.line(54, 45, 71, 45, WOOD[4]); r.line(60, 45, 66, 38, 0x4a3a2a);
-    lamp(r, 26, 28);
-    return { r, fx: [{ k: 'smoke', x: 22, y: 6 }, { k: 'glow', x: 20, y: 33, r: 0.9, c: 0xffb050 }, { k: 'glow', x: 27, y: 30, r: 0.7, c: 0xffd070 }, { k: 'ripple', x: 36, y: 50, w: 60 }] };
+    for (let x = 0; x < 72; x++) for (let y = 47; y < 54; y++) r.set(x, y, water[(x * 3 + y * 11) % 13 === 0 ? 4 : y === 47 ? 3 : (x + y) % 7 === 0 ? 1 : 2]);
+    chimney(r, 12, 7, 10);
+    for (const x of [5, 16, 28, 38]) r.rect(x, 42, 3, 10, DARKWOOD[x > 24 ? 1 : 2]);
+    wall(r, 4, 25, 37, 17, P(0x6a6250), 'logs');
+    roof(r, 0, 10, 46, 16, P(0x8a7a48));
+    for (let x = 2; x < 45; x += 3) r.set(x, 26, P(0x8a7a48)[1]);
+    window2(r, 8, 30, 7, 6); door(r, 20, 29, 8, 12);
+    for (let i = 0; i < 9; i++) for (let k = 0; k < 7; k++) if ((i + k) % 2 === 0) r.set(31 + i, 29 + k + Math.round(Math.sin(i / 3) * 1.5), 0xc8b890);
+    lamp(r, 16, 28);
+    // причал: настил на сваях, перила, весло-вывеска и фонарь на конце
+    for (const x of [44, 53, 62, 69]) { r.rect(x, 41, 2, 12, WOOD[1]); r.rect(x, 41, 1, 12, WOOD[3]); r.rect(x - 1, 52, 4, 1, water[4]); }
+    r.rect(0, 41, 72, 2, WOOD[3]); r.rect(0, 41, 72, 1, WOOD[4]); r.rect(0, 43, 72, 1, WOOD[0]); for (let x = 3; x < 72; x += 5) r.rect(x, 41, 1, 2, WOOD[1]);
+    r.rect(69, 28, 2, 13, WOOD[2]); r.rect(69, 28, 1, 13, WOOD[4]); r.rect(64, 28, 6, 1, WOOD[3]); lamp(r, 63, 29);
+    r.line(47, 24, 50, 40, WOOD[4]); r.line(48, 24, 51, 40, WOOD[1]); r.ellipse(46.6, 21, 2.2, 4, WOOD); r.rect(45, 19, 4, 1, 0xa03a2a);
+    r.rect(55, 38, 5, 3, WOOD[2]); r.rect(55, 38, 5, 1, WOOD[4]); r.rect(56, 36, 4, 2, 0xc8b890);
+    // лодка на привязи
+    r.poly([[46, 46], [70, 46], [66, 52], [50, 52]], P(0x6a4430)); r.line(46, 46, 70, 46, WOOD[4]); r.line(49, 49, 67, 49, 0x2c1a10); r.rect(55, 46, 8, 1, DARKWOOD[0]); r.line(51, 46, 64, 43, 0xb09a70); r.line(68, 46, 70, 43, 0xb8a888);
+    return { r, fx: [{ k: 'smoke', x: 14, y: 6 }, { k: 'glow', x: 11, y: 33, r: 0.9, c: 0xffb050 }, { k: 'glow', x: 17, y: 30, r: 0.7, c: 0xffd070 }, { k: 'glow', x: 64, y: 31, r: 0.9, c: 0xffc060 }, { k: 'ripple', x: 36, y: 51, w: 60 }] };
   },
   /** «Последний фонарь»: узкий трактир на краю курганов, над дверью — большой фонарь. */
   tavern_lantern: () => {
@@ -199,46 +210,38 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
     tree(r, 9, 50, 26, true);
     return { r, fx: [{ k: 'smoke', x: 42, y: 1 }, { k: 'glow', x: 59, y: 36, r: 1.7, c: 0xffb040 }, { k: 'glow', x: 28, y: 22, r: 0.6, c: 0xffb050 }, { k: 'mist', y: 48 }] };
   },
-  /** «Тихий склеп»: кабак в склепе, свечи на черепах. */
+  /** «Сторожка у погоста»: домик кладбищенского сторожа, лопаты у стены, фонарь над дверью. */
   tavern_crypt: () => {
-    const r = new Raster(PLACE_W, PLACE_H);
-    ground(r, 1, 70, P(0x4a4650));
-    const st = P(0x6a6678);
-    r.poly([[10, 22], [36, 6], [62, 22]], st, { round: 0.6 }); r.line(10, 22, 36, 6, st[4]); r.line(36, 6, 62, 22, st[1]);
-    r.rect(9, 22, 54, 3, st[3]); r.rect(9, 25, 54, 1, st[0]);
-    wall(r, 13, 26, 46, 25, P(0x565264), 'stone');
-    for (const x of [13, 22, 46, 55]) { r.rect(x, 26, 4, 24, st[x > 40 ? 1 : 3]); r.rect(x + 3, 26, 1, 24, st[0]); r.rect(x - 1, 26, 6, 2, st[4]); r.rect(x - 1, 48, 6, 3, st[2]); }
-    r.poly([[29, 51], [29, 36], [32, 31], [36, 29], [40, 31], [43, 36], [43, 51]], 0x3a1c14);
-    r.poly([[31, 51], [31, 38], [34, 33], [38, 33], [41, 38], [41, 51]], LIT[0]); r.poly([[33, 51], [33, 40], [36, 36], [39, 40], [39, 51]], LIT[1]);
-    r.rect(34, 45, 2, 6, 0x5a2a1a); r.ellipse(35, 43, 1.8, 1.8, 0x5a2a1a);
-    // череп над входом и рогатая вывеска
-    r.ellipse(36, 17, 4.6, 4.2, BONE); r.rect(33, 16, 2, 2, 0xff9030); r.rect(37, 16, 2, 2, 0xff9030); r.rect(34, 20, 5, 2, BONE[2]); r.set(35, 21, BONE[0]); r.set(37, 21, BONE[0]);
-    for (const x of [5, 65]) { r.ellipse(x, 49, 3.6, 3, BONE); r.rect(x - 2, 48, 1, 2, 0x241018); r.rect(x + 1, 48, 1, 2, 0x241018); r.rect(x, 42, 2, 5, 0xf0e8d0); r.set(x, 40, LIT[1]); r.set(x, 41, LIT[2]); r.set(x + 1, 41, LIT[0]); }
-    return { r, fx: [{ k: 'glow', x: 36, y: 42, r: 1.6, c: 0xff9a40 }, { k: 'glow', x: 5, y: 41, r: 0.7, c: 0xffc060 }, { k: 'glow', x: 66, y: 41, r: 0.7, c: 0xffc060 }, { k: 'mist', y: 50 }] };
+    const r = new Raster(PLACE_W, PLACE_H), slab = P(0x7a7a80);
+    ground(r, 1, 70, P(0x4a5648));
+    // плиты погоста за домиком
+    for (const [x, h] of [[2, 11], [66, 10]] as const) { r.rect(x, 51 - h, 5, h, slab[2]); r.rect(x + 1, 50 - h, 3, 1, slab[3]); r.rect(x, 51 - h, 1, h, slab[4]); r.rect(x + 4, 51 - h, 1, h, slab[0]); r.set(x + 2, 46, MOSS[3]); }
+    chimney(r, 46, 4, 12);
+    wall(r, 13, 25, 45, 26, P(0x7a6c5a), 'logs');
+    roof(r, 8, 9, 55, 17, P(0x5c5a4c)); for (let x = 12; x < 60; x += 5) if (x % 3) { r.set(x, 24, MOSS[3]); r.set(x + 1, 23, MOSS[2]); }
+    door(r, 31, 32, 10, 19); window2(r, 17, 32, 8, 7); window2(r, 48, 32, 6, 6);
+    r.rect(29, 50, 14, 2, STONE[3]);
+    // лопаты и кирка у стены
+    for (const [x, t] of [[44, 30], [48, 33]] as const) { r.line(x + 1, t, x, 46, WOOD[4]); r.line(x + 2, t, x + 1, 46, WOOD[1]); r.rect(x - 1, 45, 4, 6, IRON[3]); r.rect(x + 2, 45, 1, 6, IRON[1]); r.rect(x, t - 1, 4, 1, WOOD[3]); }
+    r.line(55, 34, 54, 51, WOOD[3]); r.line(50, 35, 55, 33, IRON[4]); r.line(55, 33, 60, 36, IRON[3]);
+    // фонарь над дверью и на заборе
+    r.rect(35, 26, 1, 3, IRON[1]); lamp(r, 34, 27); r.rect(8, 34, 2, 17, WOOD[2]); r.rect(8, 34, 1, 17, WOOD[4]); r.rect(4, 40, 9, 1, WOOD[3]); r.rect(4, 45, 9, 1, WOOD[3]); r.rect(4, 38, 2, 13, WOOD[1]); lamp(r, 7, 30);
+    return { r, fx: [{ k: 'smoke', x: 48, y: 3 }, { k: 'glow', x: 36, y: 30, r: 1, c: 0xffc060 }, { k: 'glow', x: 21, y: 35, r: 0.8, c: 0xffb050 }, { k: 'glow', x: 51, y: 35, r: 0.6, c: 0xffb050 }, { k: 'glow', x: 9, y: 33, r: 0.8, c: 0xffc060 }, { k: 'mist', y: 50 }] };
   },
-  /** Бард под каменным мостом. */
+  /** Бард у каменного моста: сидит на берегу у въезда, мост лежит через реку от берега до берега. */
   bard: () => {
-    const r = new Raster(PLACE_W, PLACE_H);
-    const water = P(0x4a8aa8);
-    for (let x = 0; x < 72; x++) for (let y = 47; y < 54; y++) r.set(x, y, water[(x * 5 + y * 7) % 17 === 0 ? 4 : y === 47 ? 3 : (x + y * 2) % 9 === 0 ? 1 : 2]);
-    const st = P(0x908a80);
-    for (let x = 0; x < 72; x++) {
-      const top = 24 - Math.round(Math.sin((x / 71) * Math.PI) * 9);
-      const arch = Math.abs(x - 36) < 21 ? 47 - Math.round(Math.sqrt(1 - ((x - 36) / 21) ** 2) * 19) : 54;
-      for (let y = top; y < Math.min(54, arch); y++) { const row = Math.floor((y - top) / 4); r.set(x, y, st[(y - top) % 4 === 3 || (x + row * 3) % 8 === 0 ? 1 : (x * 3 + row) % 11 === 0 ? 3 : 2]); }
-      r.set(x, top, st[4]); r.set(x, top + 1, st[3]);
-      if (arch < 54) { r.set(x, arch - 1, st[0]); r.set(x, arch - 2, st[3]); }
-      if (x % 9 === 4) r.rect(x, top - 4, 2, 4, st[2]);
+    const r = new Raster(PLACE_W, PLACE_H), water = P(0x4a8aa8), st = P(0x908a80);
+    ground(r, 1, 70);
+    for (let y = 34; y < 54; y++) { const x0 = Math.round(38 - (y - 34) * 0.35), x1 = 60 + Math.round((y - 34) * 0.3); for (let x = x0 - 1; x <= x1 + 1; x++) r.set(x, y, x < x0 || x > x1 ? 0x6a5238 : water[(x * 5 + y * 7) % 17 === 0 ? 4 : (x + y * 2) % 9 === 0 ? 1 : (x * 2 + y) % 7 === 0 ? 3 : 2]); }
+    for (let x = 24; x < 72; x++) {
+      const u = (x - 24) / 47, top = 32 - Math.round(Math.sin(u * Math.PI) * 9), arch = Math.abs(x - 48) < 12 ? 50 - Math.round(Math.sqrt(1 - ((x - 48) / 12) ** 2) * 12) : 53;
+      for (let y = top; y < arch; y++) { const row = Math.floor((y - top) / 4); r.set(x, y, st[(y - top) % 4 === 3 || (x + row * 3) % 8 === 0 ? 1 : (x * 3 + row) % 11 === 0 ? 3 : 2]); }
+      r.set(x, top, st[4]); r.set(x, top + 1, st[3]); if (arch < 53) { r.set(x, arch - 1, st[0]); r.set(x, arch - 2, st[3]); }
+      if ((x - 24) % 9 === 0) { r.rect(x, top - 4, 3, 4, st[2]); r.rect(x, top - 4, 3, 1, st[4]); }
     }
-    for (const [x, l] of [[4, 9], [10, 6], [61, 8], [67, 11]] as const) for (let k = 0; k < l; k++) r.set(x + (k % 3 === 1 ? 1 : 0), 25 + k, MOSS[k % 2 ? 2 : 3]);
-    // берег, бард с лютней, шляпа с пером
-    r.ellipse(35, 50, 15, 5, GRASS); r.rect(28, 44, 14, 4, WOOD[2]); r.rect(28, 44, 14, 1, WOOD[4]);
-    sitter(r, 34, 45, P(0x9a3a4a), 0xd8a882);
-    r.ellipse(34, 31, 5, 1.4, P(0x3a6a4a)); r.ellipse(34, 30, 3, 1.8, P(0x3a6a4a)); r.line(36, 29, 41, 25, 0xf0e0c0); r.set(41, 24, 0xe05040);
-    r.ellipse(37, 41, 4, 3.4, P(0xb87a3a)); r.ellipse(37, 41, 1.2, 1.2, 0x2a1408); r.line(40, 39, 47, 34, WOOD[1]); r.line(38, 41, 46, 35, 0xf0e8c8);
-    r.set(33, 40, 0xd8a882); r.set(43, 37, 0xd8a882);
-    lamp(r, 25, 41);
-    return { r, fx: [{ k: 'glow', x: 26, y: 43, r: 1.1, c: 0xffc060 }, { k: 'ripple', x: 36, y: 51, w: 66 }, { k: 'sparks', x: 44, y: 32, c: 0xffe0a0 }] };
+    for (const [x, l] of [[27, 7], [33, 4], [64, 6], [68, 9]] as const) for (let k = 0; k < l; k++) r.set(x + (k % 3 === 1 ? 1 : 0), 35 + k, MOSS[k % 2 ? 2 : 3]);
+    bardMan(r, 13, 48); lamp(r, 25, 27);
+    return { r, fx: [{ k: 'glow', x: 26, y: 29, r: 1, c: 0xffc060 }, { k: 'ripple', x: 48, y: 51, w: 22 }, { k: 'sparks', x: 23, y: 37, c: 0xffe0a0 }] };
   },
   /** Заброшенный алтарь: мох, чаша, вороны на столбах. */
   altar: () => {
@@ -472,11 +475,16 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
 };
 
 /** Места у воды стоят на обочине за дорогой: линия земли выше, под ними - река (цвет воды места). */
-export const RIVERSIDE: Record<string, number> = { tavern_ferry: 0x3a6a7e, bard: 0x4a8aa8, ford: 0x5a7e8a };
+export const RIVERSIDE: Record<string, number> = { tavern_ferry: 0x3a6a7e, ford: 0x5a7e8a, lake: 0x2a88b8 };
+/** У корчмы река идет вдоль всей дороги, а не лужей под крыльцом. */
+export const LONG_RIVER = 'tavern_ferry';
+
+/** Бард отдельно от моста: сидит на берегу, мост рисует crossing.ts. */
+export function bardRaster(): Raster { const r = new Raster(34, 30); bardMan(r, 14, 23); return r.outlined(); }
 
 /** Река вдоль обочины: неровные берега, рябь, концы уходят в землю. */
-export function riverRaster(color: number): Raster {
-  const w = 220, h = 9, r = new Raster(w, h), t = P(color);
+export function riverRaster(color: number, w = 220): Raster {
+  const h = 9, r = new Raster(w, h), t = P(color);
   for (let x = 0; x < w; x++) {
     const end = Math.min(x, w - 1 - x);
     const top = Math.max(0, 5 - Math.floor(end / 5)) + (Math.sin(x / 7) > 0.6 ? 1 : 0);

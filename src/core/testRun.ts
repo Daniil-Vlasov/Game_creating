@@ -36,7 +36,10 @@ export const betaMode = (): boolean => {
 const gatesNode = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
 /** Точки, с которых можно начать: названия - strings.json → beta.places, в том же порядке. */
 const at = (type: string): number => ROUTE_LAYERS.findIndex((l) => l[0].type === type);
-export const BETA_NODES = [gatesNode, gatesNode + 2, at('forge'), at('forge') + 2, at('stones'), at('stones') + 1, ROUTE_LAYERS.length - 1];
+const LAKE = ROUTE_LAYERS.findIndex((l) => l.length === 1 && l[0].type === 'event' && l[0].id === 'lake');
+/** Мост над провалом бывает не в каждом забеге: для беты - отрицательный номер слоя, сид подбирается под мост. */
+const BRIDGE = -ROUTE_LAYERS.findIndex((l) => l.some((n) => n.type === 'event' && n.ids?.includes('bridge')));
+export const BETA_NODES = [gatesNode, gatesNode + 1, BRIDGE, at('forge'), at('forge') + 2, LAKE, LAKE + 1, ROUTE_LAYERS.length - 1];
 
 export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], immortal: true, oneHit: true, route: ROUTE_LAYERS.length });
 
@@ -70,7 +73,8 @@ export const deckSize = (): number => Object.values(beta.runes).reduce((a, b) =>
 /** Собрать забег по настройке. */
 export function startBeta(st: GameState): void {
   st.reset();
-  st.qaStartAt(beta.node);
+  st.qaStartAt(Math.abs(beta.node));
+  if (beta.node < 0) for (let i = 1; i < 500 && !st.options.some((k) => { const n = st.optionNode(k); return n.type === 'event' && n.id === 'bridge'; }); i++) st.runSeed = i * 7919;
   // цены рун - как в колоде у ворот: слабых почти нет, с третьей по десятую по кругу
   const counts = { ...beta.runes };
   for (let i = 0; Object.values(counts).reduce((a, b) => a + b, 0) < BETA.minDeck; i++) counts[ELEMENTS[i % ELEMENTS.length].id]++;

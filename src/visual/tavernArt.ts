@@ -27,11 +27,11 @@ const LOOKS: Record<TavernId, Look> = {
   griffin: { wall: 0xb08a5c, beam: 0x5a3820, bar: 0x8a5630, floor: 0x7a5030, amb: 0.42, dark: 0x1c0e0c, warm: 0xffb45a, felt: 0x2a5a38, rim: 0x6a4020 },
   oar: { wall: 0x6e7a78, beam: 0x3c4244, bar: 0x6a6456, floor: 0x5a5a52, amb: 0.36, dark: 0x0c1218, warm: 0xffb468, felt: 0x24485a, rim: 0x54483a },
   lantern: { wall: 0x6a4a38, beam: 0x33221c, bar: 0x5a3624, floor: 0x4a3428, amb: 0.2, dark: 0x0e080c, warm: 0xff9a44, felt: 0x4e2230, rim: 0x4a2c20 },
-  crypt: { wall: 0x5e6678, beam: 0x3a4050, bar: 0x6a7080, floor: 0x4a5060, amb: 0.2, dark: 0x080a12, warm: 0xffb060, felt: 0x2a3a40, rim: 0x3e3438 },
+  crypt: { wall: 0x8a7a66, beam: 0x443a32, bar: 0x74624e, floor: 0x5e5244, amb: 0.27, dark: 0x0c0c12, warm: 0xffb060, felt: 0x2a3a40, rim: 0x4a3e30 },
 };
 
-/** Чем греется зал: камин в стене, беленая печь, открытый очаг посреди пола, каменные чаши. */
-type FireKind = 'hearth' | 'stove' | 'pit' | 'bowl';
+/** Чем греется зал: камин в стене, беленая печь, открытый очаг посреди пола. */
+type FireKind = 'hearth' | 'stove' | 'pit';
 /** Живой огонь: низ пламени и размер, в раскладке. */
 interface Fire { x: number; y: number; s: number }
 /** Где что стоит, в раскладке. bar - края стойки, fires - где горит огонь, hero - место героя в зале, windows - левый верх окна и ширина в пикселях арта. */
@@ -41,13 +41,13 @@ const PLANS: Record<TavernView, Record<TavernId, Plan>> = {
     griffin: { ground: 296, bar: [470, 780], barBase: 318, keeperX: 584, heat: 'hearth', fires: [{ x: 34, y: 294, s: 1 }], guests: [[320, 346]], hero: 150, windows: [[-112, 120, 34], [700, 60, 34]] },
     oar: { ground: 296, bar: [-170, 142], barBase: 318, keeperX: 62, heat: 'stove', fires: [{ x: 588, y: 286, s: 0.8 }], guests: [[418, 350]], hero: 250, windows: [[664, 96, 46]] },
     lantern: { ground: 286, bar: [572, 780], barBase: 312, keeperX: 610, heat: 'pit', fires: [{ x: 320, y: 336, s: 1.15 }], guests: [[470, 372], [-60, 364]], hero: 178, windows: [[-20, 70, 34]] },
-    crypt: { ground: 290, bar: [226, 418], barBase: 352, keeperX: 322, heat: 'bowl', fires: [{ x: 184, y: 292, s: 0.8 }, { x: 460, y: 292, s: 0.8 }], guests: [[566, 356], [-56, 356]], hero: 84, windows: [] },
+    crypt: { ground: 290, bar: [226, 418], barBase: 352, keeperX: 322, heat: 'hearth', fires: [{ x: 498, y: 288, s: 0.95 }], guests: [[604, 360], [-60, 356]], hero: 84, windows: [[24, 112, 30]] },
   },
   table: {
     griffin: { ground: 150, bar: [186, 454], barBase: 152, keeperX: 320, heat: 'hearth', fires: [{ x: 14, y: 148, s: 1 }], guests: [[626, 178], [-76, 186]], hero: 0, windows: [[-120, 56, 34], [684, 56, 34]] },
     oar: { ground: 150, bar: [-170, 66], barBase: 154, keeperX: 28, heat: 'stove', fires: [{ x: 632, y: 142, s: 0.8 }], guests: [[-90, 200]], hero: 0, windows: [[200, 44, 56], [330, 44, 56]] },
     lantern: { ground: 140, bar: [580, 790], barBase: 158, keeperX: 616, heat: 'pit', fires: [{ x: 214, y: 146, s: 1 }], guests: [[-70, 196]], hero: 0, windows: [[366, 40, 26]] },
-    crypt: { ground: 144, bar: [236, 404], barBase: 156, keeperX: 320, heat: 'bowl', fires: [{ x: 206, y: 104, s: 0.7 }, { x: 434, y: 104, s: 0.7 }], guests: [[640, 184], [-60, 190]], hero: 0, windows: [] },
+    crypt: { ground: 144, bar: [236, 404], barBase: 156, keeperX: 320, heat: 'hearth', fires: [{ x: 500, y: 142, s: 0.95 }], guests: [[664, 184], [-60, 190]], hero: 0, windows: [[20, 48, 30]] },
   },
 };
 /** Где в зале висит чужая реплика: у стола гостей, в стороне от окна события. */
@@ -55,7 +55,7 @@ export const HALL_VOICE: Record<TavernId, { x: number; y: number; side: 'bottom'
   griffin: { x: 492, y: 310, side: 'left', width: 216 },
   oar: { x: 558, y: 310, side: 'left', width: 164 },
   lantern: { x: 488, y: 262, side: 'bottom', width: 292, tail: 460 },
-  crypt: { x: 490, y: 262, side: 'bottom', width: 292, tail: 556 },
+  crypt: { x: 490, y: 262, side: 'bottom', width: 292, tail: 592 },
 };
 export function tavernPlan(id: TavernId, view: TavernView, seats = 2): Plan & { barTop: number } {
   const p = PLANS[view][id], mid = view === 'table' && seats > 2 && p.keeperX === 320; // третий игрок садится посередине
@@ -72,10 +72,11 @@ const noise = (a: number, b: number): number => { const n = Math.sin(a * 53.1 + 
 function walls(r: Raster, id: TavernId, L: Look, G: number): void {
   for (let y = 0; y < G; y++) for (let x = 0; x < W; x++) {
     let q = L.wall;
-    if (id === 'crypt') { // кладка склепа
-      const row = Math.floor((G - y) / 11), off = (row % 2) * 13, col = Math.floor((x + off) / 26), fx = (x + off) % 26, fy = (G - y) % 11, k = noise(col, row);
-      q = k < 0.3 ? shade(L.wall, -0.14) : k > 0.8 ? shade(L.wall, 0.1) : L.wall;
-      if (fy === 0 || fx === 0) q = shade(L.wall, -0.45); else if (fy === 10) q = shade(q, 0.14);
+    if (id === 'crypt') { // сторожка: серые от времени доски лежа, концы вразбежку, гвозди парами
+      const row = Math.floor((G - y) / 9), fy = (G - y) % 9, off = Math.floor(noise(row, 9) * 70), c = Math.floor((x + off) / 78), fx = (x + off) % 78, k = noise(c, row);
+      q = shade(k > 0.7 ? lerpColor(L.wall, 0x8a8a84, 0.4) : L.wall, (k - 0.5) * 0.24);
+      if (fy === 0 || fx === 0) q = shade(L.wall, -0.55); else if (fy === 8) q = shade(q, 0.16); else if ((fx === 3 || fx === 75) && (fy === 3 || fy === 6)) q = 0x3a3634;
+      else if (noise(Math.floor((x + off) / 11), y) > 0.9) q = shade(q, -0.14);
     } else if (id === 'griffin') { // побелка в деревянном каркасе, снизу доски
       if (y > G - 26) { const c = Math.floor(x / 9), fx = x % 9; q = shade(L.bar, -0.12 + noise(c, 3) * 0.18); if (fx === 0) q = shade(L.bar, -0.5); if (y === G - 25) q = shade(L.bar, 0.35); if (y === G - 22) q = shade(L.bar, -0.4); }
       else { const k = noise(Math.floor(x / 3), Math.floor(y / 2)); q = k > 0.93 ? shade(L.wall, -0.12) : k < 0.06 ? shade(L.wall, 0.12) : L.wall; }
@@ -93,13 +94,6 @@ function walls(r: Raster, id: TavernId, L: Look, G: number): void {
     }
     r.set(x, y, q);
   }
-  if (id === 'crypt') { // своды на полуколоннах
-    for (let cx = X(320) - 3 * 74; cx < W + 74; cx += 74) {
-      for (let x = -37; x <= 37; x++) { const a = Math.round(Math.sqrt(Math.max(0, 1 - (x / 37) ** 2)) * 24), top = Y(24) + 26 - a; for (let y = 0; y < top; y++) r.set(cx + x, y, shade(L.beam, y > top - 4 ? 0.22 : -0.1)); if (top > 0) r.set(cx + x, top, shade(L.beam, -0.6)); }
-      for (let y = Y(24) + 20; y < G; y++) for (let x = -5; x <= 5; x++) r.set(cx + 37 + x, y, shade(L.beam, x < -3 ? 0.3 : x > 3 ? -0.45 : (G - y) % 14 === 0 ? -0.3 : 0.06));
-    }
-    return;
-  }
   // стойки каркаса, раскосы и потолочная балка
   if (id === 'griffin') for (let x = X(320) - 4 * 62 + 31; x < W; x += 62) {
     for (let y = 0; y < G; y++) for (let i = 0; i < 6; i++) r.set(x + i, y, shade(L.beam, i === 0 ? 0.28 : i === 5 ? -0.45 : noise(i, Math.floor(y / 5)) > 0.8 ? -0.18 : 0));
@@ -114,8 +108,7 @@ function floor(r: Raster, id: TavernId, L: Look, G: number): void {
   for (let y = G; y < H; y++) for (let x = 0; x < W; x++) {
     const s = (y - hz) / 34, wx = (x - cx) / s;
     let q: number;
-    if (id === 'crypt') { const row = Math.floor(9 - 200 / (y - hz)), nx = Math.floor(9 - 200 / (y + 1 - hz)), c = Math.floor((wx + (row & 1) * 14) / 28); q = shade(L.floor, (noise(c, row) - 0.5) * 0.24); if (nx !== row || ((wx + (row & 1) * 14) % 28 + 28) % 28 < 1.2 / s) q = shade(L.floor, -0.42); }
-    else { const c = Math.floor(wx / 12), f = ((wx % 12) + 12) % 12; q = shade(L.floor, (noise(c, 7) - 0.5) * 0.3); if (f < 1 / s) q = shade(L.floor, -0.5); if (noise(c, Math.floor((y - hz) / 9 / Math.sqrt(s))) > 0.96) q = shade(q, -0.2); }
+    { const c = Math.floor(wx / 12), f = ((wx % 12) + 12) % 12; q = shade(L.floor, (noise(c, 7) - 0.5) * 0.3); if (f < 1 / s) q = shade(L.floor, -0.5); if (noise(c, Math.floor((y - hz) / 9 / Math.sqrt(s))) > 0.96) q = shade(q, -0.2); }
     if (id === 'lantern') { // битый камень вровень с землей
       const row = Math.floor(14 - 420 / (y - hz + 16)), nx = Math.floor(14 - 420 / (y + 17 - hz)), off = noise(row, 2) * 20, c = Math.floor((wx + off) / 17);
       q = shade(L.floor, (noise(c, row) - 0.5) * 0.36); if (nx !== row || (((wx + off) % 17) + 17) % 17 < 1.4 / s) q = shade(L.floor, -0.4);
@@ -153,39 +146,27 @@ function bottle(r: Raster, x: number, y: number, k: number): void {
   if (k > 0.78) { r.rect(x, y - 6, 5, 6, c); r.rect(x + 1, y - 8, 3, 2, shade(c, -0.2)); r.rect(x, y - 5, 1, 4, shade(c, 0.4)); return; } // глиняный кувшин
   r.rect(x, y - h, 4, h, c); r.rect(x, y - h, 1, h, shade(c, 0.45)); r.rect(x + 3, y - h, 1, h, shade(c, -0.4)); r.rect(x + 1, y - h - 3, 2, 3, shade(c, -0.1)); r.rect(x + 1, y - h - 4, 2, 1, 0xc8a878);
 }
-export function skull(r: Raster, x: number, y: number, candle: boolean): void { // череп, низ в (x, y); на нем свеча
-  const b = 0xd8ccb0; r.ellipse(x, y - 5, 4.6, 4.2, R(b)); r.rect(x - 2, y - 2, 5, 2, shade(b, -0.12)); r.rect(x - 3, y - 6, 2, 2, 0x140e14); r.rect(x + 1, y - 6, 2, 2, 0x140e14); r.set(x, y - 3, 0x140e14); r.set(x - 1, y - 1, 0x3a3030); r.set(x + 1, y - 1, 0x3a3030);
-  if (candle) wax(r, x, y - 9, 5);
-}
 function wax(r: Raster, x: number, y: number, h: number): void { // свеча с огоньком
   r.rect(x - 1, y - h, 3, h, 0xe8dcb8); r.rect(x + 1, y - h, 1, h, 0xb8a47c); r.set(x - 2, y - 1, 0xe8dcb8);
   r.set(x, y - h - 1, 0xff9a30); r.set(x, y - h - 2, 0xffe080); r.set(x, y - h - 3, 0xfff4c0); r.set(x, y - h - 4, 0xff9a30);
 }
-function shelf(r: Raster, x0: number, x1: number, y: number, c: number, seed: number, id: TavernId): void {
+function shelf(r: Raster, x0: number, x1: number, y: number, c: number, seed: number): void {
   const g = rng(seed);
   r.rect(x0, y, x1 - x0, 3, c); r.rect(x0, y, x1 - x0, 1, shade(c, 0.35)); r.rect(x0, y + 3, x1 - x0, 1, 0x0c080a);
   for (let x = x0 + 6; x < x1 - 4; x += 36) { r.rect(x, y + 3, 2, 5, shade(c, -0.25)); r.rect(x + 2, y + 3, 2, 2, shade(c, -0.35)); }
   for (let x = x0 + 3; x < x1 - 8;) {
     const k = g();
-    if (id === 'crypt' && k > 0.8) { skull(r, x + 5, y, false); x += 13; } else if (k > 0.72) { mug(r, x, y, 0x8a6a48); x += 11; } else if (k > 0.62) { r.ellipse(x + 4, y - 4.5, 4.5, 4.5, 0x8a8a94); r.ellipse(x + 4, y - 4.5, 3, 3, 0xb0b0ba); x += 11; } else if (k > 0.1) { bottle(r, x, y, g()); x += 7; } else x += 7;
+    if (k > 0.72) { mug(r, x, y, 0x8a6a48); x += 11; } else if (k > 0.62) { r.ellipse(x + 4, y - 4.5, 4.5, 4.5, 0x8a8a94); r.ellipse(x + 4, y - 4.5, 3, 3, 0xb0b0ba); x += 11; } else if (k > 0.1) { bottle(r, x, y, g()); x += 7; } else x += 7;
   }
 }
 function bar(r: Raster, id: TavernId, L: Look, x0: number, x1: number, base: number): void {
   const t = base - BAR_H, c = L.bar;
-  if (id === 'crypt') { // стойка из надгробных плит
-    r.rect(x0, t, x1 - x0, BAR_H, shade(c, -0.6));
-    for (let x = x0, i = 0; x < x1; x += 25, i++) {
-      const w = Math.min(23, x1 - x);
-      for (let y = 0; y < BAR_H - 3; y++) for (let j = 0; j < w; j++) { const a = i % 2 ? 0 : 5 - Math.round(Math.sqrt(Math.max(0, 1 - ((j - 11) / 11.5) ** 2)) * 5); if (y >= a) r.set(x + j, t + 3 + y, shade(c, (j < 1 ? 0.3 : j > 21 ? -0.4 : 0) + (noise(j + i * 9, y) > 0.9 ? -0.2 : 0) + (y === a ? 0.3 : 0))); }
-      const d = shade(c, -0.55);
-      if (i % 3 === 0) { r.rect(x + 10, t + 7, 3, 9, d); r.rect(x + 7, t + 9, 9, 3, d); } else if (i % 3 === 1) for (const y of [7, 10, 13]) r.rect(x + 5, t + y, y === 13 ? 8 : 13, 1, d); else { r.ellipse(x + 11.5, t + 10, 3.6, 3.2, d); r.rect(x + 10, t + 12, 4, 2, d); }
-    }
-  } else {
+  {
     for (let y = 3; y < BAR_H; y++) for (let x = x0; x < x1; x++) { const j = (x - x0) % 30, frame = j < 3 || y < 5 || y > BAR_H - 4; let q = frame ? shade(c, 0.06) : shade(c, -0.24 + ((x - x0) % 6 === 0 ? -0.2 : 0)); if (j === 0) q = shade(c, 0.28); if (j === 2 && y > 4 && y <= BAR_H - 4) q = shade(c, -0.45); if (y === 5 && j > 2) q = shade(c, -0.55); r.set(x, t + y, q); }
     if (id === 'oar') for (let x = x0 + 8; x < x1 - 40; x += 74) { r.line(x, t + 14, x + 40, t + 8, 0xb09a70); r.line(x, t + 15, x + 40, t + 9, 0x7a6a4a); r.poly([[x + 40, t + 6], [x + 53, t + 4], [x + 53, t + 9], [x + 41, t + 11]], 0xb09a70); r.rect(x + 46, t + 5, 2, 5, 0xa03a2a); } // весла вместо филенки
     if (id === 'lantern') for (let x = x0 + 14; x < x1; x += 60) { r.line(x, t + 5, x + 5, t + 17, 0x140a0a); r.line(x + 5, t + 10, x + 9, t + 7, 0x140a0a); }
   }
-  const s = id === 'crypt' ? shade(c, 0.16) : shade(c, 0.18);
+  const s = shade(c, 0.18);
   r.rect(x0 - 2, t, x1 - x0 + 4, 3, s); r.rect(x0 - 2, t, x1 - x0 + 4, 1, shade(s, 0.35)); r.rect(x0 - 2, t + 3, x1 - x0 + 4, 1, 0x0c080a);
   r.rect(x0, base, x1 - x0, 1, 0x0c080a);
 }
@@ -214,7 +195,7 @@ function guests(r: Raster, id: TavernId, L: Look, cx: number, base: number, seed
   });
   const c = shade(L.bar, -0.1);
   r.ellipse(cx, top + 1, 19, 3.6, shade(c, -0.4)); r.ellipse(cx, top, 19, 3.4, shade(c, 0.2)); r.rect(cx - 2, top + 4, 5, base - top - 3, shade(c, -0.3)); r.ellipse(cx, base + 1, 8, 1.8, shade(c, -0.45));
-  if (id === 'crypt') skull(r, cx, top + 1, true); else wax(r, cx, top + 1, 5);
+  wax(r, cx, top + 1, 5);
   mug(r, cx - 13, top + 1); mug(r, cx + 7, top + 1);
 }
 function skyPixel(sky: Sky, u: number, i: number, j: number): number { // небо дороги ступенями, u - доля высоты
@@ -262,12 +243,6 @@ function pit(r: Raster, cx: number, cy: number): void {
   for (const [a, b] of [[-14, 1], [-1, 14]] as const) { r.line(cx + a, cy + 2, cx + b, cy - 2, 0x4a2c1a); r.line(cx + a, cy + 1, cx + b, cy - 3, 0x8a5430); }
   for (let i = 0; i < 13; i++) { const a = (i / 13) * Math.PI * 2; if (Math.sin(a) < -0.3) continue; r.ellipse(cx + Math.cos(a) * 25, cy + 3 + Math.sin(a) * 6, 4.4, 3.4, R(i % 2 ? 0x7a7078 : 0x68606c)); }
 }
-/** Каменная чаша с огнем на столбе. */
-function bowl(r: Raster, cx: number, top: number, base: number): void {
-  const c = 0x6a7284; r.rect(cx - 3, top + 7, 7, base - top - 9, shade(c, -0.12)); r.rect(cx - 3, top + 7, 2, base - top - 9, shade(c, 0.2)); r.rect(cx + 3, top + 7, 1, base - top - 9, shade(c, -0.45));
-  r.rect(cx - 7, base - 3, 15, 3, shade(c, -0.2)); r.rect(cx - 7, base - 3, 15, 1, shade(c, 0.25));
-  r.poly([[cx - 13, top], [cx + 13, top], [cx + 6, top + 8], [cx - 6, top + 8]], R(c)); r.rect(cx - 13, top, 27, 1, shade(c, 0.4)); r.rect(cx - 9, top - 1, 19, 1, 0x5a1c0c);
-}
 /** Лестница на второй этаж: поднимается влево от x. */
 function stairs(r: Raster, x: number, G: number, L: Look): void {
   const c = shade(L.bar, 0.08), sw = 9, sh = 8;
@@ -275,20 +250,32 @@ function stairs(r: Raster, x: number, G: number, L: Look): void {
   for (let i = -2; i < 4; i++) r.line(x - 4, G - 30 + i, x - 4 - 30 * sw, G - 30 - 30 * sh + i, shade(c, i === -2 ? 0.45 : i === 3 ? -0.45 : 0.12));
   r.rect(x - 7, G - 36, 6, 36, shade(c, 0.1)); r.rect(x - 7, G - 36, 1, 36, shade(c, 0.4)); r.rect(x - 2, G - 36, 1, 36, shade(c, -0.45)); r.ellipse(x - 4, G - 38, 3.6, 3.6, R(L.bar));
 }
-/** Арка с решеткой: за ней ступени и небо дороги. */
-function archGate(r: Raster, cx: number, G: number, h: number, L: Look, sky: Sky): void {
-  const hw = 25;
-  for (let y = 0; y < h; y++) { const a = y < hw ? Math.round(Math.sqrt(1 - ((hw - y) / hw) ** 2) * hw) : hw; for (let x = -a - 5; x <= a + 5; x++) { const yy = G - h + y; if (Math.abs(x) > a) { r.set(cx + x, yy, shade(L.wall, (Math.floor(y / 8) + (x < 0 ? 0 : 1)) % 2 ? 0.16 : 0.02)); continue; } const st = y - (h - 28); r.set(cx + x, yy, st >= 0 ? shade(0x6a7080, -0.2 - (st % 7 === 0 ? -0.3 : (st % 7) * 0.05) - Math.abs(x) * 0.008) : skyPixel(sky, y / (h - 26), x + hw, y)); } }
-  disc(r, sky, cx + 5, G - h + 16, 3.6);
-  for (const x of [-18, -9, 0, 9, 18]) { const a = G - h + hw - Math.round(Math.sqrt(1 - (x / hw) ** 2) * hw); r.rect(cx + x, a, 2, G - a, 0x1c1e28); r.rect(cx + x, a, 1, G - a, 0x4a5060); }
-  for (const y of [h - 14, h - 38]) if (y > 0) { r.rect(cx - hw, G - y, hw * 2 + 1, 2, 0x1c1e28); r.rect(cx - hw, G - y, hw * 2 + 1, 1, 0x4a5060); }
+/** Лопата у стены: черенок вверх, железо в пол. */
+function shovel(r: Raster, x: number, base: number, h: number, lean: number): void {
+  for (let k = 9; k < h; k++) { const a = Math.round(x + (k / h) * lean); r.set(a, base - k, 0xa8845a); r.set(a + 1, base - k, 0x6e5236); }
+  const t = Math.round(x + lean); r.rect(t - 2, base - h - 1, 6, 2, 0x8a6844); r.rect(t - 2, base - h - 1, 6, 1, 0xb8946a);
+  for (let k = 0; k < 13; k++) { const w = k < 4 ? k : 4; for (let a = -w; a <= w + 1; a++) r.set(x + a, base - k, k < 3 ? 0x7a6a54 : shade(0x7e8490, a < -1 ? 0.3 : a > 2 ? -0.35 : 0)); } r.rect(x - 4, base - 13, 10, 1, 0xb4bac4);
 }
-/** Погребальные ниши рядами: черепа, свечи, урны. */
-function niches(r: Raster, x0: number, x1: number, y0: number, G: number, L: Look, lights: Light[]): void {
-  for (let y = y0, row = 0; y + 22 < G - 4; y += 30, row++) for (let x = x0 + (row % 2) * 12, i = 0; x + 26 < x1; x += 34, i++) {
-    const k = noise(i + row * 7, row + 3); r.rect(x - 2, y - 2, 30, 26, shade(L.wall, 0.12)); r.rect(x, y, 26, 22, 0x0c0e16); r.rect(x - 2, y + 22, 30, 3, shade(L.wall, 0.3)); r.rect(x - 2, y + 25, 30, 1, shade(L.wall, -0.5));
-    if (k < 0.4) { skull(r, x + 8, y + 22, false); skull(r, x + 18, y + 22, false); } else if (k < 0.72) { skull(r, x + 13, y + 22, true); lights.push({ x: x + 13, y: y + 8, r: 30, k: 0.75 }); } else { r.ellipse(x + 13, y + 15, 5, 6.6, R(0x7a6a58)); r.rect(x + 10, y + 7, 7, 2, 0x9a8a70); }
-  }
+function pickaxe(r: Raster, x: number, base: number): void {
+  for (let k = 0; k < 40; k++) { r.set(x + Math.round(k * 0.08), base - k, 0xa8845a); r.set(x + 1 + Math.round(k * 0.08), base - k, 0x6e5236); }
+  for (let a = -11; a <= 11; a++) { const d = Math.round(a * a * 0.045); r.rect(x + 3 + a, base - 41 + d, 1, 3, 0x7e8490); r.set(x + 3 + a, base - 41 + d, 0xb4bac4); }
+}
+/** Рабочая куртка на гвозде. */
+function coat(r: Raster, x: number, y: number, c: number): void {
+  r.rect(x, y - 3, 2, 3, 0xb0b0ba);
+  r.poly([[x - 7, y + 3], [x - 3, y + 1], [x - 5, y + 26], [x - 10, y + 24]], R(c), { bias: 0.05 }); r.poly([[x + 8, y + 3], [x + 4, y + 1], [x + 6, y + 26], [x + 11, y + 24]], R(c), { bias: -0.1 });
+  r.poly([[x - 5, y], [x + 6, y], [x + 7, y + 31], [x - 6, y + 31]], R(c), { round: 0.5 }); r.line(x + 1, y + 4, x + 1, y + 30, shade(c, -0.5)); r.rect(x - 3, y, 8, 3, shade(c, 0.3)); r.rect(x - 1, y + 1, 4, 2, 0x18120e);
+  for (const k of [9, 15, 21]) r.set(x + 3, y + k, 0xd0b070); r.rect(x - 5, y + 19, 4, 1, shade(c, -0.45)); r.rect(x - 9, y + 23, 4, 2, shade(c, -0.35));
+}
+/** Ручной фонарь на крюке под балкой. */
+function handLamp(r: Raster, x: number, y: number, lights: Light[]): void {
+  for (let i = 0; i < 6; i++) r.set(x, y + i, 0x6a6a74);
+  r.rect(x - 3, y + 6, 7, 2, 0x5a5a64); r.rect(x - 4, y + 8, 9, 1, 0x7a7a84); r.rect(x - 3, y + 9, 7, 9, 0xffc860); r.rect(x - 1, y + 12, 3, 5, 0xfff4c0); for (const a of [-4, 0, 4]) r.rect(x + a, y + 9, 1, 9, 0x34343e); r.rect(x - 4, y + 18, 9, 2, 0x5a5a64);
+  lights.push({ x, y: y + 13, r: 48, k: 0.75 });
+}
+/** Тачка с землей. */
+function barrow(r: Raster, x: number, base: number): void {
+  r.ellipse(x + 13, base - 15, 11, 4, R(0x5a4636)); r.poly([[x, base - 14], [x + 28, base - 14], [x + 22, base - 5], [x + 5, base - 5]], R(0x7a6248)); r.rect(x, base - 14, 28, 1, 0xa88a64); r.line(x - 14, base - 12, x + 4, base - 8, 0x8a6e4e); r.line(x - 14, base - 11, x + 4, base - 7, 0x5a4632); r.ellipse(x + 26, base - 4, 4.4, 4.4, 0x3a322c); r.ellipse(x + 26, base - 4, 2.6, 2.6, 0x7a6248); r.rect(x + 3, base - 6, 2, 6, 0x5a4632);
 }
 /** Стена больших бочек, ряд на ряд. */
 function caskWall(r: Raster, x0: number, x1: number, base: number, rows: number, rad: number): void {
@@ -306,7 +293,7 @@ function bigLamp(r: Raster, x: number, y: number, lights: Light[]): void {
   lights.push({ x, y: y + 18, r: 76, k: 0.95 });
 }
 
-/** Подвешенное к балке: окорока и травы, рыба и сети, фонари, цепи с черепами. */
+/** Подвешенное к балке: окорока и травы, рыба и сети, фонари. */
 function hanging(r: Raster, id: TavernId, x0: number, x1: number, y: number, seed: number): void {
   const g = rng(seed);
   for (let x = x0; x < x1; x += id === 'lantern' ? 58 : 15 + Math.floor(g() * 7)) {
@@ -322,7 +309,7 @@ function hanging(r: Raster, id: TavernId, x0: number, x1: number, y: number, see
       const c = k < 0.5 ? 0x9ab4bc : 0xa89878; r.poly([[x - 4, t], [x, t + 2], [x + 4, t], [x + 1, t + 6], [x - 1, t + 6]], shade(c, -0.25)); r.ellipse(x, t + 11, 3, 6.4, R(c)); r.rect(x + 3, t + 9, 2, 3, shade(c, -0.3)); r.rect(x - 2, t + 14, 4, 1, shade(c, -0.45)); r.set(x - 1, t + 15, 0x10141a); // рыба за хвост
     } else if (id === 'lantern') {
       r.rect(x - 3, t, 7, 1, 0x4a4a52); r.rect(x - 2, t - 1, 5, 1, 0x4a4a52); r.rect(x - 3, t + 1, 7, 8, k < 0.4 ? 0xffc860 : 0x2a2430); r.rect(x - 3, t + 1, 1, 8, 0x4a4a52); r.rect(x + 3, t + 1, 1, 8, 0x4a4a52); r.rect(x, t + 1, 1, 8, 0x4a4a52); r.rect(x - 4, t + 9, 9, 2, 0x4a4a52); // фонари: горит один из трех
-    } else { for (let i = 0; i < 9; i++) r.set(x + (i % 2), t + i, 0x5a6070); if (k < 0.35) skull(r, x, t + 18, false); }
+    }
   }
 }
 function net(r: Raster, x: number, y: number, w: number): void {
@@ -336,12 +323,12 @@ function paint(id: TavernId, view: TavernView, sky: Sky): Raster {
   walls(r, id, L, G); floor(r, id, L, G);
   const near = view === 'table', beamY = Y(26) + 9, day = 1 - sky.d;
   const bx0 = X(P.bar[0]), bx1 = X(P.bar[1]), bb = Y(P.barBase), bt = bb - BAR_H, kx = X(P.keeperX), f0 = P.fires[0], hx = X(f0.x);
-  const candle = (x: number, k = 0.55): void => { if (id === 'crypt') skull(r, x, bt, true); else wax(r, x, bt, 6); lights.push({ x, y: bt - (id === 'crypt' ? 12 : 9), r: 44, k }); };
+  const candle = (x: number, k = 0.55): void => { wax(r, x, bt, 6); lights.push({ x, y: bt - 9, r: 44, k }); };
   for (const [x, y, w] of P.windows) { windowAt(r, id, L, X(x), Y(y), w, sky); if (id !== 'lantern') lights.push({ x: X(x) + w / 2, y: Y(y) + 15, r: 26 + w / 2, k: 0.5 + day * 0.7 }); }
   if (P.heat === 'hearth') hearth(r, id, L, hx, G); else if (P.heat === 'stove') stove(r, hx, G);
   if (id === 'griffin') {
     const [s0, s1, sy] = near ? [204, 436, 62] : [500, 760, 172];
-    shelf(r, X(s0), X(s1), Y(sy), L.bar, 31 + sy, id); if (!near) shelf(r, X(s0), X(s1), Y(sy + 38), L.bar, 77, id);
+    shelf(r, X(s0), X(s1), Y(sy), L.bar, 31 + sy); if (!near) shelf(r, X(s0), X(s1), Y(sy + 38), L.bar, 77);
     for (const x of near ? [bx0 + 14, bx0 + 34, bx1 - 34, bx1 - 14] : [bx1 - 66, bx1 - 40, bx1 - 14, bx0 + 16]) cask(r, x, bt - 7, 9.5);
     hanging(r, id, X(near ? -260 : 120), X(near ? -40 : 690), beamY, 5); if (near) hanging(r, id, X(560), X(880), beamY, 12);
     bar(r, id, L, bx0, bx1, bb);
@@ -349,7 +336,7 @@ function paint(id: TavernId, view: TavernView, sky: Sky): Raster {
     candle(put[0]); mug(r, put[1], bt); candle(put[2]); mug(r, put[3], bt); mug(r, put[1] + 9, bt); mug(r, put[3] + 9, bt);
   } else if (id === 'oar') {
     // стойка у левой стены, над ней одна длинная полка, рыба и сети; лодка под потолком
-    shelf(r, bx0, bx1 - 8, Y(near ? 72 : 190), L.bar, 53, id);
+    shelf(r, bx0, bx1 - 8, Y(near ? 72 : 190), L.bar, 53);
     hanging(r, id, X(near ? -130 : -120), X(near ? 60 : 120), beamY, 5);
     if (near) boat(r, X(620), beamY + 8); else { net(r, X(150), beamY, 70); boat(r, X(640), beamY + 8); }
     net(r, near ? X(560) : X(520), beamY, 40);
@@ -368,15 +355,18 @@ function paint(id: TavernId, view: TavernView, sky: Sky): Raster {
     bigLamp(r, near ? X(442) : X(540), Y(near ? 44 : 92), lights);
     pit(r, hx, Y(f0.y));
   } else {
-    archGate(r, near ? X(20) : X(34), G, near ? 58 : 92, L, sky); lights.push({ x: near ? X(20) : X(34), y: G - 34, r: 58, k: 0.8 });
-    if (near) { niches(r, X(570), W, Y(40), G, L, lights); niches(r, 0, X(-60), Y(40), G, L, lights); niches(r, X(238), X(420), Y(44), G - 14, L, lights); }
-    else { niches(r, X(524), W, Y(60), G, L, lights); niches(r, 0, X(-64), Y(60), G, L, lights); }
-    for (const f of P.fires) bowl(r, X(f.x), Y(f.y), near ? G : Y(338));
-    if (!near) for (let x = bx0 - 3; x < bx1 + 3; x++) for (let y = 0; y < 4; y++) r.set(x, bb + y, shade(L.beam, y === 0 ? 0.3 : -0.2)); // ступень под саркофагом
+    // сторожка у погоста: лопаты и кирка у стены, рабочая одежда на гвоздях, фонари под балкой
+    const sx = near ? X(120) : X(24), sh = near ? 1 : 0;
+    for (const [i, lean] of [[0, 3], [1, -2], [2, 4]] as const) if (!(sh && i === 2)) shovel(r, sx + i * 15, G + 2, 46 - i * 3, lean);
+    pickaxe(r, near ? X(176) : X(558), G + 2);
+    coat(r, near ? X(-20) : X(-22), G - 56, 0x7a5434); coat(r, near ? X(606) : X(590), G - 62, 0x3e5a7a);
+    shelf(r, bx0 + 8, bx1 - 8, Y(near ? 66 : 214), L.bar, 91); if (!near) shelf(r, bx0 + 8, bx1 - 8, Y(250), L.bar, 47);
+    for (const x of near ? [150, 560] : [176, 430, 640]) handLamp(r, X(x), beamY, lights);
     bar(r, id, L, bx0, bx1, bb);
-    candle(bx0 + 10, 0.8); candle(bx1 - 10, 0.8); if (!near) { mug(r, kx + 20, bt); mug(r, kx - 30, bt); }
+    candle(bx0 + 10, 0.8); candle(bx1 - 10, 0.6); if (!near) { mug(r, kx + 20, bt); mug(r, kx - 30, bt); }
+    barrel(r, near ? X(-150) : X(-128), G + 8, 18, 23, 0x5e4a38); if (!near) { barrow(r, X(-46), G + 9); }
   }
-  for (const f of P.fires) lights.push(P.heat === 'bowl' ? { x: X(f.x), y: Y(f.y) - 6, r: 84, k: 0.95 } : { x: X(f.x), y: Y(f.y) - 9, r: P.heat === 'pit' ? 128 : 110, k: 1 });
+  for (const f of P.fires) lights.push({ x: X(f.x), y: Y(f.y) - 9, r: P.heat === 'pit' ? 128 : 110, k: 1 });
   lights.push({ x: kx, y: bt - 14, r: near ? 84 : 90, k: id === 'lantern' || id === 'crypt' ? 0.5 : 0.65 });
   if (id === 'griffin') {
     if (near) for (const [x, b] of [[676, 122], [716, 128], [-190, 126]] as const) barrel(r, X(x), b, 18, 22);
@@ -405,9 +395,9 @@ function lit(r: Raster, L: Look, lights: Light[], gain: number, panes: [number, 
 /** Хозяин над стойкой по пояс; f - кадр: рука с тряпкой ходит по кружке. */
 function keeper(id: TavernId, f: number): Raster {
   const r = new Raster(KEEPER.w, KEEPER.h), cx = 14, b = KEEPER.h;
-  const skin = R(id === 'crypt' ? 0xa8a894 : id === 'griffin' ? 0xe0a880 : 0xc89470);
-  const coat = R({ griffin: 0x9a4038, oar: 0x3e5a6c, lantern: 0x5a4a3c, crypt: 0x34303e }[id]), apron = R({ griffin: 0xe0d4b8, oar: 0x8a8468, lantern: 0x8a7458, crypt: 0x4a4654 }[id]);
-  const wide = id === 'crypt' ? 7.5 : id === 'lantern' ? 9 : 10;
+  const skin = R(id === 'griffin' ? 0xe0a880 : 0xc89470);
+  const coat = R({ griffin: 0x9a4038, oar: 0x3e5a6c, lantern: 0x5a4a3c, crypt: 0x5a5246 }[id]), apron = R({ griffin: 0xe0d4b8, oar: 0x8a8468, lantern: 0x8a7458, crypt: 0x7a6a54 }[id]);
+  const wide = id === 'crypt' ? 8.5 : id === 'lantern' ? 9 : 10;
   r.poly([[cx - wide, b], [cx - wide, 17], [cx - 5, 13], [cx + 5, 13], [cx + wide, 17], [cx + wide, b]], coat, { round: 0.8 });
   r.poly([[cx - 5, b], [cx - 4, 17], [cx + 4, 17], [cx + 5, b]], apron, { noHi: true });
   r.rect(cx - 2, 11, 4, 3, skin[1]);
@@ -421,8 +411,8 @@ function keeper(id: TavernId, f: number): Raster {
     r.ellipse(cx, 3.6, 5.2, 3.6, R(0x4a6a5a)); r.rect(cx - 5, 5, 11, 2, 0x34504a); r.poly([[cx - 5, 9], [cx + 5, 9], [cx + 4, 15], [cx, 18], [cx - 4, 15]], R(0xa8683a)); r.rect(cx - 3, 9, 7, 1, 0xc88850); eye(8); r.set(cx, 9, skin[2]);
   } else if (id === 'lantern') { // седой старик с повязкой на глазу
     r.ellipse(cx - 4.6, 7, 1.6, 3.4, R(0xb0aca4)); r.ellipse(cx + 4.6, 7, 1.6, 3.4, R(0xb0aca4)); r.poly([[cx - 4, 10], [cx + 4, 10], [cx + 3, 14], [cx, 15], [cx - 3, 14]], R(0xb0aca4)); r.line(cx - 5, 4, cx + 4, 8, 0x1c1418); r.rect(cx + 1, 7, 3, 2, 0x1c1418); r.set(cx - 2, 7, 0x241418); r.rect(cx - 3, 6, 2, 1, 0x9a968e);
-  } else { // могильщик: капюшон, впалые щеки
-    r.poly([[cx - 7, 15], [cx - 6, 4], [cx, -1], [cx + 6, 4], [cx + 7, 15]], coat); r.ellipse(cx, 8, 3.8, 5, skin); r.rect(cx - 4, 3, 8, 3, coat[0]); r.rect(cx - 3, 7, 2, 2, 0x18141c); r.rect(cx + 1, 7, 2, 2, 0x18141c); r.set(cx - 2, 8, 0xffc070); r.set(cx + 1, 8, 0xffc070); r.set(cx - 3, 10, skin[0]); r.set(cx + 3, 10, skin[0]); r.rect(cx - 1, 11, 3, 1, 0x4a4048);
+  } else { // кладбищенский сторож: войлочная шляпа, седые усы, кашне
+    r.ellipse(cx, 3.4, 4.6, 3.4, R(0x5a5044)); r.rect(cx - 8, 5, 17, 1, 0x7a6e5e); r.rect(cx - 7, 6, 15, 1, 0x3a322a); r.rect(cx - 4, 4, 9, 1, 0x2e2822); eye(8); r.rect(cx - 3, 10, 7, 2, 0xb8b2a6); r.set(cx - 4, 11, 0x98928a); r.set(cx + 4, 11, 0x98928a); r.rect(cx - 5, 13, 11, 3, 0x7a3c34); r.rect(cx + 2, 15, 3, 5, 0x643028);
   }
   // руки: левая держит кружку, правая с тряпкой
   const dy = f === 1 ? -1 : f === 2 ? 1 : 0, dx = f === 2 ? 1 : 0;

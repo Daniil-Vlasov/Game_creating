@@ -600,6 +600,7 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
 
   return {
     lamps: [...lampGlows, ...markGlows],
+    spots: [],
     update(_scrollX: number, time: number) {
       markGlows.forEach((g, j) => g.setScale(0.6 + Math.sin(time * 0.006 + Math.floor(j / 3) * 3) * 0.05));
       clouds.tilePositionX = L + time * 0.004;

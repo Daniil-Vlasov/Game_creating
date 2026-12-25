@@ -109,20 +109,19 @@ export const DEEP_PLACES: Record<string, () => Art> = {
   },
   /** Озеро: голубая вода, шлем и монеты на дне, капель со свода. */
   lake: () => {
-    const r = new Raster(PLACE_W, PLACE_H);
-    floor(r, 1, 70);
-    for (let y = 34; y < 52; y++) { const w = 34 - Math.max(0, 40 - y) * 2.2 - Math.max(0, y - 49) * 3; for (let x = Math.round(36 - w); x <= 36 + w; x++) { const d = Math.hypot((x - 34) / 26, (y - 44) / 9); r.set(x, y, d < 0.45 ? 0x8ff0ff : d < 0.75 ? 0x4cc0e8 : d < 1 ? 0x2a88b8 : 0x1c5a88); } }
-    for (const [x, y, w] of [[12, 41, 9], [44, 38, 12], [26, 49, 10], [52, 46, 8]] as const) r.rect(x, y, w, 1, 0xd8fcff);
-    // шлем под водой, монеты
-    r.ellipse(33, 44, 6, 4.4, P(0x5a8ca8)); r.rect(27, 45, 13, 2, 0x2c5a78); r.rect(32, 40, 2, 5, 0xc8f0ff); r.poly([[27, 43], [23, 39], [24, 38], [28, 41]], P(0xb8d0d8)); r.poly([[39, 43], [43, 39], [42, 38], [38, 41]], P(0xb8d0d8));
-    for (const [x, y] of [[44, 46], [47, 44], [22, 46], [41, 49], [50, 48], [18, 44]] as const) { r.rect(x, y, 2, 1, 0xffe070); r.set(x, y + 1, 0xb88830); }
-    // берег: камни и сталагмиты
-    for (const [x, h, w] of [[5, 26, 6], [12, 15, 4], [66, 30, 6], [59, 17, 4]] as const) r.poly([[x - w, 39], [x - 0.6, 39 - h], [x + 0.6, 39 - h], [x + w, 39]], ROCK, { round: 0.8 });
-    for (const [x, y] of [[4, 40], [68, 41], [60, 37], [14, 36]] as const) r.ellipse(x, y, 4, 2.6, ROCK);
-    // светящиеся грибы
-    for (const [x, y] of [[11, 33], [15, 35], [63, 34]] as const) { r.line(x, y, x, y + 3, 0xd8f0f0); r.ellipse(x, y, 2.6, 1.6, 0x60e0f0); r.set(x, y - 1, 0xffffff); }
-    r.line(36, 22, 36, 27, 0xbff4ff); r.set(36, 29, 0xffffff);
-    return { r, fx: [{ k: 'glow', x: 35, y: 44, r: 2.4, c: 0x50d0ff }, { k: 'ripple', x: 36, y: 45, w: 40 }, { k: 'mist', y: 38 }] };
+    const r = new Raster(PLACE_W, PLACE_H), W = P(0x2a88b8);
+    // заводь: вода заходит в берег, дно светится, на дне шлем и монеты
+    for (let y = 33; y < 54; y++) { const w = 35 - Math.max(0, y - 46) ** 1.5 * 0.9; for (let x = Math.round(36 - w); x <= 36 + w; x++) { const d = Math.hypot((x - 46) / 24, (y - 44) / 9), e = 36 + w - x < 1.5 || x - 36 + w < 1.5; r.set(x, y, e && y > 44 ? 0xd8fcff : d < 0.4 ? 0xa8f4ff : d < 0.7 ? 0x6adcf4 : d < 1 ? 0x4cc0e8 : (x * 3 + y * 7) % 17 === 0 ? 0x8fe6ff : W[2]); } }
+    for (const [x, y, w] of [[34, 36, 10], [54, 38, 9], [30, 49, 9], [50, 51, 8]] as const) r.rect(x, y, w, 1, 0xe8feff);
+    r.ellipse(48, 45, 6, 4.4, P(0x5a8ca8)); r.rect(42, 46, 13, 2, 0x2c5a78); r.rect(47, 41, 2, 5, 0xc8f0ff); r.poly([[42, 44], [38, 40], [39, 39], [43, 42]], P(0xb8d0d8)); r.poly([[54, 44], [58, 40], [57, 39], [53, 42]], P(0xb8d0d8));
+    for (const [x, y] of [[59, 46], [61, 43], [36, 47], [56, 49], [40, 50], [64, 46]] as const) { r.rect(x, y, 2, 1, 0xffe070); r.set(x, y + 1, 0xb88830); }
+    // причал гномов: каменные сваи, плиты, ступени к воде, столб с кольцом
+    for (const x of [3, 14, 25]) { r.rect(x, 32, 5, 20, ROCK[2]); r.rect(x, 32, 1, 20, ROCK[4]); r.rect(x + 4, 32, 1, 20, ROCK[0]); r.rect(x - 1, 49, 7, 1, 0xa8f4ff); }
+    r.rect(0, 28, 33, 4, ROCK[3]); r.rect(0, 28, 33, 1, ROCK[4]); r.rect(0, 32, 33, 1, ROCK[0]); for (let x = 7; x < 33; x += 9) r.rect(x, 28, 1, 4, ROCK[1]);
+    for (let k = 0; k < 4; k++) { r.rect(33 + k * 3, 31 + k * 3, 5, 3, ROCK[2]); r.rect(33 + k * 3, 31 + k * 3, 5, 1, ROCK[4]); }
+    r.rect(4, 13, 4, 15, ROCK[2]); r.rect(4, 13, 1, 15, ROCK[4]); r.rect(7, 13, 1, 15, ROCK[0]); r.rect(3, 11, 6, 2, ROCK[3]); r.ellipse(9.5, 20, 2, 2.4, 0xb0823a); r.ellipse(9.5, 20, 1, 1.4, 0x14202a); r.line(10, 22, 18, 27, 0x9a8a68);
+    for (const [x, y] of [[20, 27], [24, 27], [68, 40], [65, 38]] as const) { r.line(x, y - 3, x, y, 0xd8f0f0); r.ellipse(x, y - 4, 2.4, 1.5, 0x60e0f0); r.set(x, y - 5, 0xffffff); }
+    return { r, fx: [{ k: 'glow', x: 47, y: 44, r: 2.4, c: 0x50d0ff }, { k: 'ripple', x: 48, y: 46, w: 36 }, { k: 'mist', y: 38 }] };
   },
   /** Гробница: король на троне, корона набекрень, перстень на руке. */
   tomb: () => {

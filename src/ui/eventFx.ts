@@ -42,6 +42,11 @@ export class EventPanel {
   }
 
   /** Плавно раскрыть/сложить рамку до высоты h (2-px шаги). */
+  /** Свиток убирают: герой идет дальше. */
+  hide(): void {
+    this.scene.tweens.add({ targets: [this.a, this.b], alpha: 0, duration: 200 });
+  }
+
   resize(h: number, ms: number, onDone?: () => void): void {
     h = even(h);
     this.tween?.stop();

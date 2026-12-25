@@ -142,9 +142,6 @@ export class GameState {
   resolve(n: RouteNode, slot: number): RouteNode {
     if (n.type === 'enemy') { const id = this.rolledFoes[slot]; return id ? { ...n, id } : n; }
     if (n.type !== 'event') return n;
-    // подземелье: свои события, какое на какой точке - от сида, поэтому повторов нет
-    const deep = this.node > ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
-    if (deep) return { ...n, id: deepEvents(this.runSeed)[ROUTE_LAYERS.slice(0, this.node).filter((l) => l.some((x) => x.type === 'event')).length % DEEP_EVENTS.length] };
     // у точки может быть несколько мест на выбор: какое выпадет, решает сид забега
     if (n.ids) {
       const not = n.not ?? {}, ids = n.ids.filter((id) => !this.visitedEvents.includes(not[id]));
@@ -283,6 +280,15 @@ export class GameState {
   /** Акт по слою маршрута (энергия хода 3/4/5). */
   get act(): { act: number; name: string; energy: number } {
     return actOf(this.node);
+  }
+
+  /** Выбранное событие живет в своей локации (мост над провалом): герой сворачивает туда. true - место сменилось. */
+  turnAside(): boolean {
+    const n = this.current, p = n.type === 'event' ? ROUTE_CFG.eventPlace[n.id] : undefined;
+    if (p === undefined || p === this.place) return false;
+    this.prevPlace = this.place;
+    this.place = p;
+    return true;
   }
 
   advance(): void {
@@ -742,9 +748,6 @@ export class GameState {
   }
 }
 
-const DEEP_EVENTS = EVENTS.filter((e) => e.where === 'deep').map((e) => e.id);
-/** Порядок событий подземелья в этом забеге. */
-const deepEvents = (seed: number): string[] => [...DEEP_EVENTS].sort((a, b) => hashStr(`deep:${seed}:${a}`) - hashStr(`deep:${seed}:${b}`));
 
 const RARITY_ORDER = Object.keys(RARITIES) as Rarity[];
 const foes: { key: string; row: (string | undefined)[] } = { key: '', row: [] };
@@ -778,6 +781,6 @@ export const game = new GameState();
 export function placeAfter(place: number, layer: number, won: boolean): number {
   const i = Math.max(0, Math.min(layer, ROUTE_PLACES.min.length - 1));
   let p = won ? Math.min(place + 1, ROUTE_PLACES.max[i]) : place;
-  p = Math.max(p, ROUTE_PLACES.min[i]);
+  p = Math.min(Math.max(p, ROUTE_PLACES.min[i]), ROUTE_PLACES.max[i]); // из боковой локации (мост) - обратно в залы
   return Math.max(0, Math.min(ROUTE_PLACES.names.length - 1, p));
 }

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { ROUTE_CFG, ROUTE_PLACES, STR, eventById, stepArgs, traitById } from '../core/data';
+import { ROUTE_CFG, ROUTE_LAYERS, ROUTE_PLACES, STR, eventById, stepArgs, traitById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { lanternGlow } from '../ui/lantern';
@@ -19,7 +19,9 @@ import { openReactionsOverlay } from '../ui/reactionsOverlay';
 import { fullRect, pinCorner, vp } from '../ui/viewport';
 import { openBag, type BagHandle } from '../ui/bagOverlay';
 import { openDeck } from '../ui/deckOverlay';
-import { HERO_SCALE, gainRow, isElite, livePlace, placeFrame, placeId, roadPlace } from '../ui/placeView';
+import { HERO_SCALE, gainRow, isElite, livePlace, placeFrame, placeId, riverTail, roadPlace } from '../ui/placeView';
+import { CROSSINGS, placeCrossing } from '../ui/crossingView';
+import { LoreTaps, type LoreSpot } from '../ui/loreTap';
 import { GLOW, bold, scorched } from '../ui/scorched';
 import { afterTavern, surpriseNow } from '../core/surprise';
 import { guestTexture, openSurprise } from '../ui/surpriseView';
@@ -153,8 +155,11 @@ export class WalkScene extends Phaser.Scene {
       this.placeZone(h + 24);
     } else this.buildPoi(game.current);
 
-    this.layFallen();
-    this.layWar();
+    const spots: LoreSpot[] = [];
+    if (this.pastFerry()) riverTail(this, 420, ambientTint(this.tEnd * 0.5));
+    this.layFallen(spots);
+    this.layWar(spots);
+    this.lore = new LoreTaps(this, depthOf(this.place) ? 'deep' : 'road', [...this.farSpots(), ...spots], () => this.arrived || this.forkOpen || this.held || !!this.guest || !!this.overlay?.open || dialogOpen());
     this.lantern = lanternGlow(this, 60, 330, 1.6, 0.35 + this.dStart * 0.4);
     this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(this.tStart));
     // Камера за героем — вручную (follow/setBounds Phaser не совместимы с зумом viewport.ts): герой на x≈240 зоны
@@ -183,7 +188,7 @@ export class WalkScene extends Phaser.Scene {
   }
 
   /** Павшие у Пепельной башни: на погосте чем ближе к Личу, тем гуще; за обочиной и у края дороги. */
-  private layFallen(): void {
+  private layFallen(spots: LoreSpot[]): void {
     if (this.place !== 6) return;
     const near = Math.max(0, Math.min(3, game.node - 8)), n = [2, 4, 6, 9][near];
     for (let i = 0; i < n; i++) {
@@ -193,17 +198,20 @@ export class WalkScene extends Phaser.Scene {
       // у ближнего края - только лежачие: стоячее закрыло бы героя
       // одна фигура в сцене один раз: сзади те, кто стоит и сидит, спереди - кто лежит
       const id = back ? STAND[(i - Math.floor((i + 1) / 3) + near * 2) % STAND.length] : LIE[(Math.floor(i / 3) + near) % LIE.length];
-      this.add.image(x, back ? 326 + (k % 2) * 5 : 390, fallenKey(this, id)).setOrigin(0.5, 1)
+      const fy = back ? 326 + (k % 2) * 5 : 390, kind = /^guard/.test(id) ? 'guard' : /^knight/.test(id) ? 'knight' : /^seeker/.test(id) ? 'seeker' : 'arms';
+      if (spots.filter((s) => s.kind === kind).length < 1) spots.push({ kind, x: () => x - this.cameras.main.scrollX, top: fy - 44, bottom: fy, w: 44 });
+      this.add.image(x, fy, fallenKey(this, id)).setOrigin(0.5, 1)
         .setScale(back ? 1.6 : 2.3).setFlipX(k % 5 > 2).setTint(ambientTint(Math.min(1, this.tEnd * (back ? 0.8 : 0.6)))).setDepth(back ? 0 : 20);
     }
   }
 
   /** Война у дороги: застава, повозка, рогатки, солдаты, доска с указами (ее можно прочесть касанием). */
-  private layWar(): void {
+  private layWar(spots: LoreSpot[]): void {
     const war = this.place < 6 ? warNow(game) : null;
     if (!war) return;
     const tint = ambientTint(this.tEnd * 0.6), put = (id: WarArt, x: number, s: number, flip = false): Phaser.GameObjects.Image => this.add.image(x, 334, fallenKey(this, id)).setOrigin(0.5, 1).setScale(s).setFlipX(flip).setTint(tint);
     const x = 300;
+    if (!war.decree && war.kind !== 'notice') spots.push({ kind: war.kind, x: () => x - this.cameras.main.scrollX, top: 334 - 78, bottom: 334, w: 80 });
     if (war.kind === 'soldier') {
       (['soldier', 'veteran'] as const).forEach((id, i) => {
         const man = put(id, x - 22 + i * 46, 1.5, i > 0);
@@ -231,6 +239,20 @@ export class WalkScene extends Phaser.Scene {
     });
   }
 
+  /** Прошлая остановка - корчма у реки: вода еще видна у дороги. */
+  private pastFerry(): boolean {
+    return this.place < 6 && !!ROUTE_LAYERS[game.node - 1]?.some((n) => n.type === 'event' && (n.ids?.includes('tavern_ferry') || n.id === 'tavern_ferry')) && game.visitedEvents.includes('tavern_ferry');
+  }
+
+  /** Детали дальних слоев: крупный объект места и ближний план залов. Слои едут с параллаксом 0,4 и 0,55. */
+  private farSpots(): LoreSpot[] {
+    const cam = this.cameras.main, deep = depthOf(this.place), out: LoreSpot[] = [];
+    out.push({ kind: deep ?? `landmark${this.place}`, x: () => 320 - cam.scrollX * 0.4, top: deep ? 150 : 190, bottom: 290, w: 90 });
+    const v = vp();
+    for (const [kind, x, h] of this.layers.spots) for (const k of [-1, 0, 1]) { const at = x + k * 640; if (at > v.left && at < v.right + this.camMaxX * 0.55 + 260) out.push({ kind, x: () => at - cam.scrollX * 0.55, top: 300 - h - 6, bottom: 302 }); }
+    return out;
+  }
+
   private poiKind(n: RouteNode): PoiKind {
     return n.type === 'enemy' && game.enemyOf(n).boss ? 'boss' : n.type;
   }
@@ -254,7 +276,9 @@ export class WalkScene extends Phaser.Scene {
       this.tweens.add({ targets: aura, alpha: 0.3, scale: 2.9, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       this.add.ellipse(this.poiX, 352, 84, 12, 0x000000, 0.35);
     }
-    const base = roadPlace(this, this.poiX, 352, key, { scale, tint: ambientTint(this.tEnd * 0.5) });
+    const cross = node.type === 'event' ? CROSSINGS[node.id] : undefined;
+    if (cross) placeCrossing(this, this.poiX + 100, cross, ambientTint(this.tEnd * 0.5));
+    const base = cross ? 340 : roadPlace(this, this.poiX, 352, key, { scale, tint: ambientTint(this.tEnd * 0.5) });
     // имя и польза на темной подложке: читается на любом небе
     const gain = gainRow(this, this.poiX, 0, node, 230);
     const top = base - h - 14 - gain.h - 24;
@@ -310,6 +334,7 @@ export class WalkScene extends Phaser.Scene {
     this.followHero(false);
     this.layers.update(this.cameras.main.scrollX, this.time.now);
     this.oldLayers?.update(this.cameras.main.scrollX, this.time.now);
+    this.lore?.update(this.time.now);
     this.lantern.setPosition(this.hero.x + (this.hero.flipX ? -17 : 17), this.hero.y - 20);
     const frac = this.hero.x / this.stopX;
     this.progressFill.width = Math.max(1, 298 * frac);
@@ -368,6 +393,7 @@ export class WalkScene extends Phaser.Scene {
 
   /** Прокрутка камеры за героем (как прежний startFollow: lerp 0.15, смещение 80, границы мира, целые px). */
   /** Подпись места: пока оно у края экрана, стоит целиком внутри, дальше - ровно над местом. */
+  private lore: LoreTaps | null = null;
   private caption: { w: number; parts: (Phaser.GameObjects.Text | Phaser.GameObjects.Container | Phaser.GameObjects.Rectangle)[] } | null = null;
 
   private followHero(snap: boolean): void {
@@ -441,6 +467,8 @@ export class WalkScene extends Phaser.Scene {
     game.choose(idx);
     touchRun();
     layer.destroy();
+    // у моста над провалом своя локация: с развилки герой сворачивает туда и доходит сам
+    if (game.turnAside()) { this.arrived = true; return fadeTo(this, 'Walk'); }
     this.arrive(); // выбор сделан — место загружается сразу
   }
 

@@ -846,7 +846,7 @@ for (let i = 0; i < 6000; i++) {
       ok(deep.includes(n.id) === (game.node > LICH + 1), `событие своей локации: ${n.id} на ${game.node}`);
       if (game.node > LICH + 1) { mine.push(n.id); seen.add(n.id); }
     }
-    ok(new Set(mine).size === mine.length && mine.length >= 3, 'в подземелье без повторов: ' + mine.join());
+    ok(new Set(mine).size === mine.length && mine.length >= 4 && mine.includes('lake'), 'в подземелье без повторов, озеро в каждом забеге: ' + mine.join());
   }
   eq(seen.size, 9, 'встречаются все девять');
   game.reset(); const got = game.applyOutcome({ curio: 1 }); ok(game.curios.length === 1 && got.length === 1, 'исход дал диковинку');
@@ -875,7 +875,7 @@ for (let i = 0; i < 6000; i++) {
     ok(i === 0 || L[i - 1].some((p) => p.next!.includes(k)), `слой ${i}, точка ${k} достижима`);
     // после остановки сразу бой; таверны, кузница и кости не в счет
     const rest = n.type === 'campfire' || (n.type === 'event' && !n.id.startsWith('tavern'));
-    if (rest && i < L.length - 1) for (const x of n.next!) { const t = L[i + 1][x]; ok(t.type === 'enemy' || t.type === 'forge' || t.type === 'stones' || (t.type === 'event' && t.id.startsWith('tavern')), `слой ${i}: после остановки бой`); }
+    if (rest && i < L.length - 1) for (const x of n.next!) { const t = L[i + 1][x]; ok(t.type === 'enemy' || t.type === 'forge' || t.type === 'stones' || n.id === 'lake' || (t.type === 'event' && t.id.startsWith('tavern')), `слой ${i}: после остановки бой`); }
   }));
   const met = new Set<string>();
   for (let i = 1; i <= 60; i++) { game.reset(); game.runSeed = i * 7717; for (const at of [3, 5, 9]) { game.node = at; const k = L[at].findIndex((n) => n.type === 'event'), n = game.optionNode(k); if (n.type === 'event') { met.add(n.id); eq((game.optionNode(k) as { id: string }).id, n.id, 'место от сида'); } } }

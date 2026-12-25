@@ -3,7 +3,7 @@ import { Pix, canvasTexture, rng } from './pixelArt';
 import { touchTexture } from './textureCare';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 import { PERCH_AX, PERCH_AY, PERCH_FRAMES, PERCH_H, PERCH_W, PLACES, type PlaceRef, depthOf, drawLandmark, landmarkPerches, marshPools, perchedCrow, placeDarkness, placeIndex, placePalette, riverBand } from './places';
-import { depthFar, depthFront, depthGround, depthHaze, depthMid, depthNear, depthWall } from './hallScenery';
+import { depthFar, depthFront, depthGround, depthHaze, depthMid, depthNear, depthWall, type Spot } from './hallScenery';
 import { battleTextureSteps, buildBattleBackdrop } from './battleScenery';
 
 /**
@@ -76,6 +76,8 @@ export interface SceneryOpts {
 export interface Scenery {
   update(scrollX: number, time: number): void;
   lamps: Phaser.GameObjects.Image[];
+  /** Что можно коснуться на ближнем плане (подземелье): [вид, X, высота]. */
+  spots: Spot[];
 }
 
 // ---------------------------------------------------------------- небо
@@ -550,13 +552,15 @@ function drawFog(p: Pix, pal: EnvPalette, r: () => number): void {
 // ---------------------------------------------------------------- сборка
 
 /** Кэш огней по ключу набора текстур места (текстуры мест не перерисовываются при повторном входе). */
-const placeLampCache = new Map<string, { lamps: number[]; marks: [number, number][] }>();
+const placeLampCache = new Map<string, { lamps: number[]; marks: [number, number][]; spots: Spot[] }>();
 
 export interface SceneryTextureSet {
   keys: { sky: string; clouds: string; mountains: string; hills: string; landmark: string | null; near: string; ground: string; fog: string; fg: string };
   lamps: number[];
   /** Огни крупного объекта места: [x, y от низа слоя landmark]. */
   marks: [number, number][];
+  /** Что на ближнем плане можно коснуться (подземелье). */
+  spots: Spot[];
 }
 
 export function generateSceneryTextures(scene: Phaser.Scene, o: SceneryOpts): SceneryTextureSet {
@@ -595,15 +599,16 @@ export function generateSceneryTextures(scene: Phaser.Scene, o: SceneryOpts): Sc
     for (let f = 0; f < PERCH_FRAMES; f++) canvasTexture(scene, `${pre}perch-${f}`, PERCH_W, PERCH_H, (p) => perchedCrow(p, f, pal.silhouette));
   }
   let lamps: number[] = [];
-  canvasTexture(scene, keys.near, TW, 150, (p) => (lamps = deep ? depthNear(p, pal, deep, rng(pseed + 3)) : drawNear(p, pal, d, rng(pseed + 3), place).lamps));
+  const spots: Spot[] = [];
+  canvasTexture(scene, keys.near, TW, 150, (p) => (lamps = deep ? depthNear(p, pal, deep, rng(pseed + 3), spots) : drawNear(p, pal, d, rng(pseed + 3), place).lamps));
   const gh = bottom - G;
   const pathTop = Math.min(gh - 4, gh > 60 ? 30 : 14);
   const pathH = gh > 60 ? 34 : Math.max(0, gh - pathTop - 2);
   canvasTexture(scene, keys.ground, TW, gh, (p) => (deep ? depthGround(p, pal, deep, rng(pseed + 4), pathTop, pathH) : drawGround(p, pal, d, rng(pseed + 4), pathTop, pathH, place)));
   canvasTexture(scene, keys.fog, TW, 60, (p) => drawFog(p, pal, rng(pseed + 5)));
   if (o.foreground) canvasTexture(scene, keys.fg, TW, 50, (p) => (deep ? depthFront(p, pal, rng(pseed + 6)) : drawForeground(p, pal, rng(pseed + 6))));
-  if (hasPlace) placeLampCache.set(pre, { lamps, marks });
-  return { keys, lamps, marks };
+  if (hasPlace) placeLampCache.set(pre, { lamps, marks, spots });
+  return { keys, lamps, marks, spots };
 }
 
 export interface PreloadOpts {
@@ -644,6 +649,9 @@ export function depthMotes(scene: Phaser.Scene, id: string, G: number, bottom: n
     x: { min: L, max: R }, y: { min: 30, max: bottom - 20 }, lifespan: 6000, speedX: { min: -5, max: 5 }, speedY: { min: -4, max: 5 },
     scale: { min: 0.4, max: 0.9 }, alpha: { start: 0, end: 0, ease: (t: number) => Math.sin(t * Math.PI) * 0.8 }, tint: 0xa8bcd4, frequency: 260 * k,
   }).setScrollFactor(scroll);
+  if (id === 'lake') scene.add.particles(0, 0, 'px', { // капли со свода
+    x: { min: L, max: R }, y: 24, lifespan: 1500, speedY: 40, gravityY: 190, scaleY: 1.6, scaleX: 0.5, alpha: 0.8, tint: 0xa8f4ff, frequency: 420 * k,
+  }).setScrollFactor(scroll);
   if (id === 'forges' || id === 'throne') scene.add.particles(0, 0, 'px', {
     x: { min: L, max: R }, y: G + 20, lifespan: 5200, speedY: { min: -46, max: -16 }, speedX: { min: -8, max: 10 },
     scale: { start: 1, end: 0.3 }, alpha: { start: 0.9, end: 0 }, tint: [0xff7030, 0xffb040, 0xd04020], blendMode: 'ADD', frequency: 170 * k,
@@ -656,11 +664,11 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   const place = hasPlace ? placeIndex(o.place) : -1;
   const d = hasPlace ? placeDarkness(place, o.darkness) : o.darkness;
   if (o.mode === 'battle') return buildBattleBackdrop(scene, { darkness: d, bottom: o.bottom ?? 232, seed: o.seed, place: hasPlace ? place : undefined });
-  const { keys, lamps, marks } = generateSceneryTextures(scene, o);
+  const { keys, lamps, marks, spots } = generateSceneryTextures(scene, o);
   const pal = hasPlace ? placePalette(place, d) : envPalette(d);
   const G = o.groundY;
   const bottom = o.bottom ?? 400;
-  const fogK = hasPlace ? PLACES[place].fog : 0;
+  const fogK = hasPlace ? PLACES[place].fog : 0, under = depthOf(place);
   const fix = <T extends Phaser.GameObjects.Components.ScrollFactor>(g: T) => g.setScrollFactor(0);
 
   // v0.9: слои-тайлы шириной BLEED (−280..920) со сдвигом тайла на BLEED.left — центр 0..640 пиксель в пиксель как раньше
@@ -689,7 +697,7 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   const fogMid = landmark && fogK > 0 ? fix(scene.add.tileSprite(L, G - 34, BLEED_W, 60, keys.fog).setOrigin(0).setAlpha(fogK * 1.4)) : null;
   const near = fix(scene.add.tileSprite(L, G + 4, BLEED_W, 150, keys.near).setOrigin(0, 1));
   const lampGlows = lamps.flatMap(() => COPIES.map(() =>
-    fix(scene.add.image(0, G + 4 - 24, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.55 + d * 0.3).setScale(1.2))),
+    fix(scene.add.image(0, G + 4 - 24, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(under ? 0.34 : 0.55 + d * 0.3).setScale(1.2))),
   );
   const ground = fix(scene.add.tileSprite(L, G, BLEED_W, bottom - G, keys.ground).setOrigin(0));
   const fogNear = fix(scene.add.tileSprite(L, G - 40, BLEED_W, 60, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.25 + d * 0.45 + fogK * 0.5)));
@@ -698,7 +706,6 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   const k = TW / BLEED_W;
 
   // Частицы: светлячки (уют) → угли и пепел (мрак)
-  const under = depthOf(place);
   if (under && o.particles !== false) depthMotes(scene, under, G, bottom, k, 0);
   if (!under && o.particles !== false) {
     const fireflies = Math.round(14 * (1 - d));
@@ -739,6 +746,7 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
 
   return {
     lamps: [...lampGlows, ...markGlows],
+    spots,
     update(scrollX: number, time: number) {
       clouds.tilePositionX = L + scrollX * 0.04 + time * 0.004;
       mountains.tilePositionX = L + scrollX * 0.1;
@@ -777,7 +785,7 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
         const i = Math.floor(j / COPIES.length);
         const lx = lamps[i] - scrollX * 0.55;
         g.x = (((lx % TW) + TW) % TW) + COPIES[j % COPIES.length];
-        g.setScale(1.15 + Math.sin(time * 0.007 + i * 2) * 0.06 + Math.sin(time * 0.019 + i) * 0.04);
+        g.setScale((under ? 0.8 : 1.15) + Math.sin(time * 0.007 + i * 2) * 0.06 + Math.sin(time * 0.019 + i) * 0.04);
       });
       crows.forEach((c, i) => {
         // путь через всю ширину BLEED, скорость прежняя (период длиннее во столько же раз)

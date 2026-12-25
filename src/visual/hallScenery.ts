@@ -1,6 +1,7 @@
 import { type EnvPalette, lerpColor, shade } from './palette';
 import { Pix } from './pixelArt';
 import { BRONZE, EMBER, banner, blocks, brazier, chain, hash, pillar, rubble, stoneKing, veinTone, wrap } from './depthScenery';
+import { type CaveId, caveFar, caveGround, caveLandmark, caveMid, caveNear, caveVista, caveWall } from './waterHalls';
 import { anvil, barrel, bench, bones, cart, chandelier, chest, hoard, lamp, mural, pick, root, table, timber, stoneDwarf } from './hallProps';
 
 /**
@@ -9,11 +10,14 @@ import { anvil, barrel, bench, bones, cart, chandelier, chest, hoard, lamp, mura
  * и что бежали в один вечер: столы накрыты, кирки брошены, у запертой двери кости.
  * Слои рисуются вместо неба, гор, холмов и поля; ключи текстур, размеры и параллакс общие (scenery.ts, battleScenery.ts).
  */
-export type DepthId = 'mines' | 'forges' | 'feast' | 'treasury' | 'throne';
+export type DepthId = 'mines' | 'forges' | 'feast' | 'treasury' | 'throne' | CaveId;
+/** Что на ближнем плане можно коснуться: вид, X, высота над землей (тексты - lore.json). */
+export type Spot = [string, number, number];
 /** Огонь на картинке: координата для ореола. */
 export type Mark = [number, number];
 
 const TW = 640;
+const cave = (id: DepthId): id is CaveId => id === 'lake' || id === 'chasm';
 const mod = (x: number, m: number): number => ((x % m) + m) % m;
 const LAVA = [0x5a1a0e, 0xa83a12, EMBER, 0xffb040] as const;
 
@@ -35,6 +39,7 @@ function rockWall(p: Pix, pal: EnvPalette, G: number, ox: number): void {
 
 /** Дальняя стена вместо неба. ox - сдвиг мира: по краям экрана рисунок продолжается без шва. */
 export function depthWall(p: Pix, pal: EnvPalette, id: DepthId, G: number, ox = 0): void {
+  if (cave(id)) return caveWall(p, pal, id, G, ox);
   const each = (period: number, f: (cx: number, k: number) => void): void => { for (let k = Math.floor((ox - 80) / period); k <= Math.ceil((ox + p.w + 80) / period); k++) f(k * period + period / 2 - ox, k); };
   if (id === 'mines') {
     rockWall(p, pal, G, ox);
@@ -102,6 +107,7 @@ export function depthHaze(p: Pix, pal: EnvPalette, r: () => number): void {
 
 /** Дальний ряд (вместо гор). */
 export function depthFar(p: Pix, pal: EnvPalette, id: DepthId): void {
+  if (cave(id)) return caveFar(p, pal, id);
   const c = lerpColor(pal.mountainShadow, pal.haze, 0.25), H = p.h;
   if (id === 'mines') {
     // леса в три яруса, на них лебедки и веревки
@@ -125,7 +131,7 @@ export function depthFar(p: Pix, pal: EnvPalette, id: DepthId): void {
   }
   if (id === 'feast') {
     for (let x = 0; x < TW; x++) { p.rect(x, H - 40, 1, 3, shade(c, 0.12)); p.px(x, H - 37, shade(c, -0.3)); if (x % 7 < 3) p.rect(x, H - 36, 1, 10, x % 7 === 0 ? shade(c, 0.1) : c); p.rect(x, H - 26, 1, 26, shade(c, -0.18)); }
-    for (let i = 0; i < 6; i++) { pillar(p, i * 107 + 24, -20, H, 8, c, { tile: true, bands: 30 }); chandelier(p, pal, i * 107 + 77, 40 + (i % 2) * 16, 22, [2, 0, 1, 0, 3, 0][i], true); }
+    for (let i = 0; i < 6; i++) { pillar(p, i * 107 + 24, -20, H, 8, c, { tile: true, bands: 30 }); chandelier(p, pal, i * 107 + 77, 40 + (i % 2) * 16, 22, 0, true); }
     return;
   }
   if (id === 'treasury') {
@@ -137,6 +143,7 @@ export function depthFar(p: Pix, pal: EnvPalette, id: DepthId): void {
 
 /** Средний план (вместо холмов). */
 export function depthMid(p: Pix, pal: EnvPalette, id: DepthId, r: () => number): void {
+  if (cave(id)) return caveMid(p, pal, id, r);
   const H = p.h, c = pal.hill, lit = shade(c, 0.18), dk = shade(c, -0.3);
   if (id === 'mines') {
     const top = (x: number): number => Math.round(H - 30 - 9 * Math.sin((x / TW) * Math.PI * 4 + 0.6) - 4 * Math.sin((x / TW) * Math.PI * 18));
@@ -174,6 +181,7 @@ export function depthMid(p: Pix, pal: EnvPalette, id: DepthId, r: () => number):
 
 /** Крупный объект зала (холст 320×110, на экране ×2; в бою ×1 на помосте). */
 export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, B: number, r: () => number): Mark[] {
+  if (cave(id)) return caveLandmark(p, pal, id, ox, B);
   const c = lerpColor(pal.stone, pal.stoneDark, 0.3), dk = shade(c, -0.3);
   if (id === 'mines') {
     // пролом: та самая жила, которую не надо было копать. Крепь лопнула, серый камень полез наружу
@@ -210,7 +218,7 @@ export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, 
   if (id === 'feast') {
     // королевский стол на помосте: камин в треть стены, пустое место короля
     blocks(p, ox - 66, B - 106, 132, 107, c, 14, 7, (x, y) => { const d = Math.abs(x - ox); return y > B - 62 && d < 44; });
-    p.rect(ox - 44, B - 62, 88, 63, 0x0c0808); for (let y = 0; y < 40; y++) for (let x = -40; x < 40; x++) if (Pix.bayer(ox + x, B - 14 - y) < (1 - y / 40) * (1 - Math.abs(x) / 40) * 0.9) p.px(ox + x, B - 14 - y, y < 12 ? 0xa83a14 : 0x54200f);
+    p.rect(ox - 44, B - 62, 88, 63, 0x0c0808); for (let y = 0; y < 40; y++) for (let x = -40; x < 40; x++) if (Pix.bayer(ox + x, B - 14 - y) < (1 - y / 40) * (1 - Math.abs(x) / 40) * 0.9) p.px(ox + x, B - 14 - y, y < 8 ? 0x5a5452 : 0x1c1614); // зола: огонь погас давно
     p.rect(ox - 70, B - 68, 140, 6, shade(c, 0.18)); p.rect(ox - 70, B - 62, 140, 1, dk);
     // рога над камином и щиты
     for (const s of [-1, 1]) { for (let i = 0; i < 20; i++) p.rect(ox + s * (4 + i), B - 84 - Math.round(Math.sin((i / 19) * 1.5) * 14), 2, 3, shade(0xb8a888, -i * 0.012)); p.circle(ox + s * 46, B - 86, 9, lerpColor(BRONZE, c, 0.3)); p.circle(ox + s * 46, B - 86, 7, 0x5a2a30); p.circle(ox + s * 46, B - 86, 2, lerpColor(BRONZE, c, 0.1)); }
@@ -220,7 +228,7 @@ export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, 
     // кресло короля пустует, на нем серая пыль
     p.rect(ox - 11, B - 44, 22, 36, 0x4a3024); p.rect(ox - 11, B - 44, 22, 1, 0x8a6040); p.rect(ox - 8, B - 41, 16, 22, 0x6a2428); for (let i = 0; i < 40; i++) p.px(ox - 6 + r() * 12, B - 40 + r() * 20, 0x8a8f9a); p.rect(ox - 12, B - 47, 3, 4, lerpColor(BRONZE, c, 0.1)); p.rect(ox + 9, B - 47, 3, 4, lerpColor(BRONZE, c, 0.1));
     table(p, pal, ox, B - 9, 150, 1, 5); bench(p, pal, ox - 60, B - 1, 26, 1, true); bones(p, pal, ox + 74, B - 1, 0.8, { lying: true });
-    return [[ox, B - 20], [ox - 30, B - 34]];
+    return [];
   }
   if (id === 'treasury') {
     // круглая дверь-хранилище: заперлись внутри, дверь выдавлена изнутри
@@ -247,27 +255,30 @@ export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, 
 }
 
 /** Ближний план. Возвращает X огней (гномьи лампы). */
-export function depthNear(p: Pix, pal: EnvPalette, id: DepthId, r: () => number): number[] {
+export function depthNear(p: Pix, pal: EnvPalette, id: DepthId, r: () => number, spots: Spot[] = []): number[] {
+  if (cave(id)) return caveNear(p, pal, id, spots);
   const base = p.h - 1, c = pal.stoneDark, lamps: number[] = [];
   const post = (x: number, br = false): void => { pillar(p, x, br ? base - 56 : -10, base, 11, c, { broken: br, tile: true, bands: 46 }); rubble(p, x + 22, base, br ? 7 : 3, c, r, true); };
-  const fire = (x: number): void => { brazier(p, pal, x, base); lamps.push(x); };
+  const fire = (x: number): void => { brazier(p, pal, x, base); lamps.push(x); spots.push(['lantern', x, 34]); };
+  const dwarf: typeof stoneDwarf = (...a) => { stoneDwarf(...a); spots.push(['dwarf', a[2], 34 * a[4]]); }, stele = (x: number, n: number): void => { mural(p, pal, x, base, n); spots.push(['stele', x, 52]); };
+  const dead: typeof bones = (...a) => { bones(...a); spots.push(['bones', a[2], a[5]?.lying ? 16 : 28]); };
   if (id === 'mines') {
-    timber(p, pal, 60, base, 74, 96, {}); lamp(p, pal, 66, base - 90, true); lamps.push(66);
-    cart(p, pal, 166, base, 1.15); pick(p, pal, 210, base); mural(p, pal, 292, base, 0); fire(352); stoneDwarf(p, pal, 236, base, 1.35, 'pick'); stoneDwarf(p, pal, 390, base, 1.3, 'pick', true);
-    timber(p, pal, 426, base, 70, 96, { broken: true }); bones(p, pal, 470, base, 1.15); pick(p, pal, 498, base, 1, true); mural(p, pal, 572, base, 1); rubble(p, 620, base, 5, c, r, true);
+    timber(p, pal, 60, base, 74, 96, {}); lamp(p, pal, 66, base - 90, true); lamps.push(66); spots.push(['lantern', 66, 88]);
+    cart(p, pal, 166, base, 1.15); spots.push(['cart', 166, 26]); pick(p, pal, 210, base); stele(292, 0); fire(352); dwarf(p, pal, 236, base, 1.35, 'pick'); dwarf(p, pal, 390, base, 1.3, 'pick', true);
+    timber(p, pal, 426, base, 70, 96, { broken: true }); dead(p, pal, 470, base, 1.15); pick(p, pal, 498, base, 1, true); stele(572, 1); rubble(p, 620, base, 5, c, r, true);
   } else if (id === 'forges') {
-    post(34); anvil(p, pal, 104, base, 1.5); fire(160); mural(p, pal, 236, base, 2); barrel(p, pal, 300, base, 1.3); post(366, true); bones(p, pal, 408, base, 1.15, { lying: true });
-    stoneDwarf(p, pal, 72, base, 1.35, 'forge'); stoneDwarf(p, pal, 556, base, 1.35, 'forge', true);
+    post(34); anvil(p, pal, 104, base, 1.5); spots.push(['anvil', 104, 36]); fire(160); stele(236, 2); barrel(p, pal, 300, base, 1.3); post(366, true); dead(p, pal, 408, base, 1.15, { lying: true });
+    dwarf(p, pal, 72, base, 1.35, 'forge'); dwarf(p, pal, 556, base, 1.35, 'forge', true);
     fire(470); anvil(p, pal, 524, base, 1.5); barrel(p, pal, 584, base, 1.3, true);
   } else if (id === 'feast') {
-    stoneDwarf(p, pal, 62, base - 12, 1.4, 'feast'); stoneDwarf(p, pal, 122, base - 12, 1.4, 'feast', true); stoneDwarf(p, pal, 520, base - 12, 1.4, 'feast');
-    table(p, pal, 92, base, 120, 1.7, 3); lamps.push(92); post(222); bench(p, pal, 262, base, 40, 1.6, true); mural(p, pal, 330, base, 3); barrel(p, pal, 392, base, 1.5); barrel(p, pal, 428, base, 1.5, true);
-    table(p, pal, 526, base, 90, 1.7, 8); lamps.push(526); bones(p, pal, 618, base, 1.15, { flip: true });
+    dwarf(p, pal, 62, base - 12, 1.4, 'feast'); dwarf(p, pal, 122, base - 12, 1.4, 'feast', true); dwarf(p, pal, 520, base - 12, 1.4, 'feast');
+    table(p, pal, 92, base, 120, 1.7, 3); spots.push(['table', 92, 34]); fire(178); post(222); bench(p, pal, 262, base, 40, 1.6, true); stele(330, 3); barrel(p, pal, 392, base, 1.5); barrel(p, pal, 428, base, 1.5, true);
+    table(p, pal, 526, base, 90, 1.7, 8); spots.push(['table', 526, 34]); fire(466); dead(p, pal, 618, base, 1.15, { flip: true });
   } else if (id === 'treasury') {
-    post(30); hoard(p, pal, 104, base, 100, 34, 4); chest(p, pal, 168, base, 1.5); fire(220); mural(p, pal, 292, base, 4); chest(p, pal, 354, base, 1.4, false); post(410, true);
-    stoneDwarf(p, pal, 446, base, 1.35, 'pick', true); stoneDwarf(p, pal, 326, base, 1.35, 'door'); hoard(p, pal, 486, base, 120, 26, 8); bones(p, pal, 556, base, 1.15, { lying: true }); fire(604);
+    post(30); hoard(p, pal, 104, base, 100, 34, 4); spots.push(['gold', 104, 34]); chest(p, pal, 168, base, 1.5); fire(220); stele(292, 4); chest(p, pal, 354, base, 1.4, false); post(410, true);
+    dwarf(p, pal, 446, base, 1.35, 'pick', true); dwarf(p, pal, 326, base, 1.35, 'door'); hoard(p, pal, 486, base, 120, 26, 8); dead(p, pal, 556, base, 1.15, { lying: true }); fire(604);
   } else {
-    post(36); root(p, 70, base, 70, 0.4, 5, 3); fire(118); mural(p, pal, 196, base, 5); post(280, true); root(p, 318, base, 90, -0.3, 6, 8); stoneDwarf(p, pal, 150, base, 1.6, 'count'); stoneDwarf(p, pal, 244, base, 1.6, 'fiddle'); stoneDwarf(p, pal, 356, base, 1.6, 'court'); stoneDwarf(p, pal, 488, base, 1.6, 'healer', true); fire(410); bones(p, pal, 450, base, 1.2, { flip: true });
+    post(36); root(p, 70, base, 70, 0.4, 5, 3); fire(118); stele(196, 5); post(280, true); root(p, 318, base, 90, -0.3, 6, 8); dwarf(p, pal, 150, base, 1.6, 'count'); dwarf(p, pal, 244, base, 1.6, 'fiddle'); dwarf(p, pal, 356, base, 1.6, 'court'); dwarf(p, pal, 488, base, 1.6, 'healer', true); fire(410); dead(p, pal, 450, base, 1.2, { flip: true });
     post(516); root(p, 552, base, 60, 0.5, 5, 5); banner(p, 590, base - 34, 26, 30, 0x4a2430); rubble(p, 606, base, 8, c, r, true);
   }
   return lamps;
@@ -275,6 +286,7 @@ export function depthNear(p: Pix, pal: EnvPalette, id: DepthId, r: () => number)
 
 /** Пол и полоса дороги. */
 export function depthGround(p: Pix, pal: EnvPalette, id: DepthId, r: () => number, pathTop: number, pathH: number): void {
+  if (cave(id)) return caveGround(p, pal, id, r, pathTop, pathH);
   const H = p.h, c = lerpColor(pal.stoneDark, pal.stone, 0.15);
   if (id === 'mines') for (let y = 0; y < H; y++) for (let x = 0; x < TW; x++) { const n = Math.sin(x * 0.0982 + y * 0.4) + Math.sin(y * 0.7 + x * 0.0393) + hash(x >> 1, y >> 1) * 0.9; p.px(x, y, n > 1.7 ? shade(c, 0.1) : n < -0.6 ? shade(c, -0.3) : shade(c, -0.14)); }
   else blocks(p, 0, 0, TW, H, shade(c, -0.12), id === 'throne' ? 64 : 40, id === 'feast' ? 9 : 13);
@@ -377,13 +389,13 @@ export function depthProps(p: Pix, pal: EnvPalette, id: DepthId, r: () => number
       if (z < 200) pillar(p, 320 + dx + 40, id === 'throne' && z === 178 ? z - 70 : -10, z, hw, col(z), { broken: id === 'throne' && z === 178, bands: Math.round(20 + 60 * s) });
     }
     if (id === 'forges') { anvil(p, pal, 232, 188, 1.4); anvil(p, pal, 62, 214, 1.8); stoneDwarf(p, pal, 20, 214, 2, 'forge'); stoneDwarf(p, pal, 622, 208, 1.8, 'forge', true); for (const x of [150, 480]) chain(p, x, 0, 70, 0x4e4a54); }
-    if (id === 'feast') { table(p, pal, 214, 186, 66, 1.3, 4); stoneDwarf(p, pal, 20, 194, 1.8, 'feast'); stoneDwarf(p, pal, 66, 194, 1.8, 'feast', true); table(p, pal, 42, 212, 64, 1.9, 6); stoneDwarf(p, pal, 620, 194, 1.7, 'feast', true); table(p, pal, 632, 210, 40, 1.8, 9); bench(p, pal, 238, 206, 30, 1.6, true); chandelier(p, pal, 180, 46, 24, 2); chandelier(p, pal, 452, 40, 20, 1); }
+    if (id === 'feast') { table(p, pal, 214, 186, 66, 1.3, 4); stoneDwarf(p, pal, 20, 194, 1.8, 'feast'); stoneDwarf(p, pal, 66, 194, 1.8, 'feast', true); table(p, pal, 42, 212, 64, 1.9, 6); stoneDwarf(p, pal, 620, 194, 1.7, 'feast', true); table(p, pal, 632, 210, 40, 1.8, 9); bench(p, pal, 238, 206, 30, 1.6, true); chandelier(p, pal, 180, 46, 24, 0); chandelier(p, pal, 452, 40, 20, 0); }
     if (id === 'treasury') { hoard(p, pal, 30, 216, 130, 50, 5); hoard(p, pal, 628, 212, 110, 44, 6); hoard(p, pal, 222, 178, 70, 16, 2); stoneDwarf(p, pal, 618, 214, 1.9, 'door', true); stoneDwarf(p, pal, 34, 214, 1.9, 'pick'); chest(p, pal, 206, 212, 1.7); bones(p, pal, 262, 202, 1.3, { lying: true }); }
     if (id === 'throne') { for (const [x, y, l, a, w] of [[214, 190, 70, 0.3, 4], [46, 216, 110, 0.3, 7], [620, 214, 120, -0.3, 8], [446, 186, 60, 0.4, 4]] as const) root(p, x, y, l, a, w, x % 13); bones(p, pal, 250, 206, 1.5); for (const [x, y, s, f, j] of [[14, 192, 1.4, 0, 'fiddle'], [58, 212, 1.9, 0, 'court'], [612, 212, 1.9, 1, 'count']] as const) stoneDwarf(p, pal, x, y, s, j, !!f); }
   }
   if (id === 'mines' || id === 'forges' || id === 'throne') rubble(p, 40, 214, 7, col(214), r);
   rubble(p, 196, 172, 4, col(172), r);
-  if (id !== 'feast') brazier(p, pal, 178, 214, 2); else lights[0] = [180, 44];
+  brazier(p, pal, 178, 214, 2);
   brazier(p, pal, 470, 196, 1.4);
   for (let y = bottom - 30; y <= bottom; y++) { const k = (y - bottom + 30) / 30; for (let x = 0; x < TW; x++) if (Pix.bayer(x, y) < k * 0.55) p.px(x, y, 0x020204, 0.35); }
   for (let y = 110; y <= bottom; y++) for (let x = 450; x < 630; x++) { const t = Math.hypot((x - 540) / 90, (y - 186) / 70); if (t < 1 && Pix.bayer(x, y) < (1 - t) * 0.7) p.px(x, y, 0x040408, 0.22); }
@@ -393,6 +405,7 @@ export function depthProps(p: Pix, pal: EnvPalette, id: DepthId, r: () => number
 /** Вид за картинкой места на карточке и в событии: стена, ряд, пол. g - линия земли. */
 export function depthVista(p: Pix, pal: EnvPalette, id: DepthId, g: number, seed: number): void {
   depthWall(p, pal, id, g, seed * 53);
+  if (cave(id)) return caveVista(p, pal, id, g);
   const c = lerpColor(pal.mountainShadow, pal.haze, 0.35);
   if (id !== 'mines') for (let i = 0; i < 4; i++) { const br = (i + seed) % 3 === 0; pillar(p, ((i + 0.5) * p.w) / 4 + (hash(i, seed) - 0.5) * 12, br ? g * 0.5 : -8, g, 4, c, { broken: br, bands: 24 }); }
   if (id === 'treasury') hoard(p, pal, p.w * 0.2, g, p.w * 0.3, 14, seed);

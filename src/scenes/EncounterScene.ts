@@ -13,6 +13,7 @@ import { askTemper, canPayTemper, payTemper, temperFull, temperLabel } from '../
 import { ensureMinigameTextures } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
 import { HERO_SCALE, roadPlace, placeId } from '../ui/placeView';
+import { CROSSINGS, placeCrossing, walkAcross, type Crossing } from '../ui/crossingView';
 import { FS, W, button, fadeTo, topBar, txt, type PixText } from '../ui/widgets';
 import { VIEW_MAX, fullRect, vp } from '../ui/viewport';
 import { EventPanel, flyIcon, lineHeight, popIn, screenFlash, tintFlash, wrapLines } from '../ui/eventFx';
@@ -83,6 +84,9 @@ export class EncounterScene extends Phaser.Scene {
   private opened = false;
   /** Строка «звучит песня» в окне исхода у барда. */
   private songLine = '';
+  /** Мост на дороге: после события герой переходит по нему. */
+  private cross: Crossing | null = null;
+  private hero!: Phaser.GameObjects.Image;
 
   constructor() {
     super('Encounter');
@@ -109,8 +113,10 @@ export class EncounterScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { Sound.campfireStop(); this.fire?.destroy(); this.fire = undefined; });
       return;
     }
-    if (!tavern) roadPlace(this, vp().right - 112, 354, placeId(node), { scale: 2.9, tint: ambientTint(placeDarkness(game.place, d) * 0.4) });
-    this.add.image(tavern ? tavernPlan(tavernOf((node as { id: string }).id), 'hall').hero : W / 2 - 230, tavern ? 362 : 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(tavern ? 0.2 : placeDarkness(game.place, d)));
+    const cross = node.type === 'event' ? CROSSINGS[node.id] : undefined;
+    this.cross = cross ? placeCrossing(this, Math.max(W / 2 + 60, vp().right - 210), cross, ambientTint(placeDarkness(game.place, d) * 0.4)) : null;
+    if (!tavern && !cross) roadPlace(this, vp().right - 112, 354, placeId(node), { scale: 2.9, tint: ambientTint(placeDarkness(game.place, d) * 0.4) });
+    this.hero = this.add.image(tavern ? tavernPlan(tavernOf((node as { id: string }).id), 'hall').hero : W / 2 - 230, tavern ? 362 : 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(tavern ? 0.2 : placeDarkness(game.place, d)));
     this.refreshBar = topBar(this, eventById((node as { id: string }).id).title);
     this.layer = this.add.container(0, 0).setDepth(21);
     this.box = new EventPanel(this, W / 2, PANEL_TOP, PANEL_W, 20);
@@ -240,6 +246,7 @@ export class EncounterScene extends Phaser.Scene {
       this.songLine = fmt(fresh ? STR.songs.fresh : STR.songs.plays, { name: song.name });
       Sound.playSong(song.id);
     }
+    if (eventId === 'bridge' && index === 0) this.cross?.dropSack();
     if (opt.met) noteTalk(opt.met);
     if (opt.dice) this.throwDie(eventId, index, false);
     else this.applyAndShow(rollOption(opt, Math.random));
@@ -608,7 +615,14 @@ export class EncounterScene extends Phaser.Scene {
    */
   /** Дальше по тропе; найденному артефакту не хватило слота - сначала выбор, что уступит место. */
   private leave(): void {
-    if (!game.offer?.found) { game.advance(); return void fadeTo(this, 'Walk'); }
+    if (!game.offer?.found) {
+      const go = (): void => { game.advance(); fadeTo(this, 'Walk'); };
+      if (!this.cross) return go();
+      this.layer.removeAll(true);
+      this.box.hide();
+      this.tweens.add({ targets: this.hero, alpha: 1, duration: 200, onComplete: () => walkAcross(this, this.hero, this.cross!, vp().right + 40, go) });
+      return;
+    }
     openPackOverlay(this, game.offer, () => { game.offer = null; saveRun('Encounter'); this.leave(); });
   }
 

@@ -4,7 +4,7 @@ import { fmt } from '../core/format';
 import { placeGains, type Gain } from '../core/gains';
 import { game } from '../core/GameState';
 import type { RouteNode } from '../core/types';
-import { RIVERSIDE, placeArts, riverRaster, type PlaceFx } from '../visual/placeArt';
+import { LONG_RIVER, RIVERSIDE, placeArts, riverRaster, type PlaceFx } from '../visual/placeArt';
 import { registerCurioIcons } from '../visual/curioIcons';
 import { depthVista } from '../visual/hallScenery';
 import { depthOf, placeDarkness, placePalette } from '../visual/places';
@@ -35,7 +35,7 @@ export function registerPlaces(scene: Phaser.Scene): void {
   }
   for (const [id, color] of Object.entries(RIVERSIDE)) {
     if (scene.textures.exists(`river-${id}`)) continue;
-    const r = riverRaster(color), tex = scene.textures.createCanvas(`river-${id}`, r.w, r.h)!;
+    const r = riverRaster(color, id === LONG_RIVER ? 560 : undefined), tex = scene.textures.createCanvas(`river-${id}`, r.w, r.h)!;
     r.drawTo(tex.getContext());
     tex.refresh();
   }
@@ -146,6 +146,11 @@ export function roadPlace(scene: Phaser.Scene, x: number, ground: number, key: s
   r.setCrop(r.width / 2 + half, 0, r.width, r.height);
   l.setCrop(0, 0, l.width / 2 - half, l.height);
   return VERGE_Y;
+}
+
+/** Река от корчмы тянется и дальше: начало следующего отрезка дороги. */
+export function riverTail(scene: Phaser.Scene, x: number, tint: number): void {
+  scene.add.image(x, VERGE_Y + 2, `river-${LONG_RIVER}`).setOrigin(1, 1).setScale(2.6).setTint(tint);
 }
 
 /** Вид места за картинкой: небо, горы, лес и земля в палитре тропы. w×h - в px раскладки, линия земли - на groundFrac высоты. */

@@ -70,7 +70,7 @@ export const HALT = routeJson.halt;
 export const ENEMY_POOLS: { from: number; to: number; ids: string[]; elites?: string[] }[] = routeJson.pools.list;
 /** Точка ворот: все, что дальше, - уже Кхарадун. */
 export const GATES_AT = routeJson.locations[1].from;
-export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, poi: routeJson.poi, campfire: routeJson.campfire };
+export const ROUTE_CFG = { segmentLength: routeJson.segmentLength, poi: routeJson.poi, campfire: routeJson.campfire, eventPlace: routeJson.eventPlace as Record<string, number> };
 /** Роуд-муви v0.8: места по слою (min/max) и черновые подписи. */
 export const ROUTE_PLACES = routeJson.places as { min: number[]; max: number[]; names: string[] };
 export const EVENTS = eventsJson.events as unknown as EventDef[];
