@@ -446,6 +446,9 @@ export class Battle {
     return d ? { left: Math.max(0, d.v.turns - this.burnt), of: d.v.turns } : null;
   }
 
+  /** Героя забрала темнота: погас последний огонь зала. */
+  get swallowed(): boolean { return this.lights?.left === 0; }
+
   /** Гаснущий зал: с каждым новым ходом на огонь меньше, без последнего герою не жить. */
   private fade(ev: BEvent[]): void {
     const d = this.enemy.rules.dusk;

@@ -259,7 +259,8 @@ export function depthNear(p: Pix, pal: EnvPalette, id: DepthId, r: () => number,
   if (cave(id)) return caveNear(p, pal, id, spots);
   const base = p.h - 1, c = pal.stoneDark, lamps: number[] = [];
   const post = (x: number, br = false): void => { pillar(p, x, br ? base - 56 : -10, base, 11, c, { broken: br, tile: true, bands: 46 }); rubble(p, x + 22, base, br ? 7 : 3, c, r, true); };
-  const fire = (x: number): void => { brazier(p, pal, x, base); lamps.push(x); spots.push(['lantern', x, 34]); };
+  // в тронном зале до героя темно: лампы стоят, но не горят
+  const fire = (x: number): void => { brazier(p, pal, x, base, 1, id !== 'throne'); if (id === 'throne') return; lamps.push(x); spots.push(['lantern', x, 34]); };
   const dwarf: typeof stoneDwarf = (...a) => { stoneDwarf(...a); spots.push(['dwarf', a[2], 34 * a[4]]); }, stele = (x: number, n: number): void => { mural(p, pal, x, base, n); spots.push(['stele', x, 52]); };
   const dead: typeof bones = (...a) => { bones(...a); spots.push(['bones', a[2], a[5]?.lying ? 16 : 28]); };
   if (id === 'mines') {

@@ -110,3 +110,50 @@ export function lichSprite(): Raster {
   r.line(C - 5, 5, C - 10, 1, 0x5a4236); r.set(C - 11, 2, 0x7a5238); r.set(C - 12, 2, 0x7a5238);
   return r;
 }
+
+const FAIR: Ramp = [0x4a3038, 0x9a6a60, 0xd8a890, 0xf2d0b4, 0xfff0dc];
+const SILVER: Ramp = [0x4a4660, 0x7c7a94, 0xb0b0c8, 0xdcdcec, 0xffffff];
+const LEAF: Ramp = [0x14281c, 0x28482e, 0x406a40, 0x668e58, 0x9cba7c];
+/** Каким он был полтора века назад: молодой житель Асгала вышел пройтись, босиком. Виден один раз, перед самой смертью. */
+export function lichOnce(): Raster {
+  const W = 84, H = 92, C = 40, r = new Raster(W, H);
+  type P2 = [number, number];
+  const limb = (pts: P2[], w0: number, w1: number, ramp: Ramp, bias = 0): void => { const n = pts.length - 1; for (let i = 0; i < n; i++) { const [a, b] = [pts[i], pts[i + 1]], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 1.6); for (let k = 0; k <= m; k++) { const q = w0 + (w1 - w0) * ((i + k / m) / n); r.ellipse(a[0] + ((b[0] - a[0]) * k) / m, a[1] + ((b[1] - a[1]) * k) / m, q, q, ramp, { noHi: true, bias }); } } };
+  // волосы за спиной до пояса
+  r.poly([[C - 6, 6], [C + 6, 6], [C + 10, 20], [C + 12, 44], [C + 8, 56], [C, 58], [C - 8, 56], [C - 12, 44], [C - 10, 20]], SILVER, { bias: -0.16, round: 0.9 });
+  // ноги и босые ступни
+  limb([[C - 4, 60], [C - 5, 88]], 3, 1.9, FAIR, 0.04); limb([[C + 4, 60], [C + 5, 88]], 3, 1.9, FAIR, -0.1);
+  for (const s of [-1, 1]) r.poly([[C + s * 3 - 2, 87], [C + s * 6 + 2, 87], [C + s * 8 + 1, 91], [C + s * 3 - 2, 91]] as P2[], FAIR);
+  // длинная рубаха, пояс, вышивка по краю
+  r.poly([[C - 10, 28], [C + 10, 28], [C + 8, 42], [C + 7, 50], [C + 12, 80], [C + 5, 83], [C - 5, 83], [C - 12, 80], [C - 7, 50], [C - 8, 42]], LEAF, { round: 0.9, bias: 0.04 });
+  for (const [a, b] of [[-3, -7], [1, 2], [4, 9]]) r.line(C + a, 53, C + b, 80, LEAF[1]);
+  r.rect(C - 7, 49, 15, 3, 0x7a5230); r.rect(C - 7, 49, 15, 1, 0xa87a48); r.rect(C - 1, 49, 3, 3, 0xe8c878);
+  for (let x = -12; x <= 12; x++) r.set(C + x, 79 + Math.round(3 - Math.abs(x) * 0.25), x % 3 ? 0xd8c880 : 0xf4ecc0);
+  r.poly([[C - 4, 27], [C + 4, 27], [C, 33]], FAIR, { bias: -0.2 }); r.line(C - 5, 27, C, 33, 0xd8c880); r.line(C + 5, 27, C, 33, 0xd8c880);
+  // руки опущены, ладони раскрыты
+  for (const s of [-1, 1]) { r.ellipse(C + s * 11, 31, 3.8, 3.6, LEAF, { bias: s < 0 ? 0.1 : -0.06 }); limb([[C + s * 11, 32], [C + s * 14, 46], [C + s * 14, 56]], 2.7, 2.4, LEAF, s < 0 ? 0.06 : -0.1); r.rect(C + s * 14 - 2, 57, 5, 1, 0xd8c880); limb([[C + s * 14, 59], [C + s * 14, 62]], 1.7, 2, FAIR); for (const d of [-2, -1, 0, 1]) r.line(C + s * 14 + d, 63, C + s * 14 + d, 69 - Math.abs(d), FAIR[d < 0 ? 3 : 2]); }
+  // шея, уши, лицо
+  limb([[C, 28], [C, 22]], 2.7, 2.5, FAIR, -0.12);
+  r.poly([[C - 5, 13], [C - 12, 9], [C - 18, 3], [C - 14, 13], [C - 5, 18]], FAIR, { bias: 0.06 }); r.poly([[C + 5, 13], [C + 12, 9], [C + 18, 3], [C + 14, 13], [C + 5, 18]], FAIR, { bias: -0.05 });
+  r.poly([[C - 6, 4], [C + 6, 4], [C + 7, 11], [C + 6, 17], [C + 2, 23], [C, 24], [C - 2, 23], [C - 6, 17], [C - 7, 11]], FAIR, { round: 0.55, bias: 0.12 });
+  r.line(C - 3, 24, C, 25, FAIR[0]); r.line(C, 25, C + 3, 24, FAIR[0]); r.rect(C - 2, 26, 5, 1, FAIR[1]); for (let y = 12; y < 20; y++) r.set(C + 5 - Math.floor((y - 12) / 4), y, FAIR[2]);
+  for (const s of [-1, 1]) { const X = (d: number): number => (s < 0 ? C - d - 1 : C + d); r.line(X(2), 10, X(5), 9, SILVER[1]); r.set(X(2), 13, 0x2a2030); r.set(X(3), 12, 0x2a2030); r.set(X(4), 12, 0x2a2030); r.set(X(3), 13, 0x3a9a68); r.set(X(4), 13, 0xffffff); r.set(X(2), 14, FAIR[1]); }
+  r.set(C + 1, 15, FAIR[2]); r.set(C + 1, 16, FAIR[1]); r.set(C, 17, FAIR[1]); r.line(C - 1, 20, C + 1, 20, 0xb0605c); r.set(C - 2, 19, 0xc87870); r.set(C + 2, 19, 0xc87870);
+  // волосы: пробор, пряди вдоль лица, белые цветы яблони
+  r.poly([[C - 7, 11], [C - 7, 4], [C - 3, 0], [C + 3, 0], [C + 7, 4], [C + 7, 11], [C + 4, 6], [C, 3], [C - 4, 6]], SILVER, { round: 0.9, bias: 0.06 });
+  for (const s of [-1, 1]) { r.line(C + s * 7, 8, C + s * 9, 24, SILVER[3]); r.line(C + s * 8, 10, C + s * 10, 40, SILVER[2]); r.line(C + s * 9, 24, C + s * 8, 46, SILVER[2]); }
+  for (const [x, y] of [[-7, 5], [-4, 2]]) { for (const [u, v] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) r.set(C + x + u, y + v, 0xfff0f4); r.set(C + x, y, 0xf0b060); }
+  return r;
+}
+
+/** Душа солдата Вальмара: каска, лицо, плечи, ниже туман. drum - мальчишка-барабанщик, без каски. */
+export function soulSprite(drum = false): Raster {
+  const r = new Raster(20, 34), c = drum ? 10 : 9, B = [0x3a6a9a, 0x6aa8d8, 0xa8d8f4, 0xe8faff];
+  for (let y = 12; y < 34; y++) { const w = (y < 18 ? 3 + (y - 12) * 0.9 : 8.4 * (1 - (y - 18) / 17)) * (drum ? 0.8 : 1), m = Math.sin(y * 0.55) * (y - 16) * 0.12; for (let x = -w; x <= w; x++) if (y < 24 || (Math.round(x + y * 0.5) & 1) || y < 28) r.set(c + m + x, y, B[y > 26 ? 0 : Math.abs(x) > w * 0.6 ? 0 : 1]); }
+  r.ellipse(c, 9, drum ? 3.4 : 3.8, drum ? 4 : 4.6, B[2]);
+  if (drum) { r.ellipse(c, 6, 4, 2.6, B[1]); r.rect(c - 4, 20, 9, 1, B[3]); r.rect(c - 4, 25, 9, 1, B[3]); for (let i = 0; i < 4; i++) r.line(c - 4 + i * 2, 21, c - 3 + i * 2, 24, B[2]); }
+  else { r.ellipse(c, 6, 5, 4, B[1], { clip: (_x, y) => y < 7 }); r.rect(c - 6, 6, 13, 1, B[3]); r.line(c, 1, c, 5, B[3]); }
+  for (const s of [-1, 1]) { r.set(c + s * 2, 9, 0x16304a); r.set(c + s * 2, 10, 0x16304a); }
+  r.rect(c - 1, 12, 2, 1, 0x16304a);
+  return r;
+}

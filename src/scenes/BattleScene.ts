@@ -17,6 +17,7 @@ import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef, TraitDef 
 import { PORTRAIT_W, type StatePortrait, type StateRow, type StateSection, openReactionsOverlay, openStateOverlay } from '../ui/reactionsOverlay';
 import { GLOW, bold, scorched, waxSeal } from '../ui/scorched';
 import { FALLEN, fallenKey } from '../visual/fallen';
+import { kingAwakes, kingComes, kingLeaves, lichDies } from '../ui/bossDeath';
 import { battleSay, bossTalk, voiceOf } from '../ui/speech';
 import { vsPoster } from '../ui/vsPoster';
 import { LAST, bossEnd, bossLine, bossMet, hasTalk, lastWords, meetBoss } from '../core/story';
@@ -89,7 +90,7 @@ const DRAG_LIFT = 24;
 /** Парящие враги висят над своей тенью. */
 const FLOATING = new Set(['wraith']);
 /** Великан стоит за краем стола глубже прочих: лицо ниже подписей. */
-const SINK: Record<string, number> = { snuffer: 56, lich: 90 };
+const SINK: Record<string, number> = { lich: 90 };
 /** Темнота боя с Гасителем по фазам. */
 const GLOOM = [0.3, 0.48, 0.76];
 interface Pose { x: number; y: number; s: number }
@@ -1259,6 +1260,7 @@ export class BattleScene extends Phaser.Scene {
   private settle(): void {
     if (!this.b.over) saveRun('Battle', this.b);
     else if (this.b.lost && this.record === undefined) {
+      this.duskFell = this.b.swallowed;
       const ev = reviveInBattle(this.b);
       if (ev) { this.revival = ev; this.settle(); } else { this.record = loseBattle(this.b); bossEnd(this.b.enemy.def.id, 'lost'); }
     }
@@ -1747,6 +1749,7 @@ export class BattleScene extends Phaser.Scene {
         this.shade();
         this.texts.float(W / 2, HAND_Y - 60, ev.left > 0 ? fmt(ev.back ? STR.foe.duskBack : STR.foe.dusk, { n: ev.left }) : STR.foe.duskEnd, ev.left > 3 ? '#ffc060' : '#ff6a4a', 16);
         await this.wait(ev.left > 0 ? 620 : 1100);
+        if (!ev.back && ev.left > 0 && ev.left < 4) await this.say(STR.foe.duskLast[3 - ev.left]);
         break;
       }
       case 'dark': {
@@ -1968,15 +1971,19 @@ export class BattleScene extends Phaser.Scene {
     }
     const side = ev.index % 2 ? -1 : 1;
     const back = { targets: this.enemyPose, x: ENEMY_X, y: ENEMY_Y, s: this.foeScale };
+    // Лич бьет медленно и тяжело: долго поднимается, падает всем весом, долго отходит
+    const slow = this.b.enemy.def.sprite === 'lich' ? 1.9 : 1;
+    if (slow > 1) { Sound.windup(); await this.tweenP({ ...back, y: ENEMY_Y - 16, x: ENEMY_X + 12 * side, s: this.foeScale * 1.05, duration: multi ? 380 : 560, ease: 'Sine.easeInOut' }); await this.wait(120); }
     if (multi) {
       this.seriesCaption(fmt(STR.v2.hitNo, { n: ev.index + 1, m: ev.hits }), '#ffe0a0');
-      await this.tweenP({ ...back, x: ENEMY_X + 14 * side, y: ENEMY_Y - 8, duration: 130, ease: 'Quad.easeOut' }); // замах
+      if (slow === 1) await this.tweenP({ ...back, x: ENEMY_X + 14 * side, y: ENEMY_Y - 8, duration: 130, ease: 'Quad.easeOut' }); // замах
     }
     // П91-4: выпад врага «на камеру» (≤ 24 px, чуть крупнее) — экран стоит; цикл серии ≥ 340 мс (вспышки ≤ 3 раз/с)
     await this.tweenP({
-      targets: this.enemyPose, x: ENEMY_X + FIG.lungeX * side, y: ENEMY_Y + FIG.lungeY, s: this.foeScale * FIG.lungeScale,
+      targets: this.enemyPose, x: ENEMY_X + FIG.lungeX * side, y: ENEMY_Y + FIG.lungeY, s: this.foeScale * (slow > 1 ? 1.24 : FIG.lungeScale),
       duration: multi ? 120 : 160, ease: 'Cubic.easeIn',
     });
+    if (slow > 1) Sound.kingStep(6, false);
     // удар целиком в Щит - одна надпись «Заблокировано», без числа поверх нее
     if (ev.blocked > 0 && (multi || ev.taken > 0)) {
       this.texts.float(this.hero.x + 34, this.hero.y - 92, `${STR.shield} −${ev.blocked}`, DEF_COLOR, 16); // выше и правее «−N»
@@ -2000,7 +2007,7 @@ export class BattleScene extends Phaser.Scene {
     const n = { v: was };
     if (!ev.miss) this.tweens.add({ targets: this.shieldText, scale: { from: 1.5, to: 1 }, duration: 260, ease: 'Quad.easeOut' });
     const tick = this.tweenP({ targets: n, v: ev.shieldLeft, duration: multi ? 260 : 200, onUpdate: () => { this.shownShield = Math.round(n.v); this.updateHeroUi(); } });
-    await Promise.all([tick, this.tweenP({ ...back, duration: multi ? 210 : 220, ease: 'Cubic.easeOut' })]);
+    await Promise.all([tick, (slow > 1 ? this.wait(240) : Promise.resolve()).then(() => this.tweenP({ ...back, duration: (multi ? 210 : 220) * slow, ease: slow > 1 ? 'Sine.easeInOut' : 'Cubic.easeOut' }))]);
     this.shownShield = ev.shieldLeft;
     this.updateHeroUi();
     if (!multi) { if (ev.miss) await this.wait(260); return; }
@@ -2296,8 +2303,11 @@ export class BattleScene extends Phaser.Scene {
   /** Босс говорит посреди боя (смена фазы, фонарь поднял героя, перед смертью); обычный враг - изредка перед смертью. */
   private async bossSays(at: 'phase' | 'lantern' | 'death', phase?: number): Promise<void> {
     const e = this.b.enemy.def, line = at === 'death' && LAST[e.id] ? lastWords(game, e.id) : bossLine(e.id, at, phase);
-    if (!line) return;
-    const hint = this.speedHint.visible;
+    if (line) await this.say(line);
+  }
+
+  private async say(line: string): Promise<void> {
+    const e = this.b.enemy.def, hint = this.speedHint.visible;
     this.speedHint.setVisible(false);
     this.hand.forEach((v) => v.setVisible(false)); // слова не ложатся на руны
     await battleSay(this, e.name, line, voiceOf(e.id));
@@ -2311,6 +2321,8 @@ export class BattleScene extends Phaser.Scene {
     const ids = this.b.enemy.traits;
     noteSeen([foeSeen(this.b.enemy.def.id), ...ids.map(traitSeen)]);
     const talk = meetBoss(this.b.enemy.def.id);
+    // король сидел в темноте: лампы занялись от фонаря героя
+    if (this.b.lights) { Sound.stopMusic(); await kingAwakes(this, profile.lantern.charged, !profile.bosses[this.b.enemy.def.id]?.met); }
     if (talk.length) {
       bossMet(await bossTalk(this, this.b.enemy.def, talk));
       game.metNode = game.node;
@@ -2394,10 +2406,13 @@ export class BattleScene extends Phaser.Scene {
     this.startPlay();
     // сперва последние слова, потом смерть
     const dying = this.bossSays('death').then(() => {
-      Sound.mobDeath(sprite);
       this.crack?.setVisible(false);
+      const sunk = Math.max(0, -this.enemyLift) / this.foeScale;
+      if (sprite === 'lich') return lichDies(this, this.enemy, sunk);
+      if (sprite === 'snuffer') return kingLeaves(this, this.enemy, this.b.enemy.phase + 1, profile.lantern.charged);
+      Sound.mobDeath(sprite);
       this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 1400 });
-      return playDeath(this, this.enemy, sprite, Math.max(0, -this.enemyLift) / this.foeScale);
+      return playDeath(this, this.enemy, sprite, sunk, !!this.b.enemy.def.elite);
     });
     const show = (): void => { this.endPlay(); Sound.victory(); void this.goldPanel(reward); };
     if (reward.record) return void dying.then(show);
@@ -2491,6 +2506,7 @@ export class BattleScene extends Phaser.Scene {
   private async standUp(next: BEvent[]): Promise<void> {
     this.revival = null;
     this.outcome = null;
+    if (this.duskFell) { this.duskFell = false; this.endPlay(); await kingComes(this, profile.lantern.charged, 700); this.battleMusic(); this.startPlay(); await this.runEvents(next); this.afterEvents(); return; }
     const { x, y } = this.hero, glow = { y: this.lantern.y, alpha: this.lantern.alpha };
     this.fallen();
     await playFall(this, { from: { x: HERO_X, y: HERO_Y }, rise: true, line: lanternLine(true) });
@@ -2506,8 +2522,13 @@ export class BattleScene extends Phaser.Scene {
     this.afterEvents();
   }
 
+  /** Героя забрала темнота зала: погасла последняя лампа. */
+  private duskFell = false;
+
   private defeat(): void {
     Sound.stopMusic();
+    // последняя лампа погасла: короткого падения нет, король приходит за героем сам
+    if (this.b.swallowed) { this.endPlay(); this.posesLocked = this.busy = true; void kingComes(this, profile.lantern.charged).then(() => fadeTo(this, 'Result', { record: this.record })); return; }
     this.fallen();
     void playFall(this, { from: { x: HERO_X, y: HERO_Y }, line: this.record ? undefined : lanternLine(false) }).then(() => {
       if (this.record) fadeTo(this, 'Result', { record: this.record });

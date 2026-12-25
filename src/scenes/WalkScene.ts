@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { ROUTE_CFG, ROUTE_LAYERS, ROUTE_PLACES, STR, eventById, stepArgs, traitById } from '../core/data';
+import { GATES_AT, ROUTE_CFG, ROUTE_LAYERS, ROUTE_PLACES, STR, eventById, stepArgs, traitById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { lanternGlow } from '../ui/lantern';
@@ -25,6 +25,7 @@ import { LoreTaps, type LoreSpot } from '../ui/loreTap';
 import { GLOW, bold, scorched } from '../ui/scorched';
 import { afterTavern, surpriseNow } from '../core/surprise';
 import { guestTexture, openSurprise } from '../ui/surpriseView';
+import { playHallVoice } from '../ui/hallVoice';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 
 /** Крупные карточки развилки (правка владельца): ширина по числу путей, почти вся карточка - картинка места. */
@@ -146,6 +147,8 @@ export class WalkScene extends Phaser.Scene {
     }
     // Плавное потемнение по ходу сегмента
     this.shade = fullRect(this, 0x0a0614, 0).setScrollFactor(0);
+    const den = !fork && placeId(game.current) === 'enemy-snuffer'; // король сидит без света
+    if (den) fullRect(this, 0x020208, 0.55).setScrollFactor(0);
 
     if (fork) {
       // Указатель развилки на обочине
@@ -185,6 +188,8 @@ export class WalkScene extends Phaser.Scene {
       openPackOverlay(this, game.offer, () => { game.offer = null; this.held = false; saveRun('Walk'); refreshBar(); });
     }
     this.progressFill = this.add.rectangle(W / 2 - 149, 62, 1, 4, 0xffd860).setOrigin(0, 0.5).setScrollFactor(0);
+    // первый зал за воротами: под сводами проносится голос короля
+    if (game.node === GATES_AT + 1 && !this.held) { this.held = true; this.time.delayedCall(700, () => void playHallVoice(this).then(() => { this.held = false; })); }
   }
 
   /** Павшие у Пепельной башни: на погосте чем ближе к Личу, тем гуще; за обочиной и у края дороги. */
@@ -269,7 +274,7 @@ export class WalkScene extends Phaser.Scene {
     if (node.type === 'enemy') this.time.delayedCall(BATTLE_PRELOAD_DELAY, () => { this.battlePreload ??= preloadBattle(this, this.place, game.darkness); });
     const key = placeId(node), foe = node.type === 'enemy';
     const elite = isElite(node), boss = this.poiKind(node) === 'boss';
-    const scale = !foe ? PLACE_SCALE : boss ? BOSS_SCALE : ENEMY_SCALE;
+    const scale = !foe ? PLACE_SCALE : key === 'enemy-snuffer' ? 1 : boss ? BOSS_SCALE : ENEMY_SCALE;
     const h = this.textures.get(key).getSourceImage().height * scale;
     if (foe) {
       const aura = this.add.image(this.poiX, 352 - h * 0.45, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(elite || boss ? 0xa040ff : 0xff4040).setScale(2.6).setAlpha(0.5);
@@ -278,7 +283,8 @@ export class WalkScene extends Phaser.Scene {
     }
     const cross = node.type === 'event' ? CROSSINGS[node.id] : undefined;
     if (cross) placeCrossing(this, this.poiX + 100, cross, ambientTint(this.tEnd * 0.5));
-    const base = cross ? 340 : roadPlace(this, this.poiX, 352, key, { scale, tint: ambientTint(this.tEnd * 0.5) });
+    const base = cross ? 340 : roadPlace(this, this.poiX, 352, key, { scale, tint: key === 'enemy-snuffer' ? 0x34303c : ambientTint(this.tEnd * 0.5) });
+    if (key === 'enemy-snuffer') for (const s of [-1, 1]) this.tweens.add({ targets: this.add.rectangle(this.poiX + s * 4, base - 34, 4, 1.5, 0xffa830).setAngle(s * -14), alpha: 0.45, duration: 1300, yoyo: true, repeat: -1 });
     // имя и польза на темной подложке: читается на любом небе
     const gain = gainRow(this, this.poiX, 0, node, 230);
     const top = base - h - 14 - gain.h - 24;

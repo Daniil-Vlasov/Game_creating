@@ -26,7 +26,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     await page.evaluate((extra) => {
       const g = window.__run; g.reset(); while (!g.isLastNode) g.node++; g.place = g.prevPlace = 12; g.gold = 30; g.choice = 0;
       new Function('g', extra)(g); window.__game.scene.getScenes(true)[0].scene.start('Battle');
-    }, extra); await sleep(150); await scene('Battle'); await sleep(1100); await press('Пропустить', 500); // разговор с боссом (v0.13.19) проверяет talk.cjs
+    }, extra); await sleep(150); await scene('Battle'); await sleep(400); for (let i = 0; i < 90 && !(await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy && s.b.phase === 'atk'; })); i++) await tap([w / 2, h * 0.3], 250); // лампы зала и разговор с боссом (v0.13.19) проверяет talk.cjs
   };
   const ready = () => wait(() => { const s = window.__game.scene.getScene('Battle'); return s.b && !s.busy && s.b.phase === 'atk'; });
   const S = (f, a) => page.evaluate(([f, a]) => new Function('s', 'a', `return (async () => { ${f} })()`)(window.__game.scene.getScene('Battle'), a), [f, a]);
@@ -59,20 +59,20 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   if (has('dusk')) {
     // последний огонь: шаг за шагом до смерти, затем то же с горящим фонарем - герой встает, огней три
     for (const lit of [true, false]) {
-      await fight(); await ready(); if (lit) await page.evaluate(async () => { const { profile } = await import('/src/core/save.ts'); profile.lantern = { points: 0, charged: true }; });
+      await fight(); await ready(); await page.evaluate(async (lit) => { const { profile } = await import('/src/core/save.ts'); profile.lantern = { points: 0, charged: lit }; }, lit);
       await act("s.b.burnt = 8; s.hallLights.set(2); s.b.hero.hp = 100; s.b.heroShield = 99999;"); await sleep(300); await press('Пропустить', 900);
       await wait(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy && s.b.phase === 'def'; }); await press('Пропустить', 900);
       await ready(); if (!lit) { await sleep(500); await shot('boss-dusk1'); } ok(await S('return s.b.lights.left') === 1, 'остался один огонь');
       await act("s.b.hero.hp = 100; s.b.heroShield = 99999;"); await press('Пропустить', 900);
       await wait(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy && s.b.phase === 'def'; }); await press('Пропустить', 600);
-      if (!lit) { await wait(() => window.__game.scene.getScene('Battle').b.lights.left === 0); await sleep(600); await shot('boss-dusk0'); await scene('Result'); ok(true, 'без фонаря забег окончен'); }
-      else { await wait(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy && !s.b.over && s.b.lights.left === 3; }); await sleep(900); await shot('boss-dusk3'); ok(await S('return s.b.hero.hp') >= 1, 'фонарь поднял, огней три'); }
+      await wait(() => window.__game.scene.getScene('Battle').b.lights.left === 0); await sleep(9000); await shot(`boss-dusk0-${lit ? 'lit' : 'off'}`); await scene('Result');
+      ok(await page.evaluate(async () => (await import('/src/core/save.ts')).profile.lantern.charged) === lit, lit ? 'фонарь не поднял, заряд остался' : 'без фонаря забег окончен');
     }
   }
   if (has('win')) {
     await fight(); await ready(); await act("s.b.enemy.hp=1;"); await S("s.b.dark=[]; s.b.enemy.shield=0;");
     const xy = async (p) => page.evaluate((p) => { const v = window.__vp(); return [(v.originX + v.zoom * p[0]) / v.dpr, (v.originY + v.zoom * p[1]) / v.dpr]; }, p);
-    await tap(await xy(await S('const v=s.hand.find((v)=>!s.darkMarks.has(v)); return [v.x,v.y]')), 400); await press('Ударить'); for (let i = 0; i < 7; i++) { await sleep(550); await shot(`boss-die${i}`); } await sleep(1900); await shot('boss-won'); await press('Дальше'); await scene('Result'); await sleep(2200); await shot('boss-result'); ok(true, 'итог забега');
+    await tap(await xy(await S('const v=s.hand.find((v)=>!s.darkMarks.has(v)); return [v.x,v.y]')), 400); await press('Ударить'); for (let i = 0; i < 7; i++) { await sleep(2400); await shot(`boss-die${i}`); } await sleep(1900); await shot('boss-won'); await press('Дальше'); await scene('Result'); await sleep(2200); await shot('boss-result'); ok(true, 'итог забега');
   }
   await browser.close(); console.log(bad ? `ошибок ${bad}` : 'все проверки прошли'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

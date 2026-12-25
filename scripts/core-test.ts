@@ -930,6 +930,8 @@ for (let i = 0; i < 6000; i++) {
   for (let i = 1; i < L.of; i++) { pass(); eq(b.lights!.left, L.of - i, 'погас один'); ok(!b.over, 'пока горит - бой идет'); }
   eq(Battle.restore(game, boss, JSON.parse(JSON.stringify(b.snapshot()))).lights!.left, 1, 'снимок помнит огни');
   const end = pass(); ok(end.some((e) => e.k === 'dusk' && e.left === 0) && game.hp <= 0 && b.over, 'последний погас - смерть');
+  // владелец (0.13.37): в темноте фонарь не поднимает, заряд остается
+  save.profile.lantern = { points: 0, charged: true }; ok(b.swallowed && save.reviveInBattle(b) === null, 'в темноте фонарь не поднимает'); ok(save.profile.lantern.charged, 'заряд остается'); save.profile.lantern = { points: 0, charged: false };
   game.hp = 1; b.revive(); eq(b.lights!.left, 3, 'фонарь зажег три'); ok(!b.over && game.hp === 1, 'бой продолжается');
   game.reset();
 }

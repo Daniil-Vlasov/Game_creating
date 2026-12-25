@@ -328,7 +328,8 @@ export function winBattle(b: Battle, st: GameState = game): WonBattle {
 export function reviveInBattle(b: Battle, st: GameState = game): BEvent[] | null {
   if (!b.lost) return null;
   if (betaImmortal()) { st.hp = st.maxHp; return b.revive(); }
-  if (!st.atBoss || !useLantern(st)) return null;
+  // последняя лампа погасла: в темноте фонарь не поднимает, заряд остается
+  if (!st.atBoss || b.swallowed || !useLantern(st)) return null;
   return b.revive();
 }
 
@@ -336,7 +337,7 @@ export function reviveInBattle(b: Battle, st: GameState = game): BEvent[] | null
 export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
   st.tally.damageTaken += b.damageTaken;
   st.tally.turns += b.turn;
-  if (!useLantern(st)) return endRun('lose', st);
+  if (b.swallowed || !useLantern(st)) return endRun('lose', st);
   if (st === game) saveRun('Walk');
   return null;
 }

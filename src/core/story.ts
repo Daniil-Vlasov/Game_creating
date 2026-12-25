@@ -121,3 +121,11 @@ export function noteHint(id: string): boolean {
   saveProfile();
   return true;
 }
+
+/** Голос короля под сводами при входе в Кхарадун: фразы по кругу, по одной за забег. Пока король незнаком, ремарка говорит о «чьем-то» голосе. */
+export function hallVoice(): { note: string; line: string } {
+  const V = storyJson.voice, n = profile.heard.voice ?? 0;
+  profile.heard.voice = n + 1;
+  saveProfile();
+  return { note: profile.bosses.snuffer?.met ? V.king : V.stranger, line: V.lines[n % V.lines.length] };
+}

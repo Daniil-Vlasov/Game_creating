@@ -136,13 +136,13 @@ export function cobweb(p: Pix, x: number, y: number, n: number, dx: 1 | -1, c = 
   for (const q of [0.45, 0.8]) for (let t = 0; t <= 8; t++) { const f = (t / 8) * Math.PI * 0.47, d = n * q * (1 - Math.sin(t * Math.PI / 4) ** 2 * 0.12); p.px(x + dx * Math.cos(f) * d, y + Math.sin(f) * d, c, 0.5); }
 }
 
-/** Гномий фонарь на стойке (владелец, 0.13.36): в паутине, стекло побито, свет еле тлеет. */
-export function brazier(p: Pix, pal: EnvPalette, x: number, base: number, s = 1): void {
+/** Гномий фонарь на стойке (владелец, 0.13.36): в паутине, стекло побито, свет еле тлеет. lit = false - темный: тронный зал ждет фонаря героя. */
+export function brazier(p: Pix, pal: EnvPalette, x: number, base: number, s = 1, lit = true): void {
   const R = (a: number, b: number, w: number, h: number, c: number): void => p.rect(x + a * s, base - b * s, Math.max(1, w * s), Math.max(1, h * s), c);
   const m = lerpColor(BRONZE, pal.stoneDark, 0.45), dk = shade(m, -0.45), left = hash(Math.round(x), 3) > 0.5, g = 0x9a6a34;
   R(-1, 16, 3, 16, dk); R(-5, 2, 11, 2, m); R(-3, 4, 7, 2, dk); R(-5, 18, 11, 2, shade(m, 0.2)); R(-4, 16, 9, 1, dk);
   // за целым стеклом тлеет, за выбитым темно
-  R(-4, 29, 9, 11, 0x1a1210); R(left ? -4 : 0, 29, 5, 11, shade(g, -0.35)); R(left ? -3 : 1, 26, 3, 7, g); R(left ? -2 : 2, 24, 1.4, 4, 0xe0a850);
+  R(-4, 29, 9, 11, 0x1a1210); R(left ? -4 : 0, 29, 5, 11, lit ? shade(g, -0.35) : 0x2a2c34); if (lit) { R(left ? -3 : 1, 26, 3, 7, g); R(left ? -2 : 2, 24, 1.4, 4, 0xe0a850); }
   for (const [a, b] of left ? [[2, 29], [3, 28], [4, 26], [2, 19]] : [[-4, 29], [-3, 28], [-4, 26], [-2, 19]]) R(a, b, 1, 1.4, 0x8a9098); // осколки в раме
   R(-5, 30, 1.4, 12, m); R(4, 30, 1.4, 12, dk); R(-0.5, 30, 1, 12, shade(m, -0.15));
   R(-6, 31, 13, 2, shade(m, 0.2)); R(-4, 33, 9, 2, m); R(-1, 35, 3, 2, dk);

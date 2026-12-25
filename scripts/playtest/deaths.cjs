@@ -29,15 +29,15 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     for (let i = 0; i < 80 && !(await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); return !!s.b && !s.busy; })); i++) { if (boss !== undefined) await page.touchscreen.tap(w / 2, h * 0.3); await sleep(300); }
   };
   if (parts.includes('mobs')) {
-    const all = ['slime', 'raven', 'goblin', 'boar', 'robber', 'wolf', 'drowned', 'toad', 'wraith', 'rats', 'guard', 'spider', 'golem', 'coals', 'ringer', 'furnace', 'shade', 'king', 'brood', 'lich', 'snuffer'], ids = opt('ids', all.join()).split(',');
+    const all = ['slime', 'raven', 'goblin', 'boar', 'robber', 'wolf', 'drowned', 'toad', 'wraith', 'rats', 'guard', 'spider', 'golem', 'coals', 'ringer', 'furnace', 'shade', 'king', 'brood', 'lich'], ids = opt('ids', all.join()).split(',');
     await fight('golem');
     for (const m of ids) {
       const ms = await page.evaluate(async (m) => {
         const { playDeath } = await import('/src/ui/deathFx.ts'), { deathMs } = await import('/src/visual/deaths.ts'), s = window.__game.scene.getScene('Battle');
-        const src = s.textures.get('enemy-' + m).getSourceImage(); s.enemy.setTexture('enemy-' + m).setVisible(true); s.enemyLift = m === 'snuffer' ? -24 : m === 'wraith' ? 8 : -Math.max(0, Math.min(16, (src.height - 35) * 3));
+        const src = s.textures.get('enemy-' + m).getSourceImage(); s.enemy.setTexture('enemy-' + m).setVisible(true); s.enemyLift = m === 'wraith' ? 8 : -Math.max(0, Math.min(16, (src.height - 35) * 3));
         s.enemyPose && 0; await new Promise((r) => setTimeout(r, 80)); window.__dead = false; playDeath(s, s.enemy, m, Math.max(0, -s.enemyLift) / 3).then(() => { window.__dead = true; }); return deathMs(m);
       }, m);
-      ok(ms >= 2000 && ms <= 3500, `${m}: ${ms} мс`);
+      ok(m === 'lich' ? ms >= 8000 && ms <= 10000 : ms >= 3000 && ms <= 4500, `${m}: ${ms} мс`);
       if (opt('shots', '')) { await freeze('Battle'); await roll(`death-${m}`, [0.2, 0.45, 0.7].map((k) => Math.round(ms * k))); await thaw('Battle'); }
       await wait(() => window.__dead);
     }
