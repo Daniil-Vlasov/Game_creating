@@ -9,12 +9,21 @@ import { spellView } from '../ui/views';
 import { FS, txt } from '../ui/widgets';
 
 /** Открылось сразу больше - одна общая плашка: только значки и число. */
-const ONE_BY_ONE = 2, MAX_ICONS = 6;
+const ONE_BY_ONE = 2, MAX_ICONS = 6, SEEN_MS = 1800;
 
 /** Поверх всех сцен (v0.14): плашка «Открыт артефакт». Касаний не забирает, игру не останавливает. */
 export class PlateScene extends Phaser.Scene {
   private busy = false;
   private box?: Phaser.GameObjects.Container;
+  /** Что на плашке и с какого времени: оборвали раньше срока - покажем на следующей дороге. */
+  private now: string[] = [];
+  private since = 0;
+
+  private hide(): void {
+    this.tweens.killAll();
+    this.box?.destroy();
+    this.busy = false;
+  }
 
   constructor() {
     super('Plate');
@@ -22,13 +31,19 @@ export class PlateScene extends Phaser.Scene {
 
   update(): void {
     // на экране итогов открытое уже показано списком
-    if (this.scene.isActive('Result')) { newArts.length = 0; this.tweens.killAll(); this.box?.destroy(); this.busy = false; return; }
+    if (this.scene.isActive('Result')) { newArts.length = 0; this.hide(); return; }
     // читают и дерутся без помех: плашка выходит, только пока герой идет по дороге
     const walk = this.scene.get('Walk') as WalkScene, calm = this.scene.isActive('Walk') && walk.quiet;
-    if (this.busy && !this.scene.isActive('Walk')) { this.tweens.killAll(); this.box?.destroy(); this.busy = false; return; }
+    if (this.busy && !calm) {
+      this.hide();
+      if (this.time.now - this.since < SEEN_MS) newArts.unshift(...this.now);
+      return;
+    }
     if (this.busy || !newArts.length || !calm) return;
     const ids = newArts.length > ONE_BY_ONE ? newArts.splice(0) : newArts.splice(0, 1);
     this.busy = true;
+    this.now = ids;
+    this.since = this.time.now;
     this.show(ids);
   }
 

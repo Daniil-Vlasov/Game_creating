@@ -183,6 +183,7 @@ export function checkArts(st: GameState = game): string[] {
   newArts.push(...fresh);
   setPool(profile.open);
   noteSeen(fresh);
+  saveProfile(); // сразу: noteSeen молчит, если артефакт уже видели
   return fresh;
 }
 
@@ -379,12 +380,16 @@ interface RunSave {
   at: number;
   screen: RunScreen;
   state: Record<string, unknown>;
+  /** Открытое, чья плашка еще не вышла: покажем после «Продолжить». */
+  plates?: string[];
   battle?: BattleSnap;
 }
 
 let appVersion = '';
 export const setAppVersion = (v: string): void => { appVersion = v; };
 let screen: RunScreen | null = null;
+/** Игру только что открыли: очередь плашек берем из сохранения, иначе она уже в памяти. */
+let cold = true;
 
 type SavedCard = { kind: 'spell'; id: string } | Exclude<PackCard, { kind: 'spell' }>;
 
@@ -401,6 +406,7 @@ function noteCurios(): void {
 /** Записать забег. */
 export function saveRun(where: RunScreen, battle?: Battle): void {
   screen = where;
+  cold = false;
   noteCurios();
   checkArts();
   const { spells, packs, offer, runTrackPlays, resume: _r, spare, ...rest } = { ...game } as GameState;
@@ -408,7 +414,7 @@ export function saveRun(where: RunScreen, battle?: Battle): void {
     ...rest, spare: spare?.id ?? null, spells: spells.map((s) => s.id), packs: packs.map((p) => p?.id ?? null), runTrackPlays: [...runTrackPlays],
     offer: offer && { pack: offer.pack.id, found: offer.found, cards: offer.cards.map((c): SavedCard => (c.kind === 'spell' ? { kind: 'spell', id: c.spell.id } : c)) },
   };
-  const data: RunSave = { v: FORMAT, route: ROUTE_LAYERS.length, app: appVersion, at: Date.now(), screen: where, state, battle: battle?.snapshot() };
+  const data: RunSave = { plates: [...newArts], v: FORMAT, route: ROUTE_LAYERS.length, app: appVersion, at: Date.now(), screen: where, state, battle: battle?.snapshot() };
   storage.set(RUN_KEY, JSON.stringify(data));
 }
 
@@ -430,6 +436,9 @@ export const savedNode = (): number | null => {
   const d = read<RunSave>(RUN_KEY);
   return d ? (d.route === ROUTE_LAYERS.length ? Number(d.state.node) : oldRoad(Number(d.state.node), d.route)) : null;
 };
+
+/** Дела отложенного забега: на главном экране game пуст, а счет в глоссарии их показывает. */
+export const savedDeeds = (): Counts => (read<RunSave>(RUN_KEY)?.state.tally as Tally | undefined)?.deeds ?? {};
 
 export const hasRun = (): boolean => read<RunSave>(RUN_KEY) !== null;
 
@@ -472,6 +481,8 @@ export function loadRun(): RunScreen | null {
     game.tally = fill(newTally(), game.tally);
     bumpUid(Math.max(0, ...game.deck.map((c) => c.uid)));
     game.resume = d.screen === 'Battle' && d.app === appVersion ? d.battle ?? null : null;
+    if (cold) newArts.push(...(d.plates ?? []));
+    cold = false;
     screen = d.screen;
     if (d.route !== ROUTE_LAYERS.length) return moveToNewRoad(d.screen, d.route);
     // исход события уже получен, оставалось нажать «Дальше»; у костра еще можно закаливать руны

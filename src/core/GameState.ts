@@ -335,7 +335,7 @@ export class GameState {
   rescue(): void {
     const boss = this.atBoss;
     this.hp = boss ? PROGRESS.lantern.hpBoss : PROGRESS.lantern.hp;
-    this.rescued = true;
+    this.rescued = this.hp < this.maxHp * PROGRESS.lantern.muteBelow; // у босса HP хватает: «Последний вздох» работает дальше
     this.tally.lantern++;
     if (!boss) this.advance();
   }

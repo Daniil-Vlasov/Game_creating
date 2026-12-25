@@ -1,4 +1,3 @@
-import { game } from '../core/GameState';
 import Phaser from 'phaser';
 import { termLines } from './spellText';
 import { Sound } from '../audio/SoundEngine';
@@ -6,7 +5,7 @@ import { ECONOMY, ENEMIES, GATES_AT, MASTERY, PROGRESS, RARITIES, REACTIONS, ROU
 import { reactionDesc } from '../core/economy';
 import { CURIOS, curioText } from '../core/curios';
 import { fmt } from '../core/format';
-import { profile, curioSeen, foeMet, foeTraits, traitSeen } from '../core/save';
+import { profile, curioSeen, foeMet, foeTraits, savedDeeds, traitSeen } from '../core/save';
 import { isDeepUnlock, progressOf, unlockOf } from '../core/unlocks';
 import { curiosOpen } from './curioView';
 import { enemyIcon } from './diary';
@@ -225,7 +224,7 @@ export function openGlossary(scene: Phaser.Scene): void {
       y = para(add, PAGE.rx, y, STR.unlock.how, INK.red);
       y = para(add, PAGE.rx, y, shut.text) + 4;
       // за все забеги: сколько уже сделано
-      if (shut.all) para(add, PAGE.rx, y, fmt(STR.unlock.progress, { k: progressOf(shut, game.tally.deeds, profile.deeds), n: shut.n ?? 1 }), INK.dim);
+      if (shut.all) para(add, PAGE.rx, y, fmt(STR.unlock.progress, { k: progressOf(shut, savedDeeds(), profile.deeds), n: shut.n ?? 1 }), INK.dim);
       return;
     }
     y = para(add, PAGE.rx, y, met ? s.full : seen ? STR.unlock.ready : G.unknownDesc, met ? INK.main : INK.dim) + 8;
