@@ -57,7 +57,7 @@ export interface IntentView {
   hits: number;
 }
 
-const DAMAGING: ReadonlySet<EnemyActionType> = new Set(['attack', 'heavy', 'multi', 'curse', 'steal', 'silence', 'drain', 'crush']);
+const DAMAGING: ReadonlySet<EnemyActionType> = new Set(['attack', 'heavy', 'multi', 'curse', 'steal', 'silence', 'drain', 'crush', 'petals']);
 
 export const isDamaging = (a: EnemyAction): boolean => DAMAGING.has(a.type) && (a.value ?? 0) > 0;
 export const hitsOf = (a: EnemyAction): number => (a.type === 'multi' ? Math.max(1, a.hits ?? 1) : isDamaging(a) ? 1 : 0);
@@ -89,7 +89,7 @@ export class EnemyState {
   readonly def: EnemyDef;
   /** Слои Горения: урон за ход и сколько ходов осталось. */
   burns: { dmg: number; left: number }[] = [];
-  readonly maxHp: number;
+  maxHp: number;
   hp: number;
   /** Щит врага (поглощает Атаку игрока на следующем ходу). */
   shield = 0;
@@ -120,8 +120,11 @@ export class EnemyState {
   risen = false;
   /** Руны Огня раскалили врага: на сколько % сильнее следующий удар. */
   stoke = 0;
+  /** Дор: на сколько % сильнее удары за рекорды героя; на какую стихию он смотрит. */
+  proud = 0;
+  gaze: ElementId | null = null;
   /** Что случилось от последнего урона: Battle забирает и показывает. */
-  news: ('rise' | 'snap')[] = [];
+  news: ('rise' | 'snap' | 'descend')[] = [];
   /** Свинцовая пломба: пассивки молчат до конца хода. */
   hushed = false;
   /** Закопченное стекло: до этого хода резиста сопротивления нет. */
@@ -169,7 +172,17 @@ export class EnemyState {
   }
 
   get isDead(): boolean {
-    return this.hp <= 0;
+    return this.hp <= this.floor;
+  }
+
+  /** Ниже этого HP не опускается: враг сам прекращает бой. */
+  get floor(): number {
+    return Math.ceil((this.maxHp * (this.def.phases?.[this.phase]?.yield ?? 0)) / 100);
+  }
+
+  /** За этой полосой HP у него есть еще одна, в новом облике. */
+  get hasNext(): boolean {
+    return !!this.def.phases?.[this.phase + 1]?.hp;
   }
 
   get phaseTitle(): string | null {
@@ -279,6 +292,7 @@ export class EnemyState {
   /** v0.8: резист на ходу t цикла (null — у врага нет resists). */
   resistAt(t: number): ElementId | null {
     if (t < this.bareUntil) return null;
+    if (this.rules.gaze) return this.gaze;
     const list = this.def.resists ?? [];
     if (!list.length) return null;
     return list[Math.floor((t - 1) / Math.max(1, RESIST.every)) % list.length];
@@ -307,7 +321,7 @@ export class EnemyState {
   /** Множитель злости стаи и жара печи. */
   private get temper(): number {
     const p = this.rules.pack?.v;
-    return (p?.angry ? 1 + ((p.n - this.packLeft) * p.angry) / 100 : 1) * (1 + this.stoke / 100);
+    return (p?.angry ? 1 + ((p.n - this.packLeft) * p.angry) / 100 : 1) * (1 + this.stoke / 100) * (1 + this.proud / 100);
   }
 
   /** Больше этого за одну Атаку не снять (Каменное сердце). */
@@ -327,6 +341,7 @@ export class EnemyState {
 
   /** После любого урона: подняться (Вечный дозор), сорвать подготовку, пересчитать стаю. */
   private wound(d: number): void {
+    if (this.hp <= 0 && this.hasNext) return this.descend();
     const up = this.rules.undying?.v;
     if (this.hp <= 0 && up && !this.risen) {
       this.risen = true;
@@ -344,6 +359,33 @@ export class EnemyState {
       }
     }
     if (this.intent.pack) this.intent = { ...this.intent, hits: this.packLeft };
+  }
+
+  /** Полоса кончилась, под ней другая: новый облик, все наложенное на него снято. */
+  private descend(): void {
+    this.phase++;
+    this.maxHp = this.hp = this.def.phases![this.phase].hp!;
+    this.shield = this.fresh = this.stale = this.windNeed = this.windTaken = this.cursor = 0;
+    this.intentIndex = -1;
+    this.gaze = null;
+    this.status = {};
+    this.burns = [];
+    this.news.push('descend');
+    this.pickNext();
+  }
+
+  /** Проверка разраба «убивать с одного удара»: сколько HP это сняло. */
+  slay(): number {
+    const d = Math.max(0, this.hp - this.floor);
+    this.hp = this.floor;
+    this.shield = 0;
+    this.wound(d);
+    return d;
+  }
+
+  /** Сколько HP снимет удар мимо Щита. */
+  bypass(a: EnemyAction = this.intent, weak = this.st('weak'), poison = this.st('poison')): number {
+    return Math.max(1, Math.round((a.hp ?? 0) * this.temper * EnemyState.weakMult(weak) * EnemyState.weakMult(poison)));
   }
 
   /** Железный клин: ход пропущен, подготовка сорвана. */
@@ -474,6 +516,10 @@ export class EnemyState {
           return String(this.crushAt(a));
         case 'stagger':
           return '';
+        case 'petals':
+          return `${this.bypass(a)} HP`;
+        case 'words':
+          return `-${a.energy ?? 0}`;
         case 'multi':
           return `${hits}×${p}`;
         case 'curse':
@@ -489,10 +535,10 @@ export class EnemyState {
     const inst = this.instantValue(a);
     const label = mk(per, inst);
     const baseLabel = mk(raw, Math.round(Math.max(0, a.value ?? 0) * (a.type === 'block' ? this.handShare('def', true) : 1)));
-    const v = a.type === 'charge' ? this.crushAt(a) : isDamaging(a) ? per : inst;
-    const n = a.type === 'charge' ? a.turns ?? 1 : a.type === 'multi' ? hits : a.type === 'drain' ? a.energy ?? 0 : a.count ?? 0;
+    const v = a.type === 'petals' ? this.bypass(a) : a.type === 'charge' ? this.crushAt(a) : isDamaging(a) ? per : inst;
+    const n = a.type === 'charge' ? a.turns ?? 1 : a.type === 'multi' ? hits : a.type === 'drain' || a.type === 'words' ? a.energy ?? 0 : a.count ?? 0;
     const hint = fmt(s.hint, { v, n, g: a.gold ?? 0, d: this.windLeft, r: pluralRu(n, a.type === 'charge' ? STR.intents.charge.turnForms : STR.intents.curse.runeForms) });
-    return { type: a.type, label, baseLabel, hint, brief: s.brief, name: s.name, perHit: per, hits };
+    return { type: a.type, label, baseLabel, hint, brief: a.name ?? s.brief, name: a.name ?? s.name, perHit: per, hits };
   }
 
   /** Атака игрока: сначала Щит врага (если не pierce), остаток — по HP. capped - Каменное сердце не дало снять больше. */
@@ -502,14 +548,14 @@ export class EnemyState {
     this.shield -= absorbed;
     const full = Math.max(0, attack - absorbed), cap = this.hitCap;
     const damage = Math.min(full, cap);
-    this.hp = Math.max(0, this.hp - damage);
+    this.hp = Math.max(this.floor, this.hp - damage);
     this.wound(damage);
-    return { absorbed, damage, capped: full > cap, broke: had > 0 && this.shield === 0 && damage > 0 };
+    return { absorbed, damage, capped: full > cap, broke: had > 0 && absorbed === had && damage > 0 };
   }
 
   /** Урон мимо Щита (Горение, Шипы, Молния, отражение). */
   damageDirect(n: number): number {
-    const d = Math.max(0, Math.min(this.hp, Math.floor(n)));
+    const d = Math.max(0, Math.min(this.hp - this.floor, Math.floor(n)));
     this.hp -= d;
     this.wound(d);
     return d;

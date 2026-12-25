@@ -3,6 +3,8 @@ import { Sound } from '../audio/SoundEngine';
 import { ASGAL, STR, gladeRule } from '../core/data';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
+import { roadVoice } from '../core/story';
+import { dorVoice } from '../ui/dorScene';
 import { saveRun } from '../core/save';
 import { canGo, enterGlade, movesLeft, quiet, roadToDor, stepCost, woodMap, type Glade } from '../core/wood';
 import { drawAsgalMap } from '../visual/asgalMap';
@@ -63,6 +65,9 @@ export class WoodScene extends Phaser.Scene {
     this.tweens.add({ targets: hero, y: hy - 2, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     if (road) this.throne();
     else this.note(w.spent === 0 ? `${A.pick}. ${A.gold}` : data?.saved ? STR.lanternSaved : A.pick);
+    // голос из крон на входе в Асгал
+    const voice = w.spent === 0 ? roadVoice(game, 'enter') : null;
+    if (voice) { this.held = true; this.time.delayedCall(700, () => void dorVoice(this, voice).then(() => { this.held = false; saveRun('Wood'); })); }
     if (game.offer) {
       this.held = true;
       openPackOverlay(this, game.offer, () => { game.offer = null; this.held = false; saveRun('Wood'); refreshBar(); });

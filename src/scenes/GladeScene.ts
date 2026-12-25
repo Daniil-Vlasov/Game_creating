@@ -2,8 +2,11 @@ import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { game } from '../core/GameState';
-import { endRun, saveRun } from '../core/save';
-import { glade } from '../core/wood';
+import { dorKills, saveRun, spilled, type RunRecord } from '../core/save';
+import { bossLine, roadVoice } from '../core/story';
+import { DOR, artOf, glade } from '../core/wood';
+import { dorTempts, dorVoice, lampDies, pathTexture } from '../ui/dorScene';
+import { battleSay } from '../ui/speech';
 import { tidyTextures } from '../visual/textureCare';
 import { lanternGlow } from '../ui/lantern';
 import { menuButton } from '../ui/menuButton';
@@ -11,8 +14,7 @@ import { HERO_SCALE } from '../ui/placeView';
 import { fullRect, vp } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 import { addCampFire, registerCampArt } from '../visual/campArt';
-import { canvasTexture } from '../visual/pixelArt';
-import { gladeBackdrop, gladeTexture, sleeper, woodFoeTexture } from '../ui/woodArt';
+import { dorKey, gladeBackdrop, gladeTexture, sleeper, woodFoeTexture } from '../ui/woodArt';
 import { BATTLE_TABLE_TOP } from '../ui/views';
 
 const A = STR.asgal, GROUND = 366;
@@ -35,31 +37,36 @@ export class GladeScene extends Phaser.Scene {
     super('Glade');
   }
 
-  create(): void {
+  create(data?: { record?: RunRecord }): void {
     tidyTextures(this);
     const w = game.wood;
     if (!w) return void this.scene.start('Title');
-    saveRun('Glade');
+    const won = data?.record;
+    if (!won) saveRun('Glade');
     this.cameras.main.fadeIn(300);
     Sound.playTheme('wood', 0);
-    const g = glade(w), road = w.road, art = road || !g ? 'giants' : g.art;
+    const g = glade(w), road = w.road, art = artOf(w);
     const back = gladeBackdrop(this, art, 400, 20);
     const hour = road ? null : HOURS[((w.done[w.at]?.visits ?? 1) - 1) % HOURS.length];
     if (hour) { back.img.setTint(hour.c); fullRect(this, hour.c, 0.08); }
     topBar(this, road ? A.road : A.title);
     this.fast = 1;
     this.time0 = 0;
-    this.stopX = road ? 330 : 236;
+    this.stopX = road ? 270 : 236;
     this.lamp = lanternGlow(this, 0, 0, 1.4, 0.4);
     this.hero = this.add.image(vp().left + 24, GROUND, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setDepth(10);
     if (hour) this.hero.setTint(hour.c);
     this.lamp.setDepth(11);
     this.input.on('pointerup', () => { this.fast = 3; });
+    if (won) return void this.yields(won);
     if (road) this.dorRoad();
     else if (w.inside && g?.kind === 'fire') this.fireAhead();
     else if (w.inside && g?.foe) this.foeAhead(g.foe, art);
     else void this.silence(g?.foe, hour?.c);
     this.walking = true;
+    // поляна, где летят годы: голос из крон
+    const years = !road && !!g && g.cost > 1 && w.inside, voice = years ? roadVoice(game, 'way') : null;
+    if (voice) { const go = this.onStop; let said = false, came = false; this.onStop = () => { came = true; if (said) go(); }; void dorVoice(this, voice).then(() => { said = true; if (came) go(); }); }
   }
 
   private shadow(x: number, wide: number): void { this.add.ellipse(x, GROUND, wide, 12, 0x0a2030, 0.35).setDepth(8); }
@@ -93,12 +100,39 @@ export class GladeScene extends Phaser.Scene {
     this.onStop = () => this.caption([asleep ? A.sleeps : A.gone], A.back, () => { saveRun('Wood'); fadeTo(this, 'Wood'); });
   }
 
-  /** Конец пробной дороги: вдали светится трон, дальше - следующая версия. */
+  /** Луг под деревом Дора: голос, искушение, бой. Согласился - Дор убивает на месте, фонарь отбрасывает героя в начало. */
   private dorRoad(): void {
-    if (!this.textures.exists('wood-sun')) canvasTexture(this, 'wood-sun', 240, 200, (p) => { for (let y = 0; y < 200; y++) for (let x = 0; x < 240; x++) { const d = Math.hypot((x - 120) / 120, (y - 100) / 100); if (d < 1) p.px(x, y, 0xffe6a0, (1 - d) ** 2); } });
-    const glow = this.add.image(328, 150, 'wood-sun').setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.65);
-    this.tweens.add({ targets: glow, alpha: 1, scale: 1.08, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.onStop = () => this.caption([A.roadText, A.roadEnd], A.roadDone, () => { const record = endRun('win'); fadeTo(this, 'Result', { record }); });
+    this.time.delayedCall(500, () => gladeTexture(this, 'throne', BATTLE_TABLE_TOP + 1));
+    const voice = roadVoice(game, 'throne');
+    const said = voice ? new Promise<void>((ok) => { this.time.delayedCall(500, () => void dorVoice(this, voice).then(ok)); }) : Promise.resolve();
+    this.onStop = () => void (async () => {
+      await said;
+      await new Promise<void>((ok) => { this.time.delayedCall(300, () => ok()); });
+      if (!(await dorTempts(this))) { saveRun('Battle'); return fadeTo(this, 'Battle'); }
+      const record = dorKills(game);
+      await lampDies(this, spilled);
+      fadeTo(this, 'Result', { record });
+    })();
+  }
+
+  /** Победа: Дор стоит, опустив руки, пропускает и отходит; за деревом открывается дорога. */
+  private async yields(record: RunRecord): Promise<void> {
+    const x = 452, path = this.add.image(640, 400, pathTexture(this)).setOrigin(0.5, 1).setDepth(3).setAlpha(0);
+    this.shadow(x, 74);
+    const shade = this.children.list[this.children.list.length - 1] as Phaser.GameObjects.Ellipse;
+    const dor = this.add.image(x, GROUND, dorKey('2l')).setOrigin(0.5, 1).setScale(0.62).setDepth(9);
+    this.hero.setX(this.stopX);
+    const wait = (ms: number): Promise<void> => new Promise((ok) => { this.time.delayedCall(ms, () => ok()); });
+    const tw = (c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> => new Promise((ok) => { this.tweens.add({ ...c, onComplete: () => ok() }); });
+    await wait(900);
+    await battleSay(this, A.dor, bossLine(DOR, 'death') ?? '', 'dor', 44);
+    void tw({ targets: shade, x: x - 74, duration: 1500, ease: 'Sine.easeInOut' });
+    await tw({ targets: dor, x: x - 74, duration: 1500, ease: 'Sine.easeInOut' });
+    Sound.lanternLit();
+    const light = this.add.image(650, 224, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff0c0).setScale(5, 3).setAlpha(0).setDepth(4);
+    await tw({ targets: [path, light], alpha: 1, duration: 1800, ease: 'Sine.easeInOut' });
+    await wait(1500);
+    fadeTo(this, 'Result', { record });
   }
 
   private caption(lines: string[], label: string, go: () => void): void {
@@ -107,7 +141,7 @@ export class GladeScene extends Phaser.Scene {
     this.tweens.add({ targets: [plate, ...t], alpha: 1, duration: 400 });
     let gone = false;
     // на поляне кнопка под надписью: внизу она ложилась на спящего
-    menuButton(this, game.wood?.road ? W - 130 : W / 2, game.wood?.road ? 366 : 92 + h / 2 + 26, 180, 34, label, () => { if (gone) return; gone = true; go(); }, { hot: true }).setDepth(21);
+    menuButton(this, W / 2, 92 + h / 2 + 26, 180, 34, label, () => { if (gone) return; gone = true; go(); }, { hot: true }).setDepth(21);
   }
 
   update(_t: number, dt: number): void {

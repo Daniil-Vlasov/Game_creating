@@ -353,7 +353,7 @@ export function winBattle(b: Battle, st: GameState = game): WonBattle {
   });
   const lit = chargeLantern(boss);
   checkArts(st);
-  return { ...r, lit, record: st.isLastNode ? endRun('win', st) : undefined };
+  return { ...r, lit, record: st.isFinal ? endRun('win', st) : undefined };
 }
 
 /** Герой пал в бою с боссом, фонарь горит: встает и дерется дальше. Возвращает события продолжения; null - фонарь пуст или враг не босс. */
@@ -361,14 +361,25 @@ export function reviveInBattle(b: Battle, st: GameState = game): BEvent[] | null
   if (!b.lost) return null;
   if (betaImmortal()) { st.hp = st.maxHp; return b.revive(); }
   // последняя лампа погасла: в темноте фонарь не поднимает, заряд остается
-  if (!st.atBoss || b.swallowed || !useLantern(st)) return null;
+  if (!st.atBoss || b.swallowed || b.lampOut || !useLantern(st)) return null;
   return b.revive();
 }
+
+/** Дор убил героя (или тот поверил обещанию): весь заряд фонаря уходит на то, чтобы вернуть его в начало пути. */
+export function dorKills(st: GameState = game, b?: Battle): RunRecord {
+  spilled = profile.lantern.charged ? PROGRESS.lantern.need : 0;
+  if (spilled) profile.lantern = { points: 0, charged: false };
+  b?.noteFall();
+  return endRun('lose', st);
+}
+/** Сколько очков фонаря сгорело в последний раз. */
+export let spilled = 0;
 
 /** Герой пал: заряженный фонарь уносит его дальше по тропе (null), иначе забег закончен. */
 export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
   st.tally.damageTaken += b.damageTaken;
   st.tally.turns += b.turn;
+  if (b.lampOut) return dorKills(st, b);
   if (b.swallowed || !useLantern(st)) { b.noteFall(); return endRun('lose', st); }
   if (st === game) saveRun(st.wood ? 'Wood' : 'Walk');
   return null;

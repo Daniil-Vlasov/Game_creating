@@ -31,7 +31,7 @@ export const REACTIONS = reactionsJson.reactions as unknown as ReactionDef[];
 export const STATUSES = statusesJson.statuses as unknown as StatusDef[];
 export const TRAITS = statusesJson.traits as unknown as TraitDef[];
 /** Асгал (asgal.json): карта, правила полян, враги с рукой рун. */
-export type GladeArt = 'meadow' | 'giants' | 'lakes' | 'crowns' | 'gardens';
+export type GladeArt = 'throne' | 'meadow' | 'giants' | 'lakes' | 'crowns' | 'gardens';
 export interface GladeRule { id: string; name: string; desc: string; rule: TraitRule }
 type FoeFx = Record<'pure' | 'circle' | 'steam' | 'magma' | 'flare' | 'storm' | 'sandwall' | 'spring', number>;
 export const ASGAL = asgalJson as unknown as {
@@ -39,7 +39,7 @@ export const ASGAL = asgalJson as unknown as {
   noUse: string[];
   moves: number;
   map: { start: { x: number; y: number; links: number[] }; throne: { x: number; y: number }; spots: { x: number; y: number; links: number[] }[]; fires: number; years: number[] };
-  arts: Record<GladeArt, { name: string; foes: string[] }>;
+  arts: Record<Exclude<GladeArt, 'throne'>, { name: string; foes: string[] }>;
   hand: { by: [number, number][]; spread: number };
   growth: { hp: number; hit: number };
   foeFx: { atk: FoeFx; def: FoeFx; burnTurns: number };

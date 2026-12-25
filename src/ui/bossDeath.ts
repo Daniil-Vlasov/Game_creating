@@ -16,7 +16,7 @@ import { FS, W, txt } from './widgets';
  * Идут поверх боя, касание ускоряет.
  */
 const ADD = Phaser.BlendModes.ADD, D = 1400;
-interface Stage {
+export interface Stage {
   dark: Phaser.GameObjects.Rectangle;
   add: <O extends Phaser.GameObjects.GameObject>(g: O) => O;
   tw: (c: Phaser.Types.Tweens.TweenBuilderConfig) => Promise<void>;
@@ -24,7 +24,7 @@ interface Stage {
   /** Убрать сцену: ms - за сколько рассеется мрак, 0 - оставить темноту до смены экрана. */
   end: (ms: number) => Promise<void>;
 }
-function stage(scene: Phaser.Scene, fast: number): Stage {
+export function stage(scene: Phaser.Scene, fast: number): Stage {
   const all: Phaser.GameObjects.GameObject[] = [], T = scene.time;
   const speed = (v: number): void => { T.timeScale = v; scene.tweens.timeScale = v; };
   const add = <O extends Phaser.GameObjects.GameObject>(g: O): O => { all.push(g); return g; };

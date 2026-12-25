@@ -39,7 +39,7 @@ const at = (type: string): number => ROUTE_LAYERS.findIndex((l) => l[0].type ===
 const LAKE = ROUTE_LAYERS.findIndex((l) => l.length === 1 && l[0].type === 'event' && l[0].id === 'lake');
 /** Мост над провалом бывает не в каждом забеге: для беты - отрицательный номер слоя, сид подбирается под мост. */
 const BRIDGE = -ROUTE_LAYERS.findIndex((l) => l.some((n) => n.type === 'event' && n.ids?.includes('bridge')));
-export const BETA_NODES = [gatesNode, gatesNode + 1, BRIDGE, at('forge'), at('forge') + 2, LAKE, LAKE + 1, ROUTE_LAYERS.length - 1, ROUTE_LAYERS.length];
+export const BETA_NODES = [gatesNode, gatesNode + 1, BRIDGE, at('forge'), at('forge') + 2, LAKE, LAKE + 1, ROUTE_LAYERS.length - 1, ROUTE_LAYERS.length, ROUTE_LAYERS.length + 1];
 
 export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], immortal: true, oneHit: true, route: ROUTE_LAYERS.length });
 
@@ -86,6 +86,7 @@ export function startBeta(st: GameState): void {
   st.mastery = Object.fromEntries(Object.entries(beta.mastery).map(([k, v]) => [k, Math.min(masteryMax(k), v)]));
   st.gold = beta.gold;
   st.curios = [...beta.curios];
-  // последнее место в списке - портал Асгала: золото там сразу становится листьями
-  if (beta.node === ROUTE_LAYERS.length) st.enterWood();
+  // последние места в списке - портал Асгала (золото там сразу становится листьями) и дерево Дора
+  if (beta.node >= ROUTE_LAYERS.length) st.enterWood();
+  if (beta.node > ROUTE_LAYERS.length) st.wood!.road = true;
 }

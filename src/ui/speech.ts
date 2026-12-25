@@ -13,7 +13,7 @@ import { FS, W, txt } from './widgets';
 /** Алое: light - на темном, ink - на бумаге дневника. */
 export const SCARLET = { light: '#ea5c48', ink: '#c81408' } as const;
 export type Voice = Parameters<typeof Sound.mutter>[0];
-export const voiceOf = (id: string): Voice => (id === 'lich' ? 'lich' : id === 'snuffer' ? 'king' : DWARVES.includes(id) ? 'dwarf' : 'man');
+export const voiceOf = (id: string): Voice => (id === 'lich' ? 'lich' : id === 'dor' ? 'dor' : id === 'snuffer' ? 'king' : DWARVES.includes(id) ? 'dwarf' : 'man');
 
 interface Chunk { t: Phaser.GameObjects.Text; full: string; hint?: string }
 export interface SayText { parts: Phaser.GameObjects.Text[]; bottom: number; length: number; reveal: (n: number) => void }
@@ -100,7 +100,7 @@ const D = 1490;
 export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly string[]): Promise<boolean> {
   const L = VIEW_MAX.left, FW = VIEW_MAX.right - L, B = VIEW_MAX.bottom, root = scene.add.container(0, 0).setDepth(D);
   const dim = fullRect(scene, 0x050208, 1).setInteractive();
-  const aura = scene.add.image(W / 2, 150, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(foe.id === 'lich' ? 0x3aa060 : 0xb06a24).setScale(15, 9).setAlpha(0.8);
+  const aura = scene.add.image(W / 2, 150, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(foe.id === 'lich' ? 0x3aa060 : foe.id === 'dor' ? 0x3a8ab0 : 0xb06a24).setScale(15, 9).setAlpha(0.8);
   const face = scene.add.image(W / 2, 6, posterTex(scene, `poster-${foe.sprite}`, () => posterMob(foe.sprite))).setOrigin(0.5, 0).setScale(2);
   // низ картинки уходит во тьму, на ней слова
   const fade = scene.add.graphics();
@@ -112,7 +112,7 @@ export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly str
   root.add([dim, aura, face, fade, name, rule, more]);
   // угли у ног
   for (let i = 0; i < 14; i++) {
-    const e = scene.add.rectangle(L + ((i * 131) % 100) / 100 * FW, 300, 2 + (i % 2), 2 + (i % 2), foe.id === 'lich' ? 0x8affb0 : 0xffa040).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    const e = scene.add.rectangle(L + ((i * 131) % 100) / 100 * FW, 300, 2 + (i % 2), 2 + (i % 2), foe.id === 'lich' ? 0x8affb0 : foe.id === 'dor' ? 0xb8f0ff : 0xffa040).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     root.add(e);
     scene.tweens.add({ targets: e, y: 40 + (i * 47) % 120, x: e.x + 30 - (i * 23) % 60, alpha: { from: 0.8, to: 0 }, duration: 3200 + (i * 211) % 2400, delay: (i * 317) % 2600, repeat: -1 });
   }

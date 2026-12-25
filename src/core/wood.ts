@@ -23,6 +23,8 @@ export interface WoodState {
   inside: boolean;
   /** Герой пошел по дороге к Дору: путь по полянам кончен. */
   road: boolean;
+  /** Где в этом забеге герой уже слышал голос Дора. */
+  voices?: string[];
 }
 
 export interface Glade {
@@ -48,7 +50,7 @@ export function woodMap(seed: number): Glade[] {
   if (ready) return ready;
   const rnd = mulberry32(seed ^ 0xa56a1), { spots, fires, years } = ASGAL.map;
   const mix = <T>(xs: T[]): T[] => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const arts = Object.keys(ASGAL.arts) as GladeArt[];
+  const arts = Object.keys(ASGAL.arts) as (keyof typeof ASGAL.arts)[];
   // каждый вид полян встречается дважды, соседи по тропе по возможности разные
   let row = mix([...arts, ...arts]), best = Infinity;
   for (let k = 0; k < 40 && best > 0; k++) {
@@ -80,6 +82,10 @@ export function woodMap(seed: number): Glade[] {
 }
 
 export const glade = (w: WoodState): Glade | null => woodMap(w.seed)[w.at] ?? null;
+/** Дор ждет в конце дороги под деревом. */
+export const DOR = 'dor';
+/** Вид места, где герой стоит: поляна или луг под деревом Дора. */
+export const artOf = (w: WoodState): GladeArt => (w.road ? 'throne' : glade(w)?.art ?? 'meadow');
 export const movesLeft = (w: WoodState): number => Math.max(0, ASGAL.moves - w.spent);
 /** Куда ведут тропы оттуда, где герой стоит. */
 export const pathsFrom = (w: WoodState): number[] => glade(w)?.links ?? ASGAL.map.start.links;
@@ -133,6 +139,7 @@ export const handAt = (spent: number): number => ASGAL.hand.by.reduce((n, [from,
 
 /** Враг поляны: рука и сила растут с дорогой, правило поляны - с ним. */
 export function woodFoe(w: WoodState): EnemyDef {
+  if (w.road) return enemyById(DOR);
   const g = glade(w), def = enemyById(g?.foe ?? ASGAL.foes[0].id), n = Math.max(0, w.spent - 1);
   const hp = 1 + (ASGAL.growth.hp * n) / 100, hit = 1 + (ASGAL.growth.hit * n) / 100;
   const list = def.actions!.list.map((a) => ({ ...a, value: Math.round((a.value ?? 0) * (a.type === 'block' ? hp : hit)) }));

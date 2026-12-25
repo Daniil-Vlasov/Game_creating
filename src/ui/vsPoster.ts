@@ -89,8 +89,8 @@ export function vsPoster(scene: Phaser.Scene, foe: EnemyDef, traits: readonly st
   embers(scene, root);
 
   const heroX = 150 - 44 * (1 - wide), mobX = -158 + 30 * (1 - wide);
-  const hero = scene.add.image(0, 404, 'poster-hero').setOrigin(0.5, 1).setScale(2);
-  const mob = scene.add.image(0, -6, `poster-${foe.sprite}`).setOrigin(0.5, 0).setScale(2);
+  const hero = scene.add.image(0, 404, 'poster-hero').setOrigin(0.5, 1).setScale(2), eyes = foe.sprite === 'dor';
+  const mob = scene.add.image(0, eyes ? 24 : -6, `poster-${foe.sprite}`).setOrigin(0.5, 0).setScale(eyes ? 1.25 : 2); // глаза в кроне шире постера
   pin(scene, hero, 'left', heroX); pin(scene, mob, 'right', -mobX);
   const vs = scene.add.image(W / 2 + 4 + 12 * (1 - wide), 200, 'vs-0').setScale(4.5).setAlpha(0);
   const glow = scene.add.image(W / 2, 206, 'glow').setTint(0xff3a14).setScale(7.4, 5.6).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);

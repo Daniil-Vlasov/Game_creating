@@ -3,14 +3,27 @@ import type { GladeArt } from '../core/data';
 import { ASGAL_MOBS } from '../visual/asgalMobs';
 import { SLEEP_PAD, drawSleep } from '../visual/asgalSleep';
 import { X0, X1, drawGlade } from '../visual/asgalScenery';
+import { DOR_ART } from '../visual/dorArt';
 import { canvasTexture } from '../visual/pixelArt';
 import type { Scenery } from '../visual/scenery';
+import type { Raster } from '../visual/spriteKit';
+
+/** Дор: у него два облика, картинки - visual/dorArt.ts. */
+export const DOR_SPRITE = 'dor';
+export const dorKey = (look: string): string => `enemy-dor-${look}`;
 
 /** Картинки Асгала рисуются, когда понадобились: врагов и поляны других локаций они не тяжелят. */
-export const isWoodFoe = (sprite: string): boolean => sprite in ASGAL_MOBS;
+export const isWoodFoe = (sprite: string): boolean => sprite in ASGAL_MOBS || sprite === DOR_SPRITE;
 
 export function woodFoeTexture(scene: Phaser.Scene, sprite: string): string {
   const key = `enemy-${sprite}`;
+  if (sprite === DOR_SPRITE) {
+    if (!scene.textures.exists(key)) {
+      const put = (k: string, r: Raster): void => { if (scene.textures.exists(k)) return; const t = scene.textures.createCanvas(k, r.w, r.h)!; r.drawTo(t.getContext()); t.refresh(); };
+      for (const [id, make] of Object.entries(DOR_ART)) { const r = id.startsWith('dor-1') ? make() : make().outlined(); put(`enemy-${id}`, r); if (id === 'dor-1') for (const k of [key, 'poster-dor']) put(k, r); }
+    }
+    return key;
+  }
   if (isWoodFoe(sprite) && !scene.textures.exists(key)) {
     const r = ASGAL_MOBS[sprite]().outlined();
     for (const k of [key, `poster-${sprite}`]) { const t = scene.textures.createCanvas(k, r.w, r.h)!; r.drawTo(t.getContext()); t.refresh(); }

@@ -81,6 +81,14 @@ export interface TraitDef {
 
 /** Правила пассивки (statuses.json → traits.rule). Все числа — в данных. */
 export interface TraitRule {
+  /** Каждый ход корни держат столько рун руки: играть их нельзя. */
+  roots?: number;
+  /** Стихия, сыгранная больше всего за прошлый ход, дает ½ Силы. */
+  gaze?: boolean;
+  /** За каждый новый рекорд удара героя его удары сильнее на N % до конца боя. */
+  pride?: number;
+  /** Фонарь погашен: второй жизни нет. */
+  noLamp?: boolean;
   /** Доля Силы первой руны Атаки. */
   firstRune?: number;
   /** Доля Силы самой сильной руны Атаки. */
@@ -294,11 +302,15 @@ export interface SpellDef {
 
 // ---------------------------------------------------------------- враги
 
-export type EnemyActionType = 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi' | 'silence' | 'drain' | 'charge' | 'crush' | 'stagger';
+export type EnemyActionType = 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi' | 'silence' | 'drain' | 'charge' | 'crush' | 'stagger' | 'words' | 'petals';
 
 /** Действие врага (схема — docs/balance.md). Поля зависят от type. */
 export interface EnemyAction {
   type: EnemyActionType;
+  /** Свое имя действия на экране (Дор бьется лесом). */
+  name?: string;
+  /** petals: сколько HP снимет мимо Щита. */
+  hp?: number;
   /** Урон одного удара (attack/heavy/multi/curse/steal/silence/drain) или величина (block/buff/heal). */
   value?: number;
   /** curse — сколько рун проклясть. */
@@ -328,6 +340,10 @@ export interface EnemyPhase {
   /** Доля HP, при которой (и ниже) фаза включается. */
   from: number;
   title: string;
+  /** У фазы своя полоса HP: прошлая кончилась - враг встает в новом облике, лишний урон пропадает (Дор). */
+  hp?: number;
+  /** На таком % HP враг прекращает бой сам: это победа героя. */
+  yield?: number;
   onEnter?: EnemyAction;
   actions: EnemyActions;
   /** Черты фазы — заменяют черты врага, пока фаза активна. */

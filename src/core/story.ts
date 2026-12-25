@@ -1,5 +1,5 @@
 import storyJson from '../data/story.json';
-import { ENEMY_POOLS, GATES_AT, enemyById } from './data';
+import { ASGAL, ENEMY_POOLS, GATES_AT, enemyById } from './data';
 import { fmt } from './format';
 import type { GameState } from './GameState';
 import { profile, saveProfile } from './save';
@@ -7,10 +7,10 @@ import { profile, saveProfile } from './save';
 /** Сквозной сюжет (v0.13.19), без Phaser: разговоры с боссами, их память о герое, зацепки (алым). Тексты - story.json. */
 interface Talk {
   lost: string[]; beaten: string[]; killed: string[]; many: string[];
-  story: string[][]; jabs: string[]; /** Вместо jabs, если герой его уже побеждал. */ after?: string[]; phase: string[][]; lantern: string[]; death: string[];
+  story: string[][]; jabs: string[]; /** Вместо jabs, если герой его уже побеждал. */ after?: string[]; phase: string[][]; lantern: string[]; death: string[]; /** Слова, от которых у героя уходит энергия (Дор). */ words?: string[];
 }
 export interface Hint { id: string; who: string; from: string; text: string; /** Где искать, пока не услышано. */ seek: string }
-const TALKS = storyJson.talks as Record<string, Talk>;
+const TALKS = storyJson.talks as unknown as Record<string, Talk>;
 export const HINTS = storyJson.hints as Hint[];
 
 /** Что босс помнит: сколько было встреч, чем кончилась последняя, в каком по счету забеге она была, какой укол последний, сколько монологов по порядку уже выслушано. */
@@ -38,7 +38,8 @@ const shortName = (id: string): string => enemyById(id).name.split(': ').pop()!;
 
 /** Босс знает только о тех смертях, что были в его мире: Шимелл - внизу, Лич - на тракте. */
 const DEEP = ENEMY_POOLS.filter((p) => p.from > GATES_AT).flatMap((p) => [...p.ids, ...(p.elites ?? [])]);
-const sameWorld = (boss: string, killer: string): boolean => (boss === 'snuffer') === DEEP.includes(killer);
+const worldOf = (id: string): string => (ASGAL.foes.some((f) => f.id === id) ? 'wood' : id === 'snuffer' || DEEP.includes(id) ? 'deep' : 'road');
+const sameWorld = (boss: string, killer: string): boolean => worldOf(boss) === worldOf(killer);
 
 /** Фраза памяти перед разговором; null - герой пришел впервые. */
 function opener(id: string, t: Talk, m: BossMemory, rnd: () => number): string | null {
@@ -94,7 +95,7 @@ export function bossEnd(id: string, end: 'lost' | 'beaten'): void {
 }
 
 /** Слова в бою. phase - номер новой фазы с нуля. */
-export function bossLine(id: string, at: 'phase' | 'lantern' | 'death', phase = 1, rnd: () => number = Math.random): string | null {
+export function bossLine(id: string, at: 'phase' | 'lantern' | 'death' | 'words', phase = 1, rnd: () => number = Math.random): string | null {
   const t = TALKS[id];
   if (!t) return null;
   const list = at === 'phase' ? t.phase[phase - 1] : t[at];
@@ -134,3 +135,17 @@ export function hallVoice(): { note: string; line: string } {
   saveProfile();
   return { note: profile.bosses.snuffer?.met ? V.king : V.stranger, line: V.lines[n % V.lines.length] };
 }
+
+/** Дор говорит с героем в пути (0.15.4): на входе, на поляне, где летят годы, и перед дорогой к трону. По одной фразе за раз, по кругу. */
+export type RoadVoice = 'enter' | 'way' | 'throne';
+export function roadVoice(st: GameState, at: RoadVoice): string | null {
+  const w = st.wood, list = storyJson.talks.dor.road[at], key = `dor:${at}`;
+  if (!w || w.voices?.includes(at)) return null;
+  w.voices = [...(w.voices ?? []), at];
+  const n = profile.heard[key] ?? 0;
+  profile.heard[key] = n + 1;
+  saveProfile();
+  return list[n % list.length];
+}
+/** Искушение у дерева: согласие стоит жизни. */
+export const TEMPT = storyJson.talks.dor.tempt;

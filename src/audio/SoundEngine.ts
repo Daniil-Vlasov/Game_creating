@@ -1333,10 +1333,11 @@ class SoundEngineImpl {
   }
 
   /** Голос под печатающийся текст: слог за слогом. lich - шепот и рокот, king - камень и глухая медь, man - бормотание. */
-  mutter(who: 'lich' | 'king' | 'man' | 'dwarf'): void {
+  mutter(who: 'lich' | 'king' | 'man' | 'dwarf' | 'dor'): void {
     if (!this.ctx || !this.gate('mutter', who === 'man' || who === 'dwarf' ? 0.085 : 0.11)) return;
     const k = rnd();
     if (who === 'lich') { this.voice(NOTE(33 + pick([0, 1, 3])), 0.16, 'sawtooth', 0.085, { filter: 420 + k * 260, attack: 0.02 }); this.noise(0.12, 0.05, 1500 + k * 900, 0, 'bandpass', 700, 0.03, 2); }
+    else if (who === 'dor') { const n = NOTE(45 + pick([0, 3, 7])); this.voice(n, 0.2, 'triangle', 0.08, { attack: 0.03, filter: 900 }); this.voice(n * 2.01, 0.24, 'sine', 0.022, { attack: 0.05 }); this.noise(0.13, 0.018, 2600, 0, 'bandpass', 1500, 0.04, 2.4); }
     else if (who === 'king') { this.voice(NOTE(29 + pick([0, 2, 5])), 0.24, 'triangle', 0.17, { attack: 0.02, filter: 500 }); this.voice(NOTE(41 + pick([0, 2, 5])), 0.2, 'sawtooth', 0.04, { attack: 0.03, filter: 360 }); this.noise(0.1, 0.03, 260, 0, 'lowpass', 120, 0.01, 0.8); }
     else this.voice((who === 'dwarf' ? 88 : 125) * (0.9 + k * 0.35), 0.075, 'sawtooth', 0.035, { attack: 0.012, filter: 520 + rnd() * 500 });
   }
@@ -1447,6 +1448,21 @@ class SoundEngineImpl {
     this.voice(NOTE(24), sec, 'sawtooth', 0.09, { filter: 150, attack: 1.4 }); this.voice(NOTE(31), sec, 'sine', 0.05, { attack: 1.8 });
     this.noise(sec, 0.035, 240, 0, 'bandpass', 420, 1.6, 1.4);
     for (const [w, m, v] of [[0.4, 41, 0.09], [1.5, 38, 0.06], [2.6, 36, 0.035], [3.6, 36, 0.02]]) this.voice(NOTE(m), 1.6, 'triangle', v, { when: w, attack: 0.3, slideTo: NOTE(m - 3), filter: 420 });
+  }
+
+  /** Голос Дора из крон: листва шумит, поверх - холодный низкий тон. */
+  dorCall(): void {
+    if (!this.ctx || !this.gate('dorCall', 3)) return;
+    this.duck(0.6, 4);
+    this.noise(4, 0.05, 1500, 0, 'bandpass', 3400, 1.2, 0.7);
+    [45, 52, 57, 64].forEach((m, i) => this.voice(NOTE(m), 3.4, i ? 'sine' : 'triangle', 0.07 - i * 0.013, { when: 0.35 + i * 0.12, attack: 0.9, filter: 900 }));
+  }
+
+  /** Ледяной смешок. */
+  dorSmirk(): void {
+    if (!this.ctx || !this.gate('dorSmirk', 1)) return;
+    [0, 0.17, 0.31].forEach((w, i) => { this.noise(0.12, 0.09 - i * 0.02, 1100, w, 'bandpass', 700, 0.02, 1.6); this.voice(170 - i * 16, 0.13, 'triangle', 0.09 - i * 0.02, { when: w, attack: 0.015, slideTo: 130 - i * 14, filter: 700 }); });
+    [88, 91, 95].forEach((m, i) => this.voice(NOTE(m), 1.8, 'sine', 0.018, { when: 0.5 + i * 0.05, attack: 0.02 }));
   }
 
   glyph(k: number): void {

@@ -9,7 +9,7 @@ import { fmt } from './format';
 import { dealTableOpponents, mulberry32, type Visit } from './holdem';
 import { handSizeOf, roadSum } from './spells';
 import { bump, newTally, type Tally } from './tally';
-import { glade, leaveGlade, newWood, woodFoe, type WoodState } from './wood';
+import { DOR, glade, leaveGlade, newWood, woodFoe, type WoodState } from './wood';
 import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, PackDef, PackId, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
 /** Покер в сохранении. brawl — место того, кто полез в драку (кубик еще не брошен); paid — золото уже выдано, left — неоткрытые трофеи. */
@@ -206,6 +206,7 @@ export class GameState {
   }
 
   get current(): RouteNode {
+    if (this.wood?.road) return { type: 'enemy', id: DOR, next: [] };
     if (this.wood) return glade(this.wood)?.kind === 'fire' ? { type: 'campfire', next: [] } : { type: 'enemy', id: glade(this.wood)?.foe ?? 'warden', next: [] };
     const i = this.choice >= 0 ? this.choice : this.options[0];
     return this.optionNode(i);
@@ -213,6 +214,11 @@ export class GameState {
 
   get isLastNode(): boolean {
     return !this.wood && this.node >= ROUTE_LAYERS.length - 1;
+  }
+
+  /** Победа здесь кончает забег: Дор. За Шимеллом дорога ведет в Асгал. */
+  get isFinal(): boolean {
+    return !!this.wood?.road;
   }
 
   /** На этой точке босс (Лич или босс глубины): фонарь поднимает героя в том же бою, а не уносит с него. */
@@ -390,10 +396,11 @@ export class GameState {
   /** Победа на поляне: трофей уснувшего и пак, один из трех. Где идут годы - пак редких артефактов. Золота в Асгале нет. */
   private woodVictory(s: BattleStats, rnd: () => number): VictoryResult {
     const w = this.wood!, years = (glade(w)?.cost ?? 1) > 1;
-    w.trophies++;
+    if (!w.road) w.trophies++;
     this.tally.turns += s.turns;
     this.tally.damageTaken += s.damageTaken;
     bump(this.tally.kills, this.enemy.id);
+    if (w.road) return { lines: [], gold: 0 };
     const kinds = (years ? ['spellRare'] : ['spell', 'mastery', 'rune']) as PackId[], first = Math.floor(rnd() * kinds.length);
     for (let i = 0; i < kinds.length && !this.offer; i++) {
       const pack = packById(kinds[(first + i) % kinds.length]), cards = openPackCards(this, pack, rnd).slice(0, 3);

@@ -5,12 +5,12 @@ import { Pix, rng } from './pixelArt';
  * Асгал, поляны в бою (эскизы на выбор владельцу, 2026-12-25). Утро: бирюза и лиловый, деревья до неба, светло до конца.
  * Картина одна на поляну, X0..X1 на bottom, без зеркал. Экран фазы закрывает середину (230..410 x 70..142).
  */
-export type GladeId = 'meadow' | 'giants' | 'lakes' | 'crowns' | 'gardens';
+export type GladeId = 'throne' | 'meadow' | 'giants' | 'lakes' | 'crowns' | 'gardens';
 const G = 148;
 /** Картина шире стола: на телефоне видно за краями 0..640. */
 export const X0 = -280, X1 = 920;
 
-const C = {
+export const C = {
   zenith: 0x5a7ec8, sky: 0x9cb4ea, blush: 0xe4c4ec, dawn: 0xfff0d0, mist: 0xcfe6ee,
   teal: [0x0e3f4e, 0x17606a, 0x24868a, 0x46b4a8, 0x90e0c8, 0xdcfae6], lilac: [0x3c2c66, 0x5e4894, 0x8a6cc0, 0xb698e0, 0xdcc6f6, 0xf8eeff],
   bark: [0x2c2a48, 0x443f66, 0x665f8a, 0x8f88b0, 0xc2bcd8], grass: [0x15504e, 0x1f7266, 0x349a7c, 0x62c494, 0xa8e8ae], glow: 0x9ffff0, gold: 0xffe6a0,
@@ -19,7 +19,7 @@ type Tones = readonly number[];
 
 const h2 = (x: number, y: number): number => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
 /** Плавный шум. */
-function noise(x: number, y: number): number {
+export function noise(x: number, y: number): number {
   const X = Math.floor(x), Y = Math.floor(y), s = (t: number): number => t * t * (3 - 2 * t), u = s(x - X), v = s(y - Y);
   return (h2(X, Y) * (1 - u) + h2(X + 1, Y) * u) * (1 - v) + (h2(X, Y + 1) * (1 - u) + h2(X + 1, Y + 1) * u) * v;
 }
@@ -49,7 +49,7 @@ function rays(p: Pix, xs: readonly number[], y1: number, k = 0.2): void {
 }
 
 /** Клуб листвы: куртины листьев, свет сверху слева. */
-function leaves(p: Pix, cx: number, cy: number, rx: number, ry: number, t: Tones, seed: number, dens = 1): void {
+export function leaves(p: Pix, cx: number, cy: number, rx: number, ry: number, t: Tones, seed: number, dens = 1): void {
   const r = rng(seed), n = Math.round((rx * ry) / 26 * dens);
   const blobs = Array.from({ length: n }, () => { const a = r() * 6.283, d = Math.sqrt(r()); return [cx + Math.cos(a) * d * rx, cy + Math.sin(a) * d * ry, 4 + r() * 5]; }).sort((a, b) => a[1] - b[1]).reverse();
   for (const [x, y, s] of blobs) for (let j = -s; j <= s; j++) for (let i = -s * 1.25; i <= s * 1.25; i++) {
@@ -116,7 +116,37 @@ const lampBlob = (p: Pix, x: number, y: number, c: number = C.gold): void => { p
 /** Рисует поляну целиком. */
 export function drawGlade(to: Pix, id: GladeId, bottom: number): void {
   const p = Object.create(to) as Pix; p.px = (x, y, c, a) => to.px(Math.round(x) - X0, y, c, a);
-  if (id === 'meadow') {
+  if (id === 'throne') {
+    // луг под деревом Дора: белый ствол до неба, он же трон; в бою дерево за Дором, на прогулке - в конце дороги
+    const tall = bottom > 300, cx = tall ? 452 : 540, base = tall ? 322 : 208, w = tall ? 190 : 172, white = [0x5a4c86, 0x8a7cb4, 0xb8aed4, 0xdcd4ea, 0xf4f0f6, 0xfffdf8];
+    sky(p, [200, 122]);
+    for (const [x, q, k, s] of [[-230, 30, 0.66, 3], [-120, 22, 0.72, 6], [24, 26, 0.7, 7], [128, 15, 0.8, 2], [232, 20, 0.76, 9], [330, 14, 0.82, 4], [810, 28, 0.66, 8], [884, 20, 0.7, 5]] as const) { trunk(p, x, G + 1, 0, q, far(C.bark, k, C.blush), s, {}); leaves(p, x, 12, q * 3.4, 24, far(C.teal, k, C.mist), s * 7); }
+    for (let x = X0; x < X1; x += 9) leaves(p, x, G - 4 - noise(x * 0.02, 3) * 12, 12, 7, far(x % 4 ? C.teal : C.lilac, 0.5), x + 2, 1.3);
+    field(p, bottom, 9, { flowers: 480 });
+    // тень кроны на траве
+    for (let y = base - 26; y < bottom; y++) for (let x = cx - 330; x < cx + 330; x++) { const e = ((x - cx) / 330) ** 2 + ((y - base - 8) / 60) ** 2; if (e < 1 && Pix.bayer(Math.round(x), y) < (1 - e) * 1.6) p.px(x, y, 0x2c2a66, 0.3); }
+    // корни расходятся по траве
+    for (const [d, L, y0, th] of [[-1, 230, 0, 15], [1, 240, -2, 15], [-1, 150, 12, 13], [1, 158, 13, 13], [-1, 110, 20, 14], [1, 104, 22, 14], [-1, 64, 24, 14], [1, 60, 25, 14]] as const) for (let q = 0; q < L; q++) { const u = q / L, X = cx + d * (w * -0.05 + q), Y = base + y0 * 0.8 + u * 13 + Math.sin(q * 0.07 + th + d) * 4 * u - (1 - u) * 5, t = th * (1 - u) ** 0.7; for (let j = -t; j <= 1; j++) p.px(X, Y + j, tone(white, 0.86 + j / (t + 1) * -0.1 - (j + t) / (t + 1) * 0.5 + (h2(Math.round(X), Math.round(j)) - 0.5) * 0.1, Math.round(X), Math.round(Y + j))); }
+    for (let y = 0; y <= base; y++) {
+      const k = (base - y) / base, root = Math.max(0, 1 - (base - y) / (w * 0.6)) ** 2.4, hw = w * (0.36 + 0.09 * (1 - k)) + root * w * 0.42;
+      for (let x = Math.round(cx - hw); x <= cx + hw; x++) {
+        const u = (x - cx) / hw, wave = Math.sin(y * 0.03 + u * 4) * 0.5, rib = Math.sin(u * 21 + wave * 2 + Math.sin(u * 5 + y * 0.012) * 2.2), fine = Math.sin(u * 58 + Math.sin(y * 0.05 + u * 9) * 1.4);
+        if (y > base - Math.abs(Math.sin(u * 11)) * 7 - Math.abs(u) ** 3 * 9) continue;
+        let c = tone(white, 0.68 - u * 0.36 - Math.max(0, Math.abs(u) - 0.8) * 0.8 + rib * 0.13 + fine * 0.05 + (h2(x, Math.floor(y / 4)) - 0.5) * 0.09, x, y);
+        if (rib < -0.955 && y > 40) c = white[1];
+        p.px(x, y, c);
+      }
+    }
+    // трон: углубление между корнями, без спинки и подлокотников - просто так вырос ствол
+    const deep = tall ? 78 : 98, wide = tall ? 34 : 52; for (let j = 0; j < deep - 12; j++) { const u = j / (deep - 12), hw = Math.sin(Math.min(1, u * 1.25 + 0.08) * 1.57) * wide; for (let i = -hw; i <= hw; i++) p.px(cx + i, base - deep + j, tone(white, 0.44 - i / 110 + (1 - Math.abs(i) / (hw + 1)) * -0.34 + (h2(Math.round(i), j) - 0.5) * 0.08, Math.round(cx + i), base + j)); }
+    for (let j = 0; j < 9; j++) for (let i = -wide - 5; i <= wide + 5; i++) p.px(cx + i, base - 16 + j + Math.abs(i) * 0.06, tone(white, 0.95 - j * 0.07, Math.round(cx + i), j));
+    // крона: закрывает все небо над ним, снизу лиловая тень, свисают ветви
+    for (let i = 0; i < 16; i++) { const u = i / 15 * 2 - 1; leaves(p, cx + u * 330, 30 - Math.abs(u) * 14 + noise(i, 2) * 8, 60, 30, i % 5 === 2 ? C.lilac : C.teal, i + 40, 1); }
+    const low = tall ? 62 : 84;
+    for (let i = 0; i < 9; i++) { const u = i / 8 * 2 - 1; leaves(p, cx + u * 150, low - u * u * 26 + noise(i, 5) * 9, 46, 26, [0x123c50, 0x1a5c6c, 0x268488, 0x4cb8ac, 0x96e2cc, 0xe0fbe8], i + 80, 1.1); }
+    for (let i = 0; i < 26; i++) { const x = cx - 320 + i * 25.6 + h2(i, 4) * 12, L = 16 + h2(i, 9) * 34, y = 46 - Math.abs(x - cx) * 0.07 + (Math.abs(x - cx) < 140 ? low - 36 : 0); for (let q = 0; q < L; q++) { const X = x + Math.sin(q * 0.14 + i) * 2; p.px(X, y + q, C.teal[2]); if (q % 3 === 0) p.rect(X - 2 + (q % 2) * 3, y + q, 2, 2, tone(C.teal, 0.85 - q / L * 0.4, Math.round(X), q)); } }
+    rays(p, [150, 260], bottom, 0.18); fern(p, -60, bottom + 4, 1.3, 8); bell(p, 60, bottom + 5, 1.1, C.lilac); bell(p, 300, bottom + 5, 1, C.lilac, -1);
+  } else if (id === 'meadow') {
     sky(p, [330, 122]);
     // три дерева, у которых не видно вершин
     for (const [x, w, k, s] of [[700, 44, 0.5, 11], [-40, 34, 0.62, 12], [-190, 50, 0.5, 13], [850, 30, 0.6, 14], [300, 17, 0.8, 5], [585, 26, 0.72, 6], [96, 28, 0.7, 7], [382, 13, 0.84, 2], [196, 40, 0.55, 3], [462, 52, 0.46, 9]] as const) { const t = far(C.bark, k, C.blush); trunk(p, x, G + 1, 0, w, t, s, {}); leaves(p, x, 10, w * 3.4, 22, far(C.teal, k, C.mist), s * 7); }

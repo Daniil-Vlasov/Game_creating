@@ -32,7 +32,7 @@ function move(b: Battle, st: GameState, bot: Bot): number[] {
   for (const idx of subsets) {
     if (idx[idx.length - 1] >= hand.length || idx.length > b.maxRunes) continue;
     const set = idx.map((i) => hand[i]);
-    if (b.cost(set) > b.energy) continue;
+    if (b.cost(set) > b.energy || set.some((c) => b.held.includes(c.uid))) continue;
     const by = [...set].sort((x, y) => y.power - x.power), rows = [by];
     if (b.enemy.steps.length && phase === 'atk') { // шаг танца
       const a = by.find((c) => c.element === b.enemy.steps[0]), c = by.find((x) => x !== a && x.element === b.enemy.steps[1]);
@@ -50,6 +50,27 @@ function move(b: Battle, st: GameState, bot: Bot): number[] {
     }
   }
   return best;
+}
+/** Только Дор: node .sim/asgal.mjs N сила мастерство dor - бой с полным HP, без фонаря. */
+if (process.argv[5] === 'dor') {
+  for (const bot of ['smart', 'plain'] as Bot[]) {
+    let wins = 0, first = 0, down = 0; const len: number[] = [], left: number[] = [], proud: number[] = [], best: number[] = [];
+    for (let k = 0; k < N; k++) {
+      const st = hero(k); st.wood!.road = true;
+      const b = new Battle(st, st.enemy, rng); let at = 0, top = 0; b.start();
+      for (let g = 0; g < 300 && !b.over; g++) {
+        if (b.phase === 'enemy') b.finishTurn();
+        else { const u = move(b, st, bot), r = u.length ? b.commit(u) : null; if (!r?.score) b.skip(); else if (b.phase === 'def') top = Math.max(top, r.score.total); }
+        if (!at && b.enemy.phase === 1) at = b.turn;
+      }
+      if (at) { down++; first += at; }
+      if (b.won) { wins++; len.push(b.turn); left.push(st.hp); }
+      proud.push(b.enemy.proud); best.push(top);
+    }
+    const avg = (x: number[]): string => (x.reduce((a, y) => a + y, 0) / Math.max(1, x.length)).toFixed(1);
+    console.log(`${bot}: побед ${wins}/${N}, ходов в победах ${avg(len)} (от ${Math.min(...len)} до ${Math.max(...len)}), HP в конце ${avg(left)}, первая фаза ${(first / Math.max(1, down)).toFixed(1)} хода, гордость +${avg(proud)} %, лучший удар ${avg(best)}`);
+  }
+  process.exit();
 }
 const inc = (m: Record<string, number>, k: string, n = 1): void => { m[k] = (m[k] ?? 0) + n; };
 for (const bot of ['smart', 'plain'] as Bot[]) {

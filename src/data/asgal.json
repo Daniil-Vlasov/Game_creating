@@ -55,13 +55,24 @@
     { "id": "nymph", "name": "Тихая вода", "sprite": "nymph", "traits": ["tide"], "hp": 24500, "reward": 0, "boss": false, "strong": true, "runes": ["water", "water", "earth", "air"], "rage": { "from": 7, "step": 40 },
       "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 980 }, { "type": "attack", "value": 980 }, { "type": "heavy", "value": 1200 }] } },
     { "id": "dancer", "name": "Плясунья", "sprite": "dancer", "traits": ["dance"], "hp": 28500, "reward": 0, "boss": false, "runes": ["fire", "water", "earth", "air"], "rage": { "from": 7, "step": 40 },
-      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1180 }] } }
+      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1180 }] } },
+    { "id": "dor", "name": "Дор", "sprite": "dor", "traits": [], "hp": 10000, "reward": 0, "boss": true, "rage": { "from": 9, "step": 20 },
+      "phases": [
+        { "from": 1, "title": "Глаза в кроне", "traits": ["roots", "gaze"], "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1500 }, { "type": "words", "energy": 2 }, { "type": "heavy", "value": 2100 }] } },
+        { "from": 0, "hp": 30000, "yield": 10, "title": "Король Асгала", "traits": ["pride", "noLamp"], "actions": { "mode": "cycle", "list": [
+          { "type": "heavy", "value": 2600, "name": "Корни из земли" }, { "type": "block", "value": 8000, "name": "Лес укрывает" }, { "type": "petals", "value": 400, "hp": 12, "name": "Вихрь лепестков" },
+          { "type": "heavy", "value": 2600, "name": "Корни из земли" }, { "type": "heal", "value": 4000, "name": "Лес лечит" }, { "type": "petals", "value": 400, "hp": 12, "name": "Вихрь лепестков" }, { "type": "block", "value": 8000, "name": "Лес укрывает" }] } }
+      ] }
   ],
   "traits": [
     { "id": "stance", "name": "Стойка и выпад", "tier": 4, "immune": [], "poster": "Ход за Щитом, потом удар вдвое сильнее", "desc": "Один ход закрывается Щитом, на следующий бьет вдвое сильнее. Щит держится до его удара." },
     { "id": "elusive", "name": "Уходит от удара", "tier": 4, "immune": [], "poster": "Каждый третий ход до него не достать", "desc": "Каждый третий ход Атака не наносит ему урона. Выбить его руны можно и тогда.", "rule": { "evade": 3 } },
     { "id": "snatch", "name": "Уносит руну", "tier": 4, "immune": [], "poster": "Выбьешь ее руну - потеряешь свою", "desc": "Руна, которой ты выбил ее руну, пропадает до конца боя.", "rule": { "snatch": true } },
     { "id": "tide", "name": "Прилив", "tier": 4, "immune": [], "poster": "Чем дольше бой, тем толще Щит", "desc": "Каждый ход ставит новый Щит, больше прошлого.", "rule": { "tide": 0.9 } },
-    { "id": "dance", "name": "Зовет на танец", "tier": 4, "immune": [], "poster": "Показывает два шага, за ошибку бьет сильнее", "desc": "Каждый ход показывает две стихии по порядку. Начни ими Атаку, и удар будет вполсилы. Собьешься - в полтора раза сильнее.", "rule": { "dance": { "hit": 50, "miss": 150 } } }
+    { "id": "dance", "name": "Зовет на танец", "tier": 4, "immune": [], "poster": "Показывает два шага, за ошибку бьет сильнее", "desc": "Каждый ход показывает две стихии по порядку. Начни ими Атаку, и удар будет вполсилы. Собьешься - в полтора раза сильнее.", "rule": { "dance": { "hit": 50, "miss": 150 } } },
+    { "id": "roots", "name": "Корни", "tier": 6, "immune": [], "poster": "Корни держат 2 твои руны", "desc": "Каждый ход корни держат 2 твои руны: играть их нельзя. На следующий ход отпускают и хватают другие.", "rule": { "roots": 2 } },
+    { "id": "gaze", "name": "Взгляд", "tier": 6, "immune": [], "poster": "Любимая стихия слабеет вдвое", "desc": "Стихия, которой ты сыграл больше всего рун за прошлый ход, в этот ход дает половину Силы.", "rule": { "gaze": true } },
+    { "id": "pride", "name": "Гордость", "tier": 6, "immune": [], "poster": "Бьешь сильнее прежнего - он тоже", "desc": "Ударишь сильнее своего лучшего удара в этом бою - его удары станут сильнее на 8 % до конца боя.", "rule": { "pride": 8 } },
+    { "id": "noLamp", "name": "Фонарь погашен", "tier": 6, "immune": [], "poster": "Второй жизни не будет", "desc": "Дор погасил твой фонарь. Если упадешь, фонарь не поднимет.", "rule": { "noLamp": true } }
   ]
 }

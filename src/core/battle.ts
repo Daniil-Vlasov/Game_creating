@@ -76,6 +76,8 @@ export type BEvent =
   /** Артефакт молчит (Дурной глаз, Печать молчания); slot −1 — снова говорит. */
   | { k: 'mute'; slot: number }
   | { k: 'phaseChange'; ev: PhaseEvent }
+  | { k: 'roots'; uids: number[]; by: string }
+  | { k: 'words'; energy: number }
   | { k: 'gold'; amount: number }
   | { k: 'curio'; id: string }
   /** Асгал: руны героя (uid) выбили руны врага (номера в руке); taken - эти руны он унес до конца боя. */
@@ -171,6 +173,12 @@ export class Battle {
   energy = 0;
   carry = 0;
   drained = 0;
+  /** Руны, которые в этот ход держат корни. */
+  held: number[] = [];
+  /** Лучший удар героя в этом бою. */
+  private bestHit = 0;
+  /** Стихии рун, сыгранных за этот ход. */
+  private turnEls: ElementId[] = [];
   /** Истощение, применённое в этом ходу (бьёт и по запасу Защиты). */
   drainNow = 0;
   /** energyNext: прибавка к запасу в конце хода сверх carryMax. */
@@ -344,6 +352,7 @@ export class Battle {
   private hearNews(ev: BEvent[]): void {
     for (const n of this.enemy.news.splice(0)) {
       if (n === 'rise') ev.push({ k: 'rise', hp: this.enemy.hp });
+      else if (n === 'descend') this.newShape(ev);
       else {
         ev.push({ k: 'snap' });
         this.deed('snap');
@@ -352,6 +361,40 @@ export class Battle {
         if (this.mutedId !== was) ev.push({ k: 'mute', slot: this.mutedSlot });
       }
     }
+  }
+
+  /** Враг встал в новом облике: с героя снято все, что тот на него наложил, HP не меняется. */
+  private newShape(ev: BEvent[]): void {
+    const en = this.enemy;
+    this.held = [];
+    this.curses.clear();
+    this.dark = [];
+    this.drained = this.drainNow = this.pendingCurse = 0;
+    this.scald = { hp: 0, left: 0 };
+    this.silenced = this.pendingSilence = false;
+    this.refreshRules();
+    this.syncBoost();
+    ev.push({ k: 'phaseChange', ev: { index: en.phase, title: en.phaseTitle ?? '', events: [], removed: [], traits: en.traits } }, { k: 'resist', element: en.resist, prev: null });
+  }
+
+  /** Вторая жизнь: фонарь погашен врагом. */
+  get lampOut(): boolean { return !!this.enemy.rules.noLamp; }
+
+  /** Взгляд: стихия, которой за прошлый ход сыграно больше всего рун; поровну - та, что сыграна раньше. */
+  private stare(ev: BEvent[]): void {
+    const en = this.enemy, els = this.turnEls.splice(0);
+    if (!en.rules.gaze) return;
+    const was = en.gaze, n = (e: ElementId): number => els.filter((x) => x === e).length;
+    en.gaze = els.reduce<ElementId | null>((best, e) => (!best || n(e) > n(best) ? e : best), null);
+    if (en.gaze !== was) ev.push({ k: 'resist', element: en.gaze, prev: was });
+  }
+
+  /** Корни: на этот ход держат случайные руны руки. */
+  private grip(ev: BEvent[]): void {
+    const r = this.enemy.rules.roots;
+    if (!r || this.over) return void (this.held = []);
+    this.held = pickCurseTargets(this.hand.map((c) => c.uid), r.v, this.rnd);
+    if (this.held.length) ev.push({ k: 'roots', uids: [...this.held], by: r.name });
   }
 
   /** Дурной глаз: в начале хода замолкает другой артефакт; единственный молчит через ход. */
@@ -417,7 +460,8 @@ export class Battle {
   }
 
   /** Можно ли добавить руну c к выбранным (лимит рун и энергия). */
-  canAdd(selected: Card[], c: Card): 'ok' | 'max' | 'energy' {
+  canAdd(selected: Card[], c: Card): 'ok' | 'max' | 'energy' | 'held' {
+    if (this.held.includes(c.uid)) return 'held';
     if (selected.length >= this.maxRunes) return 'max';
     if (this.cost(selected) + runeCost(c) > this.energy) return 'energy';
     return 'ok';
@@ -459,6 +503,8 @@ export class Battle {
     this.fade(ev);
     this.checkEnd(ev, 'start');
     this.dim(ev);
+    this.stare(ev);
+    this.grip(ev);
     if (!this.over) this.foeTurn(ev);
   }
 
@@ -563,7 +609,7 @@ export class Battle {
 
   reforge(uids: number[]): BEvent[] {
     const ev: BEvent[] = [];
-    const cards = this.hand.filter((c) => uids.includes(c.uid));
+    const cards = this.hand.filter((c) => uids.includes(c.uid) && !this.held.includes(c.uid));
     if (!this.canReforge || cards.length < 1 || cards.length > REFORGE.maxRunes) return ev;
     const paid = this.reforgeCost > 0;
     if (paid) {
@@ -572,7 +618,7 @@ export class Battle {
     }
     this.reforgeUsed++;
     this.reforgedThisTurn = true;
-    this.hand = this.hand.filter((c) => !uids.includes(c.uid));
+    this.hand = this.hand.filter((c) => !cards.includes(c));
     for (const c of cards) this.curses.delete(c.uid);
     this.dark = this.dark.filter((u) => !uids.includes(u));
     this.deck.discard(cards);
@@ -726,8 +772,9 @@ export class Battle {
     const sum = (...types: string[]) => score.fx.filter((f) => types.includes(f.type)).reduce((s, f) => s + f.n, 0);
     if (phase === 'atk') {
       const en = this.enemy, full = Math.max(0, score.total - (this.rules.pierce ? 0 : en.shield)), hit = Math.min(full, en.hitCap), dealt = hit + sum('bolt');
-      const down = dealt >= en.hp, rises = !!en.rules.undying && !en.risen;
+      const down = dealt >= en.hp - en.floor && !en.hasNext, rises = !!en.rules.undying && !en.risen;
       lethal = down && !rises;
+      if (en.rules.pride && this.bestHit > 0 && score.total > this.bestHit) notes.push({ text: fmt(STR.foe.record, { v: en.rules.pride.v }), bad: true });
       if (hit < full) notes.push({ text: fmt(STR.foe.capped, { name: en.rules.capHit!.name, v: hit }), bad: true });
       if (down && rises) notes.push({ text: fmt(STR.foe.willRise, { name: en.rules.undying!.name }), bad: true });
       else if (!down && en.winding && en.windNeed > 0 && dealt >= en.windLeft) notes.push({ text: STR.foe.willSnap, bad: false });
@@ -766,6 +813,7 @@ export class Battle {
   projectIncoming(shield = this.heroShield, weak = this.enemy.st('weak'), poison = this.enemy.st('poison'), status = this.enemy.status, boost = this.enemy.boost): number {
     const a = this.enemy.intent;
     if (!isDamaging(a) || this.enemy.disarmed) return 0;
+    if (a.type === 'petals') return this.enemy.bypass(a, weak, poison);
     const past = this.enemy.fxOf('storm');
     const d = this.enemy.perHit(a, this.enemy.projectedRage, weak, poison, this.strikeCut(a, status), boost);
     let taken = 0;
@@ -838,6 +886,7 @@ export class Battle {
     const phase = this.phase;
     const played = this.order(uids.map((u) => this.hand.find((c) => c.uid === u)).filter((c): c is Card => !!c));
     const cost = this.cost(played);
+    if (played.some((c) => this.held.includes(c.uid))) return { score: null, events: ev };
     if (played.length < PHASES.minRunes || played.length > this.maxRunes || cost > this.energy) return { score: null, events: ev };
 
     // Оплата: энергия, onEnergySpent
@@ -866,12 +915,15 @@ export class Battle {
       this.rollDouble(score, ev);
       if (score.total > 0) this.nextAtk = 0; // заряд не сгорает на ударе, который не достал врага
       const hpBefore = this.enemy.hp;
+      const pride = this.enemy.rules.pride;
       const r = this.enemy.takeAttack(score.total, !!this.rules.pierce);
-      if (this.oneHit) { r.damage += this.enemy.hp; this.enemy.hp = 0; this.enemy.shield = 0; }
+      if (this.oneHit && !this.enemy.news.includes('descend')) r.damage += this.enemy.slay();
       if (this.rules.pierce && this.enemy.shield > 0) { const p = this.rules.pierce, t = spellPopup(p.spell); ev.push({ k: 'spell', slot: p.slot, text: t, popup: t }); }
       this.lastAttack = score.total;
       if (this.enemy.isDead) this.overkill = Math.max(0, score.total - r.absorbed - hpBefore);
-      ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, hp: this.enemy.hp });
+      ev.push({ k: 'strike', attack: score.total, absorbed: r.absorbed, damage: r.damage, broke: r.broke, hp: this.enemy.news.includes('descend') ? 0 : this.enemy.hp });
+      if (pride && this.bestHit > 0 && score.total > this.bestHit && !this.enemy.isDead) { this.enemy.proud += pride.v; ev.push({ k: 'foe', name: pride.name, text: `+${this.enemy.proud} %` }); }
+      this.bestHit = Math.max(this.bestHit, score.total);
       if (this.enemy.guard.sear > 0 && !this.enemy.isDead) this.burnHero(this.enemy.guard.sear, ev);
       if (r.capped) ev.push({ k: 'foe', name: this.enemy.rules.capHit!.name });
       const feed = this.enemy.rules.feed, hot = feed ? score.runes.filter((x) => !x.cursed && x.card.element === feed.v.element).length : 0;
@@ -909,6 +961,7 @@ export class Battle {
     if (slots.length > 1) ev.push({ k: 'chain', slots });
     this.lastReaction = score.reaction.kind === 'none' ? null : score.reaction.id;
     this.lastElems = played.map((c) => c.element);
+    this.turnEls.push(...this.lastElems as ElementId[]);
     const taken = phase === 'atk' ? this.knockOut(played, ev) : new Set<number>();
     this.leaveHand(played, returnUids, ev, taken);
     if (!this.checkEnd(ev, phase)) this.nextPhase(phase, ev);
@@ -1241,12 +1294,12 @@ export class Battle {
       const hits = hitsOf(a);
       let takenTotal = 0, guarded = false, dealt = 0;
       for (let i = 0; i < hits; i++) {
-        const d = en.strikeDamage(a);
+        const past1 = a.type === 'petals', d = past1 ? en.bypass(a) : en.strikeDamage(a);
         if (gone[i]) { missed += d; ev.push({ k: 'miss', index: i, hits }); continue; }
-        const blocked = Math.min(this.heroShield, d - Math.floor((d * past) / 100));
+        const blocked = past1 ? 0 : Math.min(this.heroShield, d - Math.floor((d * past) / 100));
         dealt += d;
         this.heroShield -= blocked;
-        const taken = woundOf(d - blocked, d * hits);
+        const taken = past1 ? d : woundOf(d - blocked, d * hits);
         takenTotal += taken;
         if (taken > 0) { this.hero.heal(-taken); this.damageTaken += taken; this.hurt = true; }
         ev.push({ k: 'hit', index: i, hits, damage: d, blocked, taken, shieldLeft: this.heroShield, hp: this.hero.hp });
@@ -1283,6 +1336,7 @@ export class Battle {
       if (landed) this.foeAttackFx(fxNow, dealt, ev);
       en.endAct(landed);
     } else {
+      if (a.type === 'words') { this.drained = a.energy ?? 0; ev.push({ k: 'words', energy: this.drained }); }
       if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
       for (const e of en.applyInstant(a)) ev.push({ k: 'enemy', ev: e });
       if (phaseNow === 'def') this.foeGuardFx(fxNow, ev);
