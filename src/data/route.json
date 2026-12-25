@@ -22,8 +22,8 @@
     [{"type": "enemy", "id": "toad", "next": [0]}, {"type": "enemy", "id": "drowned", "next": [0]}],
     [{"type": "event", "id": "tavern_crypt", "next": [0, 1]}],
     [{"type": "enemy", "id": "wraith", "next": [0, 1, 3]}, {"type": "enemy", "id": "drowned", "next": [0, 2, 3]}],
-    [{"type": "campfire", "next": [0, 1]}, {"type": "event", "id": "idol", "ids": ["idol", "altar", "chapel"], "next": [0, 1]}, {"type": "enemy", "id": "wraith", "next": [0, 1]}, {"type": "enemy", "id": "wraith", "elite": true, "next": [0, 1]}],
-    [{"type": "enemy", "id": "wraith", "next": [0]}, {"type": "enemy", "id": "wolf", "next": [0]}],
+    [{"type": "campfire", "next": [0, 1]}, {"type": "event", "id": "idol", "ids": ["idol", "altar", "chapel"], "next": [0, 1]}, {"type": "enemy", "id": "wraith", "next": [0, 1, 2]}, {"type": "enemy", "id": "wraith", "elite": true, "next": [0, 1, 2]}],
+    [{"type": "enemy", "id": "wraith", "next": [0]}, {"type": "enemy", "id": "wolf", "next": [0]}, {"type": "campfire", "next": [0]}],
     [{"type": "enemy", "id": "lich", "next": [0]}],
     [{"type": "gates", "next": [0, 1]}],
     [{"type": "enemy", "id": "rats", "next": [0, 1]}, {"type": "enemy", "id": "guard", "next": [1, 2]}],
@@ -68,7 +68,6 @@
       "Тронный зал", "Провал", "Подземное озеро"
     ]
   },
-  "mend": {"_doc": "Вторая половина тракта: победа (кроме Лича) возвращает hp (владелец, 2026-12-25: «Добавить лечение»). from - первая такая точка, счет с нуля.", "from": 6, "hp": 10},
   "campfire": {"_doc": "Отдых один раз за привал, закалка за temperCost золота или за рекламу (temperAds раз на каждом привале), одну руну не больше temperMax раз (владелец, 2026-12-25). То же у костра перед воротами.", "healPercent": 30, "upgradeAmount": 3, "temperCost": 4, "temperMax": 4, "temperAds": 2},
   "locations": [{"id": "road", "name": "Тракт", "from": 0, "to": 11}, {"id": "depth", "name": "Кхарадун", "from": 12, "to": 23}],
   "halt": {"_doc": "v0.13: привал у ворот подземелья - сколько HP (в процентах от полного) возвращает костер. Один раз за привал.", "healPercent": 50}

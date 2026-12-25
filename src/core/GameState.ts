@@ -368,10 +368,7 @@ export class GameState {
     }
     const practice = practiceTrack(this.mastery, s);
     if (practice) this.mastery[practice.track] = practice.level;
-    // вторая половина тракта: после боя герой отдышался
-    const mend = ROUTE_CFG.mend, room = this.maxHp - this.hp;
-    const healed = !this.isDeep && !this.enemy.boss && this.node >= mend.from && room > 0 ? this.heal(Math.min(mend.hp, room)) : 0;
-    return { lines, gold, practice, curio, healed };
+    return { lines, gold, practice, curio };
   }
 
   randomSpell(rarity?: Rarity, rnd: () => number = Math.random): SpellDef | null {

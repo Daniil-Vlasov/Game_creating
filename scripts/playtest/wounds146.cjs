@@ -34,11 +34,6 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
   await fight(4, [['earth', 5], ['water', 5]], { type: 'attack', value: 400 }, ''); ok(await seen('лечить нечего'), 'полные HP: лечить нечего'); await shot('full');
   await fight(4, [['earth', 5], ['water', 5]], { type: 'attack', value: 400 }, 'b.hero.hp = 90;'); ok(await seen('Лечит 10 HP'), '90 HP: лечит 10'); await shot('heal');
   }
-  if (part === 'mend') {
-    await page.evaluate(() => { const g = window.__run; g.reset(); g.node = 8; g.place = 6; g.choice = 0; window.__game.scene.getScene('Title').scene.start('Battle'); }); await scene('Battle'); await page.waitForFunction(() => { const S = window.__game.scene.getScene('Battle'); return S.b.phase === 'atk' && !S.busy; }, null, { timeout: 45000 }); await sleep(3500);
-    await page.evaluate(() => { const S = window.__game.scene.getScene('Battle'), b = S.b; b.hero.hp = 50; b.enemy.hp = 1; b.enemy.shield = 0; const vs = Object.values(S).find((v) => Array.isArray(v) && v[0] && v[0].card && v[0].x !== undefined); S.toggle(vs[0]); }); await sleep(600);
-    await confirm(); await page.waitForFunction(() => { let hit = false; const walk = (o) => { if (o.type === 'Text' && o.visible && /После боя/.test(o.text)) hit = true; (o.list || []).forEach(walk); }; window.__game.scene.getScene('Battle').children.list.forEach(walk); return hit; }, null, { timeout: 25000 }).catch(() => ok(false, 'нет строки лечения')); await sleep(1500); await shot('mend');
-  }
   if (part === 'king') { await fight(23, [['fire', 5], ['water', 5]], { type: 'attack', value: 700 }, 'b.enemy.resist = "fire"; b.dark = [];'); await shot('king'); }
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await b.close(); process.exit(bad ? 1 : 0);
 })();

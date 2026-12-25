@@ -6,7 +6,6 @@
     "goldTitle": "Награда за бой",
     "goldReward": "Победа",
     "goldTempo": "Ярость врага +{n}",
-    "mend": "После боя: +{n} HP",
     "goldUnhurt": "Раны: −{n} HP",
     "goldUnhurtClean": "Невредимость: без ран",
     "goldOverkill": "Перебор: {n}",
