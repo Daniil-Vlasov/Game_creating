@@ -426,7 +426,7 @@ export class BattleScene extends Phaser.Scene {
     }));
 
     // Герой: Щит над капюшоном, под ним — статусы (Шипы, Застывший щит…)
-    this.shieldText = txt(this, HERO_X, 104, '', FS.body, DEF_COLOR).setStroke('#000000', 2);
+    this.shieldText = txt(this, HERO_X, 78, '', FS.body, DEF_COLOR).setStroke('#000000', 2);
     this.heroPlate = this.statusPlate();
     this.heroStatusText = txt(this, HERO_X, 118, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(150);
     // зона героя: Щит (y≈104) и статусы под ним
@@ -1621,7 +1621,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Враг наложил на героя состояние: имя кровью над головой дрожит, с букв срываются капли, герой темнеет красным. */
   private async bloodName(text: string): Promise<void> {
-    const x = this.hero.x, y = this.hero.y - (this.shownShield > 0 ? 126 : 152); // над головой, но не на числе Щита
+    const x = this.hero.x, y = this.hero.y - (this.shownShield > 0 ? 126 : 178); // над головой, но не на числе Щита
     const t = txt(this, x, y, text, FS.title, '#d01424').setStroke('#1a0004', 4).setDepth(200).setAlpha(0);
     const tint = this.hero.tintTopLeft;
     this.hero.setTint(0xff6070);

@@ -165,7 +165,7 @@ export class GatesScene extends Phaser.Scene {
 
   /** Герой сгибается, берет фонарь с пола, разгибает спину и выносит фонарь над головой; свет едет за фонарем. Возвращает, сколько мс это длится. */
   private raise(): number {
-    const lit = profile.lantern.charged, sc = this.hero.scaleX;
+    const lit = profile.lantern.charged, sc = this.hero.scaleX * HERO_F;
     const keys = LIFT.map((_, i) => posterTex(this, `hero-lift-${lit ? 1 : 0}-${i}`, () => heroLift(i, lit)));
     let at = 0;
     LIFT.forEach((p, i) => {
