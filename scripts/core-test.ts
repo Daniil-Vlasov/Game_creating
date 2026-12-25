@@ -115,6 +115,9 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
     eq(has(ev, 'hit'), !miss, `Туман бросок ${roll}: удар`);
     eq(b.fog, 0, 'Туман рассеялся к новому ходу');
   }
+  // Туман бросает на каждый удар серии отдельно (0.13.34)
+  { let k = 0; b = battle('def', [], { rnd: () => (k++ % 2 ? 0.99 : 0), hp: 100, enemy: { actions: { mode: 'cycle', list: [{ type: 'multi', value: 30, hits: 4 }] } } });
+    play(b, 'wf'); k = 0; const ev = b.finishTurn(); eq([ev.filter((e) => e.k === 'miss').length, ev.filter((e) => e.k === 'hit').length].join(), '2,2', 'Туман: два удара мимо, два дошли'); }
   // промах отменяет и побочное действие; не атакующее действие Туман не трогает
   b = battle('def', [], { rnd: () => 0, enemy: { actions: { mode: 'cycle', list: [{ type: 'silence', value: 50 }] } } });
   play(b, 'wf');
@@ -446,7 +449,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   J('pilgrimPurse', battleEndGold(SPELLS.filter((s) => s.id === 'pilgrimPurse'), true, 4) === 10);
   J('goldVein', two('atk', 'ff', 'goldVein').on.b.hero.gold - two('atk', 'ff', 'goldVein').off.b.hero.gold === 1 && two('atk', 'fw', 'goldVein').on.b.hero.gold === two('atk', 'fw', 'goldVein').off.b.hero.gold);
   for (const [type, gold, hit, left] of [['heavy', 5, 50, 2], ['heavy', 2, 100, 2], ['attack', 5, 100, 5]] as const) { const b = battle('def', [], { spells: ['buyOff'], ...LIST(type) }); b.hero.gold = gold; const will = b.projectIncoming(0); b.skip(); const hp = 1000; fin(b); J('buyOff', hp - b.hero.hp === hit && b.hero.gold === left && will === hit, `${type} ${gold}: ${hp - b.hero.hp}/${will}`); }
-  for (const [gold, k] of [[1, 2], [0, 1]] as const) { const b = battle('atk', [], { spells: ['hiredBlade'] }); b.hero.gold = gold; const s1 = play(b, 'ff').score!; J('hiredBlade', s1.track.mult === s1.base[1] * k && b.hero.gold === 0, `${gold}`); }
+  for (const [gold, k] of [[3, 2], [2, 1]] as const) { const b = battle('atk', [], { spells: ['hiredBlade'] }); b.hero.gold = gold; const s1 = play(b, 'ff').score!; J('hiredBlade', s1.track.mult === s1.base[1] * k && b.hero.gold === gold % 3, `${gold}`); }
   { const g = new GameState(); g.spells = SPELLS.filter((s) => s.id === 'warmHearth'); g.gold = 100; g.enterShop(() => 0.3); const p = g.packs[0]!; const half = g.packPrice(p); g.buyPack(0, () => 0.3); J('warmHearth', half === Math.ceil(p.price / 2) && 100 - g.gold === half && g.packPrice(p) === p.price); }
   // Вольные
   J('whetstone', dPower('atk', 'ff', 'whetstone') === 8 && dPower('def', 'ff', 'whetstone') === 0);
@@ -472,7 +475,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   J('fullBelly', dMult('atk', 'ff', 'fullBelly', (b) => { b.hero.hp = b.hero.maxHp; }) === num('fullBelly', 'value') && dMult('atk', 'ff', 'fullBelly', (b) => { b.hero.hp = b.hero.maxHp - 1; }) === 0);
   for (const [type, k] of [['block', 2.5], ['attack', 1]] as const) { const b = battle('atk', [], { spells: ['softSoles'], ...LIST(type) }); const s1 = play(b, 'ff').score!; J('softSoles', s1.track.mult === s1.base[1] * k, type); }
   { const id = 'lockpick'; const set = (b: Battle) => { Object.defineProperty(b.enemy, 'resist', { get: () => 'fire' }); }; const r = two('atk', 'ffa', id, set), free = two('atk', 'ffa', id); J(id, r.off.s.track.power - r.off.s.base[0] === 8 && r.on.s.track.power - r.on.s.base[0] === 20 && free.on.s.total === free.off.s.total, `${r.on.s.track.power}`); }
-  { const b = battle('atk', [], { spells: ['whiteHeat'] }); b.enemy.addBurn(50, 3); b.thorns = 30; b.skip(); b.skip(); const ev = fin(b); J('whiteHeat', dmg(ev, 'burn') === 100 && dmg(ev, 'thorns') === 60); const c = go('def', 'ee', ['mirrorAegis', 'whiteHeat']); J('whiteHeat', dmg(fin(c.b), 'reflect') === 200 * num('mirrorAegis', 'ratio'), 'отражение'); }
+  { const b = battle('atk', [], { spells: ['whiteHeat'] }); b.enemy.addBurn(50, 3); b.thorns = 30; b.skip(); b.skip(); const ev = fin(b); J('whiteHeat', dmg(ev, 'burn') === 150 && dmg(ev, 'thorns') === 90); const c = go('def', 'ee', ['mirrorAegis', 'whiteHeat']); J('whiteHeat', dmg(fin(c.b), 'reflect') === 300 * num('mirrorAegis', 'ratio'), 'отражение'); }
   {
     const G = (id: string, node = 0) => { const g = new GameState(); g.node = node; g.gold = 100; g.spells = id ? [spell(id)] : []; return g; };
     J('firewood', G('firewood').restHp(40) === G('').restHp(40) + num('firewood', 'value'));
@@ -563,7 +566,11 @@ for (let i = 0; i < 6000; i++) {
   // костер: за золото, сколько угодно раз, без золота и на пределе не берет ничего
   { const { temperCost: k, upgradeAmount: n } = ROUTE_CFG.campfire, r = g.deck.find((x) => x.power <= 3)!, p = r.power; g.gold = k * 2 + 1;
     ok(g.campTemper(r.uid) > 0 && g.campTemper(r.uid) > 0 && r.power === p + 2 * n && g.gold === 1, 'костер: две закалки подряд за золото'); ok(g.campTemper(r.uid) === 0 && r.power === p + 2 * n && g.gold === 1, 'костер: без золота нельзя');
-    g.gold = 50; r.power = max; ok(g.campTemper(r.uid) === 0 && g.gold === 50, 'костер: на пределе золото цело'); }
+    // четыре насечки на руну, две закалки за рекламу на привал
+    g.gold = 50; r.power = 1; g.campTemper(r.uid); ok(g.campTemper(r.uid) === 4 && !g.campTemper(r.uid) && !g.temperable(r), 'больше четырех раз руну не закалить');
+    { const q = g.deck.filter((x) => x !== r && x.power <= 4), w = g.gold; ok(g.campTemper(q[0].uid, true) > 0 && g.campTemper(q[1].uid, true) > 0 && !g.campTemper(q[2].uid, true) && g.gold === w && !g.temperAds, 'две закалки за рекламу'); g.node++; eq(g.temperAds, 2, 'на новом привале реклама снова есть'); g.node--; }
+    { const m = g.mergeResult({ ...r, tempered: 3 }, { ...r, tempered: 3 }, r.element); eq(m.tempered, 4, 'насечки складываются до четырех'); }
+    r.tempered = 1; g.gold = 50; r.power = max; ok(g.campTemper(r.uid) === 0 && g.gold === 50, 'костер: на пределе золото цело'); }
   // событие: единственная руна ниже предела получает усиление при любом броске
   for (let i = 0; i < 20; i++) {
     g.deck.forEach((x) => (x.power = max));
@@ -910,7 +917,7 @@ for (let i = 0; i < 6000; i++) {
   eq(Battle.restore(game, boss, JSON.parse(JSON.stringify(b.snapshot()))).dark.join(), b.dark.join(), 'снимок помнит спрятанное');
   const put = (el: string): number => { const c = b.hand.find((x) => !b.dark.includes(x.uid))!; (c as { element: string }).element = el; return c.uid; };
   b.commit([put('water')]); eq(b.dark.length, 2, 'Вода темноту не открывает');
-  b = mk(); const r = b.commit([put('fire')])!; eq(b.dark.length, 0, 'Огонь открывает руны'); ok(r.events.some((e) => e.k === 'dark' && !e.uids.length), 'событие света');
+  b = mk(); const lamp = put('fire'), hid = b.dark[0]; ok(b.lamplit([lamp]) && !b.lamplit([hid]) && !b.preview([lamp, hid])?.blind, 'Огонь в Атаке освещает руны'); b.commit([lamp]); eq(b.dark.length, 2, 'в Защите руны снова спрятаны'); ok(!b.lamplit([put('fire')]), 'в Защите Огонь не светит');
   b = mk(); const gone = [...b.dark]; b.reforge(gone); eq(b.dark.length, 0, 'Переплавка меняет спрятанные'); eq(b.hand.length, b.handSize, 'рука полна');
   b = mk(); b.enemy.hp = Math.floor(b.enemy.maxHp * 0.6); b.skip(); b.skip(); game.hp = 1000; b.finishTurn();
   eq(b.enemy.phase, 1, 'вторая фаза'); eq(b.enemy.traits.join(), 'dusk,gloom,crust', 'пассивки второй фазы'); eq(b.dark.length, 2, 'все еще две');

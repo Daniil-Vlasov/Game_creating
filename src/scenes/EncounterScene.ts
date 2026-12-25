@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { curioById, curioText } from '../core/curios';
-import { EVENT_UI, ROUTE_CFG, RULES, STR, eventById } from '../core/data';
-import { fillOutcome, rollOption, type OptionRoll } from '../core/dice';
+import { EVENT_UI, ROUTE_CFG, STR, eventById } from '../core/data';
+import { describeOutcome, fillOutcome, rollOption, type OptionRoll } from '../core/dice';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { endRun, hearSong, noteRoll, noteSeen, noteTalk, saveRun } from '../core/save';
 import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../core/types';
+import { showRewardedAd } from '../ui/ads';
 import { openDeckPicker } from '../ui/deckPicker';
+import { askTemper, canPayTemper, payTemper, temperFull, temperLabel } from '../ui/temperPay';
 import { ensureMinigameTextures } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
 import { HERO_SCALE, roadPlace, placeId } from '../ui/placeView';
@@ -201,9 +203,9 @@ export class EncounterScene extends Phaser.Scene {
     let y = body.y + 30;
     const btns = ev.options.map((opt, i) => {
       const cost = opt.temper ? game.temperCost : opt.cost;
-      const label = opt.temper ? fmt(cost ? STR.temperFor : STR.temperFree, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount), c: cost ?? 0 }) : cost ? fmt(STR.minigames.dice.optionCost, { label: opt.label, c: cost }) : opt.label;
+      const label = opt.temper ? temperLabel(STR.temperFor, STR.temperFree, STR.temperAd) : cost ? fmt(STR.minigames.dice.optionCost, { label: opt.label, c: cost }) : opt.label;
       const b = button(this, W / 2, y, 344, 30, label, () => this.choose(id, i));
-      if ((cost && game.gold < cost) || (opt.temper && !game.canTemper)) b.setEnabled(false);
+      if (opt.temper ? !canPayTemper() : cost && game.gold < cost) b.setEnabled(false);
       // платить за еду и ночлег здоровому незачем
       const heals = !!opt.cost && !!opt.outcomes?.length && opt.outcomes.every((o) => Object.keys(o).every((k) => ['weight', 'outcome', 'hp'].includes(k)) && (o.hp?.[0] ?? 0) > 0);
       if (heals && game.hp >= game.maxHp) b.setLabel(`${opt.label} · ${STR.healthy.toLowerCase()}`).setEnabled(false);
@@ -239,17 +241,23 @@ export class EncounterScene extends Phaser.Scene {
       Sound.playSong(song.id);
     }
     if (opt.met) noteTalk(opt.met);
-    const r = rollOption(opt, Math.random);
-    if (r.roll !== undefined) noteRoll(r.roll);
-    if (opt.dice && r.roll !== undefined) this.showRoll(opt, r);
-    else this.applyAndShow(r);
+    if (opt.dice) this.throwDie(eventId, index, false);
+    else this.applyAndShow(rollOption(opt, Math.random));
+  }
+
+  /** Бросок кубика; исход виден до того, как применен, и один раз за событие его можно перебросить. */
+  private throwDie(eventId: string, index: number, again: boolean): void {
+    const opt = eventById(eventId).options[index], r = rollOption(opt, game.diceRnd(eventId, index, again));
+    if (r.roll === undefined) return this.applyAndShow(r);
+    noteRoll(r.roll);
+    this.showRoll(opt, r, again ? undefined : () => showRewardedAd(this, () => this.throwDie(eventId, index, true)));
   }
 
   /** Закалить руну в печи события: правила костра, событие после этого продолжается. */
   private eventTemper(eventId: string): void {
-    openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => {
+    askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => payTemper(this, ad, () => {
       const before = c.power;
-      if (!game.campTemper(c.uid)) return;
+      if (!game.campTemper(c.uid, ad)) return;
       saveRun('Encounter');
       Sound.coin();
       Sound.campfireUpgrade();
@@ -260,11 +268,11 @@ export class EncounterScene extends Phaser.Scene {
       const t = txt(this, x, 182, `${STR.power} ${before} > ${c.power}`, FS.body, '#ffd890').setStroke('#120a08', 3);
       this.layer.add([v, t]);
       popIn(this, v);
-    }, { skipCapped: true });
+    }), { skipCapped: true }));
   }
 
   /** Окно броска: подпись выбранного варианта и кубик на «столе»; после появления — бросок (исход уже выбран ядром). */
-  private showRoll(opt: EventOption, r: OptionRoll): void {
+  private showRoll(opt: EventOption, r: OptionRoll, again?: () => void): void {
     this.layer.removeAll(true);
     const ui = uiPalette(game.darkness);
     const t = txt(this, W / 2, PANEL_TOP + 14, opt.label, opt.label.length <= 22 ? FS.title : FS.body, ui.text, [0.5, 0]).setWordWrapWidth(368);
@@ -279,7 +287,7 @@ export class EncounterScene extends Phaser.Scene {
     this.present(by + 15 + 16 - PANEL_TOP, [{ objs: [t], gap: 160 }], () => {
       die.setVisible(true);
       shadow.setVisible(true);
-      this.rollDice(r, die, shadow, by);
+      this.rollDice(r, die, shadow, by, again);
     });
   }
 
@@ -288,7 +296,7 @@ export class EncounterScene extends Phaser.Scene {
    * и тремя затухающими отскоками в такт звуку. Грань — случайная (r.roll), с исходом не связана.
    * Касание во время полёта — сразу итог броска; после — сразу окно исхода.
    */
-  private rollDice(r: OptionRoll, die: Phaser.GameObjects.Image, shadow: Phaser.GameObjects.Rectangle, hintY: number): void {
+  private rollDice(r: OptionRoll, die: Phaser.GameObjects.Image, shadow: Phaser.GameObjects.Rectangle, hintY: number, again?: () => void): void {
     const D = STR.minigames.dice;
     const ui = uiPalette(game.darkness);
     const hint = txt(this, W / 2, hintY, D.tapToSkip, FS.body, ui.textDim);
@@ -348,6 +356,16 @@ export class EncounterScene extends Phaser.Scene {
       const rolled = txt(this, W / 2, hintY, fmt(D.rolled, { n: r.roll ?? 0 }), FS.title, ui.text);
       this.layer.add(rolled);
       popIn(this, rolled);
+      if (again) {
+        // исход известен, но еще не случился: принять или бросить снова
+        this.busy(false);
+        const what = txt(this, W / 2, hintY + 22, describeOutcome(r.result), FS.body, ui.text).setWordWrapWidth(360);
+        const y = hintY + 56, pick = (fn: () => void) => () => { if (gone) return; fn(); };
+        this.box.resize(y + 15 + 16 - PANEL_TOP, 160, () => {
+          this.layer.add([what, button(this, W / 2 - 92, y, 172, 30, D.accept, pick(go)), button(this, W / 2 + 92, y, 172, 30, D.again, pick(() => { gone = true; again(); }))]);
+        });
+        return;
+      }
       this.busy(true, go);
       this.time.delayedCall(950, go);
     };
@@ -494,15 +512,15 @@ export class EncounterScene extends Phaser.Scene {
   /** Отдых один раз, закалка за золото сколько угодно раз, «В путь» когда захочет. Огонь не перекрыт. */
   private campMenu(note = STR.campfireText): void {
     this.layer.removeAll(true);
-    const heal = game.restHp(ROUTE_CFG.campfire.healPercent), cost = game.temperCost;
+    const heal = game.restHp(ROUTE_CFG.campfire.healPercent);
     const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount), healthy = game.hp >= game.maxHp;
-    this.layer.add(txt(this, W / 2, 58, game.canTemper ? note : fmt(STR.runesAllCapped, { max: RULES.maxRunePower }), FS.body, '#f4dcb0').setWordWrapWidth(560).setStroke('#120a08', 2));
+    this.layer.add(txt(this, W / 2, 58, game.canTemper ? note : temperFull(), FS.body, '#f4dcb0').setWordWrapWidth(560).setStroke('#120a08', 2));
     const rest = button(this, W / 2 - 200, CAMP_BTN_Y, 190, 30, game.eventDone ? STR.campRested : healthy ? STR.healthy : `${STR.rest} (+${heal} HP)`, () => this.campRest(heal));
     if (healthy || game.eventDone) rest.setEnabled(false).setAlpha(0.7);
-    const temper = button(this, W / 2, CAMP_BTN_Y, 190, 30, fmt(cost ? STR.temperFor : STR.temperFree, { n: amt, c: cost }), () => {
-      openDeckPicker(this, fmt(STR.temperPick, { n: amt }), (c) => this.campTemper(c.uid), { skipCapped: true });
+    const temper = button(this, W / 2, CAMP_BTN_Y, 190, 30, temperLabel(STR.temperFor, STR.temperFree, STR.temperAd), () => {
+      askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: amt }), (c) => payTemper(this, ad, () => this.campTemper(c.uid, ad)), { skipCapped: true }));
     });
-    if (!game.canTemper || game.gold < cost) temper.setEnabled(false);
+    if (!canPayTemper()) temper.setEnabled(false);
     this.layer.add([rest, temper, button(this, W / 2 + 200, CAMP_BTN_Y, 190, 30, STR.continue, () => { game.advance(); fadeTo(this, 'Walk'); })]);
   }
 
@@ -521,10 +539,10 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /** Закалка: настоящая карта руны опускается в огонь, раскаляется, выходит с насечкой и новой Силой. Потом можно еще. */
-  private campTemper(uid: number): void {
+  private campTemper(uid: number, ad = false): void {
     const card = game.deck.find((c) => c.uid === uid);
     if (!card || !this.fire) return;
-    const before = card.power, level = game.campTemper(uid);
+    const before = card.power, level = game.campTemper(uid, ad);
     if (!level) return;
     this.layer.removeAll(true);
     this.campCard?.destroy();

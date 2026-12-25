@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { HALT, ROUTE_CFG, RULES, STR } from '../core/data';
+import { HALT, ROUTE_CFG, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { profile, saveRun } from '../core/save';
@@ -11,6 +11,7 @@ import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 import { tidyTextures } from '../visual/textureCare';
 import { addCampFire, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { openDeckPicker } from '../ui/deckPicker';
+import { askTemper, canPayTemper, payTemper, temperFull, temperLabel } from '../ui/temperPay';
 import { cardView } from '../ui/views';
 import { GLYPH } from '../visual/depthScenery';
 import { GRAB, LIFT, floorLamp, heroLift, liftLantern } from '../visual/heroLift';
@@ -105,8 +106,7 @@ export class GatesScene extends Phaser.Scene {
     const rest = game.eventDone || game.hp >= game.maxHp;
     const b = menuButton(this, 0, BTN_Y, 136, 34, game.eventDone ? G.rested : fmt(G.restFor, { n: game.restHp(HALT.healPercent) }), free(() => this.rest()), { locked: rest });
     pin(this, b, 'left', 74);
-    const cost = game.temperCost;
-    const temper = menuButton(this, 0, BTN_Y, 136, 34, fmt(cost ? G.temper : G.temperFree, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount), c: cost }), free(() => this.pickTemper()), { locked: game.gold < cost || !game.canTemper });
+    const temper = menuButton(this, 0, BTN_Y, 136, 34, temperLabel(G.temper, G.temperFree, G.temperAd), free(() => this.pickTemper()), { locked: !canPayTemper() });
     pin(this, temper, 'left', 214);
     const shop = menuButton(this, 0, BTN_Y, 108, 34, G.shop, free(() => { this.busy = true; fadeTo(this, 'Shop'); }));
     pin(this, shop, 'right', 84);
@@ -115,10 +115,10 @@ export class GatesScene extends Phaser.Scene {
 
   /** Закалить руну в костре у ворот: те же правила, что на любом привале. */
   private pickTemper(): void {
-    if (!game.canTemper) return this.say(fmt(STR.runesAllCapped, { max: RULES.maxRunePower }));
-    if (game.gold < game.temperCost) return this.say(STR.noGold);
-    openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => {
-      const before = c.power, level = game.campTemper(c.uid);
+    if (!game.canTemper) return this.say(temperFull());
+    if (!canPayTemper()) return this.say(STR.noGold);
+    askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => payTemper(this, ad, () => {
+      const before = c.power, level = game.campTemper(c.uid, ad);
       if (!level) return;
       this.busy = true;
       saveRun('Gates');
@@ -136,7 +136,7 @@ export class GatesScene extends Phaser.Scene {
         onHot: () => { v.powerText.setText(String(c.power)); Sound.campfireUpgrade(); },
         onDone: () => { z.destroy(); this.time.timeScale = this.tweens.timeScale = 1; this.busy = false; this.say(fmt(STR.runeTempered, { p: c.power })); this.renderUi(); },
       });
-    }, { skipCapped: true });
+    }), { skipCapped: true }));
   }
 
   private rest(): void {

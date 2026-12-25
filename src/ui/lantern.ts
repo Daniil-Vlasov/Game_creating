@@ -12,7 +12,7 @@ export const lanternIcon = (): string => (profile.lantern.charged ? 'icon-lanter
 export function lanternRules(): string[] {
   const L = STR.lantern;
   const { need, mob, boss } = PROGRESS.lantern;
-  return [L.rescue, fmt(L.charge, { mob, boss, need }), L.breath];
+  return [L.rescue, fmt(L.charge, { mob, boss, need })];
 }
 
 export const lanternState = (): string => (profile.lantern.charged ? STR.lantern.lit : fmt(STR.lantern.ember, { n: profile.lantern.points, m: PROGRESS.lantern.need }));

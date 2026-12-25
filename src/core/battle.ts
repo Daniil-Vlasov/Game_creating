@@ -62,7 +62,8 @@ export type BEvent =
   /** Вечный дозор: враг встал; подготовка удара сорвана; пассивка name сработала. */
   | { k: 'rise'; hp: number } | { k: 'snap' } | { k: 'foe'; name: string; text?: string }
   | { k: 'hit'; index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }
-  | { k: 'miss'; hits: number }
+  /** Удар index из hits прошел мимо: Туман бросает на каждый удар отдельно. */
+  | { k: 'miss'; index: number; hits: number }
   | { k: 'double'; total: number }
   | { k: 'nextAtk'; value: number }
   | { k: 'steal'; gold: number; by?: string }
@@ -462,6 +463,12 @@ export class Battle {
     if (this.dark.length) ev.push({ k: 'dark', uids: [...this.dark], by: d.name });
   }
 
+  /** Темнота: пока в Атаке выбрана видимая руна Огня, спрятанные руны видны. В Защите света нет (владелец, 0.13.34). */
+  lamplit(uids: readonly number[]): boolean {
+    const d = this.enemy.rules.dark;
+    return !!d && this.phase === 'atk' && this.hand.some((c) => uids.includes(c.uid) && c.element === d.v.light && !this.dark.includes(c.uid) && !this.curses.has(c.uid));
+  }
+
   // ---------------------------------------------------------------- Переплавка
 
   reforge(uids: number[]): BEvent[] {
@@ -654,7 +661,7 @@ export class Battle {
     const heal = Math.min(sum('heal', 'leech'), this.hero.maxHp - this.hero.hp);
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
-      lethal, willTake, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes, blind: played.some((c) => this.dark.includes(c.uid)),
+      lethal, willTake, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes, blind: played.some((c) => this.dark.includes(c.uid)) && !this.lamplit(uids),
     };
   }
 
@@ -772,11 +779,6 @@ export class Battle {
     if (hot > 0) {
       ev.push({ k: 'foe', name: this.enemy.rules.scorch!.name });
       this.loseHp(hot, ev);
-    }
-    const lamp = this.enemy.rules.dark;
-    if (lamp && phase === 'atk' && this.dark.length && score.runes.some((x) => !x.cursed && x.card.element === lamp.v.light)) {
-      this.dark = [];
-      ev.push({ k: 'dark', uids: [], by: lamp.name });
     }
     this.dark = this.dark.filter((u) => !played.some((c) => c.uid === u));
     const slots = this.chainOf(played, ctx, score, ev);
@@ -1076,18 +1078,16 @@ export class Battle {
     const a: EnemyAction = en.intent;
     if (a.type === 'crush') en.release();
     ev.push({ k: 'action', type: a.type, by: isDamaging(a) ? this.boostBy(this.hero.hp, this.hero.gold) : [] });
-    if (isDamaging(a) && this.fog > 0 && this.rnd() * 100 < this.fog) {
-      // Туман: враг пропускает всё атакующее действие — и удары, и кражу/проклятие/немоту при них
-      const strike = en.strikeDamage(a) * hitsOf(a);
-      ev.push({ k: 'miss', hits: hitsOf(a) });
-      en.endAct(false);
-      this.fire('onEnemyMiss', ev, { cond: { enemy: en.status }, strike });
-    } else if (isDamaging(a)) {
-      this.fire('onEnemyAct', ev, { cond: { action: a.type, gold: this.hero.gold, enemy: en.status } });
+    if (isDamaging(a)) {
+      // Туман: у каждого удара свой бросок; если мимо прошли все, не случилось и то, что шло с ударом
+      const past = Array.from({ length: hitsOf(a) }, () => this.fog > 0 && this.rnd() * 100 < this.fog), landed = past.some((m) => !m);
+      let missed = 0;
+      if (landed) this.fire('onEnemyAct', ev, { cond: { action: a.type, gold: this.hero.gold, enemy: en.status } });
       const hits = hitsOf(a);
-      let takenTotal = 0;
+      let takenTotal = 0, guarded = false;
       for (let i = 0; i < hits; i++) {
         const d = en.strikeDamage(a);
+        if (past[i]) { missed += d; ev.push({ k: 'miss', index: i, hits }); continue; }
         const blocked = Math.min(this.heroShield, d);
         this.heroShield -= blocked;
         const taken = d - blocked;
@@ -1100,26 +1100,28 @@ export class Battle {
           this.fire('onThorns', ev, { cond: { enemy: en.status } });
           if (this.rules.thornsBurn && !en.isDead) this.applyStatus('burn', this.thorns, ev);
         }
-        if (i === 0 && this.burnGuard > 0 && !en.isDead) this.applyStatus('burn', this.burnGuard, ev);
+        if (!guarded && this.burnGuard > 0 && !en.isDead) this.applyStatus('burn', this.burnGuard, ev);
+        guarded = true;
         this.fire('onEnemyHit', ev, { cond: { blocked, enemy: en.status }, blocked });
         if (en.isDead || this.hero.hp <= 0) return;
       }
-      if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
+      if (missed > 0) this.fire('onEnemyMiss', ev, { cond: { enemy: en.status }, strike: missed });
+      if (landed && a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
       const pick = takenTotal > 0 ? Math.min(Math.max(0, this.hero.gold), en.rules.pickpocket?.v ?? 0) : 0;
       if (pick > 0) { this.hero.gold -= pick; ev.push({ k: 'steal', gold: pick, by: en.rules.pickpocket?.name }); }
-      if (a.type === 'steal') {
+      if (landed && a.type === 'steal') {
         if (takenTotal > 0) {
           const g = Math.min(Math.max(0, this.hero.gold), a.gold ?? 0);
           this.hero.gold -= g;
           ev.push({ k: 'steal', gold: g });
         } else ev.push({ k: 'stealFailed' });
       }
-      if (a.type === 'silence') { this.pendingSilence = true; ev.push({ k: 'silence' }); }
-      if (a.type === 'drain') {
+      if (landed && a.type === 'silence') { this.pendingSilence = true; ev.push({ k: 'silence' }); }
+      if (landed && a.type === 'drain') {
         this.drained = Math.min(statusById('drained')?.maxStack ?? 3, this.drained + (a.energy ?? 0));
         ev.push({ k: 'drain', energy: a.energy ?? 0 });
       }
-      en.endAct(true);
+      en.endAct(landed);
     } else {
       if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
       for (const e of en.applyInstant(a)) ev.push({ k: 'enemy', ev: e });

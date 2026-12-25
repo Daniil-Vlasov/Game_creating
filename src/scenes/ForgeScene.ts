@@ -8,6 +8,7 @@ import { profile, saveRun } from '../core/save';
 import type { Card, ElementId } from '../core/types';
 import { curioRow, curioSlot, openCurio, openMyCurio } from '../ui/curioView';
 import { openDeckPicker } from '../ui/deckPicker';
+import { askTemper, payTemper, temperFull } from '../ui/temperPay';
 import { circleTexture } from '../ui/fallScene';
 import { Fusion } from '../ui/fusion';
 import { menuButton } from '../ui/menuButton';
@@ -122,10 +123,10 @@ export class ForgeScene extends Phaser.Scene {
       ['merge', () => this.pickMerge(), game.canThin], ['element', () => this.pickElement(), true], ['temper', () => this.pickTemper(), game.canTemper],
     ];
     works.forEach(([w, fn, can], i) => {
-      const price = game.forgePrice(w), poor = game.gold < price;
-      this.ui.add(menuButton(this, 92 + i * 152, BTN_Y, 148, 32, fmt(F.work[w], { n: price }), () => {
+      const price = game.forgePrice(w), poor = game.gold < price && !(w === 'temper' && game.temperAds > 0);
+      this.ui.add(menuButton(this, 92 + i * 152, BTN_Y, 148, 32, fmt(w === 'temper' && game.gold < price && !poor ? F.workAd : F.work[w], { n: price }), () => {
         if (this.busy) return;
-        if (!can) return this.say(w === 'merge' ? F.thin : fmt(STR.runesAllCapped, { max: RULES.maxRunePower }));
+        if (!can) return this.say(w === 'merge' ? F.thin : temperFull());
         if (poor) return this.say(fmt(F.poor, { n: price }));
         fn();
       }, { locked: poor || !can }));
@@ -165,14 +166,14 @@ export class ForgeScene extends Phaser.Scene {
 
   private pickTemper(): void {
     const amt = game.temperPower(FORGE.temper.amount);
-    openDeckPicker(this, fmt(F.pickTemper, { n: amt }), (c) => {
+    askTemper(this, (ad) => openDeckPicker(this, fmt(F.pickTemper, { n: amt }), (c) => {
       const from = { ...c };
-      this.confirm('temper', [from], [{ ...c, power: Math.min(RULES.maxRunePower, c.power + amt) }], () => (game.forgeTemper(c.uid) ? c : null));
-    }, { skipCapped: true });
+      this.confirm('temper', [from], [{ ...c, power: Math.min(RULES.maxRunePower, c.power + amt), tempered: (c.tempered ?? 0) + 1 }], () => (game.forgeTemper(c.uid, ad) ? c : null), ad);
+    }, { skipCapped: true }), false);
   }
 
   /** Что выйдет: слева взятые руны, справа варианты итога, под каждым кнопка. */
-  private confirm(w: ForgeWork, from: Card[], results: Card[], pay: (r: Card) => Card | null): void {
+  private confirm(w: ForgeWork, from: Card[], results: Card[], pay: (r: Card) => Card | null, ad = false): void {
     const layer = this.add.container(0, 0).setDepth(940);
     const close = (): void => layer.destroy();
     const dim = fullRect(this, 0x000000, 0.62).setInteractive();
@@ -192,20 +193,22 @@ export class ForgeScene extends Phaser.Scene {
     for (const r of results) {
       layer.add(cardView(this, x, y, r));
       layer.add(menuButton(this, x, y + 62, step - 6, 32, F.choose, () => {
-        const made = pay(r);
         close();
-        if (made) this.forge(w, from, { ...made });
+        payTemper(this, ad, () => {
+          const made = pay(r);
+          if (made) this.forge(w, from, { ...made }, ad);
+        });
       }, { hot: true }));
       x += step;
     }
-    layer.add(txt(this, W / 2 - 60, top + ph - 30, fmt(F.cost, { n: game.forgePrice(w) }), FS.title, GLOW.main));
+    layer.add(txt(this, W / 2 - 60, top + ph - 30, ad ? F.costAd : fmt(F.cost, { n: game.forgePrice(w) }), FS.title, GLOW.main));
     layer.add(menuButton(this, W / 2 + 70, top + ph - 30, 116, 28, STR.cancel, close));
     layer.setAlpha(0);
     this.tweens.add({ targets: layer, alpha: 1, duration: 140 });
   }
 
   /** Золото летит в рот мастеру; герой поднимает ладонь, руны распадаются на стихии, стихии сплетаются над наковальней, молот бьет один раз - и встает новый знак. Около 3 с, касание ускоряет. */
-  private forge(w: ForgeWork, from: Card[], made: Card): void {
+  private forge(w: ForgeWork, from: Card[], made: Card, free = false): void {
     this.busy = true;
     saveRun('Forge');
     this.refreshBar();
@@ -216,7 +219,7 @@ export class ForgeScene extends Phaser.Scene {
     block.on('pointerdown', () => { this.time.timeScale = this.tweens.timeScale = 3; });
     const topY = MASTER.anvilTop - 8, KY = 196, dy = topY - KY, lit = profile.lantern.charged, stand = this.hero.texture.key;
     const until = (ms: number, on: (t: number) => void, delay = 0): Promise<void> => new Promise((done) => { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: ms, delay, onUpdate: () => on(o.t), onComplete: () => done() }); });
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < (free ? 0 : 5); i++) {
       const c = this.add.image(HERO.x + 34, HERO.y - 50, 'icon-coin').setScale(2).setDepth(30).setAlpha(0);
       void until(380, (t) => c.setPosition(HERO.x + 34 + (MASTER.x - HERO.x - 34) * t, HERO.y - 50 + (MASTER.mouthY + 30 - HERO.y + 50) * t - Math.sin(t * Math.PI) * 44), i * 50).then(() => c.destroy());
       this.time.delayedCall(i * 50, () => { c.setAlpha(1); Sound.coin(); });

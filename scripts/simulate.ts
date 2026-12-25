@@ -399,7 +399,7 @@ function smartShop(st: GameState, S: Stats, allowSpells: boolean): void {
 /** Костер: все золото, кроме запаса на пак, - в слабые руны Атаки. */
 function campTemper(st: GameState): void {
   for (let k = 0; k < 20 && st.gold - 5 >= ROUTE_CFG.campfire.temperCost; k++) {
-    const ar = attackRunes(st).filter((x) => !st.atPowerCap(x));
+    const ar = attackRunes(st).filter((x) => st.temperable(x));
     if (!ar.length || !st.campTemper(ar.reduce((a, b) => (b.power < a.power ? b : a)).uid)) break;
   }
 }
@@ -891,7 +891,7 @@ function runOnce(p: Policy, S: Stats): void {
       const buy = st.shelf.findIndex((id) => id !== null && curioById(id).where !== 'road');
       if (buy >= 0) st.buyCurio(buy);
       for (let k = 0; k < 4; k++) {
-        const ar = attackRunes(st).filter((x) => !st.atPowerCap(x));
+        const ar = attackRunes(st).filter((x) => st.temperable(x));
         if (!ar.length || !st.forgeTemper(ar.reduce((a, b) => (b.power < a.power ? b : a)).uid)) break;
       }
     } else if (node.type === 'event') {

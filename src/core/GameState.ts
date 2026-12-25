@@ -104,6 +104,8 @@ export class GameState {
   shelf: (string | null)[] = [];
   shelfNode = -1;
   forged: Record<ForgeWork, number> = { merge: 0, element: 0, temper: 0 };
+  /** Закалки за рекламу на точке node. */
+  adTempers = { node: -1, n: 0 };
 
   reset(): void {
     Object.assign(this, new GameState());
@@ -505,7 +507,25 @@ export class GameState {
 
   /** Есть ли в колоде хоть одна руна ниже предела Силы (иначе закалка недоступна). */
   get canTemper(): boolean {
-    return this.deck.some((c) => !this.atPowerCap(c));
+    return this.deck.some((c) => this.temperable(c));
+  }
+
+  /** Руну еще можно закалить: Сила ниже предела и насечек меньше четырех. */
+  temperable(c: Card): boolean {
+    return !this.atPowerCap(c) && (c.tempered ?? 0) < ROUTE_CFG.campfire.temperMax;
+  }
+
+  /** Сколько закалок за рекламу осталось на этом привале. */
+  get temperAds(): number {
+    return ROUTE_CFG.campfire.temperAds - (this.adTempers.node === this.node ? this.adTempers.n : 0);
+  }
+  private spendAd(): void {
+    this.adTempers = { node: this.node, n: ROUTE_CFG.campfire.temperAds - this.temperAds + 1 };
+  }
+
+  /** Бросок кубика события - от сида забега: «Продолжить» не дает бросить заново. */
+  diceRnd(eventId: string, option: number, again: boolean): () => number {
+    return mulberry32(hashStr(`roll:${this.runSeed}:${this.node}:${eventId}:${option}:${again ? 1 : 0}`));
   }
 
   /**
@@ -514,7 +534,7 @@ export class GameState {
    */
   temperCard(uid: number, amount: number): number {
     const c = this.deck.find((x) => x.uid === uid);
-    if (!c || this.atPowerCap(c)) return 0;
+    if (!c || !this.temperable(c)) return 0;
     this.upgradeCard(uid, amount);
     c.tempered = (c.tempered ?? 0) + 1;
     return c.tempered;
@@ -528,12 +548,12 @@ export class GameState {
     return this.curios.findIndex((id) => curioById(id).do === 'temper');
   }
 
-  /** Закалить руну в костре за золото, сколько угодно раз. Возвращает новый уровень закалки, 0 - не хватило золота или предел. */
-  campTemper(uid: number): number {
-    const cost = this.temperCost, free = this.freeTemper;
-    if (this.gold < cost) return 0;
+  /** Закалить руну в костре за золото или за рекламу (ad). Возвращает новый уровень закалки, 0 - не хватило золота или предел. */
+  campTemper(uid: number, ad = false): number {
+    const cost = ad ? 0 : this.temperCost, free = ad ? -1 : this.freeTemper;
+    if (this.gold < cost || (ad && this.temperAds <= 0)) return 0;
     const level = this.temperCard(uid, this.temperPower(ROUTE_CFG.campfire.upgradeAmount));
-    if (level) { this.gold -= cost; this.tally.camp.temper++; if (free >= 0) this.curios.splice(free, 1); }
+    if (level) { this.gold -= cost; this.tally.camp.temper++; if (ad) this.spendAd(); if (free >= 0) this.curios.splice(free, 1); }
     return level;
   }
 
@@ -576,7 +596,7 @@ export class GameState {
   /** Какой станет руна, слитая из двух: Силы складываются до предела, цена и вид - от старшей, стихия el. */
   mergeResult(a: Card, b: Card, el: ElementId): Card {
     const top = b.rank > a.rank ? b : a, rare = RARITY_ORDER.indexOf(b.rarity ?? 'common') > RARITY_ORDER.indexOf(a.rarity ?? 'common') ? b : a;
-    const tempered = Math.min(3, (a.tempered ?? 0) + (b.tempered ?? 0));
+    const tempered = Math.min(ROUTE_CFG.campfire.temperMax, (a.tempered ?? 0) + (b.tempered ?? 0));
     return { uid: 0, element: el, rank: top.rank, power: Math.min(RULES.maxRunePower, a.power + b.power + roadSum(this.spells, 'mergeBonus')), ...(rare.rarity ? { rarity: rare.rarity } : {}), ...(tempered ? { tempered } : {}) };
   }
 
@@ -603,9 +623,10 @@ export class GameState {
     return true;
   }
 
-  forgeTemper(uid: number): boolean {
+  forgeTemper(uid: number, ad = false): boolean {
     const c = this.deck.find((x) => x.uid === uid);
-    if (!c || this.atPowerCap(c) || !this.payForge('temper')) return false;
+    if (!c || !this.temperable(c) || (ad ? this.temperAds <= 0 : !this.payForge('temper'))) return false;
+    if (ad) this.spendAd();
     this.temperCard(uid, this.temperPower(FORGE.temper.amount));
     return true;
   }
