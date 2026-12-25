@@ -5,12 +5,24 @@ import type { EventOption, EventOutcome, FogOutcome } from './types';
 /**
  * События «Туман» (v0.9, docs/design/events-fog-v0.9.md). Чистая логика без Phaser: выбор исхода по весам,
  * бросок чисел из диапазонов, текст исхода с подстановками, ожидание для симулятора.
- * Кубик — только анимация: грань (rollD6) бросается отдельно и с исходом не связана.
+ * Исход выбирают веса, грань показывает, насколько он хорош: 1 - худшее, 6 - лучшее (faceOf); одно число одного варианта всегда значит один и тот же исход.
  */
 
 type Rnd = () => number;
 
-export const rollD6 = (rnd: Rnd): number => Math.min(6, 1 + Math.floor(rnd() * 6));
+/** Насколько исход хорош: урон внизу, артефакты и мастерство наверху. */
+const RARE: Record<string, number> = { cursed: 18, common: 20, uncommon: 34, rare: 60 };
+function worth(o: FogOutcome): number {
+  const mid = (r?: [number, number]): number => (r ? (r[0] + r[1]) / 2 : 0);
+  return mid(o.hp) + mid(o.gold) * 3 + (mid(o.upgradeRandom) + mid(o.swap)) * 5 + (o.spell ? RARE[o.spell] ?? 40 : 0) + (o.mastery ?? 0) * 40 + (o.curio ? 36 : 0) - (o.lose ? 100 : 0);
+}
+/** Грани исходов: худшему достаются малые числа, лучшему большие, каждому хотя бы одна, доля граней - по весу. */
+export function facesOf(list: readonly FogOutcome[]): Map<FogOutcome, [number, number]> {
+  const order = [...list].sort((a, b) => worth(a) - worth(b)), total = order.reduce((a, o) => a + Math.max(0, o.weight), 0), out = new Map<FogOutcome, [number, number]>();
+  let from = 1, sum = 0;
+  order.forEach((o, i) => { sum += Math.max(0, o.weight); const to = i === order.length - 1 ? 6 : Math.min(6 - (order.length - 1 - i), Math.max(from, Math.round((sum / total) * 6))); out.set(o, [from, to]); from = to + 1; });
+  return out;
+}
 
 /** Целое в [a, b] включительно (равномерно). */
 const rollRange = ([a, b]: [number, number], rnd: Rnd): number => {
@@ -65,7 +77,7 @@ export function describeOutcome(o: EventOutcome): string {
 
 /** Результат розыгрыша опции события (без побочных эффектов: применяет GameState.applyOutcome). */
 export interface OptionRoll {
-  /** Грань кубика (только для опций с dice: true) — случайная, с исходом не связана. */
+  /** Грань кубика (только для опций с dice: true) — чем больше, тем лучше исход (facesOf). */
   roll?: number;
   result: EventOutcome;
   /** Текст исхода с подстановками выпавших чисел. */
@@ -79,7 +91,7 @@ export function rollOption(opt: EventOption, rnd: Rnd): OptionRoll {
   if (opt.outcomes && opt.outcomes.length) {
     const o = pickOutcome(opt.outcomes, rnd);
     const result = rollFog(o, rnd);
-    const roll = opt.dice ? rollD6(rnd) : undefined;
+    const roll = opt.dice ? rollRange(facesOf(opt.outcomes).get(o)!, rnd) : undefined;
     return { roll, result, outcome: fillOutcome(o.outcome, result), template: o.outcome };
   }
   const text = opt.outcome ?? '';

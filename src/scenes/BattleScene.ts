@@ -38,7 +38,7 @@ import { type Button, type PixText, FS, H, W, button, fadeTo, panel, topBar, txt
 import { VIEW_MAX, edgeLeft, edgeRight, fullRect, onViewportChange, pin, vp } from '../ui/viewport';
 import { uiPalette } from '../visual/palette';
 import { shadowTexture } from '../visual/battleScenery';
-import { placeDarkness } from '../visual/places';
+import { depthOf, placeDarkness } from '../visual/places';
 import { addVignette, ambientTint, type Scenery } from '../visual/scenery';
 import { CARD_H, CARD_W, SLOT } from '../visual/textures';
 import { type BoomId, playCaption, playExplosion } from '../visual/markArt';
@@ -334,6 +334,7 @@ export class BattleScene extends Phaser.Scene {
 
     // v0.8: фон боя — текущее место прогулки (тот же кэш текстур, что и при предзагрузке в WalkScene)
     this.scenery = backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
+    if (depthOf(game.place) === 'throne' && !this.b.lights) this.scenery.lamps.forEach((g) => g.setVisible(false)); // лампы тронного зала загорятся только при короле
     const pd = placeDarkness(game.place, d);
     // У Пепельной башни поле боя усеяно павшими (v0.13.20): только там, где их не закрывают герой, враг и окно фазы
     if (game.place === 6) {
@@ -2322,7 +2323,11 @@ export class BattleScene extends Phaser.Scene {
     noteSeen([foeSeen(this.b.enemy.def.id), ...ids.map(traitSeen)]);
     const talk = meetBoss(this.b.enemy.def.id);
     // король сидел в темноте: лампы занялись от фонаря героя
-    if (this.b.lights) { Sound.stopMusic(); await kingAwakes(this, profile.lantern.charged, !profile.bosses[this.b.enemy.def.id]?.met); }
+    if (this.b.lights) {
+      Sound.stopMusic();
+      const dawn = await kingAwakes(this, profile.lantern.charged, !profile.bosses[this.b.enemy.def.id]?.met);
+      if (talk.length) this.time.delayedCall(440, () => void dawn()); else await dawn();
+    }
     if (talk.length) {
       bossMet(await bossTalk(this, this.b.enemy.def, talk));
       game.metNode = game.node;

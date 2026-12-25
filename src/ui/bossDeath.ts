@@ -65,8 +65,11 @@ export async function lichDies(scene: Phaser.Scene, img: Phaser.GameObjects.Imag
   const floor = s.add(scene.add.ellipse(X, G - 4, 330, 30, 0x2a3444, 0.5).setDepth(D + 1).setAlpha(0)), halo = s.add(scene.add.image(X, G - 160, 'glow').setBlendMode(ADD).setTint(0x3a78b0).setScale(9, 8).setAlpha(0).setDepth(D + 2));
   void s.tw({ targets: s.dark, fillAlpha: 1, duration: 700 });
   void s.tw({ targets: [floor, halo], alpha: 0.32, duration: 1300 });
-  await s.wait(260);
-  await s.tw({ targets: [body, crop], n: hh, x: X, y: G, scaleX: S, scaleY: S, duration: 1100, ease: 'Sine.easeInOut', onUpdate: cut });
+  // сперва темнота прячет его вместе со столом, потом он проступает на середине целиком
+  await s.tw({ targets: body, alpha: 0, duration: 620, delay: 180 });
+  crop.n = hh; cut();
+  body.setPosition(X, G).setScale(S);
+  await s.tw({ targets: body, alpha: 1, duration: 800, ease: 'Sine.easeInOut' });
   s.add(scene.add.image(X, G + DEATH_PAD.bottom * S, 'death-fx').setOrigin(0.5, 1).setScale(S / DEATH_Q).setDepth(D + 5));
   const chest = { x: X - 2 * S, y: G - (hh - 39) * S };
   const wound = s.add(scene.add.image(chest.x, chest.y, 'glow').setBlendMode(ADD).setTint(0x8ad0ff).setScale(0.5).setAlpha(0).setDepth(D + 6));
@@ -159,10 +162,12 @@ export async function kingLeaves(scene: Phaser.Scene, img: Phaser.GameObjects.Im
   await s.wait(620);
   await s.tw({ targets: eyes, scaleY: 0, duration: 340 });
   await s.wait(500);
-  // шаги уходят, корона падает и катится
-  for (let i = 0; i < 6; i++) { Sound.kingStep(5 - i, true); await s.wait(620 + i * 50); }
+  // у героя остался свой фонарь; шаги уходят, корона падает и катится
+  const l = lone(scene, s, lit);
+  void s.tw({ targets: l.hero, alpha: 0.55, duration: 900 }); void s.tw({ targets: l.glow, alpha: lit ? 0.6 : 0.4, duration: 900 });
+  for (let i = 0; i < 5; i++) { Sound.kingStep(5 - i, true); await s.wait(500 + i * 50); }
   Sound.bossDeath('crown');
-  const l = lone(scene, s, lit), crown = s.add(scene.add.image(X + 74, G + 4, posterTex(scene, 'king-crown', crownRaster)).setOrigin(0.5, 1).setScale(3).setAlpha(0).setDepth(D + 19));
+  const crown = s.add(scene.add.image(X + 74, G + 4, posterTex(scene, 'king-crown', crownRaster)).setOrigin(0.5, 1).setScale(3).setAlpha(0).setDepth(D + 19));
   void s.tw({ targets: l.hero, alpha: 1, duration: 1400 });
   await s.tw({ targets: l.glow, alpha: lit ? 0.85 : 0.6, duration: 1400 });
   breathe(scene, l, lit ? 0.85 : 0.6);
@@ -221,7 +226,8 @@ export async function kingComes(scene: Phaser.Scene, lit: boolean, back = 0): Pr
 }
 
 /** До героя король сидел без света: фонарь подошел, и гномьи лампы стали заниматься от него сами, одна за другой, до самого трона. */
-export async function kingAwakes(scene: Phaser.Scene, lit: boolean, first: boolean): Promise<void> {
+/** Возвращает, как убрать темноту: ее держат, пока не проступит разговор, иначе между ними мелькает стол боя. */
+export async function kingAwakes(scene: Phaser.Scene, lit: boolean, first: boolean): Promise<() => Promise<void>> {
   const s = stage(scene, 3), a = lit ? 0.8 : 0.6, X = W / 2, step = first ? 430 : 260;
   lampTextures(scene);
   s.dark.fillAlpha = 1;
@@ -257,6 +263,6 @@ export async function kingAwakes(scene: Phaser.Scene, lit: boolean, first: boole
     await s.wait(step * 0.5);
   }
   await s.wait(first ? 1500 : 700);
-  await s.end(450);
+  return () => s.end(450);
 }
 

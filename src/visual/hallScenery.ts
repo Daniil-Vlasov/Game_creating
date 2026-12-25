@@ -250,8 +250,8 @@ export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, 
   p.rect(ox - 82, B - 109, 60, 5, shade(c, 0.15)); p.rect(ox + 24, B - 109, 58, 5, shade(c, 0.15));
   for (const s of [-1, 1]) { banner(p, ox + s * 56 - 9, B - 100, 18, 66, 0x3a2030); stoneKing(p, ox + s * 104, B, 100, shade(c, 0.04), s > 0); for (let i = 0; i < 3; i++) root(p, ox + s * (24 + i * 14), B, 44 - i * 9, s * (0.5 + i * 0.2), 3.4, i * 3 + (s > 0 ? 5 : 2)); }
   for (let k = 0; k < 3; k++) { p.rect(ox - 72 + k * 9, B - 3 - k * 4, 144 - k * 18, 5, k % 2 ? c : shade(c, -0.08)); p.rect(ox - 72 + k * 9, B - 3 - k * 4, 144 - k * 18, 1, shade(c, 0.28)); }
-  brazier(p, pal, ox - 68, B); rubble(p, ox + 66, B, 7, c, r);
-  return [[ox - 68, B - 27]];
+  brazier(p, pal, ox - 68, B, 1, false); rubble(p, ox + 66, B, 7, c, r);
+  return []; // лампы тронного зала не горят, пока не придет герой
 }
 
 /** Ближний план. Возвращает X огней (гномьи лампы). */
@@ -396,8 +396,8 @@ export function depthProps(p: Pix, pal: EnvPalette, id: DepthId, r: () => number
   }
   if (id === 'mines' || id === 'forges' || id === 'throne') rubble(p, 40, 214, 7, col(214), r);
   rubble(p, 196, 172, 4, col(172), r);
-  brazier(p, pal, 178, 214, 2);
-  brazier(p, pal, 470, 196, 1.4);
+  brazier(p, pal, 178, 214, 2, id !== 'throne');
+  brazier(p, pal, 470, 196, 1.4, id !== 'throne');
   for (let y = bottom - 30; y <= bottom; y++) { const k = (y - bottom + 30) / 30; for (let x = 0; x < TW; x++) if (Pix.bayer(x, y) < k * 0.55) p.px(x, y, 0x020204, 0.35); }
   for (let y = 110; y <= bottom; y++) for (let x = 450; x < 630; x++) { const t = Math.hypot((x - 540) / 90, (y - 186) / 70); if (t < 1 && Pix.bayer(x, y) < (1 - t) * 0.7) p.px(x, y, 0x040408, 0.22); }
   return lights;

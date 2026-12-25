@@ -55,7 +55,7 @@ export function trailMap(scene: Phaser.Scene, add: Add, x: number, y: number, w:
 }
 
 /** «Дневник путника»: вся статистика и последние 20 забегов. */
-export function openDiary(scene: Phaser.Scene, onClose?: () => void): void {
+export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier = false): void {
   ensureMinigameTextures(scene);
   const S = profile.stats;
   const big = (add: Add, x: number, y: number, w: number, value: string, label: string, color: string = INK.main): void => {
@@ -235,5 +235,5 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void): void {
     { label: D.tabs.words, pages: () => Math.ceil(HINTS.length / 6), render: words },
     { label: D.tabs.songs, pages: () => 2, render: songs },
     { label: D.tabs.runs, pages: () => Math.max(1, Math.ceil(profile.runHistory.length / (RUNS_PER * 2))), render: runs },
-  ], () => { Sound.stopSong(); onClose?.(); });
+  ], () => { Sound.stopSong(); onClose?.(); }, undefined, atDossier ? 2 : 0);
 }

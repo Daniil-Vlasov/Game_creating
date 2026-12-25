@@ -20,7 +20,7 @@ import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
 import { enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, ROUTE_CFG, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
-import { rollOption } from '../src/core/dice';
+import { facesOf, rollOption } from '../src/core/dice';
 import { masteryCardInfo, victoryGoldLines } from '../src/core/economy';
 import { mulberry32 } from '../src/core/holdem';
 import { createDeck, deckRows } from '../src/core/deck';
@@ -322,7 +322,7 @@ for (const r of REACTIONS.filter((x) => x.kind !== 'none')) {
   }
   ok(r.levels.length === 5 && r.levels.every((l, i, a) => i === 0 || (l[0] > a[i - 1][0] && l[1] > a[i - 1][1])), `${r.id}: база растёт`);
   const info = masteryCardInfo(r.id, 1, 2);
-  if (r.kind === 'pair') ok(!!info.atk?.includes(' → ') && !!info.def?.includes(' → '), `${r.id}: карточка мастерства`);
+  if (r.kind === 'pair') ok(!!info.atk?.includes('\u00a0→\u00a0') && !!info.def?.includes('\u00a0→\u00a0'), `${r.id}: карточка мастерства`);
 }
 
 // ---------- 3) порядок руки
@@ -862,6 +862,13 @@ for (let i = 0; i < 6000; i++) {
     ok(g.moveSpell(4, 2) && id(g) === `${found!.id} ${a} ${e} ${d} -` && g.spells.map((s) => s.id).join(' ') === `${found!.id} ${a} ${e} ${d}`, 'в пустой слот встает, порядок срабатывания тот же');
     game.reset(); game.applyOutcome({}); }
   game.curios = ['oil', 'oil', 'oil']; const g0 = game.gold; game.applyOutcome({ curio: 1 }); ok(game.curios.length === 3 && game.gold === g0 + 5, 'слоты полны - золото');
+  // кубик (0.13.39): у каждого исхода свои грани, число и исход не спорят
+  for (const e of EVENTS) for (const o of e.options) if (o.dice && o.outcomes) {
+    const f = [...facesOf(o.outcomes).values()], cover = f.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)).sort().join('');
+    ok(cover === '123456', `грани ${e.id}: ${cover}`); const by: Record<number, string> = {}; let same = true;
+    for (let i = 0; i < 120; i++) { const r = rollOption(o, Math.random); if ((by[r.roll!] ??= r.template) !== r.template) same = false; } ok(same, `число значит одно: ${e.id}`);
+    const top = [...facesOf(o.outcomes)].find(([, v]) => v[0] === 1)![0]; if (o.outcomes.some((x) => (x.hp?.[0] ?? 0) < 0 && !x.gold && !x.spell)) ok((top.hp?.[0] ?? 0) < 0 || !!top.swap, `единица - раны: ${e.id}`);
+  }
   for (const e of EVENTS.filter((x) => x.where)) for (const o of e.options) for (let i = 0; i < 40; i++) { game.reset(); game.hp = 5; const r = rollOption(o, Math.random); game.applyOutcome(r.result); ok(game.hp >= 1 && !/[{}]/.test(r.outcome), 'исход: ' + r.outcome); }
   game.reset();
 }
@@ -1011,7 +1018,7 @@ ok([1, 4, 5, 14, 15, 99].map(Tavern.suspicion).join() === '0,0,1,1,2,2' && Taver
   ok(told.join() === Tavern.TALES.miner.flat().join(), 'история по порядку'); ok(!Tavern.TALES.miner.flat().includes(Tavern.tableTalk(2, seats)[0].line), 'рассказал все - просто играет');
   const ids = Object.keys(Tavern.RIVALS), keys = Object.keys(Tavern.PAIRS), pairs = new Set(keys.map((k) => k.split(':').sort().join())); ok(pairs.size === 190 && keys.length === 190 && keys.every((k) => k.split(':').every((x) => ids.includes(x))), 'у каждой пары свой разговор');
   ok(Object.values(Tavern.PAIRS).flat(2).every((l) => l.length <= 90 && !/[ёЁ—–]/.test(l)), 'разговоры пар: длина и буквы');
-  const own = Tavern.tableTalk(5, seats); ok(own.at(-1)!.pair === 'smith:miner', 'говорит своя пара'); Tavern.pairTold('smith:miner'); ok(!Tavern.tableTalk(5, seats).some((x) => x.pair), 'второй раз не повторяют');
+  const own = Tavern.tableTalk(5, seats); ok(own.at(-1)!.pair === 'smith:miner', 'говорит своя пара'); ok(Object.values(Tavern.PAIRS).every((t) => t.length === 3 && t.every((l) => l.slice(1).every((x) => x))), 'по три разговора'); for (let i = 0; i < 3; i++) Tavern.pairTold('smith:miner'); ok(!Tavern.tableTalk(5, seats).some((x) => x.pair), 'второй раз не повторяют');
   profile.heard.duo = Tavern.DUO.length; ok(Tavern.tableTalk(5, seats).at(-1)!.pair === 'smith:miner', 'все сказано - сначала'); profile.heard.duo = 0;
   ok(Tavern.tableTalk(5, seats).length === 2 && !/[{}]/.test(Tavern.tableTalk(5, seats).map((x) => x.line).join()) && !Tavern.tableTalk(3, seats).length && !Tavern.tableTalk(2, []).length, 'перебранка двоих');
 }

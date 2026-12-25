@@ -88,7 +88,7 @@ function pairTalk(seats: readonly { seat: number; id: string }[], rnd: () => num
     .filter((p) => p.a && p.b).sort((p, q) => p.n - q.n), few = own.filter((p) => p.n === own[0].n), p = few[Math.floor(rnd() * few.length)], shared = profile.heard.duo ?? 0;
   if (p && (p.n < p.talks.length || shared >= DUO.length)) {
     const lines = p.talks[p.n % p.talks.length];
-    return lines.map((line, i) => ({ seat: (i % 2 ? p.b! : p.a!).seat, line, ...(i === lines.length - 1 ? { pair: p.key } : {}) }));
+    return lines.map((line, i) => ({ seat: (i % 2 ? p.b! : p.a!).seat, line, ...(i === lines.length - 1 ? { pair: p.key } : {}) })).filter((x) => x.line); // пустая первая строка: начинает второй
   }
   const i = Math.floor(rnd() * seats.length), a = seats[i], b = seats[(i + 1 + Math.floor(rnd() * (seats.length - 1))) % seats.length];
   const names = { a: RIVALS[a.id].call, b: RIVALS[b.id].call }, d = DUO[(profile.heard.duo = shared + 1) % DUO.length];

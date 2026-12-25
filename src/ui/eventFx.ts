@@ -1,3 +1,4 @@
+import { fullRect } from './viewport';
 import Phaser from 'phaser';
 import { game } from '../core/GameState';
 import { uiPalette } from '../visual/palette';
@@ -111,7 +112,7 @@ export function flyIcon(
 
 /** Вспышка всего экрана цветом (урон — красным), гаснет ступенями. */
 export function screenFlash(scene: Phaser.Scene, color: number, alpha = 0.3, depth = 880): void {
-  const r = scene.add.rectangle(0, 0, 640, 400, color, alpha).setOrigin(0).setDepth(depth);
+  const r = fullRect(scene, color, 1).setAlpha(alpha).setDepth(depth);
   scene.tweens.add({ targets: r, alpha: 0, duration: 320, ease: 'Stepped', easeParams: [4], onComplete: () => r.destroy() });
 }
 

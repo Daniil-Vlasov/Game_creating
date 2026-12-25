@@ -6,6 +6,7 @@ import { describeOutcome, fillOutcome, rollOption, type OptionRoll } from '../co
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { endRun, hearSong, noteRoll, noteSeen, noteTalk, saveRun } from '../core/save';
+import { depthOf } from '../visual/places';
 import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../core/types';
 import { showRewardedAd } from '../ui/ads';
 import { openDeckPicker } from '../ui/deckPicker';
@@ -300,7 +301,7 @@ export class EncounterScene extends Phaser.Scene {
 
   /**
    * Бросок: кубик летит с места кнопки дугой, кувыркается гранями (повороты по 90°), бьётся о стол с пылью
-   * и тремя затухающими отскоками в такт звуку. Грань — случайная (r.roll), с исходом не связана.
+   * и тремя затухающими отскоками в такт звуку. Грань r.roll: чем больше, тем лучше исход.
    * Касание во время полёта — сразу итог броска; после — сразу окно исхода.
    */
   private rollDice(r: OptionRoll, die: Phaser.GameObjects.Image, shadow: Phaser.GameObjects.Rectangle, hintY: number, again?: () => void): void {
@@ -510,8 +511,10 @@ export class EncounterScene extends Phaser.Scene {
     if (lm) this.children.list.forEach((o) => { if (o instanceof Phaser.GameObjects.Image && o.texture.key === lm) o.setVisible(false); });
     // ночь вокруг огня — ровная заливка ('camp-dark' 0x07040c × 0.55) на весь экран
     fullRect(this, 0x07040c, 0.55).setDepth(5);
+    // под землей огонь разведен там же, где стоял на дороге: под тем же котелком, рядом ящик и обломок колонны
+    if (depthOf(game.place)) this.add.image(W / 2 + 3, CAMP_GROUND + 2, 'place-campdeep').setOrigin(0.5, 1).setScale(3.4).setTint(0xb08a78).setDepth(6);
     this.fire = addCampFire(this, W / 2, CAMP_GROUND, 10);
-    this.add.image(W / 2 - 112, CAMP_GROUND - 4, 'hero-sit').setOrigin(0.5, 1).setScale(CAMP_SCALE).setDepth(8)
+    this.add.image(W / 2 - (depthOf(game.place) ? 146 : 112), CAMP_GROUND - 4, 'hero-sit').setOrigin(0.5, 1).setScale(CAMP_SCALE).setDepth(8)
       .setTint(lerpColor(0xffffff, 0xffb070, 0.35));
     this.campMenu();
   }

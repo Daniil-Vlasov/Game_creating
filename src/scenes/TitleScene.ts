@@ -3,7 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { STR, stepArgs } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { dossierNews, endRun, leaveRun, loadRun, openRecords, resetProgress, savedNode, settings } from '../core/save';
+import { dossierNews, endRun, leaveRun, loadRun, openRecords, profile, resetProgress, savedNode, settings } from '../core/save';
 import { betaMode } from '../core/testRun';
 import { canPromptInstall, isIOS, isStandalone, needsHomeScreenHint, onInstallStateChange, promptInstall } from '../pwa';
 import { openDialog } from '../ui/dialog';
@@ -111,8 +111,9 @@ export class TitleScene extends Phaser.Scene {
     add(STR.newRun, () => this.askNew(node), { hot: node === null, h: node === null ? 36 : 32 });
     add(M.glossary, () => openGlossary(this));
     openRecords();
-    add(M.stats, () => openDiary(this, () => this.renderMenu()));
-    if (dossierNews()) {
+    const news = profile.stats.runs > 0 && dossierNews();
+    add(M.stats, () => openDiary(this, () => this.renderMenu(), news));
+    if (news) {
       // новая запись в досье: ярлычок на кнопке дневника, пока не прочитана
       const t = txt(this, 0, 0, STR.dossier.badge, FS.body, '#fff2dc'), tag = this.add.container(BTN_W / 2 - 4, y - 38, [this.add.rectangle(0, 0, t.width + 14, 18, 0xa82a1c).setStrokeStyle(1, 0xffc860), t]);
       tag.x += t.width / 2 + 2; // не закрывает слово на кнопке

@@ -69,13 +69,13 @@ export function inkBar(scene: Phaser.Scene, x: number, y: number, w: number, fra
 export interface SpreadTab { label: string; pages: () => number; render: (page: number, add: <T extends Phaser.GameObjects.GameObject>(o: T) => T, refresh: () => void) => void; /** Есть непрочитанное: огонек на закладке. */ news?: () => boolean }
 
 /** Книга на весь экран: закладки сверху, разворот, внизу листание и «Закрыть». */
-export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[], onClose?: () => void, closeLabel: string = STR.itemClose): void {
+export function openSpread(scene: Phaser.Scene, title: string, tabs: SpreadTab[], onClose?: () => void, closeLabel: string = STR.itemClose, first = 0): void {
   const layer = scene.add.container(0, 0).setDepth(920);
   const close = (): void => { layer.destroy(); onClose?.(); };
   layer.add(fullRect(scene, 0x05030a, 0.84).setInteractive());
   layer.add(scene.add.image(W / 2, SPREAD.top + SPREAD.h / 2, paperTexture(scene, SPREAD.w, SPREAD.h)).setScale(2).setInteractive());
   layer.add(txt(scene, W / 2, 12, title, FS.title, '#ffe9b8').setStroke('#1a0c10', 3));
-  let tab = 0, page = 0;
+  let tab = first, page = 0;
   const tw = Math.min(110, Math.floor((SPREAD.w - 24) / tabs.length));
   // закладок много - ширина по слову, иначе поровну
   const labels = tabs.map((t) => txt(scene, 0, 36, t.label, FS.body, INK.main)), need = labels.map((l) => Math.ceil(l.width) + 10);

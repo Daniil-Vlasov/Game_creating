@@ -78,9 +78,9 @@ export const SOULS = [0.1, 0.19, 0.265, 0.325, 0.37, 0.405, 0.435, 0.46, 0.482, 
 const D: Record<string, Death> = {
   // тает: стекает каплями, внутри открываются кости тех, кого он съел; лужа уходит в землю
   slime: { ms: 3800, px(b, p, t, plot) {
-    const drip = vn(p.x * 0.16, 3), k = io(seg(t, 0.1 + drip * 0.22, 0.62 + drip * 0.14)), u = p.x - b.cx, sig = Math.sin(t * 30 + p.x * 0.2) * 0.6 * (1 - k) * seg(t, 0, 0.1);
+    const face = p.q < 0.3 ? seg(t, 0.06, 0.2) : 0, tone = lerpColor(p.c, 0x4aa050, face), drip = vn(p.x * 0.16, 3), k = io(seg(t, 0.1 + drip * 0.22, 0.62 + drip * 0.14)), u = p.x - b.cx, sig = Math.sin(t * 30 + p.x * 0.2) * 0.6 * (1 - k) * seg(t, 0, 0.1);
     const x = b.cx + u * (1 + k * (0.35 + p.q * 0.25)), y = b.g - (b.g - p.y) * (1 - k * 0.95) + sig, a = 1 - seg(t, 0.74 + p.n * 0.16, 0.9 + p.n * 0.1);
-    plot(x, y, lerpColor(p.c, 0x1c3a22, k * 0.55), a); plot(x + 0.5, y, lerpColor(p.c, 0x1c3a22, k * 0.55), a);
+    plot(x, y, lerpColor(tone, 0x1c3a22, k * 0.55), a); plot(x + 0.5, y, lerpColor(tone, 0x1c3a22, k * 0.55), a);
   }, extra(b, t, plot) {
     const a = seg(t, 0.4, 0.6) * end(t); stamp(plot, SKULL, b.cx - 9, b.g - 6, 0xcfc8a8, a); stamp(plot, RIB, b.cx + 1, b.g - 3, 0xb8b094, a); stamp(plot, ['#####-'], b.cx - 14, b.g - 1, 0xb8b094, a);
     for (let i = 0; i < 9; i++) { const k = seg(t, 0.12 + i * 0.05, 0.2 + i * 0.05); if (k > 0 && k < 1) for (let q = 0; q < 20; q++) { const an = (q / 20) * 6.283, r = 1 + k * 2.6; plot(b.cx + (hash(i) - 0.5) * b.w * 0.7 + Math.cos(an) * r, b.g - b.h * (0.75 - t) * 0.9 + Math.sin(an) * r, 0xb8f088, 1 - k); } }
