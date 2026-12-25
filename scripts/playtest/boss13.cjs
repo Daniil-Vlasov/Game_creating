@@ -72,7 +72,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   if (has('win')) {
     await fight(); await ready(); await act("s.b.enemy.hp=1;"); await S("s.b.dark=[]; s.b.enemy.shield=0;");
     const xy = async (p) => page.evaluate((p) => { const v = window.__vp(); return [(v.originX + v.zoom * p[0]) / v.dpr, (v.originY + v.zoom * p[1]) / v.dpr]; }, p);
-    await tap(await xy(await S('const v=s.hand.find((v)=>!s.darkMarks.has(v)); return [v.x,v.y]')), 400); await press('Ударить'); for (let i = 0; i < 7; i++) { await sleep(2400); await shot(`boss-die${i}`); } await sleep(1900); await shot('boss-won'); await press('Дальше'); await scene('Result'); await sleep(2200); await shot('boss-result'); ok(true, 'итог забега');
+    await tap(await xy(await S('const v=s.hand.find((v)=>!s.darkMarks.has(v)); return [v.x,v.y]')), 400); await press('Ударить'); for (let i = 0; i < 7; i++) { await sleep(2400); await shot(`boss-die${i}`); } await sleep(1900); await shot('boss-won'); await press('К порталу'); await scene('Wood'); await sleep(2200); await shot('boss-portal'); ok(true, 'после Шимелла - Асгал');
   }
   await browser.close(); console.log(bad ? `ошибок ${bad}` : 'все проверки прошли'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
