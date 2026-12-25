@@ -229,7 +229,7 @@ export function setMusicOn(on: boolean): void {
  * v0.9: полоса — на всю ширину экрана; HP/золото прижаты к левому краю видимой области, звук — к правому
  * (с отступом от выреза, src/ui/viewport.ts); на планшете 16:10 — как в v0.8.
  */
-export function topBar(scene: Phaser.Scene, title: string): () => void {
+export function topBar(scene: Phaser.Scene, title: string): (hp?: number) => void {
   const bar = scene.add.container(0, 0).setScrollFactor(0).setDepth(900);
   const bw = VIEW_MAX.right - VIEW_MAX.left;
   bar.add(scene.add.rectangle(VIEW_MAX.left, VIEW_MAX.top, bw, 24 - VIEW_MAX.top, 0x0a0610, 0.88).setOrigin(0));
@@ -264,8 +264,8 @@ export function topBar(scene: Phaser.Scene, title: string): () => void {
   });
   bar.add([hp, gold, label, lampHit, lamp, muteHit, mute]);
   pinBuildLabel(scene);
-  const refresh = () => {
-    hp.setText(`${game.hp}/${game.maxHp}`);
+  const refresh = (now = game.hp) => {
+    hp.setText(`${now}/${game.maxHp}`);
     gold.setText(`${game.gold}`);
     lamp.setTexture(lanternIcon());
   };

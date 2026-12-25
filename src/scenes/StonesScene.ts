@@ -17,7 +17,7 @@ const T = STR.stones;
 const ADD = Phaser.BlendModes.ADD;
 const ROW = [{ y: 303, gap: 66, s: 2 }, { y: 190, gap: 50, s: 1.5 }] as const;
 const MID = 243, BTN_Y = 378;
-type Die = Phaser.GameObjects.Container & { img: Phaser.GameObjects.Image; price: Phaser.GameObjects.Text; glow: Phaser.GameObjects.Image };
+type Die = Phaser.GameObjects.Container & { img: Phaser.GameObjects.Image; price: Phaser.GameObjects.Text; glow: Phaser.GameObjects.Image; ring: Phaser.GameObjects.Rectangle };
 
 /** Каменные кости: гномья игра. Ход у того, у кого меньше очков; переброс поднимает ставку обоим. */
 export class StonesScene extends Phaser.Scene {
@@ -94,7 +94,7 @@ export class StonesScene extends Phaser.Scene {
     this.ui.add(txt(this, W / 2, 340, T.ask, FS.body, GLOW.gold).setStroke('#05070c', 3));
     STONES.stakes.forEach((n, i) => {
       const can = canSit(game, n);
-      this.ui.add(menuButton(this, 92 + i * 152, BTN_Y - 6, 148, 32, fmt(T.stake, { n }), () => {
+      this.ui.add(menuButton(this, 92 + i * 152, BTN_Y - 6, 148, 32, fmt(can ? T.stake : T.stakeLow, { n, m: n * 2 }), () => {
         if (this.busy) return;
         if (!can) { Sound.resistThud(); return; }
         if (!sitDown(game, n)) return;
@@ -143,7 +143,8 @@ export class StonesScene extends Phaser.Scene {
         d.glow = this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(0xffd070).setScale(R.s).setVisible(false);
         d.img = this.add.image(0, 0, `stone-${v}`).setScale(R.s);
         d.price = txt(this, 0, 15 * R.s + 9, '', FS.body, '#a8c8e0').setStroke('#05070c', 3);
-        d.add([sh, d.glow, d.img, d.price]);
+        d.ring = this.add.rectangle(0, 0, d.img.displayWidth + 7, d.img.displayHeight + 7).setStrokeStyle(3, 0xffd860).setVisible(false);
+        d.add([sh, d.glow, d.img, d.ring, d.price]);
         if (side === 0) {
           d.setSize(62, 74).setInteractive({ useHandCursor: true });
           let down = false;
@@ -166,7 +167,7 @@ export class StonesScene extends Phaser.Scene {
   }
 
   private lift(): void {
-    this.dice[0].forEach((d, i) => { const on = this.picked.has(i); d.glow.setVisible(on); this.tweens.add({ targets: d.img, y: on ? -9 : 0, duration: 90 }); });
+    this.dice[0].forEach((d, i) => { const on = this.picked.has(i); d.glow.setVisible(on); d.ring.setVisible(on); this.tweens.add({ targets: [d.img, d.ring], y: on ? -9 : 0, duration: 90 }); });
   }
 
   /** Грани, цена каждой кости, суммы, ставки, взятые партии. */
@@ -203,7 +204,7 @@ export class StonesScene extends Phaser.Scene {
       list.forEach((d, k) => {
         const side: Side = this.dice[0].includes(d) ? 0 : 1, i = this.dice[side].indexOf(d), x = W / 2 + (i - (STONES.dice - 1) / 2) * ROW[side].gap, y = ROW[side].y, o = { t: 0 }, from = side ? -34 : 70, turn = (Math.random() < 0.5 ? -1 : 1) * 360;
         let last = -1;
-        d.price.setText(''); d.glow.setVisible(false); d.img.setY(0);
+        d.price.setText(''); d.glow.setVisible(false); d.ring.setVisible(false).setY(0); d.img.setY(0);
         this.tweens.add({ targets: o, t: 1, delay: k * 45, duration: 620 + Math.random() * 160, ease: 'Cubic.easeOut', onUpdate: () => {
           const f = Math.floor(o.t * 12);
           if (f !== last && o.t < 0.9) { last = f; d.img.setTexture(`stone-${1 + Math.floor(Math.random() * 6)}`); }

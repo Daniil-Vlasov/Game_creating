@@ -38,6 +38,9 @@ export function mirrorWings(scene: Phaser.Scene, key: string, y: number, originY
 }
 
 /** Небо по краям: тот же градиент и звёзды, без светила (иначе второе солнце у края). Ключ — `${skyKey}-edge`. */
+/** Цвет светила: солнце, луна, к концу дороги - багровая. */
+export const discColor = (pal: EnvPalette, d: number): number => (d < 0.5 ? pal.sun : lerpColor(pal.sun, 0xd04040, Math.max(0, (d - 0.7) * 2.5)));
+
 export function skyEdgeTexture(scene: Phaser.Scene, skyKey: string, pal: EnvPalette, d: number, G: number, seed: number, place = -1): string {
   const key = `${skyKey}-edge`;
   const deep = depthOf(place);
@@ -110,7 +113,7 @@ export function drawSky(p: Pix, pal: EnvPalette, d: number, G: number, r: () => 
   if (sun === null) return;
   const sx = Math.round(sun?.x ?? 500 - d * 330);
   const sy = Math.round(sun?.y ?? G * (0.42 - d * 0.22));
-  const disc = d < 0.5 ? pal.sun : lerpColor(pal.sun, 0xd04040, Math.max(0, (d - 0.7) * 2.5));
+  const disc = discColor(pal, d);
   for (const [rad, a] of [[30, 0.12], [22, 0.2], [16, 0.35]] as const) {
     for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) {
       if (x * x + y * y <= rad * rad && Pix.bayer(sx + x, sy + y) < a * 2) p.px(sx + x, sy + y, disc, 0.5);

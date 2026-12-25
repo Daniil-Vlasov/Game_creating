@@ -247,6 +247,8 @@ export class BattleScene extends Phaser.Scene {
   private skipBtn!: Button;
   private reforgeBtn!: Button;
   private refreshBar!: () => void;
+  /** HP на полосе, пока идет показ: ядро уже знает итог, а удары еще впереди. */
+  private barHp?: number;
   private scenery!: Scenery;
   private lantern!: Phaser.GameObjects.Image;
   private enemyShadow!: Phaser.GameObjects.Image;
@@ -370,7 +372,8 @@ export class BattleScene extends Phaser.Scene {
     fitVig();
     onViewportChange(this, fitVig);
     this.candle = cardTable(this, d, TABLE_TOP, 400, game.node > GATES_AT);
-    this.refreshBar = topBar(this, e.name);
+    const bar = topBar(this, e.name);
+    this.refreshBar = () => bar(this.barHp);
 
     // Сборка делится на кадры под fadeIn (экран ещё тёмный): ни один кадр входа в бой не несёт всю цену create().
     // Кадр 0 — фон, герой, враг, стол; 1 — заклинания и колонка врага; 2 — панель подсчёта и кнопки; 3 — рука; 4 — старт боя.
@@ -1104,7 +1107,7 @@ export class BattleScene extends Phaser.Scene {
     if (phase === 'atk') {
       if (p.lethal) this.outcomeLine.setText(STR.v2.lethal).setColor(GOOD_COLOR);
     } else {
-      const parts = [this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(STR.v2.willTake, { v: p.willTake })];
+      const parts = [this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(p.willTake >= b.hero.hp ? STR.v2.willDie : STR.v2.willTake, { v: p.willTake })];
       if (p.heal > 0) parts.push(fmt(STR.v2.fxHeal, { v: p.heal }));
       this.outcomeLine.setText(parts.join(' · ')).setColor(this.calm ? '#c8b8a8' : p.willTake >= b.hero.hp ? '#ff8a8a' : p.willTake > 0 ? '#ffd0a0' : GOOD_COLOR);
     }
@@ -1121,7 +1124,9 @@ export class BattleScene extends Phaser.Scene {
       good.push(good.splice(0, 2).join(' · '));
     }
     this.hintText.setText(good.length ? good.join('\n') : sc.reaction.kind === 'none' && !sc.silenced ? sc.reaction[phase].live : '');
-    // просвет между героем и врагом ~330 px: длинная подсказка сжимается, а не ложится на фигуры
+    // в зале короля под подсказкой сразу лампы: место есть на одну строку
+    if (b.lights && bad.length && good.length) { this.hintText.setText([...good, ...bad.splice(0)].join(' · ')).setWordWrapWidth(900).setScale(Math.min(1, 400 / this.hintText.width)); }
+    else // просвет между героем и врагом ~330 px: длинная подсказка сжимается, а не ложится на фигуры
     this.hintText.setScale(Math.min(1, 330 / Math.max(1, this.hintText.width)));
     // сразу под подсказкой: на прежнем месте строка ложилась на край стола
     this.warnText.setText(bad.join(' · ')).setY(this.hintText.text ? Math.min(222, this.hintText.y + this.hintText.displayHeight) : this.hintText.y);
@@ -1573,10 +1578,15 @@ export class BattleScene extends Phaser.Scene {
   /** Проиграть события ядра по очереди (состояние ядра уже финальное — анимация догоняет его). */
   private async runEvents(events: BEvent[]): Promise<void> {
     this.floatSlot = 0;
+    const first = events.find((e) => (e.k === 'hit' || e.k === 'heroHp') && e.hp !== undefined);
+    if (first?.k === 'hit') this.barHp = Math.min(this.b.hero.maxHp, first.hp! + first.taken); else if (first?.k === 'heroHp') this.barHp = first.hp! - first.delta;
     for (const ev of events) {
+      if ((ev.k === 'hit' || ev.k === 'heroHp') && ev.hp !== undefined) this.barHp = ev.hp;
       await this.playEvent(ev);
       this.floatSlot++;
     }
+    this.barHp = undefined;
+    this.refreshBar();
   }
 
   private enemyFloat(text: string, color: string, size = 8): void {
@@ -2027,14 +2037,14 @@ export class BattleScene extends Phaser.Scene {
     this.seriesCaption('');
   }
 
-  /** Подпись серии на темной плашке по центру: держится всю серию, меняется с каждым ударом. */
+  /** Подпись серии на темной плашке над числами Щита: держится всю серию, меняется с каждым ударом. */
   private seriesCaption(text: string, color = '#ffffff', size: number = FS.title): void {
     this.seriesBox?.destroy();
     this.seriesBox = undefined;
     if (!text) return;
     const t = txt(this, 0, 0, text, size, color).setStroke('#000000', 2);
     const plate = this.add.rectangle(0, 0, t.width + 26, size > FS.title ? 38 : 28, 0x120a0e, 0.92).setStrokeStyle(1, 0xb8642a);
-    this.seriesBox = this.add.container(W / 2, 172, [plate, t]).setDepth(120).setScale(1.15);
+    this.seriesBox = this.add.container(W / 2, 118, [plate, t]).setDepth(120).setScale(1.15);
     this.tweens.add({ targets: this.seriesBox, scale: 1, duration: 140, ease: 'Quad.easeOut' });
   }
 

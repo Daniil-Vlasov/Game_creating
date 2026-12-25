@@ -355,7 +355,7 @@ export class PokerScene extends Phaser.Scene {
     const v = this.v;
     if (!v) { this.info.setText(''); return; }
     const n = v.handsPlayed + (this.h && this.h.street !== 'done' ? 1 : 0);
-    const street = this.h ? (P.streets as Record<string, string>)[this.h.street] ?? '' : '';
+    const street = this.h ? (P.streets as Record<string, string>)[this.h.street === 'done' && !this.h.showdown ? 'over' : this.h.street] ?? '' : '';
     const last = this.h && this.h.street !== 'done' && n === v.table.maxHands ? P.lastHand : '';
     this.info.setText(n > 0 ? [fmt(P.handNo, { n, m: v.table.maxHands }), street, last].filter(Boolean).join('\n') : '');
   }

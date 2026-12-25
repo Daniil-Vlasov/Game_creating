@@ -39,7 +39,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     await sleep(3600); await shot('done'); await tapAt(320, 200, 700); await free('Forge');
     ok(await run('g.deck.length') === n0 - 1 && await run('g.gold') === gold0 - 10, 'колода на одну меньше, золото списано');
     await press('Сменить стихию: 6'); await tapAt(130, 92); await shot('element'); await press('Выковать', 200); await sleep(6500); await tapAt(320, 200, 700); await free('Forge');
-    await press('Поднять Силу: 4'); await press('Заплатить 4 зол.'); await tapAt(130, 92); await shot('temper'); await press('Отмена'); await shot('after');
+    await press('Закалить: 4'); await press('Заплатить 4 зол.'); await tapAt(130, 92); await shot('temper'); await press('Отмена'); await shot('after');
     ok(await run('g.gold') === gold0 - 16, 'отмена бесплатна');
   }
   if (parts.includes('fight')) {

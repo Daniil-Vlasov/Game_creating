@@ -125,7 +125,8 @@ export class ShopScene extends Phaser.Scene {
     const key = packIconKey(this, icon);
     const big = key.startsWith('pack-');
     const glow = this.add.image(0, 2, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(PACK_GLOW[packKindOf(icon)][1]).setScale(1.1).setAlpha(0.35);
-    const img = this.add.image(0, 0, key).setScale(big ? 2 : 4);
+    const img = this.add.image(0, 0, key), s = big ? 2 : 4;
+    img.setScale(Math.min(s, 72 / img.height)); // рисунок не упирается в рамку сверху
     c.add([glow, img]);
     this.tweens.add({ targets: img, y: -2, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: glow, alpha: 0.6, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });

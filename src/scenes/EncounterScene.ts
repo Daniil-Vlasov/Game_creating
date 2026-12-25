@@ -10,7 +10,7 @@ import { depthOf } from '../visual/places';
 import type { Card, EventOption, EventOutcome, RouteNode, SpellDef } from '../core/types';
 import { showRewardedAd } from '../ui/ads';
 import { openDeckPicker } from '../ui/deckPicker';
-import { askTemper, canPayTemper, payTemper, temperFull, temperLabel } from '../ui/temperPay';
+import { askTemper, canPayTemper, payTemperAsk, temperFull, temperLabel } from '../ui/temperPay';
 import { ensureMinigameTextures } from '../ui/minigameViews';
 import { backdrop } from '../ui/views';
 import { HERO_SCALE, roadPlace, placeId } from '../ui/placeView';
@@ -249,7 +249,6 @@ export class EncounterScene extends Phaser.Scene {
       this.songLine = fmt(fresh ? STR.songs.fresh : STR.songs.plays, { name: song.name });
       Sound.playSong(song.id);
     }
-    if (eventId === 'bridge' && index === 0) this.cross?.dropSack();
     if (opt.met) noteTalk(opt.met);
     if (opt.dice) this.throwDie(eventId, index, false);
     else this.applyAndShow(rollOption(opt, Math.random));
@@ -265,7 +264,7 @@ export class EncounterScene extends Phaser.Scene {
 
   /** Закалить руну в печи события: правила костра, событие после этого продолжается. */
   private eventTemper(eventId: string): void {
-    askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => payTemper(this, ad, () => {
+    askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => payTemperAsk(this, ad, c, () => {
       const before = c.power;
       if (!game.campTemper(c.uid, ad)) return;
       saveRun('Encounter');
@@ -279,6 +278,15 @@ export class EncounterScene extends Phaser.Scene {
       this.layer.add([v, t]);
       popIn(this, v);
     }), { skipCapped: true }));
+  }
+
+  /** Цепной мост: сперва герой доходит до мешка, потом видно, чем кончилось. */
+  private toSack(opt: EventOption, done: () => void): void {
+    const c = this.cross;
+    if (c?.id !== 'bridge' || opt !== eventById('bridge').options[0]) return done();
+    this.layer.removeAll(true);
+    this.box.hide();
+    this.tweens.add({ targets: this.hero, alpha: 1, duration: 160, onComplete: () => walkAcross(this, this.hero, c, (c.left + c.right) / 2 - 14, () => { this.hero.setTexture('hero-0'); c.dropSack(); this.time.delayedCall(260, done); }) });
   }
 
   /** Окно броска: подпись выбранного варианта и кубик на «столе»; после появления — бросок (исход уже выбран ядром). */
@@ -297,7 +305,7 @@ export class EncounterScene extends Phaser.Scene {
     this.present(by + 15 + 16 - PANEL_TOP, [{ objs: [t], gap: 160 }], () => {
       die.setVisible(true);
       shadow.setVisible(true);
-      this.rollDice(r, die, shadow, by, again);
+      this.rollDice(r, die, shadow, by, again, opt);
     });
   }
 
@@ -306,7 +314,7 @@ export class EncounterScene extends Phaser.Scene {
    * и тремя затухающими отскоками в такт звуку. Грань r.roll: чем больше, тем лучше исход.
    * Касание во время полёта — сразу итог броска; после — сразу окно исхода.
    */
-  private rollDice(r: OptionRoll, die: Phaser.GameObjects.Image, shadow: Phaser.GameObjects.Rectangle, hintY: number, again?: () => void): void {
+  private rollDice(r: OptionRoll, die: Phaser.GameObjects.Image, shadow: Phaser.GameObjects.Rectangle, hintY: number, again: (() => void) | undefined, opt: EventOption): void {
     const D = STR.minigames.dice;
     const ui = uiPalette(game.darkness);
     const hint = txt(this, W / 2, hintY, D.tapToSkip, FS.body, ui.textDim);
@@ -352,7 +360,7 @@ export class EncounterScene extends Phaser.Scene {
       if (gone) return;
       gone = true;
       this.busy(false);
-      this.applyAndShow(r);
+      this.toSack(opt, () => this.applyAndShow(r));
     };
     const finish = () => {
       if (finished) return;
@@ -533,7 +541,7 @@ export class EncounterScene extends Phaser.Scene {
     const rest = button(this, W / 2 - 200, CAMP_BTN_Y, 190, 30, game.eventDone ? STR.campRested : healthy ? STR.healthy : `${STR.rest} (+${heal} HP)`, () => this.campRest(heal));
     if (healthy || game.eventDone) rest.setEnabled(false).setAlpha(0.7);
     const temper = button(this, W / 2, CAMP_BTN_Y, 190, 30, temperLabel(STR.temperFor, STR.temperFree, STR.temperAd), () => {
-      askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: amt }), (c) => payTemper(this, ad, () => this.campTemper(c.uid, ad)), { skipCapped: true }));
+      askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: amt }), (c) => payTemperAsk(this, ad, c, () => this.campTemper(c.uid, ad)), { skipCapped: true }));
     });
     if (!canPayTemper()) temper.setEnabled(false);
     this.layer.add([rest, temper, button(this, W / 2 + 200, CAMP_BTN_Y, 190, 30, STR.continue, () => { game.advance(); fadeTo(this, 'Walk'); })]);

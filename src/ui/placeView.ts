@@ -10,7 +10,7 @@ import { depthVista } from '../visual/hallScenery';
 import { depthOf, placeDarkness, placePalette } from '../visual/places';
 import { lerpColor } from '../visual/palette';
 import { canvasTexture, rng } from '../visual/pixelArt';
-import { ambientTint } from '../visual/scenery';
+import { ambientTint, discColor } from '../visual/scenery';
 import { GLOW } from './scorched';
 import { FS, txt } from './widgets';
 
@@ -168,7 +168,7 @@ export function vistaTexture(scene: Phaser.Scene, w: number, h: number, seed = 1
     p.ditherV(0, 0, aw, Math.round(g * 0.6), pal.skyTop, pal.skyMid);
     p.ditherV(0, Math.round(g * 0.6), aw, g - Math.round(g * 0.6), pal.skyMid, pal.skyBottom);
     if (d > 0.3) for (let i = 0; i < aw / 4; i++) p.px(r() * aw, r() * g * 0.6, pal.star, 0.25 + r() * 0.5);
-    const mr = 0.2 + r() * 0.6, mx = aw * (moonX ?? mr); p.circle(mx, g * 0.28, 6, pal.sun);
+    const mr = 0.2 + r() * 0.6, mx = aw * (moonX ?? mr); p.circle(mx, g * 0.28, 6, discColor(pal, d));
     const ridge = (base: number, amp: number, step: number, c: number, c2: number): void => {
       const a = r() * 9, b = r() * 9;
       for (let x = 0; x < aw; x++) { const y = base - Math.abs(Math.sin(x / step + a)) * amp - Math.sin(x / (step * 0.37) + b) * amp * 0.25; for (let yy = Math.round(y); yy < g; yy++) p.px(x, yy, yy - y < 2 ? c2 : c); }

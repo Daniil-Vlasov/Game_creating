@@ -11,7 +11,7 @@ import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 import { tidyTextures } from '../visual/textureCare';
 import { addCampFire, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { openDeckPicker } from '../ui/deckPicker';
-import { askTemper, canPayTemper, payTemper, temperFull, temperLabel } from '../ui/temperPay';
+import { askTemper, canPayTemper, payTemperAsk, temperFull, temperLabel } from '../ui/temperPay';
 import { cardView } from '../ui/views';
 import { GLYPH } from '../visual/depthScenery';
 import { GRAB, LIFT, floorLamp, heroLift, liftLantern } from '../visual/heroLift';
@@ -117,7 +117,7 @@ export class GatesScene extends Phaser.Scene {
   private pickTemper(): void {
     if (!game.canTemper) return this.say(temperFull());
     if (!canPayTemper()) return this.say(STR.noGold);
-    askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => payTemper(this, ad, () => {
+    askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => payTemperAsk(this, ad, c, () => {
       const before = c.power, level = game.campTemper(c.uid, ad);
       if (!level) return;
       this.busy = true;
@@ -134,7 +134,8 @@ export class GatesScene extends Phaser.Scene {
       playRuneInFire(this, this.fire, v, {
         level, restX: 232, restY: 190,
         onHot: () => { v.powerText.setText(String(c.power)); Sound.campfireUpgrade(); },
-        onDone: () => { z.destroy(); this.time.timeScale = this.tweens.timeScale = 1; this.busy = false; this.say(fmt(STR.runeTempered, { p: c.power })); this.renderUi(); },
+        onDone: () => { z.destroy(); this.time.timeScale = this.tweens.timeScale = 1; this.busy = false; this.say(fmt(STR.runeTempered, { p: c.power })); this.renderUi();
+          this.tweens.add({ targets: v, y: 440, alpha: 0, delay: 1700, duration: 520, ease: 'Quad.easeIn', onComplete: () => { if (this.card === v) this.card = undefined; v.destroy(); } }); },
       });
     }), { skipCapped: true }));
   }

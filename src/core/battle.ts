@@ -39,7 +39,7 @@ export type BEvent =
   | { k: 'turnStart'; turn: number; energy: number }
   | { k: 'energySpent'; amount: number; left: number }
   | { k: 'energy'; amount: number; next: boolean }
-  | { k: 'heroHp'; delta: number }
+  | { k: 'heroHp'; delta: number; hp?: number }
   | { k: 'strike'; attack: number; absorbed: number; damage: number; broke: boolean; hp: number }
   | { k: 'enemyDamage'; amount: number; hp: number; source: 'bolt' | 'thorns' | 'reflect' | 'burn' | 'blast' }
   | { k: 'status'; target: 'enemy' | 'hero'; id: string; amount: number; total: number }
@@ -61,7 +61,7 @@ export type BEvent =
   | { k: 'action'; type: EnemyActionType; by: string[] }
   /** Вечный дозор: враг встал; подготовка удара сорвана; пассивка name сработала. */
   | { k: 'rise'; hp: number } | { k: 'snap' } | { k: 'foe'; name: string; text?: string }
-  | { k: 'hit'; index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number }
+  | { k: 'hit'; index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number; hp?: number }
   /** Удар index из hits прошел мимо: Туман бросает на каждый удар отдельно. */
   | { k: 'miss'; index: number; hits: number }
   | { k: 'double'; total: number }
@@ -982,7 +982,7 @@ export class Battle {
     const d = this.hero.heal(n);
     this.syncBoost();
     this.healed += n; // считается и лечение сверх полного HP (Живая вода)
-    if (d !== 0) ev.push({ k: 'heroHp', delta: d });
+    if (d !== 0) ev.push({ k: 'heroHp', delta: d, hp: this.hero.hp });
     const { healStrike, overheal } = this.rules;
     if (healStrike && d > 0 && !this.enemy.isDead) {
       const amount = this.enemy.damageDirect(Math.floor(d * healStrike.ratio));
@@ -1003,7 +1003,7 @@ export class Battle {
     this.syncBoost();
     this.damageTaken += -d;
     if (d < 0) this.hurt = true;
-    ev.push({ k: 'heroHp', delta: d });
+    ev.push({ k: 'heroHp', delta: d, hp: this.hero.hp });
   }
 
   /** Сыгранные руны уходят в сброс (проклятие с них спадает); Петля времени возвращает выбранную в руку. */
@@ -1096,7 +1096,7 @@ export class Battle {
         const taken = d - blocked;
         takenTotal += taken;
         if (taken > 0) { this.hero.heal(-taken); this.damageTaken += taken; this.hurt = true; }
-        ev.push({ k: 'hit', index: i, hits, damage: d, blocked, taken, shieldLeft: this.heroShield });
+        ev.push({ k: 'hit', index: i, hits, damage: d, blocked, taken, shieldLeft: this.heroShield, hp: this.hero.hp });
         if (this.thorns > 0) {
           const t = this.direct(this.thorns, ev);
           ev.push({ k: 'enemyDamage', amount: t, hp: en.hp, source: 'thorns' });

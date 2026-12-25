@@ -54,6 +54,7 @@ export class EventPanel {
     const from = this.h || 16;
     if (from === h) { this.use(h); this.apply(h); onDone?.(); return; }
     this.use(Math.max(from, h));
+    this.a.setAlpha(0.97); this.b.setAlpha(0.97);
     const p = { t: 0 };
     this.tween = this.scene.tweens.add({
       targets: p, t: 1, duration: ms, ease: 'Cubic.easeOut',
