@@ -14,7 +14,7 @@ export function warNow(st: GameState): { kind: WarKind; decree?: Decree } | null
   const rnd = mulberry32((st.runSeed ^ 0x57a2b1) >>> 0);
   const mix = <T>(a: T[]): T[] => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // ближе к тавернам живые солдаты и доска, дальше - только то, что от них осталось
-  const near = mix<WarKind | null>(['soldier', 'notice', 'spikes', null]), far = mix<WarKind | null>(['cart', 'post', 'notice', null]);
+  const near = mix<WarKind | null>(['soldier', 'notice', 'spikes', null]), far = [...mix<WarKind | null>([rnd() < 0.5 ? 'cart' : 'post', 'notice']), null, null]; // у сторожки - людской погост, за ним Костяное поле
   const kind = [...near, ...far][st.node - FROM];
   if (!kind) return null;
   if (kind !== 'notice') return { kind };

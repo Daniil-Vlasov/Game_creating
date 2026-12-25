@@ -173,6 +173,7 @@ export class WalkScene extends Phaser.Scene {
     const spots: LoreSpot[] = [];
     if (this.pastFerry()) riverTail(this, 420, ambientTint(this.tEnd * 0.5));
     this.layFallen(spots);
+    this.layYard(spots);
     this.layWar(spots);
     this.lore = new LoreTaps(this, depthOf(this.place) ? 'deep' : 'road', [...this.farSpots(), ...spots], () => this.arrived || this.forkOpen || this.held || !!this.guest || !!this.overlay?.open || dialogOpen(), (x) => Math.abs(x - this.poiX + this.cameras.main.scrollX) < 90);
     this.lantern = lanternGlow(this, 60, 330, 1.6, 0.35 + this.dStart * 0.4);
@@ -219,6 +220,17 @@ export class WalkScene extends Phaser.Scene {
       if (spots.filter((s) => s.kind === kind).length < 1) spots.push({ kind, x: () => x - this.cameras.main.scrollX, top: fy - 44, bottom: fy, w: 44 });
       this.add.image(x, fy, fallenKey(this, id)).setOrigin(0.5, 1)
         .setScale(back ? 1.6 : 2.3).setFlipX(k % 5 > 2).setTint(ambientTint(Math.min(1, this.tEnd * (back ? 0.8 : 0.6)))).setDepth(back ? 0 : 20);
+    }
+  }
+
+  /** У сторожки - людской погост: могилы ухоженные, с именами. Костяное поле у башни начинается дальше и на него не похоже. */
+  private layYard(spots: LoreSpot[]): void {
+    const n = game.current;
+    if (this.forkOpen || n.type !== 'event' || n.id !== 'tavern_crypt') return;
+    for (const [dx, flip] of [[-330, false], [-215, true]] as const) {
+      const x = this.poiX + dx;
+      this.add.image(x, 336, fallenKey(this, 'yard')).setOrigin(0.5, 1).setScale(1.6).setFlipX(flip).setTint(ambientTint(this.tEnd * 0.5));
+      if (flip) spots.push({ kind: 'yard', x: () => x - this.cameras.main.scrollX, top: 290, bottom: 336, w: 100 });
     }
   }
 

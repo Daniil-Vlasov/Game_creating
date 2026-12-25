@@ -1001,7 +1001,7 @@ save.profile.bosses = {}; save.profile.hints = [];
 for (let seed = 1; seed <= 60; seed++) {
   game.reset(); game.runSeed = seed; const got: string[] = [], decrees: string[] = [];
   for (let n = 0; n < 24; n++) { game.node = n; const w = War.warNow(game); ok(JSON.stringify(w) === JSON.stringify(War.warNow(game)), 'у дороги то же от сида'); if (w) { got.push(w.kind); ok(n >= 1 && n <= 8, 'только на тракте'); if (w.decree) decrees.push(w.decree.text); } }
-  ok(got.length === 6 && decrees.length === 2 && decrees[0] !== decrees[1], `у дороги: ${got.join()}`);
+  ok(got.length === 5 && decrees.length === 2 && decrees[0] !== decrees[1], `у дороги: ${got.join()}`); // у сторожки (8-й отрезок) и на Костяном поле войны у дороги нет
 }
 ok(War.DECREES.every((d) => !/[ё—]/.test(d.text + d.head + d.sign) && d.text.length <= 110), 'указы без ё, тире и длиннот');
 game.reset();

@@ -605,7 +605,7 @@ function marsh(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: () 
   return [[hx - 6, floor - 13], [lx + 7, B - 28]];
 }
 
-/** Погост Лича: склеп со свечой в проёме, костяная ограда, кресты, дерево с висячим фонарём. ox−140 … ox+150. */
+/** Костяное поле (не людской погост у сторожки): склеп со свечой в проёме, костяная ограда, кресты, дерево с висячим фонарём. ox−140 … ox+150. */
 function graveyard(p: Pix, pal: EnvPalette, d: number, ox: number, B: number, r: () => number): LampPos[] {
   const stone = lerpColor(pal.stone, 0x6a6470, 0.3), lit = shade(stone, 0.2), dk = shade(stone, -0.35);
   const bone = lerpColor(0xe0d8c4, pal.stone, 0.25), boneDk = shade(bone, -0.35);

@@ -96,13 +96,27 @@ const D: Record<string, Death> = {
     const x = b.cx + Math.sin(k * 9) * 11 * (1 - k * 0.5), y = b.top - 14 + (b.g - b.top + 13) * k, sl = Math.cos(k * 9) * 0.8 * (1 - seg(k, 0.9, 1)), a = Math.min(1, k * 6) * end(t, 0.96);
     for (let i = -5; i <= 5; i += 0.5) { const w = 1.6 * Math.sqrt(Math.max(0, 1 - (i / 5.5) ** 2)); for (let j = -w; j <= w; j += 0.5) plot(x + i, y + i * sl * 0.4 + j, Math.abs(j) < 0.3 ? 0x6a7088 : 0x22263a, a); }
   } },
-  // оседает на колени, роняет голову, и ветер сдувает его пылью; монеты остаются
-  goblin: { ms: 3600, px(b, p, t, plot) {
-    const k = io(seg(t, 0.1, 0.32)), y = bow(b, slump(b, p.y, k), io(seg(t, 0.3, 0.44))), x = p.x + Math.sin(t * 46) * 0.4 * (1 - seg(t, 0.3, 0.4)), c = lerpColor(t > 0.08 && (p.c === 0xf0f0e0 || p.c === 0x3a1010) ? (Math.abs(p.x - b.cx) < 2.5 ? 0x3a1010 : 0x5c7a36) : p.c, 0x4a4a3c, seg(t, 0.3, 0.55) * 0.75);
-    if (!decay(b, p, t, x, y, c, plot, { from: 0.46, to: 0.96, order: topFirst, edge: 0x8a8464, col: 0x5a5444, dx: 34, up: 12 })) plot(x, y, c);
+  // живой: садится, где стоял, уши виснут, голова падает на грудь; из-за жилетки сыплется все, что натаскал
+  goblin: { ms: 4000, px(b, p, t, plot) {
+    const eye = Math.abs(p.y - b.top - b.h * 0.27) < b.h * 0.1 && (Math.abs(Math.abs(p.x - b.cx) - 7) < 4.5) && ((p.c >> 16) > 0xb0 && (p.c >> 8 & 255) > 0x90 && (p.c & 255) < 0xd0 || p.l < 40), k = io(seg(t, 0.08, 0.26)), sit = io(seg(t, 0.3, 0.44)), nod = io(seg(t, 0.44, 0.62)), dx = p.x - b.cx, head = p.y < b.top + b.h * 0.46;
+    // дышит два раза, второй слабее
+    const br = (Math.sin(seg(t, 0.3, 0.44) * Math.PI) + Math.sin(seg(t, 0.48, 0.6) * Math.PI) * 0.5) * (head ? 1 : (b.g - p.y) / b.h) * 1.1;
+    let x = p.x + Math.sin(t * 60) * 0.5 * (1 - seg(t, 0.06, 0.14)), y = slump(b, p.y, k);
+    const ear = head ? Math.max(0, Math.abs(dx) - 6) : 0; y += ear * nod * 0.95; x -= Math.sign(dx) * ear * nod * 0.42;
+    y = b.g - (b.g - y) * (1 - sit * 0.16) - br + (head ? nod * 4.5 : 0); x += (b.g - y) / b.h * sit * 2.4;
+    const lid = seg(t, 0.4, 0.5), c = eye && lid > (p.y - b.top) % 3 / 3 ? 0x5c7a36 : p.c;
+    plot(x, Math.min(b.g, y), lerpColor(c, 0x241f1c, seg(t, 0.56, 0.9) * 0.55), end(t, 0.88));
   }, extra(b, t, plot) {
-    puff(plot, seg(t, 0.26, 0.5), b, b.cx, 24, 18, [0x6a5e50, 0x4a423a]);
-    for (let i = 0; i < 9; i++) { const k = seg(t, 0.3 + i * 0.012, 0.5 + hash(i) * 0.14); if (k <= 0) continue; const x = b.cx + (i % 2 ? 1 : -1) * (5 + hash(i) * 26) * outq(k), y = b.g - 1 - Math.abs(Math.sin(k * 7)) * 5 * (1 - k); for (const [u, v] of [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5], [1, 0], [1, 0.5]]) plot(x + u, y + v, Math.floor(t * 34 + i) % 7 === 0 ? 0xfff4b0 : u ? 0xa87a24 : 0xe8b840, end(t)); }
+    puff(plot, seg(t, 0.22, 0.44), b, b.cx, 18, 14, [0x6a5e50, 0x4a423a]);
+    // краденое: монеты, ложка, ключ, колечко, пуговица
+    const item = (i: number, d: number, X: number, rows: readonly string[], c: number): void => {
+      const k = seg(t, d, d + 0.2); if (k <= 0) return;
+      const u = b.cx + 1 + X * outq(k), v = b.g - rows.length / 2 - (k < 0.45 ? (1 - k / 0.45) * b.h * 0.4 : Math.abs(Math.sin((k - 0.45) * 11.4)) * 4 * (1 - k)); stamp(plot, rows, u, v, c, end(t, 0.94), 0.75); if (k >= 1 && Math.floor(t * 40 + i * 5) % 23 === 0) plot(u + 1, v, 0xffffff);
+    };
+    for (let i = 0; i < 8; i++) item(i, 0.2 + i * 0.022, (i % 2 ? 1 : -1) * (7 + hash(i) * 20), ['.##.', '####', '-##-'], i % 3 ? 0xe8b840 : 0xb8c0c8);
+    item(9, 0.3, -15, ['##.......', '#########', '##.......'], 0xc8d0d8); item(10, 0.34, 17, ['###......', '#.#######', '###..#.#.'], 0xa88a50); item(11, 0.38, 9, ['.##.', '#..#', '.##.'], 0xffd860); item(12, 0.41, -8, ['##', '##'], 0x8a5a3a);
+    // последняя монета катится дальше всех и ложится
+    const k = seg(t, 0.46, 0.8); if (k > 0) { const x = b.cx + 6 + outq(k) * 40, w = k < 0.75 ? 1.6 : 1.6 * Math.abs(Math.cos((k - 0.75) * 38)) * (1 - k) * 4, h = k < 0.75 ? 1.6 : 1.6 * (1 - seg(k, 0.75, 1) * 0.6); for (let j = -h; j <= h; j += 0.5) for (let i = -Math.max(w, 0.5) - seg(k, 0.85, 1); i <= Math.max(w, 0.5) + seg(k, 0.85, 1); i += 0.5) plot(x + i, b.g - h + j, j < 0 ? 0xffe890 : 0xe8b840, end(t, 0.94)); }
   } },
   // ложится, дышит все реже; мох находит на бок, и зверь врастает в землю
   boar: { ms: 4000, px(b, p, t, plot) {

@@ -22,7 +22,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const roll = async (name, times) => { let was = 0; for (const t of times) { await page.evaluate(async (ms) => { for (let i = 0; i < ms; i += 50) { window.__steps(50); await new Promise((r) => setTimeout(r, 0)); } }, t - was); was = t; await sleep(60); await shot(`${name}-${t}`); } };
   const fight = async (foe, boss) => {
     await page.evaluate(async ([foe, boss]) => {
-      const { ENEMIES } = await import('/src/core/data.ts'), g = window.__run, e = ENEMIES.find((x) => x.id === foe); g.reset(); g.gold = 20; g.choice = 0; g.node = boss ?? 14; g.place = g.prevPlace = boss === 11 ? 7 : 9;
+      const { ENEMIES } = await import('/src/core/data.ts'), g = window.__run, e = ENEMIES.find((x) => x.id === foe); g.reset(); g.gold = 20; g.choice = 0; const road = ['slime', 'raven', 'goblin', 'boar', 'robber', 'wolf', 'drowned', 'toad', 'wraith'].includes(foe); g.node = boss ?? (road ? 5 : 14); g.place = g.prevPlace = boss === 11 ? 7 : road ? 4 : 9; // мобы разных миров не смешиваются
       window.__game.scene.getScenes(true)[0].scene.start('Battle'); void e;
     }, [foe, boss]); await sleep(150); await scene('Battle');
     // разговор босса листаем касаниями
@@ -38,7 +38,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
         s.enemyPose && 0; await new Promise((r) => setTimeout(r, 80)); window.__dead = false; playDeath(s, s.enemy, m, Math.max(0, -s.enemyLift) / 3).then(() => { window.__dead = true; }); return deathMs(m);
       }, m);
       ok(m === 'lich' ? ms >= 8000 && ms <= 10000 : ms >= 3000 && ms <= 4500, `${m}: ${ms} мс`);
-      if (opt('shots', '')) { await freeze('Battle'); await roll(`death-${m}`, [0.2, 0.45, 0.7].map((k) => Math.round(ms * k))); await thaw('Battle'); }
+      if (opt('shots', '')) { await freeze('Battle'); await roll(`death-${m}`, (opt('at','')?opt('at','').split(',').map(Number):[0.2, 0.45, 0.7]).map((k) => Math.round(ms * k))); await thaw('Battle'); }
       await wait(() => window.__dead);
     }
   }

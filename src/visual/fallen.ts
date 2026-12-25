@@ -146,6 +146,21 @@ const ART: Record<string, () => Raster> = {
     r.poly([[20, 15], [27, 15], [26, 23], [23, 20], [21, 24]], BLUE); sword(r, 50, 8, 16, 2);
     return r;
   },
+  /** Людской погост у сторожки: ровные холмики, доски с именами под двускатной крышкой, полевые цветы, низкий плетень. */
+  yard: () => {
+    const r = new Raster(74, 30), earth = ramp(0x5e4a36), turf = ramp(0x5f7a48);
+    for (let i = 0; i < 3; i++) {
+      const x = 12 + i * 24, top = 5 + (i % 2) * 2;
+      r.rect(x - 1, top, 3, 21 - top, WOOD[2]); r.rect(x - 1, top, 1, 21 - top, WOOD[4]);
+      r.rect(x - 4, top + 3, 9, 6, WOOD[3]); r.rect(x - 4, top + 8, 9, 1, WOOD[1]); r.rect(x - 2, top + 5, 5, 1, 0x3a2a1e); r.rect(x - 2, top + 7, 3, 1, 0x3a2a1e);
+      r.line(x - 6, top + 3, x, top - 1, WOOD[1]); r.line(x + 1, top - 1, x + 6, top + 3, WOOD[0]);
+      r.ellipse(x + 1, 23, 9, 3.6, earth); r.ellipse(x, 21.6, 7, 1.6, turf, { noHi: true });
+      for (const [u, c] of [[-4, 0xf0e8d0], [-1, 0xe8b850], [3, 0xa8c0f0]] as const) if ((u + i) % 3 !== 0) { r.set(x + u, 20, c); r.set(x + u, 21, 0x4a6a34); }
+    }
+    for (let x = 2; x < 72; x += 7) { r.rect(x, 22, 2, 8, WOOD[2]); r.rect(x, 22, 1, 8, WOOD[4]); }
+    for (let x = 2; x < 72; x++) { r.set(x, 25 + (Math.floor(x / 7) % 2), WOOD[3]); r.set(x, 27 + (Math.floor(x / 7 + 1) % 2), WOOD[1]); }
+    return r;
+  },
   /** Доска с указами. */
   notice: () => {
     const r = new Raster(40, 42), pap = ramp(0xe0d0a4);
@@ -162,7 +177,7 @@ export const FALLEN = ['guard', 'arms', 'seekerLie', 'banner', 'knight', 'guardL
 export const STAND = ['guard', 'arms', 'seeker', 'banner', 'knight', 'spikes'] as const, LIE = ['seekerLie', 'knightLie', 'guardLie'] as const;
 
 /** Что стоит у дороги от войны (v0.13.20). */
-export type WarArt = 'soldier' | 'veteran' | 'cart' | 'post' | 'spikes' | 'notice';
+export type WarArt = 'soldier' | 'veteran' | 'cart' | 'post' | 'spikes' | 'notice' | 'yard';
 
 export function fallenKey(scene: Phaser.Scene, id: (typeof FALLEN)[number] | WarArt): string {
   const key = `fallen-${id}`;
@@ -172,4 +187,4 @@ export function fallenKey(scene: Phaser.Scene, id: (typeof FALLEN)[number] | War
   }
   return key;
 }
-export const fallenRasters = (): Raster[] => [...FALLEN, 'soldier', 'veteran', 'cart', 'post', 'spikes', 'notice'].map((id) => ART[id]().outlined(0x0c0a12));
+export const fallenRasters = (): Raster[] => [...FALLEN, 'soldier', 'veteran', 'cart', 'post', 'spikes', 'notice', 'yard'].map((id) => ART[id]().outlined(0x0c0a12));
