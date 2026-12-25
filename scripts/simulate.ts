@@ -106,7 +106,7 @@ function noteUnlocks(st: GameState): void {
   const fresh = freshArts(OPENED, st, DEEDS);
   if (fresh.length) { OPENED.push(...fresh); setPool(OPENED); }
 }
-interface RunRec { earned: number; packs: number; profile: number; run: number; lich: 0 | 1 | 2; won: boolean; death: string | null; gold: number; spells: string[]; forced: string[]; temper: number; saved: boolean; battles: BattleRec[] }
+interface RunRec { deeds: Counts; open: number; earned: number; packs: number; profile: number; run: number; lich: 0 | 1 | 2; won: boolean; death: string | null; gold: number; spells: string[]; forced: string[]; temper: number; saved: boolean; battles: BattleRec[] }
 const DUMP: RunRec[] = [];
 /** --lantern: заряд между забегами одной политики. */
 const LAMP = { on: opt.lantern === 'true', points: 0, charged: false, used: 0, wins: 0 };
@@ -969,7 +969,7 @@ function runOnce(p: Policy, S: Stats): void {
   if (opt.unlock) keepDeeds(DEEDS, st.tally.deeds);
   S.runs++;
   const won = deathAt === null;
-  if (opt.dump) DUMP.push({ earned: st.tally.gold, packs: spellPacks(S) - packs0, profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), forced: FORCE_SPELLS.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
+  if (opt.dump) DUMP.push({ deeds: { ...st.tally.deeds }, open: OPENED?.length ?? 0, earned: st.tally.gold, packs: spellPacks(S) - packs0, profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), forced: FORCE_SPELLS.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
   if (OPENED && !opt.unlock) for (const id of everSpells) if (!OPENED.includes(id)) OPENED.push(id);
   if (won && saved) LAMP.wins++;
   if (won) { S.wins++; S.winFights.push(fights); S.winPacks.push(spellPacks(S) - packs0); } else inc(S.deathLayer, deathAt!);
@@ -1238,7 +1238,7 @@ if (opt.series) {
     OPENED = [...START_ARTS]; DEEDS = {}; if (opt.unlock) setPool(OPENED);
     let far = 0; const beaten = new Set<string>();
     let lichAt = 0, endAt = 0; const marks: string[] = [];
-    for (RUN_NO = 1; RUN_NO <= upto && !endAt; RUN_NO++) {
+    for (RUN_NO = 1; RUN_NO <= upto && (!endAt || opt.on === 'true'); RUN_NO++) {
       rng = mulberry32((SEED * 1_000_003 + PROFILE * 7919 + RUN_NO * 104729) | 0);
       EYE = eyeAt(RUN_NO - 1);
       const seen0 = S.battles.length;

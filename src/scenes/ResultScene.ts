@@ -101,7 +101,7 @@ export class ResultScene extends Phaser.Scene {
         const x = i < PER ? PAGE.lx : PAGE.rx, y = PAGE.y + (i % PER) * 45;
         add(spellView(this, x + 18, y + 20, s).setScale(0.8));
         add(txt(this, x + 42, y + 2, s.name, FS.body, INK.red, [0, 0]));
-        add(txt(this, x + 42, y + 16, unlockOf(s.id)?.text ?? '', FS.body, INK.main, [0, 0]).setWordWrapWidth(PAGE.w - 42).setAlign('left').setLineSpacing(-3));
+        add(txt(this, x + 42, y + 16, (unlockOf(s.id)?.text ?? '').replace(', за все забеги', ''), FS.body, INK.main, [0, 0]).setWordWrapWidth(PAGE.w - 42).setAlign('left').setLineSpacing(-3));
       }),
     }]);
   }
