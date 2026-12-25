@@ -28,6 +28,7 @@ export function giveArtifact(st: GameState, id: string, opened: readonly string[
   const s = giftChoices(opened).find((x) => x.id === id);
   if (!s || st.gifts.artifact || st.spells.some((x) => x.id === id)) return false;
   st.gifts.artifact = true;
+  st.gifts.got = [st.gifts.got?.[0], id];
   st.spells.push(s);
   return true;
 }

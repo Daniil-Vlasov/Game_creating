@@ -16,6 +16,8 @@ import { gladeBackdrop, gladeTexture, sleeper, woodFoeTexture } from '../ui/wood
 import { BATTLE_TABLE_TOP } from '../ui/views';
 
 const A = STR.asgal, GROUND = 366;
+/** Тихая вода спит в озере, за краем берега. */
+const WATER_UP = 54;
 /** Другое время суток: приходишь второй раз - вечер, третий - лиловые сумерки, потом снова утро. */
 const HOURS = [null, { c: 0xffc49a, a: 1 }, { c: 0xb8a4ec, a: 1 }] as const;
 
@@ -74,14 +76,20 @@ export class GladeScene extends Phaser.Scene {
 
   private fireAhead(): void {
     registerCampArt(this);
-    addCampFire(this, 452, GROUND + 2, 4);
-    this.onStop = () => { this.time.delayedCall(250, () => fadeTo(this, 'Encounter')); };
+    // людей в Асгале нет: на поляне холодный круг камней, огонь герой берет из своего фонаря (владелец 2026-12-25)
+    const cold = !game.wood!.done[game.wood!.at], x = 452, fire = addCampFire(this, x, GROUND + 2, 4, cold), on = (): void => { this.time.delayedCall(cold ? 900 : 250, () => fadeTo(this, 'Encounter')); };
+    if (cold) this.stopX = 340;
+    this.onStop = () => {
+      if (!cold) return on();
+      const from = { x: this.hero.x + 17, y: this.hero.y - 20 }, spark = this.add.image(from.x, from.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(0.5).setDepth(12), p = { t: 0 };
+      this.tweens.add({ targets: p, t: 1, duration: 520, ease: 'Sine.easeIn', onUpdate: () => spark.setPosition(from.x + (x - from.x) * p.t, from.y + (GROUND - 12 - from.y) * p.t - Math.sin(p.t * Math.PI) * 26), onComplete: () => { spark.destroy(); Sound.campfireUpgrade(); fire.ignite(); on(); } });
+    };
   }
 
   /** Здесь уже были: враг спит, время другое, боя нет. */
   private async silence(id: string | undefined, tint?: number): Promise<void> {
     const w = game.wood!, asleep = !!id && !!w.done[w.at]?.won;
-    if (asleep) { this.shadow(448, 150); const s = await sleeper(this, id!, 448, GROUND, 9); if (tint) s.setTint(tint); }
+    if (asleep) { if (id !== 'nymph') this.shadow(448, 150); const s = await sleeper(this, id!, 448, GROUND - (id === 'nymph' ? WATER_UP : 0), 9); if (tint) s.setTint(tint); }
     this.onStop = () => this.caption([asleep ? A.sleeps : A.gone], A.back, () => { saveRun('Wood'); fadeTo(this, 'Wood'); });
   }
 

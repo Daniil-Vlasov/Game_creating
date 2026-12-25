@@ -7,6 +7,7 @@ import { unlockOf } from '../core/unlocks';
 import type { WalkScene } from './WalkScene';
 import { GLOW } from '../ui/scorched';
 import { spellView } from '../ui/views';
+import { vp } from '../ui/viewport';
 import { FS, txt } from '../ui/widgets';
 
 /** Открылось сразу больше - одна общая плашка: только значки и число. */
@@ -64,12 +65,14 @@ export class PlateScene extends Phaser.Scene {
     this.box = box;
     icons.forEach((s, i) => box.add(spellView(this, -w / 2 + 8 + step / 2 + i * step, 0, s).setScale(k)));
     for (const o of [t, name]) box.add(o.setX(-w / 2 + 14 + icons.length * step));
-    const y = 393 - h / 2;
-    box.setY(y + 26).setAlpha(0);
+    // у правого края под подсказкой и полосой пути: ноги героя и место впереди остаются открыты
+    const y = 72 + h / 2;
+    box.setX(vp().right - w / 2 - 8);
+    box.setY(y - 20).setAlpha(0);
     Sound.pageTurn();
     this.tweens.chain({
       targets: box, onComplete: () => { box.destroy(); this.busy = false; },
-      tweens: [{ y, alpha: 1, duration: 260, ease: 'Cubic.easeOut' }, { y: y + 14, alpha: 0, duration: 300, delay: one ? 2800 : 3600 }],
+      tweens: [{ y, alpha: 1, duration: 260, ease: 'Cubic.easeOut' }, { y: y - 14, alpha: 0, duration: 300, delay: one ? 2800 : 3600 }],
     });
   }
 }

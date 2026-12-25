@@ -1,6 +1,6 @@
 {
   "_doc": "Асгал (0.15.0, анкеты владельца 2026-12-25: docs/feedback/answers/2026-12-25-Асгал-*.md). Карта полян, их правила, враги с рукой рун. Пока только по ссылке беты.",
-  "noUse": ["pilgrimPurse", "goldVein", "buyOff", "hiredBlade", "warmHearth", "debtNote", "oldFriend", "honestScales", "roadBook", "holedPocket", "copybook", "sleeveAce", "goldTooth", "curioBelt", "oilRag", "workMitten", "sieve", "memorySlate", "emptyVials", "dwarfTag", "heavyAnvil"],
+  "noUse": ["pilgrimPurse", "goldVein", "buyOff", "hiredBlade", "warmHearth", "debtNote", "oldFriend", "honestScales", "roadBook", "holedPocket", "copybook", "sleeveAce", "goldTooth", "curioBelt", "oilRag", "workMitten", "sieve", "memorySlate", "emptyVials", "dwarfTag", "heavyAnvil", "lockpick", "boarSpear"],
   "moves": 9,
   "map": {
     "_doc": "spots - поляны на карте (вид сверху): место на экране 640x400 и соседи по тропам; start - опушка, откуда герой входит; throne - куда ведет дорога к Дору. Что на какой поляне, решает сид забега (core/wood.ts).",

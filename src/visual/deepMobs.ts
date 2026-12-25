@@ -46,12 +46,12 @@ function dwarfBody(r: Raster, cx: number, mail: Ramp, plate: Ramp, beard: Ramp):
 export function guard(): Raster {
   const r = new Raster(42, 36), cx = 22;
   dwarfBody(r, cx, P(0x4a5260), IRON, P(0xb4b0ac));
-  // голова: глазницы и холодный огонь
-  r.ellipse(cx, 9.4, 5.4, 5, BONE);
+  // голова каменная: глазницы и холодный огонь
+  const FACE = P(0x8a8894); r.ellipse(cx, 9.4, 5.4, 5, FACE);
   r.poly([[cx - 7, 8], [cx - 6, 2], [cx, -1], [cx + 6, 2], [cx + 7, 8]], IRON, { round: 0.9 });
   r.rect(cx - 7, 6, 14, 2, IRON[1]); r.rect(cx - 7, 6, 14, 1, IRON[3]); r.rect(cx - 1, 6, 2, 6, IRON[2]); r.rect(cx - 1, 6, 1, 6, IRON[4]);
   for (const s of [-1, 1]) { r.rect(cx + (s < 0 ? -5 : 2), 9, 3, 2, DARK); r.set(cx + (s < 0 ? -4 : 3), 9, COLD); r.set(cx + (s < 0 ? -4 : 3), 10, 0x3a88c0); r.poly([[cx + s * 6, 5], [cx + s * 10, 1], [cx + s * 11, -1], [cx + s * 11, 4], [cx + s * 7, 7]], BONE, { bias: s < 0 ? 0.05 : -0.08 }); }
-  for (let x = cx - 2; x <= cx + 2; x++) r.set(x, 13, x % 2 ? BONE[4] : BONE[1]);
+  r.rect(cx - 1, 11, 2, 2, FACE[4]); r.rect(cx - 3, 13, 6, 1, FACE[1]);
   // секира справа
   r.line(37, 6, 36, 34, 0x5a4030); r.line(38, 6, 37, 34, 0x3a2820);
   r.poly([[38, 5], [42, 2], [42, 16], [38, 12]], IRON, { bias: 0.08 }); r.poly([[36, 6], [32, 4], [32, 13], [36, 11]], IRON, { bias: -0.02 }); r.line(41, 3, 41, 15, IRON[4]);

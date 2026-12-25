@@ -5,7 +5,7 @@
     "list": [
       {"from": 1, "to": 2, "ids": ["slime", "raven", "goblin", "boar", "wolf"]},
       {"from": 4, "to": 6, "ids": ["wolf", "toad", "drowned", "robber", "boar", "goblin", "raven"]},
-      {"from": 8, "to": 10, "ids": ["wolf", "toad", "robber", "drowned", "wraith", "boar", "goblin"]},
+      {"from": 8, "to": 10, "ids": ["wolf", "robber", "wraith", "boar", "goblin", "raven"]},
       {"from": 13, "to": 15, "ids": ["rats", "guard", "spider", "golem"], "elites": ["king", "brood"]},
       {"from": 17, "to": 18, "ids": ["guard", "spider", "golem", "coals", "ringer"], "elites": ["king", "brood"]},
       {"from": 19, "to": 22, "ids": ["ringer", "coals", "furnace", "shade"], "elites": ["king", "brood"]}
@@ -21,7 +21,7 @@
     [{"type": "campfire", "next": [0, 1]}, {"type": "enemy", "id": "drowned", "next": [0, 1]}, {"type": "event", "id": "ford", "ids": ["ford", "crows"], "not": {"ford": "tavern_ferry"}, "next": [0, 1]}, {"type": "enemy", "id": "robber", "elite": true, "next": [0, 1]}],
     [{"type": "enemy", "id": "toad", "next": [0]}, {"type": "enemy", "id": "drowned", "next": [0]}],
     [{"type": "event", "id": "tavern_crypt", "next": [0, 1]}],
-    [{"type": "enemy", "id": "wraith", "next": [0, 1, 3]}, {"type": "enemy", "id": "drowned", "next": [0, 2, 3]}],
+    [{"type": "enemy", "id": "wraith", "next": [0, 1, 3]}, {"type": "enemy", "id": "boar", "next": [0, 2, 3]}],
     [{"type": "campfire", "next": [0, 1]}, {"type": "event", "id": "idol", "ids": ["idol", "altar", "chapel"], "next": [0, 1]}, {"type": "enemy", "id": "wraith", "next": [0, 1, 2]}, {"type": "enemy", "id": "wraith", "elite": true, "next": [0, 1, 2]}],
     [{"type": "enemy", "id": "wraith", "next": [0]}, {"type": "enemy", "id": "wolf", "next": [0]}, {"type": "campfire", "next": [0]}],
     [{"type": "enemy", "id": "lich", "next": [0]}],

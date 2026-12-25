@@ -98,7 +98,7 @@ export class WalkScene extends Phaser.Scene {
     super('Walk');
   }
 
-  create(): void {
+  create(data?: { saved?: boolean }): void {
     tidyTextures(this);
     this.arrived = false;
     this.forkOpen = false;
@@ -171,13 +171,15 @@ export class WalkScene extends Phaser.Scene {
     this.hero = this.add.image(60, 352, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setTint(ambientTint(this.tStart));
     // Камера за героем — вручную (follow/setBounds Phaser не совместимы с зумом viewport.ts): герой на x≈240 зоны
     this.camMaxX = worldW - W;
+    // ворота Кхарадуна - в подножии Пепельной башни (владелец 2026-12-25)
+    if (!fork && game.current.type === 'gates') { const end = Math.min(this.camMaxX, this.stopX - 240); this.layers.aim?.(this.poiX - end, end); }
     this.followHero(true);
 
     const depth = fmt(STR.routeDepth, stepArgs(game.node + 1));
     const refreshBar = topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
     this.refreshBar = refreshBar;
     this.overlay = barButtons(this, refreshBar, () => this.arrived);
-    this.hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
+    this.hint = txt(this, W / 2, 42, data?.saved ? STR.lanternSaved : STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
     if (newPlace) {
       // Подпись нового места
       const cap = txt(this, W / 2, 96, ROUTE_PLACES.names[this.place] ?? '', FS.title, '#fff4d0').setStroke('#000000', 3).setScrollFactor(0).setAlpha(0);

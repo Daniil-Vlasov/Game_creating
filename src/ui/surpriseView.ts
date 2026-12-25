@@ -39,7 +39,7 @@ export function openSurprise(scene: Phaser.Scene, now: Now, onChange: () => void
   const top = CY - PH / 2, X = 270, R = W / 2 + PW / 2 - 28, TW = R - X;
   layer.add(fullRect(scene, 0x05030a, 0.6).setInteractive());
   layer.add(scorched(scene, W / 2, CY, PW, PH));
-  const pic = placeFrame(scene, FX, CY, 194, PH - 62, guestTexture(scene, def.id), { seed: game.node * 3 + 1, moonX: 0.12 });
+  const pic = placeFrame(scene, FX, CY, 194, PH - 62, guestTexture(scene, def.id), { seed: game.node * 3 + 1, moonX: ['wake', 'collector'].includes(def.id) ? 0.88 : 0.12 });
   layer.add(pic);
   const title = bold(txt(scene, X, top + 34, def.title, FS.title, GLOW.gold, [0, 0.5]), GLOW.gold);
   layer.add(title);

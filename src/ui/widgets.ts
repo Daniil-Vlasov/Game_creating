@@ -8,7 +8,8 @@ import { lanternIcon, openLantern } from './lantern';
 import { game } from '../core/GameState';
 import type { Rarity } from '../core/types';
 import { uiPalette } from '../visual/palette';
-import { buttonTexture, frameTexture } from '../visual/textures';
+import { plankTexture } from './plank';
+import { frameTexture } from '../visual/textures';
 import { buildLabel } from '../visual/pixelFont';
 import { VIEW_MAX, pinCorner, textResolution } from './viewport';
 
@@ -155,7 +156,9 @@ export interface Button extends Phaser.GameObjects.Container {
   setLabel(label: string): Button;
 }
 
-/** Кнопка для тача: большая зона нажатия, реакция на pointerdown→pointerup внутри. */
+const even = (v: number): number => Math.round(v / 2) * 2;
+
+/** Кнопка для тача, та же дощечка, что в меню и на развилке: большая зона нажатия, реакция на pointerdown→pointerup внутри. */
 export function button(
   scene: Phaser.Scene,
   x: number,
@@ -166,12 +169,10 @@ export function button(
   onClick: () => void,
   color?: number,
 ): Button {
-  const ui = uiPalette(game.darkness);
-  const fill = color ?? ui.accent;
   const c = scene.add.container(x, y) as Button;
-  const bg = scene.add.image(0, 1, buttonTexture(scene, Math.round(w), Math.round(h), fill));
+  const bg = scene.add.image(0, 1, plankTexture(scene, even(w), even(h), true, color)).setScale(2);
   const shadow = scene.add.rectangle(0, 0, 1, 1, 0, 0);
-  const t = txt(scene, 0, 0, label, FS.body, ui.accentText);
+  const t = txt(scene, 0, 0, label, FS.body, '#fff2cc');
   c.add([shadow, bg, t]);
   c.setSize(w, h);
   c.setInteractive({ useHandCursor: true });

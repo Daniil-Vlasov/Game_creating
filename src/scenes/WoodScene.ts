@@ -19,8 +19,8 @@ import { VIEW_MAX } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 
 const A = STR.asgal;
-/** Панель выбранной поляны: под верхней полосой, полян там нет, соседние видны все. */
-const PANEL = { y: 52, w: 440, h: 50 };
+/** Панель выбранной поляны: у нижнего края, там полян нет; сверху она закрывала значки лет. */
+const PANEL = { y: 367, w: 440, h: 46 };
 
 /** Карта Асгала (0.15.0, анкета): поляны и тропы сверху. Касание соседней поляны - ее правило и цена, потом «Идти». */
 export class WoodScene extends Phaser.Scene {
@@ -35,7 +35,7 @@ export class WoodScene extends Phaser.Scene {
     super('Wood');
   }
 
-  create(): void {
+  create(data?: { saved?: boolean }): void {
     tidyTextures(this);
     this.leaving = this.held = false;
     this.panel = this.hint = null;
@@ -62,7 +62,7 @@ export class WoodScene extends Phaser.Scene {
     const hero = this.add.image(hx, hy, 'hero-0').setOrigin(0.5, 1).setScale(1).setDepth(9);
     this.tweens.add({ targets: hero, y: hy - 2, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     if (road) this.throne();
-    else this.note(w.spent === 0 ? `${A.pick}. ${A.gold}` : A.pick);
+    else this.note(w.spent === 0 ? `${A.pick}. ${A.gold}` : data?.saved ? STR.lanternSaved : A.pick);
     if (game.offer) {
       this.held = true;
       openPackOverlay(this, game.offer, () => { game.offer = null; this.held = false; saveRun('Wood'); refreshBar(); });
@@ -121,6 +121,9 @@ export class WoodScene extends Phaser.Scene {
     const t = txt(this, L, -9, text, FS.body, '#e8f4f0', [0, 0]).setAlign('left').setLineSpacing(-2).setWordWrapWidth(wide);
     c.add(t);
     if (go) c.add(menuButton(this, PANEL.w / 2 - 66, 0, 112, 34, label, () => { if (!this.blocked) go(); }, { hot: true }));
+    // заголовок и текст вместе - по середине окна
+    const drop = Math.round((PANEL.h - (17 + t.height)) / 2) - 2, top = -PANEL.h / 2 + drop;
+    c.each((o: Phaser.GameObjects.GameObject) => { if (o instanceof Phaser.GameObjects.Text) o.setY(o === t ? top + 16 : top + 9); });
     c.setAlpha(0);
     this.tweens.add({ targets: c, alpha: 1, y: { from: py + 8, to: py }, duration: 160, ease: 'Cubic.easeOut' });
   }

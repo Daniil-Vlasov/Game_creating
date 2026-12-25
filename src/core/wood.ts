@@ -88,7 +88,26 @@ export const canGo = (w: WoodState, i: number): boolean => !w.inside && pathsFro
 /** Во что обойдется вход: годы проходят только в первый раз. */
 export const stepCost = (w: WoodState, i: number): number => (w.done[i] ? 1 : woodMap(w.seed)[i].cost);
 /** Идти больше некуда: осталась дорога к Дору. */
-export const roadToDor = (w: WoodState): boolean => !w.inside && !pathsFrom(w).some((i) => canGo(w, i));
+export const roadToDor = (w: WoodState): boolean => !w.inside && !freshAhead(w);
+
+/** Хватит ли переходов дойти хоть до одной поляны, где герой не был. Нет - дорога к Дору открыта сразу, без пустых шагов. */
+function freshAhead(w: WoodState): boolean {
+  const map = woodMap(w.seed), left = movesLeft(w), best = new Map<number, number>();
+  let row = pathsFrom(w).map((i): [number, number] => [i, 0]);
+  while (row.length) {
+    const next: [number, number][] = [];
+    for (const [i, at] of row) {
+      const d = at + stepCost(w, i);
+      if (d > left) continue;
+      if (!w.done[i]) return true;
+      if ((best.get(i) ?? Infinity) <= d) continue;
+      best.set(i, d);
+      for (const j of map[i].links) next.push([j, d]);
+    }
+    row = next;
+  }
+  return false;
+}
 
 /** Уснул ли здесь враг (или уже сидели у костра). */
 export const quiet = (w: WoodState, i: number): boolean => !!w.done[i];

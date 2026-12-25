@@ -16,7 +16,9 @@ const GOLD: Ramp = [0x3a2010, 0x6a4418, 0xa87428, 0xdca840, 0xffe89a];
 const ROBE: Ramp = [0x14060e, 0x2c0c18, 0x4c1624, 0x702434, 0x96404a];
 const BEARD: Ramp = [0x2a2830, 0x56525c, 0x8a8690, 0xb8b4ba, 0xe4e0e2];
 const BLACKBEARD: Ramp = [0x050408, 0x0c0a12, 0x18141f, 0x2a2434, 0x443a50];
-const HOT = [0x8a2408, 0xe05a14, 0xffa830, 0xfff4c8] as const;
+const FIRE = [0x8a2408, 0xe05a14, 0xffa830, 0xfff4c8] as const;
+/** Третья фаза: жар болезни, тусклое серо-красное тление (владелец 2026-12-25). */
+const FEVER = [0x2e1c20, 0x5c2e30, 0x8e463e, 0xb87864] as const;
 type Pt = [number, number];
 
 /** Лицо окаменевшего гнома в темноте: лоб, закрытые веки, широкий нос, борода лопатой. */
@@ -34,6 +36,7 @@ function stoneFace(r: Raster, x: number, y: number, q: number): void {
 
 /** bare - без трона и ступеней: король, который сошел с места. */
 export function lastKing(look = 1, bare = false): Raster {
+  const HOT = look === 3 ? FEVER : FIRE;
   const r = new Raster(W, H), both = (f: (X: (d: number) => number, s: number) => void): void => { for (const s of [-1, 1]) f((d) => C + s * d, s); };
   if (!bare) {
   // трон за спиной: приземистый, широкий, пять зубцов

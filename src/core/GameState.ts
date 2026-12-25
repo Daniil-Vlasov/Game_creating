@@ -92,7 +92,8 @@ export class GameState {
   /** Снимок боя, который продолжает BattleScene (после «Продолжить»). */
   resume: BattleSnap | null = null;
   /** Дары круга перед дорогой: что уже взято и сколько просмотров набрано на артефакт. */
-  gifts = { pack: false, artifact: false, views: 0 };
+  /** got - что герой унес из пака и на выбор (id артефактов). */
+  gifts: { pack: boolean; artifact: boolean; views: number; got?: [string?, string?] } = { pack: false, artifact: false, views: 0 };
   /** Неожиданные события (core/surprise.ts): какие уже были и слой, где последнее случилось. */
   surprised: string[] = [];
   surpriseNode = -1;

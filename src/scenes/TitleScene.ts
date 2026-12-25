@@ -25,6 +25,7 @@ const BTN_W = 188;
 
 /** Главный экран (v0.10.4): слева — меню, справа — герой у костра под звёздами. */
 export class TitleScene extends Phaser.Scene {
+  private hideInstall: (on: boolean) => void = () => undefined;
   private camp!: NightCamp;
   private menu!: Phaser.GameObjects.Container;
   private toast?: Phaser.GameObjects.Text;
@@ -61,6 +62,8 @@ export class TitleScene extends Phaser.Scene {
 
     // Кнопка установки: системное окно Chrome, либо подсказка для других браузеров
     let install: Phaser.GameObjects.Container | null = null;
+    // под раскрытой книгой кнопка торчала из-под края
+    this.hideInstall = (on) => { install?.setVisible(!on); };
     const refreshInstall = (): void => {
       install?.destroy();
       install = null;
@@ -110,10 +113,10 @@ export class TitleScene extends Phaser.Scene {
     };
     if (node !== null) add(M.continue, () => this.resume(), { hot: true, h: 36 });
     add(STR.newRun, () => this.askNew(node), { hot: node === null, h: node === null ? 36 : 32 });
-    add(M.glossary, () => openGlossary(this));
+    add(M.glossary, () => { this.hideInstall(true); openGlossary(this, () => this.hideInstall(false)); });
     openRecords();
     const news = profile.stats.runs > 0 && dossierNews();
-    add(M.stats, () => openDiary(this, () => this.renderMenu(), news));
+    add(M.stats, () => { this.hideInstall(true); openDiary(this, () => { this.hideInstall(false); this.renderMenu(); }, news); });
     if (news) {
       // новая запись в досье: ярлычок на кнопке дневника, пока не прочитана
       const t = txt(this, 0, 0, STR.dossier.badge, FS.body, '#fff2dc'), tag = this.add.container(BTN_W / 2 - 4, y - 38, [this.add.rectangle(0, 0, t.width + 14, 18, 0xa82a1c).setStrokeStyle(1, 0xffc860), t]);

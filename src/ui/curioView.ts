@@ -18,7 +18,7 @@ const C = STR.curio;
 const WIN_W = 380;
 
 /** Слоты диковинок видны только с ворот Кхарадуна (или если диковинка уже есть): на тракте о них никто не знает. */
-export const curiosOpen = (): boolean => game.node >= GATES_AT || game.curios.length > 0;
+export const curiosOpen = (): boolean => !game.wood && (game.node >= GATES_AT || game.curios.length > 0);
 
 /** Гнездо диковинки: медная рамка (в бою blue - темно-синяя), значок. Пустое - тусклое. s - сторона в раскладке. */
 export function curioSlot(scene: Phaser.Scene, x: number, y: number, id: string | null, s: number, onTap?: () => void, tap = s, blue = false): Phaser.GameObjects.Container {

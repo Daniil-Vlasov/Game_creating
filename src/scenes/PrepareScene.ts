@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { STR } from '../core/data';
+import { SPELLS, STR } from '../core/data';
 import { game } from '../core/GameState';
 import { GIFTS, giftChoices, giveArtifact, givePack } from '../core/gifts';
 import { noteSeen, profile, saveRun } from '../core/save';
@@ -178,12 +178,15 @@ export class PrepareScene extends Phaser.Scene {
     this.live = [];
     const G = game.gifts, more = G.pack || G.artifact;
     const packGone = G.pack && !game.offer;
-    const head = (x: number, a: string, b: string, gone: boolean): void => {
+    const head = (x: number, a: string, b: string, gone: boolean, id?: string): void => {
       this.ui.add(txt(this, x, CARD.top + 20, a, FS.title, gone ? '#a89cb8' : '#ffe9b8').setStroke('#0a0618', 5));
-      this.ui.add(txt(this, x, gone ? CARD.top + 104 : 246, gone ? P.taken : b, gone ? FS.title : FS.body, gone ? '#ffd880' : '#e8e0fa').setWordWrapWidth(CARD.w - 18).setStroke('#0a0618', 4));
+      const s = gone && id ? SPELLS.find((v) => v.id === id) : undefined;
+      // взятый дар: картинка и имя, чтобы не гадать, что унес
+      if (s) this.ui.add(this.add.image(x, CARD.top + 92, `sicon-${s.id}`).setScale(3));
+      this.ui.add(txt(this, x, gone ? CARD.top + (s ? 146 : 104) : 246, gone ? (s ? s.name : P.taken) : b, gone ? FS.title : FS.body, gone ? '#ffd880' : '#e8e0fa').setWordWrapWidth(CARD.w - 18).setStroke('#0a0618', 4));
     };
-    head(PACK_X, P.pack, P.packHint, packGone);
-    head(ART_X, P.artifact, P.artifactHint, G.artifact);
+    head(PACK_X, P.pack, P.packHint, packGone, G.got?.[0]);
+    head(ART_X, P.artifact, P.artifactHint, G.artifact, G.got?.[1]);
     const btn = (x: number, label: string, ad: boolean, fn: () => void): void => {
       const b = menuButton(this, x, CARD.btn, BTN_W, 32, label, () => { if (!this.busy) fn(); }, { hot: true });
       if (ad) { b.add(this.add.triangle(-BTN_W / 2 + 15, 0, 0, 0, 0, 10, 9, 5, 0xfff2cc)); (b.list[1] as Phaser.GameObjects.Text).x = 7; }
@@ -227,7 +230,9 @@ export class PrepareScene extends Phaser.Scene {
   private openPack(): void {
     if (!game.offer) return;
     this.busy = true;
+    const had = new Set(game.spells.map((s) => s.id));
     openPackOverlay(this, game.offer, () => {
+      game.gifts.got = [game.spells.find((s) => !had.has(s.id))?.id, game.gifts.got?.[1]];
       game.offer = null;
       this.busy = false;
       saveRun('Prepare');

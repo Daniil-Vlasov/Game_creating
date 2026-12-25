@@ -1,5 +1,5 @@
 import storyJson from '../data/story.json';
-import { enemyById } from './data';
+import { ENEMY_POOLS, GATES_AT, enemyById } from './data';
 import { fmt } from './format';
 import type { GameState } from './GameState';
 import { profile, saveProfile } from './save';
@@ -36,12 +36,16 @@ const pick = <T>(list: readonly T[], rnd: () => number): T => list[Math.min(list
 /** Имя без титула: «Павший король: Шимелл 3» - «Шимелл 3». */
 const shortName = (id: string): string => enemyById(id).name.split(': ').pop()!;
 
+/** Босс знает только о тех смертях, что были в его мире: Шимелл - внизу, Лич - на тракте. */
+const DEEP = ENEMY_POOLS.filter((p) => p.from > GATES_AT).flatMap((p) => [...p.ids, ...(p.elites ?? [])]);
+const sameWorld = (boss: string, killer: string): boolean => (boss === 'snuffer') === DEEP.includes(killer);
+
 /** Фраза памяти перед разговором; null - герой пришел впервые. */
-function opener(t: Talk, m: BossMemory, rnd: () => number): string | null {
+function opener(id: string, t: Talk, m: BossMemory, rnd: () => number): string | null {
   if (!m.met) return null;
   const last = profile.runHistory[0];
   // забеги после той встречи были, и до босса герой не дошел
-  if (profile.stats.runs - m.run > 1 && last?.end === 'lose' && last.killer) return fmt(pick(t.killed, rnd), { who: shortName(last.killer) });
+  if (profile.stats.runs - m.run > 1 && last?.end === 'lose' && last.killer && sameWorld(id, last.killer)) return fmt(pick(t.killed, rnd), { who: shortName(last.killer) });
   // каждую третью встречу он вспоминает счет, а не прошлый раз
   if (m.end && (m.met + 1) % 3) return pick(t[m.end], rnd);
   return fmt(pick(t.many, rnd), { n: m.met + 1 });
@@ -57,12 +61,13 @@ export const allSeen = (lines: readonly string[]): boolean => lines.every((l) =>
 export function meetBoss(id: string, rnd: () => number = Math.random): string[] {
   const t = TALKS[id];
   if (!t) return [];
-  const m: BossMemory = profile.bosses[id] ?? { met: 0, end: '', run: 0, last: -1 }, k = m.told ?? m.met, first = opener(t, m, rnd);
+  const m: BossMemory = profile.bosses[id] ?? { met: 0, end: '', run: 0, last: -1 }, k = m.told ?? m.met, first = opener(id, t, m, rnd);
   if (k < t.story.length) {
     planned = { id, k, jab: -1 };
+    const talk = t.story[k].filter((l) => profile.stats.kills[id] || !l.startsWith('!')).map((l) => l.replace(/^!/, ''));
     // первый монолог в прошлый раз пропустили: без приветствия незнакомцу
-    if (first && !k) return [first, ...t.story[0].slice(1)];
-    return first ? [first, ...t.story[k]] : [...t.story[k]];
+    if (first && !k) return [first, ...talk.slice(1)];
+    return first ? [first, ...talk] : talk;
   }
   if (first && m.met % 2) { planned = { id, k, jab: m.last }; return [first]; }
   const list = t.after && profile.stats.kills[id] ? t.after : t.jabs, jab = (m.last + 1) % list.length;

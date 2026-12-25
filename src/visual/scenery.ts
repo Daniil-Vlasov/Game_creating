@@ -80,6 +80,8 @@ export interface SceneryOpts {
 
 export interface Scenery {
   update(scrollX: number, time: number): void;
+  /** Крупный объект места окажется серединой в x экрана, когда камера дойдет до scrollX (башня над воротами Кхарадуна). */
+  aim?(x: number, scrollX: number): void;
   lamps: Phaser.GameObjects.Image[];
   /** Что можно коснуться на ближнем плане (подземелье): [вид, X, высота]. */
   spots: Spot[];
@@ -749,7 +751,9 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   let fg: Phaser.GameObjects.TileSprite | null = null;
   if (o.foreground) fg = fix(scene.add.tileSprite(L, bottom, BLEED_W, 50, keys.fg).setOrigin(0, 1).setDepth(50));
 
+  let shift = 0;
   return {
+    aim(x: number, camX: number) { shift = x - (LM_W / 2 - 14) * 2 + (camX + (o.from ?? 0)) * 0.4; },
     lamps: [...lampGlows, ...markGlows],
     spots,
     update(camX: number, time: number) {
@@ -759,7 +763,7 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
       fogFar.tilePositionX = L + scrollX * 0.15 + time * 0.006;
       hills.tilePositionX = L + scrollX * 0.25;
       if (landmark) {
-        const lx = -((((scrollX * 0.4) % TW) + TW) % TW);
+        const lx = -((((scrollX * 0.4 - shift) % TW) + TW) % TW);
         landmark[0].x = Math.round(lx / 2) * 2;
         landmark[1].x = landmark[0].x + TW;
         landmark[2].x = landmark[0].x - TW;

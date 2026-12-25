@@ -4,7 +4,7 @@ import { ELEMENTS, ASGAL, ENEMIES, REACTIONS, SPELLS, STR, reached, stepArgs } f
 import { clock, fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
 import { DOSSIER } from '../core/dossier';
-import { dossierNews, knownFoes, profile, saveProfile, type RunRecord } from '../core/save';
+import { dossierNews, foeMet, knownFoes, profile, saveProfile, type RunRecord } from '../core/save';
 import { HINTS } from '../core/story';
 import { SONGS, SONG_MOODS, type SongMood } from '../core/songs';
 import { Sound } from '../audio/SoundEngine';
@@ -70,7 +70,9 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
     return y + 20;
   };
   /** Строка с полоской: значок(и), подпись, полоска, число. */
-  const bar = (add: Add, x: number, y: number, label: string, n: number, max: number, color: number, icons: string[] = []): void => {
+  const bar = (add: Add, x: number, y: number, label: string, n: number, max: number, color: number, icons: string[] = [], storm = false): void => {
+    // Буря стихий - четыре цвета, как в досье; звезда - только у Чистой
+    if (storm) ELEMENTS.forEach((e, k) => add(scene.add.rectangle(x + 5 + (k % 2) * 8, y - 4 + Math.floor(k / 2) * 8, 6, 6, ELEMENT_COLOR[e.id])));
     icons.forEach((k, i) => add(scene.add.image(x + 8 + i * 16, y, k).setScale(1.5)));
     const tx = x + Math.max(20, icons.length * 16 + 4);
     add(txt(scene, tx, y - 7, label, FS.body, INK.main, [0, 0.5]));
@@ -89,7 +91,7 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
     big(add, PAGE.lx + half, y, half, num(S.lantern), D.lantern, INK.gold);
     y += 62;
     add(txt(scene, PAGE.lx, y, D.far, FS.body, INK.main, [0, 0]));
-    add(txt(scene, PAGE.lx + PAGE.w, y, fmt(D.farVal, stepArgs(reached(S.far))), FS.body, INK.red, [1, 0]));
+    add(txt(scene, PAGE.lx + PAGE.w, y, S.runs ? fmt(D.farVal, stepArgs(reached(S.far))) : '-', FS.body, INK.red, [1, 0]));
     trailMap(scene, add, PAGE.lx + 8, y + 52, PAGE.w - 22, reached(S.far), game.routeLength);
     y = PAGE.y + 8;
     for (const [l, v] of [[D.lich, num(S.kills.lich ?? 0)], [D.avgTime, S.timed ? clock(S.ms / S.timed) : '-'], [D.fastWin, S.fastWin ? clock(S.fastWin) : '-'], [D.allTime, S.ms ? clock(S.ms) : '-'], [D.gold, num(S.gold)], [D.damage, num(S.damageTaken)], [D.healed, num(S.healed)], [D.turns, num(S.turns)], [D.events, num(S.events)], [D.rest, num(S.camp.rest)], [D.temper, num(S.camp.temper)]]) y = line(add, PAGE.rx, y, l, v) + 3;
@@ -105,8 +107,9 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
       add(scene.add.ellipse(x + 34, y + 76, 56, 8, 0x3a2414, 0.25));
       const img = add(enemyIcon(scene, e.id, x + 34, y + 78));
       img.setScale(Math.min(1.5, 62 / img.width, 76 / img.height));
-      if (!k && !d) img.setTintFill(0x5a4028).setAlpha(0.55);
-      add(txt(scene, x + 72, y + 4, ownName(e.name), FS.body, INK.main, [0, 0]));
+      const met = k > 0 || d > 0 || foeMet(e.id);
+      if (!met) img.setTintFill(0x5a4028).setAlpha(0.55);
+      add(txt(scene, x + 72, y + 4, met ? ownName(e.name) : STR.glossary.unknown, FS.body, INK.main, [0, 0]));
       const w = PAGE.w - 72;
       const pair = (yy: number, l: string, n: number, c: number): void => {
         add(txt(scene, x + 72, yy, l, FS.body, INK.dim, [0, 0]));
@@ -128,7 +131,7 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
     for (const r of [...rs].sort((a, b) => (S.reactions[b.id] ?? 0) - (S.reactions[a.id] ?? 0))) {
       const els = recipeOf(r);
       const c = r.kind === 'all' ? 0x8a5ab0 : r.kind === 'pure' ? 0xb8862a : ELEMENT_COLOR[els[0]];
-      bar(add, PAGE.rx, y, r.name, S.reactions[r.id] ?? 0, m2, c, r.kind === 'pair' ? els.map((e) => `icon-${ELEMENTS.find((v) => v.id === e)!.icon}`) : r.kind === 'all' ? ['icon-spark'] : []);
+      bar(add, PAGE.rx, y, r.name, S.reactions[r.id] ?? 0, m2, c, r.kind === 'pair' ? els.map((e) => `icon-${ELEMENTS.find((v) => v.id === e)!.icon}`) : [], r.kind === 'all');
       y += 29;
     }
   };

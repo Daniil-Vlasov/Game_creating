@@ -11,6 +11,13 @@ import { FS, W, txt } from './widgets';
 
 const ADD = Phaser.BlendModes.ADD;
 const D = 600, X = W / 2, G = 306, S = 3, RX = 150, RY = 36;
+/** Столб света: к краям и кверху растворяется. */
+function beamTexture(scene: Phaser.Scene): string {
+  const key = 'fall-beam', w = 64, h = 96;
+  if (!scene.textures.exists(key)) canvasTexture(scene, key, w, h, (p) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const d = Math.abs(x + 0.5 - w / 2) / (w / 2); p.px(x, y, 0xffffff, (1 - d * d) ** 2 * Math.min(1, y / (h * 0.6))); } });
+  return key;
+}
+
 /** Масштаб мелко нарисованного героя и фонаря. */
 const A = S / HERO_F;
 /** Половина ширины плоского чертежа круга в пикселях арта. */
@@ -115,7 +122,7 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
     // второй круг опускается сквозь героя, под ним уже никого нет
     const over = [0, 1, 2].map((k) => add(scene.add.image(0, 0, `fall-circle-${k}`).setBlendMode(ADD).setTint(k === 1 ? 0xfff0c0 : 0xffc868)));
     const ring = add(scene.add.container(X, G - 62 * S, over).setDepth(D + 9)).setScale(0.1, 0.03).setAlpha(0);
-    const beam = add(scene.add.rectangle(X, G, 130, 1, 0xffc060, 0.2).setOrigin(0.5, 1).setBlendMode(ADD).setDepth(D + 4));
+    const beam = add(scene.add.image(X, G, beamTexture(scene)).setOrigin(0.5, 1).setDisplaySize(150, 1).setTint(0xffc060).setAlpha(0.2).setBlendMode(ADD).setDepth(D + 4));
     scene.tweens.add({ targets: over[2], angle: 90, duration: 2400 });
     scene.tweens.add({ targets: beam, displayHeight: 62 * S, duration: 420 });
     await tw({ targets: ring, alpha: 1, scaleX: 1.15, scaleY: 0.28, duration: 420, ease: 'Back.easeOut' });

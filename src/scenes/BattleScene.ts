@@ -378,7 +378,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.enemyAura, alpha: this.enemyAura.alpha * 0.6, duration: 1200, yoyo: true, repeat: -1 });
     this.windLight = this.add.image(ENEMY_X, ENEMY_Y - 58, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a20).setVisible(false);
     this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(this.foeScale).setTint(ambientTint(pd * 0.6));
-    if (e.looks) this.crack = this.add.image(ENEMY_X, ENEMY_Y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa040).setAlpha(0.6);
+    if (e.looks) this.crack = this.add.image(ENEMY_X, ENEMY_Y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xb0584a).setAlpha(0.5);
     this.hero = this.add.image(HERO_X, HERO_Y, profile.lantern.charged ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(HERO_SCALE / HERO_F).setTint(ambientTint(pd * 0.85));
     this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 1.5, 0.45 + d * 0.4);
     // виньетка неба — по краям видимой области (на телефоне шире 640), низ — у края стола
@@ -496,7 +496,7 @@ export class BattleScene extends Phaser.Scene {
     this.intentZone.input?.hitArea.setSize(this.intentZone.width, this.intentZone.height);
     // у врагов Асгала нет устойчивости: Ярость встает на ее место, справа от удара, и ряд рун не съезжает на лицо
     const aside = !!this.foeHand && this.b.enemy.projectedRage > 0;
-    this.rageText.setPosition(aside ? RESIST_X + 4 : COL_X, aside ? INTENT_Y - 14 : y);
+    this.rageText.setPosition(aside ? Math.min(RESIST_X + 4, vp().right - this.rageText.width / 2 - 4) : COL_X, aside ? INTENT_Y - 14 : y);
     if (this.rageText.text && !aside) y += this.rageText.height + COL_GAP;
     // полоса HP: текст 12 px внутри полосы высотой HP_H + 4
     const hpC = y + (HP_H + 4) / 2;
@@ -2714,7 +2714,7 @@ export class BattleScene extends Phaser.Scene {
     this.fallen();
     void playFall(this, { from: { x: HERO_X, y: HERO_Y }, line: this.record ? undefined : lanternLine(false) }).then(() => {
       if (this.record) fadeTo(this, 'Result', { record: this.record });
-      else fadeTo(this, game.wood ? 'Wood' : 'Walk');
+      else fadeTo(this, game.wood ? 'Wood' : 'Walk', { saved: true });
     });
   }
 

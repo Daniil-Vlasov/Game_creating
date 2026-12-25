@@ -64,6 +64,10 @@ export function registerCampArt(scene: Phaser.Scene): void {
   mapTexture(scene, 'camp-back', CAMP_BACK, BASE_PAL);
   mapTexture(scene, 'camp-logs', CAMP_LOGS, BASE_PAL);
   mapTexture(scene, 'camp-stones', CAMP_STONES, BASE_PAL);
+  // холодный костер: вместо углей зола
+  const ash = { ...BASE_PAL, m: 0x2a2428, n: 0x3e363a, q: 0x564c4e };
+  mapTexture(scene, 'camp-back-cold', CAMP_BACK, ash);
+  mapTexture(scene, 'camp-logs-cold', CAMP_LOGS, ash);
   mapTexture(scene, 'camp-paper', SCROLL_PAPER, SCROLL_PAL);
   mapTexture(scene, 'camp-rod', SCROLL_ROD, SCROLL_PAL);
   mapTexture(scene, 'camp-pip-on', PIP_ON, SCROLL_PAL);
@@ -126,6 +130,8 @@ export interface CampFire {
   sparks(x: number, y: number, n?: number, spread?: number): void;
   /** Пламя поверх предмета в огне (ADD) — показать/скрыть. */
   engulf(on: boolean): void;
+  /** Разжечь холодный костер. */
+  ignite(): void;
   destroy(): void;
 }
 
@@ -133,7 +139,7 @@ export interface CampFire {
  * Костёр в центре сцены. x — центр, ground — линия земли (низ камней). depth — базовая глубина (слои +0..+6).
  * Пламя 40×60 → 80×120 px сцены; основание 84×28 → 168×56.
  */
-export function addCampFire(scene: Phaser.Scene, x: number, ground: number, depth = 10): CampFire {
+export function addCampFire(scene: Phaser.Scene, x: number, ground: number, depth = 10, cold = false): CampFire {
   x = even(x); ground = even(ground);
   const top = ground - 28 * S; // верх холста основания
   const flameBottom = top + 21 * S;
@@ -141,14 +147,18 @@ export function addCampFire(scene: Phaser.Scene, x: number, ground: number, dept
   const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => { objs.push(o); return o; };
   const light = add(scene.add.image(x, ground - 6 * S, 'camp-groundlight').setScale(S).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth));
   const halo = add(scene.add.image(x, flameBottom - 30 * S, 'camp-halo').setScale(S).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth).setAlpha(0.4));
-  add(scene.add.image(x, top, 'camp-back').setOrigin(0.5, 0).setScale(S).setDepth(depth + 1));
+  const bed = add(scene.add.image(x, top, cold ? 'camp-back-cold' : 'camp-back').setOrigin(0.5, 0).setScale(S).setDepth(depth + 1));
   const flame = add(scene.add.sprite(x, flameBottom, 'camp-flame-0').setOrigin(0.5, 1).setScale(S).setDepth(depth + 3));
   flame.play('camp-burn');
   const over = add(scene.add.sprite(x, flameBottom, 'camp-flame-4').setOrigin(0.5, 1).setScale(S).setDepth(depth + 3.5).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0));
   over.play({ key: 'camp-burn', startFrame: 4 });
-  add(scene.add.image(x, top, 'camp-logs').setOrigin(0.5, 0).setScale(S).setDepth(depth + 4));
+  const logs = add(scene.add.image(x, top, cold ? 'camp-logs-cold' : 'camp-logs').setOrigin(0.5, 0).setScale(S).setDepth(depth + 4));
   add(scene.add.image(x, top, 'camp-stones').setOrigin(0.5, 0).setScale(S).setDepth(depth + 5));
   let live = 0, engulfed = false;
+  // холодный круг камней: огонь занимается только от фонаря героя (light)
+  let lit = !cold;
+  const fire = [light, halo, flame];
+  if (cold) fire.forEach((o) => o.setVisible(false));
   const spark = (sx: number, sy: number, spread: number, big: boolean) => {
     if (live >= 14) return;
     live++;
@@ -165,6 +175,7 @@ export function addCampFire(scene: Phaser.Scene, x: number, ground: number, dept
   const sparks = (sx: number, sy: number, n = 10, spread = 40) => { for (let i = 0; i < Math.min(14, n); i++) spark(sx, sy, spread, i % 3 === 0); };
   const ev = scene.time.addEvent({
     delay: 140, loop: true, callback: () => {
+      if (!lit) return;
       if (Math.random() < 0.35) spark(x + (Math.random() - 0.5) * 30, flameBottom - 70 - Math.random() * 30, 24, false);
       light.setAlpha([0.8, 0.9, 1][Math.floor(Math.random() * 3)]);
       halo.setAlpha([0.3, 0.38, 0.45][Math.floor(Math.random() * 3)]);
@@ -179,6 +190,16 @@ export function addCampFire(scene: Phaser.Scene, x: number, ground: number, dept
       sparks(x, flameBottom - 60, Math.round(6 + 6 * power), 60);
     },
     sparks,
+    ignite() {
+      if (lit) return;
+      lit = true;
+      bed.setTexture('camp-back');
+      logs.setTexture('camp-logs');
+      fire.forEach((o) => o.setVisible(true));
+      flame.setScale(S * 0.2);
+      scene.tweens.add({ targets: flame, scale: S, duration: 700, ease: 'Back.easeOut' });
+      sparks(x, flameBottom - 20, 12, 50);
+    },
     engulf(on) { engulfed = on; over.setAlpha(on ? 0.7 : 0); },
     destroy() { ev.remove(); objs.forEach((o) => o.destroy()); },
   };

@@ -48,7 +48,7 @@ function silhouette(scene: Phaser.Scene, s: SpellDef): Phaser.GameObjects.Contai
 }
 
 /** Глоссарий: правила и фонарь, реакции, состояния, артефакты (невстреченные — силуэты). */
-export function openGlossary(scene: Phaser.Scene): void {
+export function openGlossary(scene: Phaser.Scene, onClose?: () => void): void {
   type Add = <T extends Phaser.GameObjects.GameObject>(o: T) => T;
   const para = (add: Add, x: number, y: number, s: string, color: string = INK.main, w: number = PAGE.w): number => {
     const t = add(txt(scene, x, y, s, FS.body, color, [0, 0]).setWordWrapWidth(w).setAlign('left'));
@@ -240,5 +240,5 @@ export function openGlossary(scene: Phaser.Scene): void {
     { label: G.tabs.artifacts, pages: () => Math.ceil(ARTS.length / PER), render: artifacts },
     // о диковинках знают только в Кхарадуне
     ...(curiosOpen() || profile.stats.far > GATES_AT || profile.seen.some((v) => v.startsWith('curio:')) ? [{ label: STR.curio.title, pages: () => Math.ceil(CURIOS.length / CURIOS_PER), render: curios }] : []),
-  ]);
+  ], onClose);
 }
