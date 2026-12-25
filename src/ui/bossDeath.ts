@@ -66,7 +66,8 @@ export async function lichDies(scene: Phaser.Scene, img: Phaser.GameObjects.Imag
   void s.tw({ targets: s.dark, fillAlpha: 1, duration: 700 });
   void s.tw({ targets: [floor, halo], alpha: 0.32, duration: 1300 });
   // сперва темнота прячет его вместе со столом, потом он проступает на середине целиком
-  await s.tw({ targets: body, alpha: 0, duration: 620, delay: 180 });
+  await s.tw({ targets: body, alpha: 0, duration: 380 });
+  await s.wait(420);
   crop.n = hh; cut();
   body.setPosition(X, G).setScale(S);
   await s.tw({ targets: body, alpha: 1, duration: 800, ease: 'Sine.easeInOut' });
