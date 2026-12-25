@@ -68,7 +68,8 @@ export function describeOutcome(o: EventOutcome): string {
   const parts: string[] = [];
   if (o.gold) parts.push(fmt(D.fxGold, { v: signed(o.gold) }));
   if (o.hp) parts.push(fmt(D.fxHp, { v: signed(o.hp) }));
-  if (o.upgradeRandom) parts.push(fmt(D.fxPower, { v: signed(o.upgradeRandom) }));
+  const rune = (o.upgradeRandom ?? 0) + (o.swap ?? 0);
+  if (rune) parts.push(fmt(D.fxPower, { v: signed(rune) }));
   if (o.mastery) parts.push(fmt(D.fxMastery, { v: signed(o.mastery) }));
   if (o.spell) parts.push(fmt(D.fxSpell, { r: (RARITIES[o.spell]?.name ?? o.spell).toLowerCase() }));
   if (o.curio) parts.push(D.fxCurio);

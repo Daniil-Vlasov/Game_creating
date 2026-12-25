@@ -23,7 +23,7 @@ import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
 import { ASGAL, GROWTH, enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, ROUTE_CFG, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
-import { facesOf, rollOption } from '../src/core/dice';
+import { describeOutcome, facesOf, rollOption } from '../src/core/dice';
 import { masteryCardInfo, openPackCards, victoryGoldLines } from '../src/core/economy';
 import { mulberry32 } from '../src/core/holdem';
 import { createDeck, deckRows } from '../src/core/deck';
@@ -1094,6 +1094,7 @@ ok([1, 4, 5, 14, 15, 99].map(Tavern.suspicion).join() === '0,0,1,1,2,2' && Taver
   { const b = foe('wwww', 'ee', { glade: 'still', actions: { mode: 'cycle', list: [{ type: 'block', value: 500 }] } }); for (let t = 0; t < 4; t++) { b.skip(); b.skip(); b.finishTurn(); ok(b.enemy.shield <= 1400, `Щит врага не копится: ${b.enemy.shield}`); } }
   { game.reset(); game.enterWood(7); const w = game.wood!; w.trophies = 1; Wood.enterGlade(w, Wood.woodMap(7).findIndex((g) => g.kind === 'fire')); ok(game.temperCost === 0 && game.current.type === 'campfire', 'костер Асгала'); const c = game.deck.find((x) => x.power < 5)!, was = c.power; ok(game.campTemper(c.uid) > 0 && c.power > was && w.trophies === 0 && game.campTemper(c.uid) === 0, 'один трофей - одна закалка');
     save.saveRun('Wood'); const was2 = JSON.stringify(w); game.reset(); ok(save.loadRun() === 'Wood' && JSON.stringify(game.wood) === was2, 'Асгал в сохранении'); game.reset(); ok(!game.wood, 'новый забег - снова тракт'); }
+  ok(/−3 Силы/.test(describeOutcome({ swap: -3 })) && /\+6 Силы/.test(describeOutcome({ swap: 6 })), 'весы: на кубике видно, что будет с руной');
   ok(ASGAL.noUse.every((id) => SPELLS.some((s) => s.id === id)), 'артефакты не для Асгала есть в игре');
   { game.reset(); game.enterWood(7); const r = mulberry32(3); for (let k = 0; k < 300; k++) ok(openPackCards(game, packById('spell'), r).every((c) => c.kind !== 'spell' || !ASGAL.noUse.includes(c.spell.id)), 'в паке Асгала нет артефактов про золото и лавку'); game.reset(); }
 }

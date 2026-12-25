@@ -523,7 +523,8 @@ export function masteryStrip(scene: Phaser.Scene, track: string, a: number, b: n
     const fixed = info.reaction.atk.value[a - 1] === info.reaction.atk.value[b - 1];
     const base = fmt(E.masteryBase, { a: (info.was ?? [0, 0]).reduce((x, y) => x * y), b: (info.stat ?? [0, 0]).reduce((x, y) => x * y) });
     const icons = recipeOf(info.reaction).map((k) => scene.add.image(0, 0, elIcon(k)).setScale(2));
-    const lines = (['atk', 'def'] as Phase[]).map((ph, i) => [
+    // основа у обеих фаз одна: строка тоже одна, с двумя значками
+    const lines = ((fixed ? ['atk'] : ['atk', 'def']) as Phase[]).map((ph, i) => [
       scene.add.image(0, i * 18 - 9, ph === 'atk' ? 'icon-intent-attack' : 'icon-intent-block').setScale(1.5),
       txt(scene, 0, i * 18 - 9, fixed ? base : info[ph] ?? '', FS.body, ui.text, [0, 0.5]),
     ] as const);
@@ -531,7 +532,8 @@ export function masteryStrip(scene: Phaser.Scene, track: string, a: number, b: n
     let ix = -(iw + 20 + Math.max(...lines.map(([, t]) => t.width))) / 2;
     for (const im of icons) { im.setX(Math.round(ix + 11)); ix += 25; }
     ix += 8;
-    for (const [im, t] of lines) { im.setX(Math.round(ix + 8)); t.setX(Math.round(ix + 20)); }
+    if (fixed) { root.add(scene.add.image(Math.round(ix + 8), 9, 'icon-intent-block').setScale(1.5)); }
+    for (const [im, t] of lines) { im.setX(Math.round(ix + 8)); t.setX(Math.round(ix + 20)); if (fixed) t.setY(0); }
     root.add([...icons, ...lines.flat()]);
     return root;
   }

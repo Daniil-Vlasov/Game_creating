@@ -95,6 +95,8 @@ const DRAG_LIFT = 24;
 const FLOATING = new Set(['wraith']);
 /** Где макушка у врагов Асгала. */
 const WOOD_TOP = 112;
+/** Удар, о котором все сказано в самой строке: второй раз теми же словами не повторяем. */
+const PLAIN_HIT = new Set(['attack', 'multi']);
 /** Великан стоит за краем стола глубже прочих: лицо ниже подписей. */
 const SINK: Record<string, number> = { lich: 90 };
 /** Темнота боя с Гасителем по фазам. */
@@ -711,7 +713,7 @@ export class BattleScene extends Phaser.Scene {
   private openEnemyState(): void {
     const en = this.b.enemy;
     const it = en.describeIntent();
-    const intent: StateRow[] = en.isDead ? [] : [{ icon: `icon-intent-${it.type}`, name: `${it.name}: ${it.label}`, desc: it.hint.replace(/\n/g, ' ') }];
+    const intent: StateRow[] = en.isDead ? [] : [{ icon: `icon-intent-${it.type}`, name: `${it.name}: ${it.label}`, desc: PLAIN_HIT.has(it.type) ? '' : it.hint.replace(/\n/g, ' ') }];
     const fog = this.fogChance();
     if (fog > 0) intent.push({ icon: 'icon-boomSteam', name: fmt(STR.v2.fogStatus, { v: fog }), desc: fmt(STR.v2.fogDesc, { v: fog }) });
     const traits: StateRow[] = [];
@@ -1161,8 +1163,8 @@ export class BattleScene extends Phaser.Scene {
     }
     this.hintText.setText(good.length ? good.join('\n') : sc.reaction.kind === 'none' && !sc.silenced ? sc.reaction[phase].live : '');
     // в зале короля под подсказкой сразу лампы: место есть на одну строку
-    if (b.lights && bad.length && good.length) {
-      this.hintText.setWordWrapWidth(900).setText(p.notes.filter((n) => !n.bad && !n.told).map((n) => n.text).join(' · ')).setScale(1);
+    if (b.lights && good.length + bad.length > 1) {
+      this.hintText.setWordWrapWidth(900).setText((bad.length ? p.notes.filter((n) => !n.bad && !n.told).map((n) => n.text) : good.map((g) => g.replace(/\n/g, ' · '))).join(' · ')).setScale(1);
       this.warnText.setWordWrapWidth(900).setText(bad.join(' · ')).setScale(1);
       const a = this.hintText.width, z = this.warnText.width, k = Math.min(1, 330 / (a + z + 12)), left = W / 2 - ((a + z + 12) * k) / 2;
       this.hintText.setScale(k).setX(left + (a * k) / 2);
@@ -2341,7 +2343,7 @@ export class BattleScene extends Phaser.Scene {
     if (f.traits.length > 2) {
       lines.length = 0;
       for (const p of parts) {
-        const at = lines.findIndex((l) => this.enemyStatusText.setText(`${l} · ${p}`).width <= COL_WIDE);
+        const at = lines.findIndex((l) => this.enemyStatusText.setText(`${l} · ${p}`).width <= (this.b.lights ? COL_W - 14 : COL_WIDE)); // у короля широкая строка заходила под панель
         if (at < 0) lines.push(p); else lines[at] += ` · ${p}`;
       }
     }

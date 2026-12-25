@@ -424,7 +424,10 @@ export class EncounterScene extends Phaser.Scene {
     if (res.hp) actual.hp = game.hp - before.hp; // и лечение: у полного здоровья «+14 HP» было бы неправдой
     if ((res.gold ?? 0) < 0) actual.gold = game.gold - before.gold - meet;
     if (res.upgradeRandom) actual.upgradeRandom = rune ? rune.power - (before.power.get(rune.uid) ?? rune.power) : 0;
-    const text = fillOutcome(r.template, actual);
+    // полное здоровье: вместо «+0 HP» - что лечить нечего
+    const full = (res.hp ?? 0) > 0 && !actual.hp;
+    if (full) log[0] = STR.healthy;
+    const text = fillOutcome(full ? r.template.replace(/: \+\{hp\} HP\.?/, '.') : r.template, actual);
     const g: Gains = {
       rune: rune ? { card: rune, before: before.power.get(rune.uid) ?? rune.power } : undefined,
       spell,
