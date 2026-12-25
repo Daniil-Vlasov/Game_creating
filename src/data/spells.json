@@ -3003,7 +3003,7 @@
     },
     {
       "id": "makerMark",
-      "name": "Клеймо мастера",
+      "name": "Раскаленное клеймо",
       "rarity": "uncommon",
       "price": 6,
       "icon": "makerMark",
@@ -3067,7 +3067,7 @@
     },
     {
       "id": "golemHeart",
-      "name": "Сердце голема",
+      "name": "Треснувшее сердце",
       "rarity": "rare",
       "price": 8,
       "icon": "golemHeart",
@@ -3157,7 +3157,7 @@
     },
     {
       "id": "dwarfTag",
-      "name": "Гномья бирка",
+      "name": "Латунный ярлык",
       "rarity": "uncommon",
       "price": 6,
       "icon": "dwarfTag",
