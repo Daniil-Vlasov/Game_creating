@@ -10,19 +10,21 @@ import { openDialog, type DialogButton } from './dialog';
 
 const T = STR.temperPay;
 
-export const canPayTemper = (): boolean => game.canTemper && (game.gold >= game.temperCost || game.temperAds > 0);
+export const canPayTemper = (): boolean => game.canTemper && (game.wood ? game.wood.trophies > 0 || game.freeTemper >= 0 || game.temperAds > 0 : game.gold >= game.temperCost || game.temperAds > 0);
 
 export const temperFull = (): string => fmt(STR.runesAllCapped, { max: RULES.maxRunePower, n: ROUTE_CFG.campfire.temperMax });
 
 /** Подпись кнопки закалки: монеты, реклама или даром. */
 export function temperLabel(forCoins: string, free: string, forAd: string): string {
   const c = game.temperCost, n = game.temperPower(ROUTE_CFG.campfire.upgradeAmount);
+  if (game.wood && game.freeTemper < 0) return fmt(game.wood.trophies > 0 ? STR.asgal.temperFor : game.temperAds > 0 ? forAd : STR.asgal.temperNone, { n });
   return fmt(!c ? free : game.gold < c && game.temperAds > 0 ? forAd : forCoins, { n, c });
 }
 
 /** Чем платить за закалку. Спрашиваем, только когда есть из чего выбрать. */
 export function askTemper(scene: Phaser.Scene, go: (ad: boolean) => void, brazier = true): void {
   const cost = brazier ? game.temperCost : ROUTE_CFG.campfire.temperCost, ads = game.temperAds;
+  if (game.wood) return go(game.freeTemper < 0 && game.wood.trophies < 1);
   if (!cost || !ads) return go(false);
   const buttons: DialogButton[] = [{ label: fmt(T.ad, { n: ads }), fn: () => go(true) }];
   if (game.gold < cost) buttons.push({ label: STR.cancel });

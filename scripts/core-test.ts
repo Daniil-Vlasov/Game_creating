@@ -15,13 +15,14 @@ import * as H from '../src/core/holdem';
  *  5) превью = факт на случайных руках со случайными заклинаниями; 6) закалка и усиление на пределе Силы;
  *  7) сохранение забега и точного хода боя, фонарь возрождения, история и статистика.
  */
+import * as Wood from '../src/core/wood';
 import { Battle, BattleRng, type BEvent, type HeroLike } from '../src/core/battle';
 import { battleEndGold } from '../src/core/spells';
 import { CURIOS, FORGE, curioById } from '../src/core/curios';
 import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
-import { GROWTH, enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, ROUTE_CFG, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
+import { ASGAL, GROWTH, enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, ROUTE_CFG, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
 import { facesOf, rollOption } from '../src/core/dice';
 import { masteryCardInfo, victoryGoldLines } from '../src/core/economy';
 import { mulberry32 } from '../src/core/holdem';
@@ -1061,6 +1062,36 @@ ok([1, 4, 5, 14, 15, 99].map(Tavern.suspicion).join() === '0,0,1,1,2,2' && Taver
     }
   }
   game.reset(); ok(game.packName(packById('rune')) === 'Камни с царапинами', 'люди не знают про руны'); game.node = 12; ok(game.packName(packById('rune')) === 'Пак рун', 'гномья машина знает'); game.reset();
+}
+// Асгал: карта полян, руны врага, правила полян, трофеи
+{
+  for (let seed = 1; seed <= 300; seed++) {
+    const map = Wood.woodMap(seed);
+    ok(map.length === 10 && map.filter((g) => g.kind === 'fire').length === 2 && map.every((g) => g.links.every((j) => map[j].links.includes(g.i))), `карта ${seed}: 10 полян, 2 костра, тропы в обе стороны`);
+    ok(map.every((g) => g.kind === 'fire' ? !g.rule : !!g.rule && ASGAL.arts[g.art].foes.includes(g.foe!)) && map.filter((g) => g.cost > 1).length === ASGAL.map.years.length, `карта ${seed}: у боев правило, годы на своих местах`);
+    ok(ASGAL.map.start.links.every((i) => map[i].kind === 'foe' && map[i].cost === 1), `карта ${seed}: у портала обычный бой`);
+    const w = Wood.newWood(seed), r = mulberry32(seed); let n = 0;
+    while (!Wood.roadToDor(w) && n++ < 30) { const way = Wood.pathsFrom(w).filter((i) => Wood.canGo(w, i)), i = way[Math.floor(r() * way.length)], was = w.spent, cost = Wood.stepCost(w, i), back = Wood.quiet(w, i); const met = Wood.enterGlade(w, i); ok(w.spent === was + cost && (!back || cost === 1) && met === (!back || map[i].kind === 'fire'), 'цена входа, второй раз тихо'); if (met) Wood.leaveGlade(w, true); }
+    ok(w.spent <= ASGAL.moves && n < 30, `переходов не больше ${ASGAL.moves}: ${w.spent}`);
+  }
+  ok([1, 2, 3].every((n) => Wood.handAt(n) === 2) && [4, 5, 6].every((n) => Wood.handAt(n) === 3) && [7, 8, 9].every((n) => Wood.handAt(n) === 4), 'руны врага: 2, потом 3, потом 4');
+  const FOE: Partial<EnemyDef> = { runes: ['fire', 'air', 'earth', 'water'], hand: 2, actions: { mode: 'cycle', list: [{ type: 'attack', value: 1000 }] } };
+  const el = (b: Battle, s: string): void => { b.enemy.hand = [...s].map((c) => ({ el: EL[c], w: 1 / s.length, out: false })); };
+  const foe = (hand: string, own: string, o: Partial<EnemyDef> = {}, rnd?: () => number): Battle => { const b = battle('atk', runes(hand), { enemy: { ...FOE, hand: own.length, ...o }, rnd }); el(b, own); return b; };
+  const hit = (b: Battle, n: number): void => { const u = b.hand.slice(0, n).map((c) => c.uid), p = b.preview(u)!, was = b.enemy.hand.filter((x) => x.out).length; b.commit(u); eq(b.enemy.hand.filter((x) => x.out).length - was, p.knocks.length, 'превью рун = факт'); if (p.foeAfter !== null) eq(b.foeNow * (b.enemy.disarmed ? 0 : 1), p.foeAfter, 'превью ответа = факт'); };
+  { const b = foe('fffw', 'fa'); hit(b, 2); ok(b.enemy.hand[0].out && !b.enemy.hand[1].out, 'одна руна выбивает одну'); eq(b.enemy.perHit(), 500, 'Сила выбитой ушла из удара'); }
+  { const b = foe('afww', 'fa'); hit(b, 2); ok(b.enemy.disarmed, 'выбиты все'); b.skip(); const hp = b.hero.hp, ev = b.finishTurn(); ok(ev.some((e) => e.k === 'disarmed') && b.hero.hp === hp, 'ход пропущен'); ok(!b.enemy.disarmed && b.enemy.hand.length === 2, 'на новом ходу новая рука'); }
+  { const b = foe('wwww', 'fa'); hit(b, 1); eq(b.enemy.hand.filter((x) => x.out).length, 0, 'чужая стихия не выбивает'); }
+  { const b = foe('ffff', 'ffa'); eq(b.enemy.handReaction!.id, 'flare', 'реакция врага'); hit(b, 2); eq(b.enemy.handReaction!.kind, 'none', 'реакция от оставшихся'); }
+  eq(foe('w', 'ff').enemy.perHit(), Math.round(1000 * (1 + ASGAL.foeFx.atk.pure / 100)), 'Чистая у врага');
+  eq(foe('w', 'fa', { glade: 'sleepFire' }).enemy.runePower(0), 250, 'спящая стихия врага - половина');
+  eq(foe('w', 'fa', { glade: 'echoFirst' }).enemy.runePower(0), 1000, 'эхо первой руны врага'); eq(foe('w', 'fa', { glade: 'echoFirst' }).enemy.runePower(1), 500, 'эхо только у первой');
+  { const sum = (g?: string): number => { const b = foe('fae', 'ww', { glade: g }); return b.preview(b.hand.map((c) => c.uid))!.score.runes.reduce((n, r) => n + r.contrib, 0); }; const base = sum(); ok(sum('sleepFire') < base && sum('echoFirst') > base && sum('sleepWater') === base, 'правило поляны для героя'); }
+  { const b = foe('fae', 'ww', { glade: 'backward' }), p = b.preview(b.hand.map((c) => c.uid))!, q = foe('eaf', 'ww'); eq(p.score.reaction.id, q.preview(q.hand.map((c) => c.uid))!.score.reaction.id, 'порядок наоборот'); }
+  { const b = foe('ffff', 'fw', { traits: ['snatch'] }), taken = b.hand[0].uid, kept = b.hand[1].uid; hit(b, 2); b.skip(); b.finishTurn(); ok(!b.hand.some((c) => c.uid === taken) && !JSON.stringify(b.deck).includes(`"uid":${taken},`) && JSON.stringify(b.deck).includes(`"uid":${kept},`), 'Кисточка унесла руну'); }
+  { const b = foe('wwwwwwww', 'fa', { traits: ['elusive'], actions: { mode: 'cycle', list: [{ type: 'block', value: 1 }] } }); for (let t = 1; t <= 3; t++) { const hp = b.enemy.hp; b.commit([b.hand[0].uid]); ok(t === 3 ? b.enemy.hp === hp : b.enemy.hp < hp, `рогач, ход ${t}`); b.skip(); b.hero.hp = 100; b.finishTurn(); } }
+  { game.reset(); game.enterWood(7); const w = game.wood!; w.trophies = 1; Wood.enterGlade(w, Wood.woodMap(7).findIndex((g) => g.kind === 'fire')); ok(game.temperCost === 0 && game.current.type === 'campfire', 'костер Асгала'); const c = game.deck.find((x) => x.power < 5)!, was = c.power; ok(game.campTemper(c.uid) > 0 && c.power > was && w.trophies === 0 && game.campTemper(c.uid) === 0, 'один трофей - одна закалка');
+    save.saveRun('Wood'); const was2 = JSON.stringify(w); game.reset(); ok(save.loadRun() === 'Wood' && JSON.stringify(game.wood) === was2, 'Асгал в сохранении'); game.reset(); ok(!game.wood, 'новый забег - снова тракт'); }
 }
 // Бета-тест для разраба: любая настройка дает целый забег, готовые наборы - живые артефакты
 for (let i = 0; i < 16; i++) {

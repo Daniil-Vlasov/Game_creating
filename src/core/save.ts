@@ -89,6 +89,8 @@ export interface RunRecord {
   opened?: string[];
   /** Время забега, мс (в старых записях нет). */
   ms?: number;
+  /** Забег кончился в Асгале: сколько врагов там уснуло. */
+  wood?: number;
 }
 
 export interface Profile {
@@ -224,6 +226,7 @@ export function endRun(end: RunEnd, st: GameState = game, now = Date.now()): Run
   const rec: RunRecord = {
     at: now, end, node: end === 'win' ? st.routeLength : st.node, place: st.place, killer: end === 'lose' ? st.enemy.id : null, best: st.tally.best, artifacts,
     lantern: st.tally.lantern > 0, opened: [...st.opened], ms: st.tally.ms,
+    ...(st.wood ? { wood: Object.values(st.wood.done).filter((d) => d.won).length } : {}),
   };
   addTally(s, st.tally);
   s.runs++;
@@ -363,13 +366,13 @@ export function loseBattle(b: Battle, st: GameState = game): RunRecord | null {
   st.tally.damageTaken += b.damageTaken;
   st.tally.turns += b.turn;
   if (b.swallowed || !useLantern(st)) { b.noteFall(); return endRun('lose', st); }
-  if (st === game) saveRun('Walk');
+  if (st === game) saveRun(st.wood ? 'Wood' : 'Walk');
   return null;
 }
 
 // ---------------------------------------------------------------- незаконченный забег
 
-export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker' | 'Prepare' | 'Gates' | 'Forge' | 'Stones';
+export type RunScreen = 'Walk' | 'Battle' | 'Shop' | 'Encounter' | 'Poker' | 'Prepare' | 'Gates' | 'Forge' | 'Stones' | 'Wood' | 'Glade';
 
 interface RunSave {
   v: number;

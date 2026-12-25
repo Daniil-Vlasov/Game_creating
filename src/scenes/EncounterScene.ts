@@ -1,3 +1,5 @@
+import { glade } from '../core/wood';
+import { gladeBackdrop } from '../ui/woodArt';
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { curioById, curioText } from '../core/curios';
@@ -105,9 +107,10 @@ export class EncounterScene extends Phaser.Scene {
     const d = game.darkness;
     const node = game.current, tavern = isTavern(node);
     if (tavern) addTavern(this, tavernOf((node as { id: string }).id), 'hall', { place: game.place, dark: d });
-    this.scenery = tavern ? undefined : backdrop(this, d, 300, { seed: 3 + game.node * 5, place: game.place });
+    this.scenery = tavern ? undefined : game.wood ? gladeBackdrop(this, glade(game.wood)!.art, 400) : backdrop(this, d, 300, { seed: 3 + game.node * 5, place: game.place });
     if (!poker) saveRun('Encounter');
     if (tavern) Sound.playTheme('tavern', d);
+    else if (game.wood) Sound.playTheme('wood', 0);
     else Sound.startMusic(d, game.isDeep);
     if (node.type === 'campfire') {
       this.refreshBar = topBar(this, STR.campfireTitle);
@@ -516,12 +519,13 @@ export class EncounterScene extends Phaser.Scene {
     registerCampArt(this);
     Sound.campfireStart();
     // крупный объект места (арка, дольмен) стоит ровно за огнём и просвечивал между языками — у костра его прячем
-    const lm = generateSceneryTextures(this, { darkness: game.darkness, groundY: 300, seed: 3 + game.node * 5, place: game.place }).keys.landmark;
+    const lm = game.wood ? null : generateSceneryTextures(this, { darkness: game.darkness, groundY: 300, seed: 3 + game.node * 5, place: game.place }).keys.landmark;
     if (lm) this.children.list.forEach((o) => { if (o instanceof Phaser.GameObjects.Image && o.texture.key === lm) o.setVisible(false); });
     // ночь вокруг огня — ровная заливка ('camp-dark' 0x07040c × 0.55) на весь экран
-    fullRect(this, 0x07040c, 0.55).setDepth(5);
+    if (game.wood) fullRect(this, 0x1a1440, 0.3).setDepth(5); // в Асгале светло до конца: только вечер
+    else fullRect(this, 0x07040c, 0.55).setDepth(5);
     // стоянка та же, что на дороге: палатка наверху, ящик и обломок колонны внизу; котелок снят с огня и стоит рядом
-    const under = !!depthOf(game.place);
+    const under = !game.wood && !!depthOf(game.place);
     this.add.image(CAMP_POT, CAMP_GROUND + 4, 'camp-pot').setOrigin(0.5, 1).setScale(2).setDepth(17);
     this.add.particles(CAMP_POT, CAMP_GROUND - 30, 'px', { lifespan: 1700, speedY: { min: -16, max: -9 }, speedX: { min: -4, max: 5 }, x: { min: -8, max: 8 }, scale: { start: 1, end: 2.4 }, alpha: { start: 0.28, end: 0 }, tint: 0xc8c4cc, frequency: 260 }).setDepth(17);
     this.add.image(W / 2 + (under ? 3 : -8), CAMP_GROUND + 2, under ? 'place-campdeep' : 'place-campfire').setOrigin(0.5, 1).setScale(3.4).setTint(0xb08a78).setDepth(6);
@@ -532,7 +536,7 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /** Отдых один раз, закалка за золото сколько угодно раз, «В путь» когда захочет. Огонь не перекрыт. */
-  private campMenu(note = STR.campfireText): void {
+  private campMenu(note = game.wood ? STR.asgal.campText : STR.campfireText): void {
     this.layer.removeAll(true);
     const heal = game.restHp(ROUTE_CFG.campfire.healPercent);
     const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount), healthy = game.hp >= game.maxHp;
@@ -543,7 +547,7 @@ export class EncounterScene extends Phaser.Scene {
       askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: amt }), (c) => payTemperAsk(this, ad, c, () => this.campTemper(c.uid, ad)), { skipCapped: true }));
     });
     if (!canPayTemper()) temper.setEnabled(false);
-    this.layer.add([rest, temper, button(this, W / 2 + 200, CAMP_BTN_Y, 190, 30, STR.continue, () => { game.advance(); fadeTo(this, 'Walk'); })]);
+    this.layer.add([rest, temper, button(this, W / 2 + 200, CAMP_BTN_Y, 190, 30, STR.continue, () => { game.advance(); if (game.wood) saveRun('Wood'); fadeTo(this, game.wood ? 'Wood' : 'Walk'); })]);
   }
 
   private campRest(heal: number): void {

@@ -505,6 +505,12 @@ export class Battle {
     return taken;
   }
 
+  /** Чем враг ответит, если его рук не трогать. */
+  get foeNow(): number {
+    const en = this.enemy;
+    return isDamaging(en.intent) ? en.perHit(en.intent) * hitsOf(en.intent) : en.instantValue();
+  }
+
   /** Чем враг ответит, если сыграть такую Атаку: рука и шаги меняются на миг и возвращаются. */
   private foeAfter(played: Card[]): number | null {
     const en = this.enemy;

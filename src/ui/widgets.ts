@@ -1,3 +1,4 @@
+import { trophyTexture } from './woodArt';
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { RARITIES } from '../core/data';
@@ -238,7 +239,7 @@ export function topBar(scene: Phaser.Scene, title: string): (hp?: number, lamp?:
   // звука сдвигаются вместе с ними; на планшете 16:10 — как в v0.9.0.
   const heart = scene.add.image(39, 12, 'icon-heart').setScale(2);
   const hp = txt(scene, 52, 12, '', FS.body, '#ff9a9a', [0, 0.5]);
-  const coin = scene.add.image(148, 12, 'icon-coin').setScale(2);
+  const coin = scene.add.image(148, 12, game.wood ? trophyTexture(scene) : 'icon-coin').setScale(game.wood ? 1.6 : 2);
   const gold = txt(scene, 161, 12, '', FS.body, '#ffd860', [0, 0.5]);
   // фонарь возрождения: горит или тлеет; касание — правило и счёт
   const lamp = scene.add.image(218, 12, lanternIcon()).setScale(2);
@@ -266,7 +267,7 @@ export function topBar(scene: Phaser.Scene, title: string): (hp?: number, lamp?:
   pinBuildLabel(scene);
   const refresh = (now = game.hp, live = true) => {
     hp.setText(`${now}/${game.maxHp}`);
-    gold.setText(`${game.gold}`);
+    gold.setText(`${game.wood ? game.wood.trophies : game.gold}`);
     if (live) lamp.setTexture(lanternIcon()); // герой еще падает: фонарь гаснет, когда поднял его
   };
   label.setX(Math.max(W / 2, lamp.x + 18 + label.width / 2)); // длинный заголовок на планшете не заходит под фонарь

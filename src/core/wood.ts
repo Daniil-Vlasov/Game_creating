@@ -21,6 +21,8 @@ export interface WoodState {
   said: boolean;
   /** Герой стоит на поляне и еще не закончил с ней (бой, костер). */
   inside: boolean;
+  /** Герой пошел по дороге к Дору: путь по полянам кончен. */
+  road: boolean;
 }
 
 export interface Glade {
@@ -36,7 +38,7 @@ export interface Glade {
   cost: number;
 }
 
-export const newWood = (seed: number): WoodState => ({ seed, at: -1, spent: 0, done: {}, trophies: 0, said: false, inside: false });
+export const newWood = (seed: number): WoodState => ({ seed, at: -1, spent: 0, done: {}, trophies: 0, said: false, inside: false, road: false });
 
 const maps = new Map<number, Glade[]>();
 

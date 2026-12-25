@@ -15,10 +15,9 @@ import { openDecree } from '../ui/decree';
 import { LIE, STAND, fallenKey, type WarArt } from '../visual/fallen';
 import { depthOf, placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
-import { openReactionsOverlay } from '../ui/reactionsOverlay';
-import { fullRect, pinCorner, vp } from '../ui/viewport';
-import { openBag, type BagHandle } from '../ui/bagOverlay';
-import { openDeck } from '../ui/deckOverlay';
+import { fullRect, vp } from '../ui/viewport';
+import type { BagHandle } from '../ui/bagOverlay';
+import { barButtons } from '../ui/barButtons';
 import { HERO_SCALE, gainRow, isElite, livePlace, placeFrame, placeId, riverTail, roadPlace } from '../ui/placeView';
 import { CROSSINGS, placeCrossing } from '../ui/crossingView';
 import { LoreTaps, type LoreSpot } from '../ui/loreTap';
@@ -48,15 +47,6 @@ const HERO_SPEED = 0.1; // px/мс
 const PLACE_FADE = { delay: 350, duration: 1400 };
 /** Через сколько мс после появления точки начинать предзагрузку фона боя (первые кадры сцены и так тяжёлые). */
 const BATTLE_PRELOAD_DELAY = 600;
-/**
- * Кнопка «Сумка» у правого края верхней полосы, левее значка звука (он на 14 px от края, цель 26 px; между целями 6 px).
- * На телефоне сдвигается вместе со звуком (тот же угловой отступ RE-2, `pinCorner`) — не наезжает на ноту на 800×360.
- */
-const BAG_DX = 48;
-const DECK_DX = 77;
-const REACT_DX = 106;
-/** Окна верхней полосы: ниже самой полосы (900). */
-const OVERLAY_DEPTH = 800;
 
 type PoiKind = keyof typeof ROUTE_CFG.poi;
 
@@ -101,9 +91,8 @@ export class WalkScene extends Phaser.Scene {
   private guest: Phaser.GameObjects.Image | null = null;
   private stone: Phaser.GameObjects.Image | null = null;
   private refreshBar!: () => void;
-  /** Открытое окно верхней полосы (сумка или колода) и значок, который его открыл. */
+  /** Открытое окно верхней полосы (сумка, колода или реакции). */
   private overlay: BagHandle | null = null;
-  private overlayKey = '';
 
   constructor() {
     super('Walk');
@@ -187,7 +176,7 @@ export class WalkScene extends Phaser.Scene {
     const depth = fmt(STR.routeDepth, stepArgs(game.node + 1));
     const refreshBar = topBar(this, `${depth} · ${fork ? STR.forkTitle : this.nodeName(game.current)}`);
     this.refreshBar = refreshBar;
-    this.barButtons(refreshBar);
+    this.overlay = barButtons(this, refreshBar, () => this.arrived);
     this.hint = txt(this, W / 2, 42, STR.walkHint, FS.body, '#fff4d0').setStroke('#000000', 2).setWordWrapWidth(600).setScrollFactor(0);
     if (newPlace) {
       // Подпись нового места
@@ -386,49 +375,6 @@ export class WalkScene extends Phaser.Scene {
       this.mark.setVisible(true);
       this.hint.setText(STR.walkAgain).setVisible(true);
     }
-  }
-
-  /**
-   * Кнопки «Сумка» (Р-5) и «Моя колода» (v0.10.1) в верхней полосе: на прогулке и развилке; касание открывает окно,
-   * повторное — закрывает, чужое окно закрывается само. Цели 28×24 px встык.
-   */
-  private barButtons(refreshBar: () => void): void {
-    const make = (dx: number, key: string, open: () => BagHandle) => {
-      const hit = this.add.rectangle(W - dx, 12, 28, 24, 0x000000, 0.001).setScrollFactor(0).setDepth(901);
-      const icon = this.add.image(W - dx, 12, key).setScale(2).setScrollFactor(0).setDepth(902);
-      hit.setInteractive({ useHandCursor: true });
-      let armed = false;
-      hit.on('pointerdown', () => {
-        armed = true;
-        icon.setScale(1.8);
-      });
-      hit.on('pointerout', () => {
-        armed = false;
-        icon.setScale(2);
-      });
-      hit.on('pointerup', () => {
-        icon.setScale(2);
-        if (!armed || this.arrived) return;
-        armed = false;
-        Sound.click();
-        const was = this.overlay?.open ? this.overlayKey : '';
-        this.overlay?.close();
-        if (was === key) return;
-        this.overlay = open();
-        this.overlayKey = key;
-      });
-      return { hit, icon };
-    };
-    const bag = make(BAG_DX, 'icon-bag', () => openBag(this, { onGold: refreshBar }));
-    const deck = make(DECK_DX, 'icon-deck', () => openDeck(this));
-    const react = make(REACT_DX, 'icon-reactions', () => {
-      let open = true;
-      const layer = openReactionsOverlay(this, () => { open = false; }, OVERLAY_DEPTH);
-      return { close: () => { open = false; layer.destroy(); }, get open() { return open; } };
-    });
-    // прямоугольник для углового отступа — до правого края значка звука (W − 5): сдвиг тот же, что у звука
-    pinCorner(this, bag.icon, 'right', BAG_DX, 'top', null, { l: -9, r: BAG_DX - 5, t: -9, b: 9 }, 'x',
-      [{ obj: bag.hit, dx: BAG_DX }, { obj: deck.icon, dx: DECK_DX }, { obj: deck.hit, dx: DECK_DX }, { obj: react.icon, dx: REACT_DX }, { obj: react.hit, dx: REACT_DX }]);
   }
 
   /** Прокрутка камеры за героем (как прежний startFollow: lerp 0.15, смещение 80, границы мира, целые px). */

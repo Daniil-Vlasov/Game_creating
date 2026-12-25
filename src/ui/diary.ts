@@ -1,5 +1,6 @@
+import { woodFoeTexture } from './woodArt';
 import Phaser from 'phaser';
-import { ELEMENTS, ENEMIES, REACTIONS, SPELLS, STR, reached, stepArgs } from '../core/data';
+import { ELEMENTS, ASGAL, ENEMIES, REACTIONS, SPELLS, STR, reached, stepArgs } from '../core/data';
 import { clock, fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
 import { DOSSIER } from '../core/dossier';
@@ -25,7 +26,7 @@ const signed = (n: number): string => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(
 /** «Павший король: Шимелл 3» -> «Шимелл 3»: в списках на титул нет места. */
 const ownName = (n: string): string => n.split(': ').pop()!;
 
-export const enemyName = (id: string | null): string => ENEMIES.find((e) => e.id === id)?.name ?? '-';
+export const enemyName = (id: string | null): string => [...ENEMIES, ...ASGAL.foes].find((e) => e.id === id)?.name ?? '-';
 const date = (at: number): string => {
   const d = new Date(at), p = (n: number): string => String(n).padStart(2, '0');
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${p(d.getFullYear() % 100)}`;
@@ -33,8 +34,8 @@ const date = (at: number): string => {
 
 /** Значок врага: спрайт боя целиком, без дробного масштаба крупнее 1. */
 export function enemyIcon(scene: Phaser.Scene, id: string, x: number, bottom: number, scale = 1): Phaser.GameObjects.Image {
-  const e = ENEMIES.find((v) => v.id === id) ?? ENEMIES[0];
-  return scene.add.image(x, bottom, `enemy-${e.sprite}`).setOrigin(0.5, 1).setScale(scale);
+  const e = [...ENEMIES, ...ASGAL.foes].find((v) => v.id === id) ?? ENEMIES[0];
+  return scene.add.image(x, bottom, woodFoeTexture(scene, e.sprite)).setOrigin(0.5, 1).setScale(scale);
 }
 
 /** Тропа забега чернилами: пройденные точки закрашены, флажок — где остановился. */

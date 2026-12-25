@@ -42,8 +42,8 @@ export class ResultScene extends Phaser.Scene {
     add(this.add.image(W / 2, TOP + PH / 2, paperTexture(this, PW, PH, true)).setScale(2));
     add(txt(this, W / 2, TOP + 30, r.end === 'win' ? R.win : r.end === 'quit' ? R.quit : R.lose, FS.big, r.end === 'win' ? INK.green : INK.red));
     let y = TOP + 56;
-    add(txt(this, L, y, `${R.far}: ${ROUTE_PLACES.names[r.place] ?? ''}`, FS.body, INK.main, [0, 0]));
-    add(txt(this, X2, y, fmt(STR.diary.farVal, stepArgs(reached(r.node))), FS.body, INK.red, [1, 0]));
+    add(txt(this, L, y, `${R.far}: ${r.wood !== undefined ? STR.asgal.title : ROUTE_PLACES.names[r.place] ?? ''}`, FS.body, INK.main, [0, 0]));
+    add(txt(this, X2, y, r.wood !== undefined ? fmt(STR.asgal.slept, { n: r.wood }) : fmt(STR.diary.farVal, stepArgs(reached(r.node))), FS.body, INK.red, [1, 0]));
     trailMap(this, add, L + 8, y + 44, X2 - L - 22, reached(r.node), game.routeLength);
     y += 74;
     const mid = W / 2 + 6;

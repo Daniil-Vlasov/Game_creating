@@ -572,10 +572,10 @@ export class GameState {
 
   /** Сколько закалок за рекламу осталось на этом привале. */
   get temperAds(): number {
-    return ROUTE_CFG.campfire.temperAds - (this.adTempers.node === this.node ? this.adTempers.n : 0);
+    return ROUTE_CFG.campfire.temperAds - (this.adTempers.node === this.adKey ? this.adTempers.n : 0);
   }
   private spendAd(): void {
-    this.adTempers = { node: this.node, n: ROUTE_CFG.campfire.temperAds - this.temperAds + 1 };
+    this.adTempers = { node: this.adKey, n: ROUTE_CFG.campfire.temperAds - this.temperAds + 1 };
   }
 
   /** Бросок кубика события - от сида забега: «Продолжить» не дает бросить заново. */
@@ -596,11 +596,14 @@ export class GameState {
   }
 
   /** Цена закалки у костра; Ручной горн делает одну бесплатной. */
+  /** Просмотры за закалку считаются по местам: точка дороги или костер Асгала. */
+  private get adKey(): number { return this.wood ? 1000 + this.wood.at : this.node; }
+
   get temperCost(): number {
     if (this.wood) return 0; // в Асгале платят трофеем
     return this.freeTemper < 0 ? ROUTE_CFG.campfire.temperCost : 0;
   }
-  private get freeTemper(): number {
+  get freeTemper(): number {
     return this.curios.findIndex((id) => curioById(id).do === 'temper');
   }
 

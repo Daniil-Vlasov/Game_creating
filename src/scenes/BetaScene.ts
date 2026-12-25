@@ -131,7 +131,7 @@ export class BetaScene extends Phaser.Scene {
 
     const start = (_p: number, add: Add, refresh: () => void): void => {
       let y = pageHead(this, add, PAGE.lx, PAGE.y, B.place);
-      BETA_NODES.forEach((n, i) => add(button(this, PAGE.lx + PAGE.w / 2, y + 14 + i * 32, 210, 28, B.places[i], () => { beta.node = n; saveBeta(); refresh(); }, beta.node === n ? 0x2a7a3a : undefined)));
+      BETA_NODES.forEach((n, i) => add(button(this, PAGE.lx + PAGE.w / 2, y + 14 + i * 28, 210, 25, B.places[i], () => { beta.node = n; saveBeta(); refresh(); }, beta.node === n ? 0x2a7a3a : undefined)));
       y = pageHead(this, add, PAGE.rx, PAGE.y, B.immortal);
       btn(add, PAGE.rx + PAGE.w / 2, y + 14, 160, beta.immortal ? B.on : B.off, () => { beta.immortal = !beta.immortal; refresh(); });
       y = para(add, PAGE.rx, y + 34, B.immortalHint) + 8;
@@ -151,8 +151,9 @@ export class BetaScene extends Phaser.Scene {
       startBeta(game);
       profile.lantern.charged = true;
       saveProfile();
-      saveRun('Walk');
-      fadeTo(this, 'Walk');
+      const to = game.wood ? 'Wood' : 'Walk';
+      saveRun(to);
+      fadeTo(this, to);
     }, B.start);
   }
 }

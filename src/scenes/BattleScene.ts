@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
+import { FoeHand } from '../ui/foeHand';
+import { glade } from '../core/wood';
+import { gladeBackdrop, isWoodFoe, sleeper, trophyTexture, woodFoeTexture } from '../ui/woodArt';
 import { HERO_F, STAND_LAMP } from '../visual/heroLift';
 import { betaOneHit } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
-import { GATES_AT, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
+import { GATES_AT, gladeRule, reactionById, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
 import type { EnemyEvent, EnemyState, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
@@ -90,6 +93,8 @@ const DRAG_START = 7;
 const DRAG_LIFT = 24;
 /** Парящие враги висят над своей тенью. */
 const FLOATING = new Set(['wraith']);
+/** Где макушка у врагов Асгала. */
+const WOOD_TOP = 112;
 /** Великан стоит за краем стола глубже прочих: лицо ниже подписей. */
 const SINK: Record<string, number> = { lich: 90 };
 /** Темнота боя с Гасителем по фазам. */
@@ -213,6 +218,8 @@ export class BattleScene extends Phaser.Scene {
   private enemyStatusText!: Phaser.GameObjects.Text;
   /** Низ колонки врага (HP, щит, фаза, статусы) — число урона ставится ниже (В-1 v0.9.1). */
   private enemyColBottom = 0;
+  /** Асгал: рука рун врага под полосой HP. */
+  private foeHand?: FoeHand;
   /** Туман: шанс промаха слева от намерения. */
   private fogBox!: Phaser.GameObjects.Container;
   private fogText!: Phaser.GameObjects.Text;
@@ -297,6 +304,8 @@ export class BattleScene extends Phaser.Scene {
     this.cameras.main.fadeIn(300);
     const e = game.enemy;
     const d = game.darkness;
+    woodFoeTexture(this, e.sprite);
+    this.foeHand = undefined;
     if (hasTalk(e.id) && !game.resume) Sound.playTheme('hush', d); else this.battleMusic();
     this.hand = [];
     this.slots = [];
@@ -338,31 +347,32 @@ export class BattleScene extends Phaser.Scene {
     this.b.oneHit = betaOneHit();
 
     // v0.8: фон боя — текущее место прогулки (тот же кэш текстур, что и при предзагрузке в WalkScene)
-    this.scenery = backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
-    if (depthOf(game.place) === 'throne' && !this.b.lights) this.scenery.lamps.forEach((g) => g.setVisible(false)); // лампы тронного зала загорятся только при короле
-    const pd = placeDarkness(game.place, d);
+    this.scenery = game.wood ? gladeBackdrop(this, glade(game.wood)?.art ?? 'meadow', TABLE_TOP + 1) : backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
+    if (!game.wood && depthOf(game.place) === 'throne' && !this.b.lights) this.scenery.lamps.forEach((g) => g.setVisible(false)); // лампы тронного зала загорятся только при короле
+    const pd = game.wood ? 0 : placeDarkness(game.place, d);
     // У Пепельной башни поле боя усеяно павшими (v0.13.20): только там, где их не закрывают герой, враг и окно фазы
-    if (game.place === 6) {
+    if (game.place === 6 && !game.wood) {
       for (const [k, x, y, s, flip] of [[3, -72, 206, 1.7, 0], [4, 470, 196, 1.3, 1], [1, 22, 226, 1.4, 0], [6, 614, 200, 1.2, 1], [7, 704, 226, 1.9, 1]] as const) {
         this.add.image(x, y, fallenKey(this, FALLEN[k])).setOrigin(0.5, 1).setScale(s).setFlipX(!!flip).setTint(ambientTint(Math.min(1, pd * (y < 190 ? 1 : 0.8))));
       }
     }
     // Герой и враг рисуются до стола: низ героя уходит за край стола (камера за плечом)
     this.heroPose = { x: HERO_X, y: HERO_Y, s: HERO_SCALE };
-    this.foeScale = BIG[this.b.enemy.def.sprite] ?? ENEMY_SCALE;
+    this.foeScale = isWoodFoe(e.sprite) ? 1 : BIG[this.b.enemy.def.sprite] ?? ENEMY_SCALE;
     this.enemyPose = { x: ENEMY_X, y: ENEMY_Y, s: this.foeScale };
     this.posesLocked = false;
     this.lastFlash = { hero: -1e9, enemy: -1e9 };
     const enemyKey = `enemy-${e.sprite}`;
     // рослые стоят ближе к столу, ноги за его краем: иначе подписи закрывают голову
-    this.enemyLift = FLOATING.has(e.sprite) ? 8 : -(SINK[e.sprite] ?? 0) || -Phaser.Math.Clamp((this.textures.get(enemyKey).getSourceImage().height - 35) * 3, 0, 16);
+    // враги Асгала: макушка на WOOD_TOP, ноги за столом - лицо остается под рукой рун и подписями
+    this.enemyLift = isWoodFoe(e.sprite) ? ENEMY_Y - (WOOD_TOP + this.textures.get(enemyKey).getSourceImage().height) : FLOATING.has(e.sprite) ? 8 : -(SINK[e.sprite] ?? 0) || -Phaser.Math.Clamp((this.textures.get(enemyKey).getSourceImage().height - 35) * 3, 0, 16);
     this.gloom = this.crack = null;
     this.gloomPhase = -1;
     this.darkMarks.clear();
     this.darkShown = new Set(this.b.dark);
     if (e.looks) this.gloom = fullRect(this, 0x05030a, 1).setAlpha(0);
     this.enemyShadow = this.add.image(ENEMY_X, ENEMY_Y, shadowTexture(this, this.textures.get(enemyKey).getSourceImage().width)).setScale(this.foeScale);
-    this.enemyAura = this.add.image(ENEMY_X, ENEMY_Y - 48, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(e.looks ? 0xff6a20 : e.boss ? 0xb040ff : 0xff5050).setScale(2.8).setAlpha(0.16 + d * 0.3);
+    this.enemyAura = this.add.image(ENEMY_X, ENEMY_Y - 48, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(game.wood ? 0x9ffff0 : e.looks ? 0xff6a20 : e.boss ? 0xb040ff : 0xff5050).setScale(2.8).setAlpha(game.wood ? 0.12 : 0.16 + d * 0.3);
     this.tweens.add({ targets: this.enemyAura, alpha: this.enemyAura.alpha * 0.6, duration: 1200, yoyo: true, repeat: -1 });
     this.windLight = this.add.image(ENEMY_X, ENEMY_Y - 58, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a20).setVisible(false);
     this.enemy = this.add.image(ENEMY_X, ENEMY_Y, enemyKey).setOrigin(0.5, 1).setScale(this.foeScale).setTint(ambientTint(pd * 0.6));
@@ -374,8 +384,9 @@ export class BattleScene extends Phaser.Scene {
     const fitVig = () => { const v = vp(); vig.setPosition(v.left, v.top).setDisplaySize(v.width, TABLE_TOP + 6 - v.top); };
     fitVig();
     onViewportChange(this, fitVig);
-    this.candle = cardTable(this, d, TABLE_TOP, 400, game.node > GATES_AT);
-    const bar = topBar(this, e.name);
+    this.candle = cardTable(this, d, TABLE_TOP, 400, !game.wood && game.node > GATES_AT);
+    const rule = e.glade ? gladeRule(e.glade) : undefined;
+    const bar = topBar(this, rule ? `${e.name} · ${rule.name}` : e.name);
     this.refreshBar = () => bar(this.barHp, !this.barHeld);
 
     // Сборка делится на кадры под fadeIn (экран ещё тёмный): ни один кадр входа в бой не несёт всю цену create().
@@ -452,6 +463,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyShieldBg = this.add.rectangle(ENEMY_X, 0, BAR_W + 4, SH_H + 4, 0x0a0e1a, 0.85).setStrokeStyle(1, 0x2a4a7a);
     this.enemyShieldBar = this.add.rectangle(ENEMY_X - BAR_W / 2, 0, BAR_W, SH_H, 0x5a9ae0).setOrigin(0, 0.5);
     this.enemyShieldText = txt(this, ENEMY_X, 0, '', FS.body, '#d8ecff').setStroke('#000000', 2);
+    if (this.b.enemy.def.runes) this.foeHand = new FoeHand(this, ENEMY_X);
     this.enemyPlate = this.statusPlate();
     this.phaseText = txt(this, COL_X, 0, '', FS.body, CURSE_COLOR, [0.5, 0]).setStroke('#000000', 2);
     this.enemyStatusText = txt(this, COL_X, 0, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2)
@@ -495,6 +507,7 @@ export class BattleScene extends Phaser.Scene {
       this.enemyShieldText.setY(shC + 1);
       y += SH_H + 4 + COL_GAP + 1;
     }
+    if (this.foeHand) y += this.foeHand.place(y) + COL_GAP;
     this.phaseText.setY(y);
     if (this.phaseText.text) y += this.phaseText.height + COL_GAP;
     this.enemyStatusText.setY(y);
@@ -709,13 +722,19 @@ export class BattleScene extends Phaser.Scene {
     }
     const statuses: StateRow[] = ENEMY_STATUS_ORDER.filter((id) => en.st(id) > 0)
       .map((id) => ({ name: this.enemyStatusLabel(id), desc: statusDesc(id, en.st(id)) }));
+    for (const id of guardOf(en)) statuses.push({ icon: `icon-${reactionById(id).icon}`, name: reactionById(id).name, desc: STR.asgal.def[id] });
+    const hand: StateRow[] = [], rule = en.def.glade ? gladeRule(en.def.glade) : undefined, now = en.handReaction;
+    if (en.hand.length && !en.isDead) hand.push({ name: en.hand.map((x) => elementById(x.el).name + (x.out ? ` (${STR.asgal.knocked.toLowerCase()})` : '')).join(', '), desc: STR.asgal.handDesc });
+    if (now && now.kind !== 'none') hand.push({ icon: `icon-${now.icon}`, name: now.name, desc: STR.asgal[en.handPhase][now.id as GuardId] });
     const r = en.resist;
     const resist: StateRow[] = r && !en.isDead
       ? [{ icon: this.elIcon(r), name: elementById(r).name, desc: `${STR.resist.desc}. ${fmt(STR.resist.next, { n: en.resistLeft, w: pluralRu(en.resistLeft, STR.resist.turnForms) })}` }]
       : [];
     const sections: StateSection[] = [
       { title: STR.v2.stateIntent, rows: intent },
+      { title: STR.asgal.hand, rows: hand },
       { title: traits.length > 1 ? STR.foe.traits : STR.v2.traitLabel, rows: traits },
+      { title: STR.asgal.ruleTitle, rows: rule ? [{ plate: true, name: rule.name, desc: rule.desc }] : [] },
       { title: STR.resist.label, rows: resist },
       { title: STR.v2.statusesTitle, rows: statuses },
     ];
@@ -1071,6 +1090,7 @@ export class BattleScene extends Phaser.Scene {
     this.outcomeLine.setText('');
     const p = this.mode !== 'reforge' && cards.length > 0 ? b.preview(cards.map((c) => c.uid)) : null;
     this.markPair(p && !p.blind ? p.score : null);
+    this.foeHand?.preview(p?.knocks ?? []);
     this.updateFog(p && !p.blind ? p.dodge : isDamaging(b.enemy.intent) ? b.fog : 0);
     if (this.mode === 'reforge') {
       this.setRowsVisible(false);
@@ -1110,6 +1130,11 @@ export class BattleScene extends Phaser.Scene {
     this.costLine.setText(p.affordable ? fmt(STR.v2.energyLeft, { v: p.energyLeft }) : STR.v2.noEnergy);
     if (phase === 'atk') {
       if (p.lethal) this.outcomeLine.setText(STR.v2.lethal).setColor(GOOD_COLOR);
+      else if (p.foeAfter !== null) {
+        const all = p.knocks.length > 0 && p.knocks.length === b.enemy.hand.filter((r) => !r.out).length, now = b.foeNow;
+        const hit = isDamaging(b.enemy.intent);
+        this.outcomeLine.setText(all ? STR.asgal.foeIdle : fmt(hit ? STR.asgal.foeAfter : STR.asgal.foeShieldAfter, { v: p.foeAfter })).setColor(all || p.foeAfter < now ? GOOD_COLOR : p.foeAfter > now ? '#ff8a8a' : '#ffd0a0');
+      }
     } else {
       const parts = [p.standing ? STR.v2.standing : this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(p.willTake >= b.hero.hp ? STR.v2.dodgeDie : STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(p.willTake >= b.hero.hp ? STR.v2.willDie : p.willTake > 0 ? STR.v2.willTake : STR.v2.willHold, { v: p.willTake })];
       if (p.heal > 0 && !sc.fx.some((f) => f.type === 'heal')) parts.push(fmt(STR.v2.fxHeal, { v: p.heal }));
@@ -1822,6 +1847,45 @@ export class BattleScene extends Phaser.Scene {
       case 'double':
         this.doubleHit = true;
         break;
+      case 'hand':
+        this.foeHand?.deal(b.enemy);
+        this.layoutEnemyColumn();
+        await this.wait(260);
+        break;
+      case 'steps':
+        this.foeHand?.steps(ev.els);
+        this.layoutEnemyColumn();
+        break;
+      case 'danced':
+        this.enemyFloat(ev.right ? STR.asgal.right : STR.asgal.wrong, ev.right ? GOOD_COLOR : '#ff8a6a', 16);
+        if (ev.right) Sound.cast(2); else Sound.resistThud();
+        this.updateIntent(true);
+        await this.wait(420);
+        break;
+      case 'knock':
+        for (const k of ev.pairs) {
+          Sound.shieldBreak();
+          const at = this.foeHand?.knock(k.foe);
+          if (at) { this.burst(at.x, at.y, ELEMENT_FLASH[b.enemy.hand[k.foe].el] ?? 0xffffff, 12, 34); this.texts.float(at.x, at.y + 22, STR.asgal.knocked, '#fff4c8', 8); }
+          await this.wait(230);
+        }
+        this.foeHand?.sync(b.enemy);
+        this.updateIntent(true);
+        this.layoutEnemyColumn();
+        if (ev.taken) { this.bleed(b.enemy.rules.snatch?.name ?? STR.asgal.taken); await this.wait(320); }
+        // Долгий удивился: один раз за забег
+        if (b.enemy.def.id === 'warden' && game.wood && !game.wood.said) { game.wood.said = true; await this.say(STR.asgal.warden); }
+        break;
+      case 'disarmed':
+        this.seriesCaption(STR.asgal.disarmed, GOOD_COLOR, FS.title);
+        await this.wait(900);
+        this.seriesCaption('');
+        break;
+      case 'scald':
+        if (ev.turns > 0) this.heroFloat(fmt(STR.asgal.scald, { v: ev.hp, t: ev.turns }), '#ff9a4a');
+        this.updateHeroUi();
+        await this.wait(200);
+        break;
       case 'nextAtk':
         this.heroFloat(fmt(STR.v2.fxNextAtk, { v: ev.value }), '#ffe070');
         this.updateHeroUi();
@@ -2155,9 +2219,10 @@ export class BattleScene extends Phaser.Scene {
 
   private updateIntent(announce: boolean): void {
     const it = this.b.enemy.describeIntent();
+    if (!this.busy) this.foeHand?.sync(this.b.enemy);
     this.intentIcon.setTexture(`icon-intent-${it.type}`);
     this.intentText.setText(it.label).setColor(INTENT_COLOR[it.type]);
-    this.intentHint.setText(it.brief ?? it.hint);
+    this.intentHint.setText(this.foeHand && this.b.enemy.disarmed ? STR.asgal.disarmed : it.brief ?? it.hint);
     this.updateFog(this.fogBox.visible ? this.fogChance() : 0);
     this.intentBox.setScale(1);
     if (announce) this.tweens.add({ targets: this.intentBox, scale: 1.25, duration: 120, yoyo: true });
@@ -2231,12 +2296,14 @@ export class BattleScene extends Phaser.Scene {
     this.enemyShieldBar.setVisible(sh > 0).width = Math.max(4, BAR_W * Math.min(1, sh / f.maxHp));
     this.enemyShieldText.setText(sh > 0 ? `${STR.shield} ${sh}` : '');
     this.phaseText.setText(f.traits.length > 1 || BIG[f.def.sprite] ? '' : f.phaseTitle ?? ''); // имена пассивок важнее, боссу строка закрывала бы голову; фаза есть в окне врага
-    const parts: string[] = f.traits.map((t) => (f.risen && traitById(t)?.rule?.undying ? STR.foe.risen : traitById(t)?.name ?? t));
+    // в Асгале под HP стоят руны врага: имя повадки закрыло бы лицо, оно есть на постере и в окне врага
+    const parts: string[] = (this.foeHand ? [] : f.traits).map((t) => (f.risen && traitById(t)?.rule?.undying ? STR.foe.risen : traitById(t)?.name ?? t));
     for (const id of ENEMY_STATUS_ORDER) {
       const n = f.st(id);
       if (n <= 0) continue;
       parts.push(this.enemyStatusLabel(id));
     }
+    for (const id of guardOf(f)) parts.push(reactionById(id).name);
     // строки собираем сами: разделитель «·» не остаётся висеть в конце строки
     const lines: string[] = [];
     for (const p of parts) {
@@ -2273,6 +2340,7 @@ export class BattleScene extends Phaser.Scene {
     const out: StateRow[] = [];
     if (b.nextAtk > 0) out.push({ name: fmt(STR.v2.nextAtkStatus, { v: b.nextAtk }), desc: fmt(STR.v2.nextAtkDesc, { v: b.nextAtk }) });
     if (b.burnGuard > 0) out.push({ name: fmt(STR.v2.guardStatus, { v: b.burnGuard }), desc: fmt(STR.v2.guardDesc, { v: b.burnGuard }) });
+    if (b.scald.left > 0) out.push({ name: fmt(STR.asgal.scald, { v: b.scald.hp, t: b.scald.left }), desc: fmt(STR.asgal.scaldDesc, { v: b.scald.hp, t: b.scald.left }) });
     const val: [string, number, boolean][] = [
       ['thorns', b.thorns, b.thorns > 0], ['frozenShield', b.frozen, b.frozen > 0], ['silence', 0, b.silenced], ['drained', b.drained, b.drained > 0],
     ];
@@ -2326,6 +2394,7 @@ export class BattleScene extends Phaser.Scene {
 
   private battleMusic(): void {
     const boss = game.enemy.boss;
+    if (game.wood) return Sound.playTheme('woodBattle', 0);
     Sound.playTheme(game.isDeep ? (boss ? 'deepBoss' : 'deepBattle') : boss ? 'boss' : 'battle', game.darkness);
   }
 
@@ -2363,23 +2432,25 @@ export class BattleScene extends Phaser.Scene {
       this.battleMusic();
     }
     await vsPoster(this, this.b.enemy.def, ids);
+    const rule = this.b.enemy.def.glade ? gladeRule(this.b.enemy.def.glade) : undefined;
+    if (rule) await this.traitBanner([], STR.asgal.ruleTitle, undefined, false, rule);
     // эти действуют на героя сразу, а не с его первого хода рунами
     for (const t of ids.map((id) => traitById(id))) if (t?.rule?.maxRunes || t?.rule?.mute) this.bleed(t.name);
   }
 
   /** Полоса обугленного свитка во весь экран: над именем - кто, ниже - сами пассивки. */
-  private async traitBanner(ids: readonly string[], head: string, atShow?: () => Promise<void>, hold = false): Promise<void> {
+  private async traitBanner(ids: readonly string[], head: string, atShow?: () => Promise<void>, hold = false, rule?: { name: string; desc: string }): Promise<void> {
     const found = ids.map((id) => traitById(id)).filter((t) => t !== undefined);
     noteSeen(found.map((t) => traitSeen(t.id)));
     // пассивки у Лича кончились (выпало две на три фазы) - полоса без новой: крупно сама фаза
-    const list: { name: string; desc: string; rule?: TraitDef['rule'] }[] = found.length ? found : [{ name: head, desc: STR.foe.noNewTrait }];
+    const list: { name: string; desc: string; rule?: TraitDef['rule'] }[] = rule ? [rule] : found.length ? found : [{ name: head, desc: STR.foe.noNewTrait }];
     const D = 150, left = VIEW_MAX.left, full = VIEW_MAX.right - VIEW_MAX.left;
     const h = 44 + Math.max(1, list.length) * 48 + (hold ? 20 : 0), cy = 196, top = cy - h / 2;
     this.startPlay();
     const dim = fullRect(this, 0x05020a, 0.55).setDepth(D).setAlpha(0);
     const strip = this.add.rectangle(left, cy, full, h, 0x1c0f10, 0.94).setOrigin(0, 0.5).setDepth(D).setScale(1, 0);
     const edges = [top, top + h].map((y) => this.add.rectangle(W / 2, y, full, 2, 0xb8642a).setDepth(D).setScale(0, 1));
-    const cap = txt(this, W / 2, top + 17, found.length ? head : this.b.enemy.def.name, FS.body, GLOW.dim).setDepth(D + 1).setAlpha(0);
+    const cap = txt(this, W / 2, top + 17, found.length || rule ? head : this.b.enemy.def.name, FS.body, GLOW.dim).setDepth(D + 1).setAlpha(0);
     const all: Phaser.GameObjects.GameObject[] = [dim, strip, ...edges, cap];
     this.tweens.add({ targets: dim, alpha: 0.55, duration: 180 });
     this.tweens.add({ targets: edges, scaleX: 1, duration: 260, ease: 'Cubic.easeOut' });
@@ -2443,6 +2514,15 @@ export class BattleScene extends Phaser.Scene {
       const sunk = Math.max(0, -this.enemyLift) / this.foeScale;
       if (sprite === 'lich') return lichDies(this, this.enemy, sunk);
       if (sprite === 'snuffer') return kingLeaves(this, this.enemy, this.b.enemy.phase + 1, profile.lantern.charged);
+      if (game.wood || isWoodFoe(sprite)) {
+        Sound.lanternLit();
+        this.enemy.setVisible(false);
+        this.foeHand?.hide();
+        for (const o of [this.enemyPlate, this.enemyStatusText, this.phaseText, this.intentBox, this.intentHint, this.rageText]) o.setVisible(false);
+        this.tweens.add({ targets: this.enemyAura, alpha: 0, duration: 1400 });
+        // засыпая, он опускается на траву у края стола и виден целиком
+        return sleeper(this, sprite, this.enemy.x, this.enemy.y, this.enemy.depth, 0, 3400, Math.max(0, this.enemy.y - (TABLE_TOP - 4)), this.enemy).then(() => undefined);
+      }
       Sound.mobDeath(sprite);
       this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 1400 });
       return playDeath(this, this.enemy, sprite, sunk, !!this.b.enemy.def.elite);
@@ -2450,7 +2530,8 @@ export class BattleScene extends Phaser.Scene {
     const show = (): void => { this.endPlay(); Sound.victory(); void this.goldPanel(reward); };
     if (reward.record) return void dying.then(show);
     // после Лича лавки нет: путь идет в подвал башни, привал у ворот впереди
-    if (this.b.enemy.def.boss) { game.advance(); saveRun('Walk'); } else saveRun('Shop');
+    if (game.wood) { game.advance(); saveRun('Wood'); }
+    else if (this.b.enemy.def.boss) { game.advance(); saveRun('Walk'); } else saveRun('Shop');
     void dying.then(show);
   }
 
@@ -2475,7 +2556,8 @@ export class BattleScene extends Phaser.Scene {
       return t;
     };
     show(bold(txt(this, W / 2, top + 36, STR.victory, FS.big, GLOW.gold), GLOW.gold).setShadow(0, 2, '#000000', 4));
-    show(txt(this, W / 2, top + 60, r.record ? STR.runWon : e.elite ? `${STR.foe.elite} · ${e.name}` : e.name, FS.body, GLOW.dim));
+    const wood = game.wood;
+    show(txt(this, W / 2, top + 60, wood ? fmt(STR.asgal.asleep, { name: e.name }) : r.record ? STR.runWon : e.elite ? `${STR.foe.elite} · ${e.name}` : e.name, FS.body, GLOW.dim));
     const label = (l: GoldLine): string => {
       switch (l.key) {
         case 'reward': return E.goldReward;
@@ -2502,6 +2584,7 @@ export class BattleScene extends Phaser.Scene {
       Sound.coin();
       y += step;
     }
+    if (wood) return this.woodSpoils(r, show, { L, R, D, top, PH, PW });
     await this.wait(260);
     // итог: число набегает
     const ty = top + 228 - up;
@@ -2533,6 +2616,28 @@ export class BattleScene extends Phaser.Scene {
     this.endPlay();
     const go = r.record ? () => fadeTo(this, 'Result', { record: r.record }) : () => fadeTo(this, e.boss ? 'Walk' : 'Shop');
     menuButton(this, W / 2, top + PH - 34, 176, 34, r.record ? STR.ok : e.boss ? STR.toGates : STR.toShop, go, { hot: true }).setDepth(D + 1);
+  }
+
+  /** Асгал: золота нет, вместо него трофей уснувшего и пак. */
+  private async woodSpoils(r: WonBattle, show: <T extends Phaser.GameObjects.Text>(t: T, dy?: number) => T, o: { L: number; R: number; D: number; top: number; PH: number; PW: number }): Promise<void> {
+    const A = STR.asgal, E = STR.economy, cx = W / 2;
+    const big = this.add.image(cx, o.top + 120, trophyTexture(this)).setScale(9).setAlpha(0).setDepth(o.D + 1);
+    await this.tweenP({ targets: big, alpha: 1, scale: 5, duration: 320, ease: 'Back.easeOut' });
+    Sound.coin();
+    show(bold(txt(this, cx, o.top + 164, A.trophy, FS.title, GLOW.gold), GLOW.gold));
+    show(txt(this, cx, o.top + 184, A.trophyFor, FS.body, GLOW.dim));
+    await this.wait(260);
+    this.add.rectangle(cx, o.top + 202, o.R - o.L, 1, 0xd8a848, 0.8).setDepth(o.D + 1);
+    let y = o.top + 220;
+    const row = async (text: string, color: string): Promise<Phaser.GameObjects.Text> => { await this.wait(160); const t = show(txt(this, cx, y, text, FS.body, color)); y += 18; return t; };
+    if (game.offer) await row(game.offer.pack.id === 'spellRare' ? A.yearsGain : A.packGain, '#e0b0ff');
+    if (r.practice) { await row(fmt(E.practiceUp, { name: trackTitle(r.practice.track), n: r.practice.level }), GLOW.green); Sound.cast(2); }
+    const lamp = await row(r.lit ? STR.lantern.gainLit : profile.lantern.charged ? STR.lantern.shortLit : fmt(STR.lantern.gain, { n: profile.lantern.points, m: PROGRESS.lantern.need }), r.lit ? GLOW.gold : GLOW.dim);
+    this.add.image(Math.round(lamp.x - lamp.width / 2 - 12), y - 18, lanternIcon()).setScale(1.5).setDepth(o.D + 1);
+    const seal = waxSeal(this, cx + o.PW / 2 - 62, o.top + o.PH - 52).setDepth(o.D + 2).setScale(4).setAlpha(0);
+    await this.tweenP({ targets: seal, scale: 2, alpha: 1, duration: 170, ease: 'Cubic.easeIn' });
+    this.endPlay();
+    menuButton(this, cx, o.top + o.PH - 34, 176, 34, STR.toGates, () => fadeTo(this, 'Wood'), { hot: true }).setDepth(o.D + 1);
   }
 
   /** Смертельный удар у Лича при горящем фонаре: герой оседает, вспышка, он встает, и бой идет дальше с того же места. */
@@ -2569,7 +2674,7 @@ export class BattleScene extends Phaser.Scene {
     this.fallen();
     void playFall(this, { from: { x: HERO_X, y: HERO_Y }, line: this.record ? undefined : lanternLine(false) }).then(() => {
       if (this.record) fadeTo(this, 'Result', { record: this.record });
-      else fadeTo(this, 'Walk');
+      else fadeTo(this, game.wood ? 'Wood' : 'Walk');
     });
   }
 
@@ -2651,3 +2756,7 @@ function statusDesc(id: string, n: number): string | undefined {
   const d = statusById(id)?.desc;
   return d && n > 0 ? d.replace(/(^|[^A-Za-zА-Яа-я])N(?![A-Za-zА-Яа-я])/g, `$1${n}`) : d;
 }
+
+type GuardId = keyof typeof STR.asgal.def;
+/** Какие реакции его Защиты еще держатся. */
+const guardOf = (en: EnemyState): GuardId[] => (en.isDead ? [] : ([['steam', en.guard.veil], ['magma', en.guard.sear], ['storm', en.guard.damp], ['sandwall', en.guard.keep]] as [GuardId, number][]).filter(([, n]) => n > 0).map(([id]) => id));

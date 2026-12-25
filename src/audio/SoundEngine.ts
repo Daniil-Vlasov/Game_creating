@@ -16,6 +16,7 @@
  * (расстроенный дрон с LFO, колокола), баланс слоёв задаёт `darkness`.
  */
 
+import { woodStep } from './wood';
 import { songById } from '../core/songs';
 import { compileSong, playEvent, type Song } from './bard';
 
@@ -34,7 +35,9 @@ const MODES = {
 } as const;
 type Scale = readonly number[];
 
-export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark' | 'deep' | 'deepBattle' | 'deepBoss' | 'hush';
+/** Громкость мелодий Асгала: вровень с песнями барда, инструменты те же. */
+const WOOD_LEVEL = 0.45;
+export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark' | 'deep' | 'deepBattle' | 'deepBoss' | 'hush' | 'wood' | 'woodBattle';
 
 type Pool = 'sfx' | 'music';
 interface Voice {
@@ -174,6 +177,15 @@ const THEMES: Record<ThemeId, ThemeDef> = {
     scale: () => MODES.phrygian, root: () => 40,
     progs: () => [[0, 1, 0, 6], [0, 0, 1, 1], [0, 5, 1, 0], [0, 3, 1, 0]],
     motifDensity: 0.25,
+  },
+  // Асгал (0.15.0): тихий напев в пути и ритм с голосом в бою, ноты - audio/wood.ts
+  wood: {
+    spb: 6, stepSec: 60 / 66 / 3, swing: 0, reverb: 0.5, level: WOOD_LEVEL,
+    main: () => 1, shadow: () => 1, scale: () => MODES.aeolian, root: () => 62, progs: () => [[0]], motifDensity: 0,
+  },
+  woodBattle: {
+    spb: 8, stepSec: 30 / 104, swing: 0, reverb: 0.4, level: WOOD_LEVEL,
+    main: () => 1, shadow: () => 1, scale: () => MODES.dorian, root: () => 62, progs: () => [[0]], motifDensity: 0,
   },
   // Разговор с боссом: музыка стихла, остался один гул
   hush: {
@@ -2039,6 +2051,10 @@ class SoundEngineImpl {
       case 'deep': this.themeDeep(p, s); break;
       case 'deepBattle': this.themeDeepBattle(p, s); break;
       case 'deepBoss': this.themeDeepBoss(p, s); break;
+      case 'wood': case 'woodBattle':
+        if (!this.reserve('music', 6)) break;
+        for (const v of woodStep(this.ctx!, p.main, p.id === 'wood' ? 'walk' : 'battle', p.step, t, p.def.stepSec)) this.track('music', 1, v.env, v.srcs, v.nodes, v.end);
+        break;
       case 'hush':
         if (s.inBar === 0 && s.bar % 2 === 0) { this.mDrone(p.shadow, NOTE(p.root), t, p.def.stepSec * 16 + 2.5, 0.09, 260); this.mDrone(p.shadow, NOTE(p.root + 7), t, p.def.stepSec * 16 + 2.5, 0.03, 300); }
         if (s.inBar === 0 && s.bar % 4 === 2) this.mDrum(p.main, 'frame', t, 0.06);
