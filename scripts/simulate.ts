@@ -872,7 +872,7 @@ function runOnce(p: Policy, S: Stats): void {
     } else st.choose(st.options[0]);
     const node = st.current; // уже с подменой повторного события (как в игре)
     const raw = ROUTE_LAYERS[layer][st.choice];
-    if (raw.type === 'event' && (node.type !== 'event' || node.id !== raw.id)) { repeated = true; S.eventRepeats++; }
+    if (raw?.type === 'event' && (node.type !== 'event' || node.id !== raw.id)) { repeated = true; S.eventRepeats++; }
     inc(S.nodeVisits, `${layer}:${nodeKey(node)}`);
 
     if (node.type === 'enemy') {

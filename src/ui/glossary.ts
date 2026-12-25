@@ -20,7 +20,7 @@ import { FS, rarityChip, txt } from './widgets';
 
 const G = STR.glossary;
 const REACT = REACTIONS.filter((r) => r.kind !== 'none');
-/** Открытый артефакт виден в цвете, правило - когда попадется. Закрытый - тень и условие. */
+/** Открытый артефакт виден целиком, с правилом (владелец, 2026-12-25). Закрытый - тень и условие. */
 const artOpen = (s: SpellDef): boolean => profile.open.includes(s.id);
 /** Герой уже бывал у ворот: о Кхарадуне можно говорить. */
 const deepKnown = (): boolean => curiosOpen() || profile.stats.far >= GATES_AT;
@@ -71,8 +71,8 @@ export function openGlossary(scene: Phaser.Scene): void {
   const rules = (_p: number, add: Add): void => {
     let y = pageHead(scene, add, PAGE.lx, PAGE.y, G.rulesTurn);
     G.rules.forEach((r, i) => {
-      if (i === 3) y = pageHead(scene, add, PAGE.rx, PAGE.y, G.rulesTrail);
-      const x = i >= 3 ? PAGE.rx : PAGE.lx;
+      if (i === 4) y = pageHead(scene, add, PAGE.rx, PAGE.y, G.rulesTrail);
+      const x = i >= 4 ? PAGE.rx : PAGE.lx;
       y = para(add, x, y, r.t, INK.red);
       y = para(add, x, y, r.d) + 9;
     });
@@ -212,7 +212,7 @@ export function openGlossary(scene: Phaser.Scene): void {
     let y = pageHead(scene, add, PAGE.rx, PAGE.y, fmt(STR.unlock.count, { n, m: SPELLS.length }));
     const s = list.find((x) => x.id === picked);
     if (!s) { para(add, PAGE.rx, y, G.pick, INK.dim); return; }
-    const seen = artOpen(s), met = seen && profile.seen.includes(s.id), shut = seen ? undefined : unlockOf(s.id);
+    const seen = artOpen(s), shut = seen ? undefined : unlockOf(s.id);
     y += 6;
     const v = add(spellView(scene, PAGE.rx + 22, y + 22, seen ? s : null));
     if (!seen) v.add(silhouette(scene, s));
@@ -227,9 +227,9 @@ export function openGlossary(scene: Phaser.Scene): void {
       if (shut.all) para(add, PAGE.rx, y, fmt(STR.unlock.progress, { k: progressOf(shut, savedDeeds(), profile.deeds), n: shut.n ?? 1 }), INK.dim);
       return;
     }
-    y = para(add, PAGE.rx, y, met ? s.full : seen ? STR.unlock.ready : G.unknownDesc, met ? INK.main : INK.dim) + 8;
-    if (met) for (const l of termLines(s)) y = para(add, PAGE.rx, y, l, INK.dim) + 5;
-    if (met && s.slotHint) para(add, PAGE.rx, y, `${STR.v2.itemSlotHint} ${s.slotHint}`, INK.dim);
+    y = para(add, PAGE.rx, y, seen ? s.full : G.unknownDesc, seen ? INK.main : INK.dim) + 8;
+    if (seen) for (const l of termLines(s)) y = para(add, PAGE.rx, y, l, INK.dim) + 5;
+    if (seen && s.slotHint) para(add, PAGE.rx, y, `${STR.v2.itemSlotHint} ${s.slotHint}`, INK.dim);
   };
 
   openSpread(scene, G.title, [

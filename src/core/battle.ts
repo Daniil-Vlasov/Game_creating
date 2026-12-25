@@ -1,4 +1,4 @@
-import { ELEMENT_ORDER, BURN_TURNS, ENERGY, MASTERY, PHASES, REFORGE, STR, actOf, statusById, traitById } from './data';
+import { ELEMENT_ORDER, BURN_TURNS, ENERGY, MASTERY, PHASES, REFORGE, STR, actOf, statusById, traitById, woundOf } from './data';
 import { curioById, type CurioDef } from './curios';
 import { BattleDeck } from './deck';
 import { EnemyState, hitsOf, isDamaging, pickCurseTargets, type EnemyEvent, type PhaseEvent } from './enemyAI';
@@ -35,7 +35,7 @@ export interface HeroLike {
   curios?: string[];
   heal(n: number): number;
   /** Счетчики дел забега (core/unlocks.ts). */
-  tally?: { deeds: Counts };
+  tally?: { deeds: Counts; cleanRow?: number };
 }
 
 export type BEvent =
@@ -489,7 +489,6 @@ export class Battle {
       ev.push({ k: 'energySpent', amount: this.reforgeCost, left: this.energy });
     }
     this.reforgeUsed++;
-    this.deed('reforge');
     this.reforgedThisTurn = true;
     this.hand = this.hand.filter((c) => !uids.includes(c.uid));
     for (const c of cards) this.curses.delete(c.uid);
@@ -685,7 +684,7 @@ export class Battle {
     for (let i = 0; i < hitsOf(a); i++) {
       const b = Math.min(shield, d);
       shield -= b;
-      taken += d - b;
+      taken += woundOf(d - b, d * hitsOf(a));
     }
     return taken;
   }
@@ -743,7 +742,8 @@ export class Battle {
     const ctx = this.scoreCtx(phase, played, this.energy);
     const score = scorePhase(played, ctx);
     const prevAttack = this.lastAttack;
-    if (this.energy === 0) this.deed('energyAll');
+    this.fullRow = this.energy === 0 ? this.fullRow + 1 : 0;
+    this.peak('energyRow', this.fullRow);
     if (phase === 'atk') this.attacks++;
     if (phase === 'atk') this.hurt = false;
     this.fire('onEnergySpent', ev, { phase, cond: { enemy: this.enemy.status, gold: this.hero.gold } });
@@ -924,6 +924,7 @@ export class Battle {
     if (this.phase !== 'atk' && this.phase !== 'def') return ev;
     const phase = this.phase;
     if (phase === 'atk') { this.lastAtk = { reaction: null, element: null }; this.waited = true; }
+    this.fullRow = 0;
     this.lastReaction = null;
     this.lastElems = [];
     this.streak = 0;
@@ -1110,7 +1111,7 @@ export class Battle {
         if (past[i]) { missed += d; ev.push({ k: 'miss', index: i, hits }); continue; }
         const blocked = Math.min(this.heroShield, d);
         this.heroShield -= blocked;
-        const taken = d - blocked;
+        const taken = woundOf(d - blocked, d * hits);
         takenTotal += taken;
         if (taken > 0) { this.hero.heal(-taken); this.damageTaken += taken; this.hurt = true; }
         ev.push({ k: 'hit', index: i, hits, damage: d, blocked, taken, shieldLeft: this.heroShield, hp: this.hero.hp });
@@ -1224,6 +1225,7 @@ export class Battle {
   private waited = false;
   private lit = false;
   private burnRow = 0;
+  private fullRow = 0;
   private wasCursed = false;
   private foeShut = false;
   private deed(k: string): void { if (this.hero.tally) bump(this.hero.tally.deeds, k); }
@@ -1234,7 +1236,10 @@ export class Battle {
     this.deed(`kill:${def.id}`);
     if (def.elite) { this.deed(`elite:${def.id}`); if (deep) this.deed('eliteDeep'); else if (this.hero.node >= 6) this.deed('eliteRoad'); if (clean) this.deed('cleanElite'); }
     if (deep) { this.deed('deepWins'); if (!this.foeShut) this.deed('noShieldWin'); }
-    if (clean) this.deed('cleanWin');
+    const t = this.hero.tally;
+    if (t) t.cleanRow = clean ? (t.cleanRow ?? 0) + 1 : 0;
+    this.peak('cleanRow', t?.cleanRow ?? 0);
+    if (def.elite && this.reforgeUsed === 0) this.deed('elitePlain');
     if (hp < 10) this.deed('thinWin');
     if (hp <= 10 && def.boss) this.deed('thinBoss');
     if (this.wasCursed) this.deed('curseWin');

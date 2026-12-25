@@ -262,7 +262,7 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
   { const a = play(battle('def', [], T('bolt')), 'ee').score!; ok(a.total === Math.floor(play(battle('def', []), 'ee').score!.total / 2) && play(battle('atk', [], T('bolt')), 'ff').score!.total === play(battle('atk', []), 'ff').score!.total, 'Бронебойный болт: только Щит'); }
   { const b = battle('atk', [], T('wary')); b.hero.hp = b.hero.maxHp = 1e6; const one = play(b, 'fw').score!.total; b.skip(); b.finishTurn(); const two = play(b, 'fw').score!.total; b.skip(); b.finishTurn(); b.skip(); b.skip(); b.finishTurn(); eq(two, Math.floor(one * 0.7), 'Чутье: повтор слабее'); eq(play(b, 'fw').score!.total, one, 'Чутье: пропуск Атаки забывает реакцию'); }
   // Двойная атака: оба удара идут всегда, даже если первый целиком ушел в Щит (правка владельца к 0.11.1)
-  for (const [shield, want] of [[0, 200], [100, 100], [150, 50], [300, 0]] as const) {
+  for (const [shield, want] of [[0, 120], [100, 60], [150, 30], [300, 0]] as const) {
     const b = battle('def', []); b.enemy.intent = { type: 'multi', hits: 2, value: 100 } as never; b.hero.hp = b.hero.maxHp = 1000; b.heroShield = shield; b.phase = 'enemy';
     const ev = b.finishTurn().filter((e) => e.k === 'hit'); ok(ev.length === 2 && 1000 - b.hero.hp === want, `Двойной удар при Щите ${shield}: ${ev.length} удара, урон ${1000 - b.hero.hp}`);
   }
@@ -290,7 +290,7 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
     const mk = (): Battle => { const b = battle('atk', [], { ...T('toll'), enemy: { traits: ['toll'], hp: 1000, actions: charge, rage: { from: 99, step: 0 } }, spells: ['whetstone', 'slowStep'] }); b.hero.hp = b.hero.maxHp = 5000; b.refreshRules(); return b; };
     let b = mk(); eq(b.mutedSlot, 0, 'Набат: первый артефакт молчит'); eq(b.projectIncoming(0), 0, 'Подготовка: в этот ход не бьет');
     const kinds: string[] = []; for (let i = 0; i < 4; i++) { kinds.push(b.enemy.intent.type); b.skip(); b.skip(); b.finishTurn(); }
-    eq(kinds.join(), 'charge,charge,crush,attack', 'Подготовка: два хода, удар, дальше по кругу'); eq(b.hero.hp, 5000 - 510, 'Страшный удар дошел');
+    eq(kinds.join(), 'charge,charge,crush,attack', 'Подготовка: два хода, удар, дальше по кругу'); eq(b.hero.hp, 5000 - 130, 'Страшный удар дошел');
     b = mk(); b.enemy.damageDirect(299); eq(b.enemy.intent.type, 'charge', 'мало урона - готовит дальше'); ok(b.enemy.windLeft === 1, 'сколько осталось сбить'); const ev = play(b, 'ff').events;
     ok(ev.some((e) => e.k === 'snap') && b.enemy.intent.type === 'stagger' && b.mutedSlot === -1, 'Подготовка сорвана'); b.skip(); b.finishTurn(); ok(b.hero.hp === 5000 && b.enemy.intent.type === 'attack', 'сбитый пропускает ход'); }
   { const b = battle('atk', [], { ...T('scavenger'), hp: 50 }); eq(b.projectIncoming(0), 100, 'Падальщик: ровно половина'); b.hero.hp = 49; b.skip(); b.skip(); eq(b.enemy.boost, 0, 'пересчет в начале хода'); const w = b.hero.hp; b.finishTurn(); ok(w - b.hero.hp === 49, 'Падальщик добивает'); }
@@ -298,7 +298,7 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
   for (const [gold, hit, left] of [[5, 100, 2], [2, 120, 2]] as const) { const b = battle('def', [], T('tribute')); b.hero.hp = b.hero.maxHp = 1000; b.hero.gold = gold; b.skip(); b.finishTurn(); ok(1000 - b.hero.hp === hit && b.hero.gold === left, `Дань: ${gold} -> ${b.hero.gold}, удар ${1000 - b.hero.hp}`); }
   { const b = battle('def', [], T('pickpocket')); b.hero.hp = b.hero.maxHp = 1000; b.hero.gold = 4; b.skip(); b.finishTurn(); eq(b.hero.gold, 3, 'Ловкие пальцы'); b.heroShield = 500; b.enemy.boost = 0; b.phase = 'enemy'; b.finishTurn(); eq(b.hero.gold, 3, 'за Щитом золото цело'); }
   { const b = battle('atk', [], T('tithe')); b.enemy.hp = 50000; b.energy = 4; b.skip(); eq(b.enemy.hp, 54000, 'Десятина: 4 лишних энергии'); }
-  { const b = battle('atk', [], T('mirror')); const s = play(b, 'ffff').score!; const back = Math.floor((s.total * 4) / 100); eq(b.projectIncoming(0), 100 + back, 'Зеркало'); b.hero.hp = b.hero.maxHp = 1000; b.skip(); b.finishTurn(); eq(b.enemy.grudge, 0, 'Зеркало: один раз'); }
+  { const b = battle('atk', [], T('mirror')); const s = play(b, 'ffff').score!; const back = Math.floor((s.total * 4) / 100); eq(b.enemy.perHit(), 100 + back, 'Зеркало'); eq(b.projectIncoming(0), 120, 'Рана без Щита - 120'); b.hero.hp = b.hero.maxHp = 1000; b.skip(); b.finishTurn(); eq(b.enemy.grudge, 0, 'Зеркало: один раз'); }
   // Лич: 2-3 разные, по одной на фазу
   const lich = ENEMIES.find((e) => e.boss)!;
   const seen = new Set<string>();

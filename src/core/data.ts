@@ -48,6 +48,9 @@ export const RESIST = (enemiesJson as unknown as { resist: ResistDef }).resist;
 export const HARD_FOES: readonly string[] = enemiesJson.danger.hard;
 export const ELITE = enemiesJson.elite as unknown as { steps: { from: number; hp: number; hit: number }[]; soft: Record<string, number>; reward: number; pack: PackId; tiers: [number, number][]; extra: string[] };
 /** Рост врагов по слоям пути (enemies.json → growth). */
+/** Рана от пробитого Щита: какая доля удара прошла, такую долю от max и теряет герой (enemies.json → wound). */
+export const WOUND = enemiesJson.wound as { max: number };
+export const woundOf = (passed: number, whole: number): number => (passed <= 0 ? 0 : Math.min(passed, Math.ceil((passed / Math.max(1, whole)) * WOUND.max)));
 export const GROWTH = enemiesJson.growth as unknown as { home: Record<string, [number, number]>; hp: number[]; hit: number[] };
 export const ENEMY_PACING = enemiesJson.pacing as { type: string; default: RageDef };
 /** Маршрут-граф: слои по глубине; в каждой точке next — индексы точек следующего слоя. */

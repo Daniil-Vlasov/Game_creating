@@ -19,6 +19,8 @@ export interface Tally {
   camp: { rest: number; temper: number };
   /** Дела забега, за которые открываются артефакты (core/unlocks.ts). */
   deeds: Counts;
+  /** Сколько побед подряд без раны (дело для unlocks.json). */
+  cleanRow?: number;
   events: number;
   lantern: number;
   /** Время в забеге, мс. */

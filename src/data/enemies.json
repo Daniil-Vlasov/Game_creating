@@ -17,7 +17,7 @@
       "rage": {"from": 3, "step": 8},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "attack", "value": 198}, {"type": "block", "value": 186}, {"type": "heavy", "value": 300}, {"type": "heal", "value": 166}]
+        "list": [{"type": "attack", "value": 297}, {"type": "block", "value": 186}, {"type": "heavy", "value": 450}, {"type": "heal", "value": 166}]
       },
       "resists": ["water", "fire", "earth", "air"]
     },
@@ -33,10 +33,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "attack", "value": 250},
-          {"type": "multi", "value": 130, "hits": 2},
-          {"type": "steal", "value": 180, "gold": 2},
-          {"type": "heavy", "value": 430}
+          {"type": "attack", "value": 375},
+          {"type": "multi", "value": 195, "hits": 2},
+          {"type": "steal", "value": 270, "gold": 2},
+          {"type": "heavy", "value": 645}
         ]
       },
       "resists": ["earth", "fire", "air", "water"]
@@ -53,9 +53,9 @@
       "actions": {
         "mode": "weighted",
         "list": [
-          {"type": "attack", "value": 298, "weight": 3},
-          {"type": "steal", "gold": 3, "value": 216, "weight": 2},
-          {"type": "heavy", "value": 593, "weight": 1}
+          {"type": "attack", "value": 447, "weight": 3},
+          {"type": "steal", "gold": 3, "value": 324, "weight": 2},
+          {"type": "heavy", "value": 890, "weight": 1}
         ]
       },
       "resists": ["air", "earth", "water", "fire"]
@@ -71,7 +71,7 @@
       "rage": {"from": 4, "step": 9},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "attack", "value": 290}, {"type": "buff", "value": 30}, {"type": "heavy", "value": 560}, {"type": "block", "value": 500}]
+        "list": [{"type": "attack", "value": 435}, {"type": "buff", "value": 30}, {"type": "heavy", "value": 840}, {"type": "block", "value": 500}]
       },
       "resists": ["fire", "water", "earth", "air"]
     },
@@ -87,10 +87,10 @@
       "actions": {
         "mode": "weighted",
         "list": [
-          {"type": "attack", "value": 360, "weight": 3},
-          {"type": "heavy", "value": 620, "weight": 2},
+          {"type": "attack", "value": 540, "weight": 3},
+          {"type": "heavy", "value": 930, "weight": 2},
           {"type": "block", "value": 700, "weight": 1},
-          {"type": "steal", "value": 260, "gold": 3, "weight": 1}
+          {"type": "steal", "value": 390, "gold": 3, "weight": 1}
         ]
       },
       "resists": ["water", "air", "fire", "earth"]
@@ -107,10 +107,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "multi", "hits": 2, "value": 225},
+          {"type": "multi", "hits": 2, "value": 338},
           {"type": "buff", "value": 6},
-          {"type": "multi", "hits": 3, "value": 194},
-          {"type": "attack", "value": 479}
+          {"type": "multi", "hits": 3, "value": 291},
+          {"type": "attack", "value": 718}
         ]
       },
       "resists": ["earth", "water", "fire", "air"]
@@ -127,9 +127,9 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "attack", "value": 420},
-          {"type": "drain", "value": 250, "energy": 1},
-          {"type": "heavy", "value": 680},
+          {"type": "attack", "value": 630},
+          {"type": "drain", "value": 375, "energy": 1},
+          {"type": "heavy", "value": 1020},
           {"type": "heal", "value": 900}
         ]
       },
@@ -147,11 +147,11 @@
       "actions": {
         "mode": "weighted",
         "list": [
-          {"type": "curse", "value": 225, "count": 1, "weight": 2},
-          {"type": "attack", "value": 405, "weight": 3},
+          {"type": "curse", "value": 338, "count": 1, "weight": 2},
+          {"type": "attack", "value": 608, "weight": 3},
           {"type": "heal", "value": 1100, "weight": 1},
-          {"type": "silence", "value": 207, "weight": 1},
-          {"type": "heavy", "value": 684, "weight": 1}
+          {"type": "silence", "value": 310, "weight": 1},
+          {"type": "heavy", "value": 1026, "weight": 1}
         ]
       },
       "resists": ["earth", "air", "water", "fire"]
@@ -168,11 +168,11 @@
       "actions": {
         "mode": "weighted",
         "list": [
-          {"type": "curse", "count": 1, "value": 256, "weight": 3},
-          {"type": "attack", "value": 445, "weight": 2},
+          {"type": "curse", "count": 1, "value": 384, "weight": 3},
+          {"type": "attack", "value": 668, "weight": 2},
           {"type": "block", "value": 1769, "weight": 1},
-          {"type": "heavy", "value": 776, "weight": 1},
-          {"type": "silence", "value": 221, "weight": 1}
+          {"type": "heavy", "value": 1164, "weight": 1},
+          {"type": "silence", "value": 332, "weight": 1}
         ]
       },
       "resists": ["fire", "air", "water", "earth"]
@@ -193,9 +193,9 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "curse", "count": 2, "value": 404},
-              {"type": "attack", "value": 667},
-              {"type": "silence", "value": 348},
+              {"type": "curse", "count": 2, "value": 606},
+              {"type": "attack", "value": 1000},
+              {"type": "silence", "value": 522},
               {"type": "block", "value": 2932}
             ]
           }
@@ -206,10 +206,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "attack", "value": 667},
-              {"type": "heavy", "value": 1128},
-              {"type": "curse", "count": 2, "value": 452},
-              {"type": "heavy", "value": 1340}
+              {"type": "attack", "value": 1000},
+              {"type": "heavy", "value": 1692},
+              {"type": "curse", "count": 2, "value": 678},
+              {"type": "heavy", "value": 2010}
             ]
           }
         },
@@ -220,9 +220,9 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "multi", "hits": 3, "value": 335},
-              {"type": "heavy", "value": 1322},
-              {"type": "drain", "value": 282, "energy": 1},
+              {"type": "multi", "hits": 3, "value": 502},
+              {"type": "heavy", "value": 1983},
+              {"type": "drain", "value": 423, "energy": 1},
               {"type": "heal", "value": 2666}
             ]
           }
@@ -243,10 +243,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "multi", "value": 140, "hits": 5, "pack": true},
-          {"type": "multi", "value": 178, "hits": 5, "pack": true},
-          {"type": "steal", "value": 511, "gold": 3},
-          {"type": "multi", "value": 158, "hits": 5, "pack": true}
+          {"type": "multi", "value": 175, "hits": 5, "pack": true},
+          {"type": "multi", "value": 222, "hits": 5, "pack": true},
+          {"type": "steal", "value": 639, "gold": 3},
+          {"type": "multi", "value": 198, "hits": 5, "pack": true}
         ]
       },
       "resists": ["water", "fire", "earth", "air"]
@@ -262,7 +262,7 @@
       "rage": {"from": 5, "step": 10},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "attack", "value": 546}, {"type": "block", "value": 2300}, {"type": "heavy", "value": 661}, {"type": "attack", "value": 588}]
+        "list": [{"type": "attack", "value": 682}, {"type": "block", "value": 2300}, {"type": "heavy", "value": 826}, {"type": "attack", "value": 735}]
       },
       "resists": ["fire", "earth", "air", "water"]
     },
@@ -278,10 +278,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "attack", "value": 563},
-          {"type": "drain", "value": 419, "energy": 2},
-          {"type": "multi", "value": 275, "hits": 2},
-          {"type": "heavy", "value": 676}
+          {"type": "attack", "value": 704},
+          {"type": "drain", "value": 524, "energy": 2},
+          {"type": "multi", "value": 344, "hits": 2},
+          {"type": "heavy", "value": 845}
         ]
       },
       "resists": ["air", "water", "fire", "earth"]
@@ -297,7 +297,7 @@
       "rage": {"from": 5, "step": 10},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "charge", "value": 1078, "turns": 2, "break": 34}, {"type": "attack", "value": 551}, {"type": "block", "value": 2600}]
+        "list": [{"type": "charge", "value": 1348, "turns": 2, "break": 34}, {"type": "attack", "value": 689}, {"type": "block", "value": 2600}]
       },
       "resists": ["earth", "air", "water", "fire"]
     },
@@ -313,9 +313,9 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "multi", "value": 185, "hits": 4, "pack": true},
-          {"type": "curse", "value": 404, "count": 1},
-          {"type": "multi", "value": 213, "hits": 4, "pack": true}
+          {"type": "multi", "value": 231, "hits": 4, "pack": true},
+          {"type": "curse", "value": 505, "count": 1},
+          {"type": "multi", "value": 266, "hits": 4, "pack": true}
         ]
       },
       "resists": ["water", "fire", "earth", "air"]
@@ -331,7 +331,7 @@
       "rage": {"from": 5, "step": 10},
       "actions": {
         "mode": "cycle",
-        "list": [{"type": "attack", "value": 370}, {"type": "charge", "value": 519, "turns": 2, "break": 13}, {"type": "silence", "value": 273}]
+        "list": [{"type": "attack", "value": 462}, {"type": "charge", "value": 649, "turns": 2, "break": 13}, {"type": "silence", "value": 341}]
       },
       "resists": ["fire", "earth", "air", "water"]
     },
@@ -347,9 +347,9 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "attack", "value": 501},
-          {"type": "heavy", "value": 606},
-          {"type": "charge", "value": 915, "turns": 1, "break": 24},
+          {"type": "attack", "value": 626},
+          {"type": "heavy", "value": 758},
+          {"type": "charge", "value": 1144, "turns": 1, "break": 24},
           {"type": "heal", "value": 1700}
         ]
       },
@@ -367,10 +367,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "drain", "value": 514, "energy": 2},
-          {"type": "attack", "value": 718},
-          {"type": "curse", "value": 479, "count": 2},
-          {"type": "heavy", "value": 833}
+          {"type": "drain", "value": 642, "energy": 2},
+          {"type": "attack", "value": 898},
+          {"type": "curse", "value": 599, "count": 2},
+          {"type": "heavy", "value": 1041}
         ]
       },
       "resists": ["earth", "air", "water", "fire"]
@@ -388,10 +388,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "charge", "value": 1208, "turns": 2, "break": 34},
-          {"type": "heavy", "value": 760},
+          {"type": "charge", "value": 1510, "turns": 2, "break": 34},
+          {"type": "heavy", "value": 950},
           {"type": "block", "value": 2600},
-          {"type": "attack", "value": 658}
+          {"type": "attack", "value": 822}
         ]
       },
       "resists": ["earth", "air", "water", "fire"]
@@ -409,10 +409,10 @@
       "actions": {
         "mode": "cycle",
         "list": [
-          {"type": "multi", "value": 177, "hits": 5, "pack": true},
+          {"type": "multi", "value": 221, "hits": 5, "pack": true},
           {"type": "heal", "value": 1500},
-          {"type": "multi", "value": 223, "hits": 5, "pack": true},
-          {"type": "steal", "value": 625, "gold": 4}
+          {"type": "multi", "value": 279, "hits": 5, "pack": true},
+          {"type": "steal", "value": 781, "gold": 4}
         ]
       },
       "resists": ["water", "fire", "earth", "air"]
@@ -435,10 +435,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "attack", "value": 700},
-              {"type": "charge", "value": 1480, "turns": 1, "break": 18},
+              {"type": "attack", "value": 875},
+              {"type": "charge", "value": 1850, "turns": 1, "break": 18},
               {"type": "block", "value": 2830},
-              {"type": "multi", "hits": 2, "value": 450}
+              {"type": "multi", "hits": 2, "value": 562}
             ]
           }
         },
@@ -449,10 +449,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "heavy", "value": 1130},
-              {"type": "multi", "hits": 3, "value": 310},
-              {"type": "attack", "value": 830},
-              {"type": "charge", "value": 1650, "turns": 1, "break": 18}
+              {"type": "heavy", "value": 1412},
+              {"type": "multi", "hits": 3, "value": 388},
+              {"type": "attack", "value": 1038},
+              {"type": "charge", "value": 2062, "turns": 1, "break": 18}
             ]
           }
         },
@@ -463,10 +463,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "multi", "hits": 3, "value": 350},
-              {"type": "heavy", "value": 1360},
-              {"type": "drain", "value": 470, "energy": 1},
-              {"type": "charge", "value": 1890, "turns": 1, "break": 14}
+              {"type": "multi", "hits": 3, "value": 438},
+              {"type": "heavy", "value": 1700},
+              {"type": "drain", "value": 588, "energy": 1},
+              {"type": "charge", "value": 2362, "turns": 1, "break": 14}
             ]
           }
         }
@@ -482,6 +482,7 @@
   "_v08": "v0.8: урон всех действий ×1.25 (value у attack/heavy/multi/steal/curse/silence/drain и поле attack); HP: слизень ×1.15, гоблин/волк/Лич ×1.10, Призрак без изменений. ashen/dry сняты, пассивки — slimy/feral/fading (statuses.json → traits). r4 (GD, после меток): поверх этого HP слизень ×1.15, гоблин ×1.7, волк ×1.4, Призрак ×1.3, Лич ×1.45; урон слизень ×1.3, гоблин ×1.25, остальные ×1.45. r5 (GD, после smart-бота): гоблин/волк HP ×1.05, урон ×1.15; Призрак урон ×1.05; Лич HP ×0.88, урон ×1.25 → smart 23.4 %, greedy 6.8 %, Лич 6.5 хода.",
   "_v0103": "v0.10.3: цель — 15 % побед опытного игрока (анкета владельца). HP: гоблин ×1.45, волк ×1.65, Призрак ×1.8, Лич ×1.9; урон гоблин ×1.1, остальные ×1.12; слизень прежний. Прибавка в основном в HP: при росте урона выигрывали только наборы на выживание, наборы на Атаку — почти никогда.",
   "_v010": "v0.10.0: урон всех действий ×1.7 (рост базы реакций), шаг Ярости ×1.55; HP прежние. Замер — docs/playtest/v0.10.0/sim-after.txt. v0.10.2: слизень — HP 1600 (было 1232), мощный удар 300 (было 264): бой идёт на ход дольше, игрок успевает увидеть мощный удар и Защиту.",
+  "wound": {"_doc": "v0.14.6 (владелец: «смягчить пробитие»): рана = доля удара, которая прошла мимо Щита, помноженная на max (в HP), но не больше самого урона. У серии доля считается от всех ее ударов вместе. Удары врагов за это подняты: тракт и Лич x1.5, Кхарадун x1.25.", "max": 120},
   "growth": {
     "_doc": "v0.13.11: чем дальше, тем сильнее. home - при каком значении кривых [hp, hit] записаны числа врага; на слое n HP, лечение и Щит умножаются на hp[n] / home[0], удары и баф - на hit[n] / home[1]. Лича и Гасителя в home нет: их числа не меняются. v0.14: после усиления артефактов тракт HP x1.15 и удары x1.07, подземелье x1.1 и x1.04, Лич HP x1.4 и удары x1.15 (docs/balance/0.14.0.md). Слои: 0-11 тракт, 12-23 подземелье (v0.13.14: удары глубины сильнее на 15-20 %, владелец).",
     "home": {
