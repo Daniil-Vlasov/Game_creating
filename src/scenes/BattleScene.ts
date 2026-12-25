@@ -249,6 +249,8 @@ export class BattleScene extends Phaser.Scene {
   private refreshBar!: () => void;
   /** HP на полосе, пока идет показ: ядро уже знает итог, а удары еще впереди. */
   private barHp?: number;
+  /** Итог уже посчитан, но герой еще не упал: полоса показывает 0 HP и горящий фонарь. */
+  private barHeld = false;
   private scenery!: Scenery;
   private lantern!: Phaser.GameObjects.Image;
   private enemyShadow!: Phaser.GameObjects.Image;
@@ -373,7 +375,7 @@ export class BattleScene extends Phaser.Scene {
     onViewportChange(this, fitVig);
     this.candle = cardTable(this, d, TABLE_TOP, 400, game.node > GATES_AT);
     const bar = topBar(this, e.name);
-    this.refreshBar = () => bar(this.barHp);
+    this.refreshBar = () => bar(this.barHp, !this.barHeld);
 
     // Сборка делится на кадры под fadeIn (экран ещё тёмный): ни один кадр входа в бой не несёт всю цену create().
     // Кадр 0 — фон, герой, враг, стол; 1 — заклинания и колонка врага; 2 — панель подсчёта и кнопки; 3 — рука; 4 — старт боя.
@@ -577,7 +579,7 @@ export class BattleScene extends Phaser.Scene {
   update(time: number): void {
     this.scenery.update(0, time);
     // предупреждение — сразу под подсказкой (подсказка бывает в 1–2 строки)
-    if (this.warnText && this.hintText) this.warnText.y = this.hintText.text ? Math.round(this.hintText.y + this.hintText.displayHeight) : this.hintText.y;
+    if (this.warnText && this.hintText && this.warnText.x === W / 2) this.warnText.y = this.hintText.text ? Math.round(this.hintText.y + this.hintText.displayHeight) : this.hintText.y;
     if (this.posesLocked) return;
     // Дыхание героя: плечи поднимаются на 1–2 px (целые пиксели — без «мыла»)
     const h = this.heroPose;
@@ -1053,7 +1055,8 @@ export class BattleScene extends Phaser.Scene {
     if (!live) {
       this.confirmBtn.setEnabled(false);
       this.hintText.setText('');
-      this.warnText.setText('');
+      this.warnText.setText('').setX(W / 2).setScale(1);
+      this.hintText.setX(W / 2);
       this.markPair(null);
       if (this.busy) {
         this.costLine.setText('');
@@ -1062,8 +1065,8 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const cards = this.selectedCards();
-    this.hintText.setText('').setScale(1);
-    this.warnText.setText('');
+    this.hintText.setText('').setScale(1).setX(W / 2).setWordWrapWidth(380);
+    this.warnText.setText('').setX(W / 2).setScale(1).setWordWrapWidth(380);
     this.outcomeLine.setText('');
     const p = this.mode !== 'reforge' && cards.length > 0 ? b.preview(cards.map((c) => c.uid)) : null;
     this.markPair(p && !p.blind ? p.score : null);
@@ -1107,14 +1110,14 @@ export class BattleScene extends Phaser.Scene {
     if (phase === 'atk') {
       if (p.lethal) this.outcomeLine.setText(STR.v2.lethal).setColor(GOOD_COLOR);
     } else {
-      const parts = [this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(p.willTake >= b.hero.hp ? STR.v2.willDie : STR.v2.willTake, { v: p.willTake })];
+      const parts = [this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(p.willTake >= b.hero.hp ? STR.v2.dodgeDie : STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(p.willTake >= b.hero.hp ? STR.v2.willDie : STR.v2.willTake, { v: p.willTake })];
       if (p.heal > 0) parts.push(fmt(STR.v2.fxHeal, { v: p.heal }));
       this.outcomeLine.setText(parts.join(' · ')).setColor(this.calm ? '#c8b8a8' : p.willTake >= b.hero.hp ? '#ff8a8a' : p.willTake > 0 ? '#ffd0a0' : GOOD_COLOR);
     }
     const good = p.notes.filter((n) => !n.bad).map((n) => n.text);
     const bad = p.notes.filter((n) => n.bad).map((n) => n.text);
     if (p.hpLoss > 0) bad.push(fmt(STR.v2.hpLoss, { v: p.hpLoss }));
-    if (sc.steps.some((s) => s.kind === 'card' && s.resisted)) bad.push(fmt(STR.resist.preview, { el: elementById(b.enemy.resist!).name }));
+    if (sc.steps.some((s) => s.kind === 'card' && s.resisted)) bad.push(fmt(b.lights ? STR.resist.short2 : STR.resist.preview, { el: elementById(b.enemy.resist!).name }));
     if (sc.silenced) bad.push(STR.v2.silencedNote);
     if (p.selfLethal) bad.push(fmt(STR.v2.selfLethal, { v: p.hpLoss }));
     // одна строка эффекта на реакцию (у одной руны — почему эффекта нет)
@@ -1125,8 +1128,16 @@ export class BattleScene extends Phaser.Scene {
     }
     this.hintText.setText(good.length ? good.join('\n') : sc.reaction.kind === 'none' && !sc.silenced ? sc.reaction[phase].live : '');
     // в зале короля под подсказкой сразу лампы: место есть на одну строку
-    if (b.lights && bad.length && good.length) { this.hintText.setText([...good, ...bad.splice(0)].join(' · ')).setWordWrapWidth(900).setScale(Math.min(1, 400 / this.hintText.width)); }
-    else // просвет между героем и врагом ~330 px: длинная подсказка сжимается, а не ложится на фигуры
+    if (b.lights && bad.length && good.length) {
+      this.hintText.setWordWrapWidth(900).setText(good.join(' · ')).setScale(1);
+      this.warnText.setWordWrapWidth(900).setText(bad.join(' · ')).setScale(1);
+      const a = this.hintText.width, z = this.warnText.width, k = Math.min(1, 330 / (a + z + 12)), left = W / 2 - ((a + z + 12) * k) / 2;
+      this.hintText.setScale(k).setX(left + (a * k) / 2);
+      this.warnText.setScale(k).setPosition(left + (a + 12 + z / 2) * k, this.hintText.y);
+      this.confirmBtn.setEnabled(p.affordable);
+      return;
+    }
+    // просвет между героем и врагом ~330 px: длинная подсказка сжимается, а не ложится на фигуры
     this.hintText.setScale(Math.min(1, 330 / Math.max(1, this.hintText.width)));
     // сразу под подсказкой: на прежнем месте строка ложилась на край стола
     this.warnText.setText(bad.join(' · ')).setY(this.hintText.text ? Math.min(222, this.hintText.y + this.hintText.displayHeight) : this.hintText.y);
@@ -1269,6 +1280,7 @@ export class BattleScene extends Phaser.Scene {
   private settle(): void {
     if (!this.b.over) saveRun('Battle', this.b);
     else if (this.b.lost && this.record === undefined) {
+      this.barHeld = true;
       this.duskFell = this.b.swallowed;
       const ev = reviveInBattle(this.b);
       if (ev) { this.revival = ev; this.settle(); } else { this.record = loseBattle(this.b); bossEnd(this.b.enemy.def.id, 'lost'); }
@@ -1585,7 +1597,7 @@ export class BattleScene extends Phaser.Scene {
       await this.playEvent(ev);
       this.floatSlot++;
     }
-    this.barHp = undefined;
+    if (!this.barHeld) this.barHp = undefined;
     this.refreshBar();
   }
 
@@ -2041,6 +2053,8 @@ export class BattleScene extends Phaser.Scene {
   private seriesCaption(text: string, color = '#ffffff', size: number = FS.title): void {
     this.seriesBox?.destroy();
     this.seriesBox = undefined;
+    // имя реакции и строка фазы уступают плашке место
+    for (const o of [this.reactionText, this.phaseLabel]) o.setAlpha(text ? 0 : 1);
     if (!text) return;
     const t = txt(this, 0, 0, text, size, color).setStroke('#000000', 2);
     const plate = this.add.rectangle(0, 0, t.width + 26, size > FS.title ? 38 : 28, 0x120a0e, 0.92).setStrokeStyle(1, 0xb8642a);
@@ -2524,6 +2538,7 @@ export class BattleScene extends Phaser.Scene {
   private async standUp(next: BEvent[]): Promise<void> {
     this.revival = null;
     this.outcome = null;
+    if (this.duskFell) this.freeBar();
     if (this.duskFell) { this.duskFell = false; this.endPlay(); await kingComes(this, profile.lantern.charged, 700); this.battleMusic(); this.startPlay(); await this.runEvents(next); this.afterEvents(); return; }
     const { x, y } = this.hero, glow = { y: this.lantern.y, alpha: this.lantern.alpha };
     this.fallen();
@@ -2532,6 +2547,7 @@ export class BattleScene extends Phaser.Scene {
     this.hero.setTexture('hero-back-off').setPosition(x, y).setAlpha(1);
     this.lantern.destroy();
     this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, glow.y, 1.5, glow.alpha * 0.5).setDepth(this.hero.depth);
+    this.freeBar();
     this.refreshBar();
     this.posesLocked = false;
     await this.bossSays('lantern');
@@ -2539,6 +2555,8 @@ export class BattleScene extends Phaser.Scene {
     await this.runEvents(next);
     this.afterEvents();
   }
+
+  private freeBar(): void { this.barHeld = false; this.barHp = undefined; }
 
   /** Героя забрала темнота зала: погасла последняя лампа. */
   private duskFell = false;

@@ -408,7 +408,7 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
   campfire: () => {
     const r = new Raster(PLACE_W, PLACE_H);
     ground(r, 1, 70);
-    tree(r, 63, 50, 30); 
+    tree(r, 63, 50, 30, true);
     r.poly([[4, 51], [15, 25], [27, 51]], P(0x9a8a62), { round: 0.7 }); r.poly([[12, 51], [15, 33], [19, 51]], 0x2a1c1c); r.line(15, 23, 15, 26, DARKWOOD[2]); r.line(4, 51, 15, 25, 0xd8c890);
     for (const [x, y] of [[28, 52], [32, 53], [45, 53], [49, 52]] as const) r.ellipse(x, y, 2.4, 1.7, STONE);
     r.line(30, 52, 47, 47, DARKWOOD[3]); r.line(30, 47, 47, 52, DARKWOOD[2]); r.line(30, 48, 47, 53, DARKWOOD[1]);

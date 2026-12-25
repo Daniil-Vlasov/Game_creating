@@ -265,7 +265,6 @@ export class EncounterScene extends Phaser.Scene {
   /** Закалить руну в печи события: правила костра, событие после этого продолжается. */
   private eventTemper(eventId: string): void {
     askTemper(this, (ad) => openDeckPicker(this, fmt(STR.temperPick, { n: game.temperPower(ROUTE_CFG.campfire.upgradeAmount) }), (c) => payTemperAsk(this, ad, c, () => {
-      const before = c.power;
       if (!game.campTemper(c.uid, ad)) return;
       saveRun('Encounter');
       Sound.coin();
@@ -274,7 +273,7 @@ export class EncounterScene extends Phaser.Scene {
       this.showEvent(eventId);
       // закаленная руна остается висеть над печью, пока игрок не выберет дальше
       const x = vp().right - 112, v = cardView(this, x, 128, c);
-      const t = txt(this, x, 182, `${STR.power} ${before} → ${c.power}`, FS.body, '#ffd890').setStroke('#120a08', 3);
+      const t = txt(this, x, 182, fmt(STR.runeTempered, { p: c.power }), FS.body, '#ffd890').setStroke('#120a08', 3);
       this.layer.add([v, t]);
       popIn(this, v);
     }), { skipCapped: true }));
@@ -585,7 +584,7 @@ export class EncounterScene extends Phaser.Scene {
       onDone: () => {
         this.busy(false);
         this.campMenu();
-        this.layer.add(txt(this, restX, restY + 56, `${STR.power} ${before} → ${card.power}`, FS.body, '#ffd890').setStroke('#120a08', 2));
+        this.layer.add(txt(this, restX, restY + 56, fmt(STR.runeTempered, { p: card.power }), FS.body, '#ffd890').setStroke('#120a08', 2));
       },
     });
   }
