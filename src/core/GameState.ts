@@ -395,7 +395,7 @@ export class GameState {
     bump(this.tally.kills, this.enemy.id);
     const kinds = (years ? ['spellRare'] : ['spell', 'mastery', 'rune']) as PackId[], first = Math.floor(rnd() * kinds.length);
     for (let i = 0; i < kinds.length && !this.offer; i++) {
-      const pack = packById(kinds[(first + i) % kinds.length]), cards = openPackCards(this, pack, rnd);
+      const pack = packById(kinds[(first + i) % kinds.length]), cards = openPackCards(this, pack, rnd).slice(0, 3);
       if (cards.length) this.offer = { pack, cards };
     }
     const practice = practiceTrack(this.mastery, s);

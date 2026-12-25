@@ -6,7 +6,7 @@ const opt = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--$
 const OUT = path.resolve(__dirname, '../../docs/playtest/v0.15/raw'); fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const id = opt('only', '915x412'), [w, h] = id.split('x').map(Number), parts = opt('parts', 'map,fights,quiet,fire,road,save').split(','), foes = opt('foes', 'warden,stag,lynx,nymph,dancer').split(',');
-let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${what}`); };
+let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${what}`); };
 (async () => {
   const browser = await chromium.launch();
   const page = await (await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: Number(opt('dpr', 1)), hasTouch: true, isMobile: true })).newPage();
@@ -20,8 +20,10 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   /** Собранный герой у портала. */
   const fresh = (seed) => page.evaluate(async (seed) => {
     const T = await import('/src/core/testRun.ts'), D = (await import('/src/data/testRuns.json')).default, g = window.__run;
-    T.randomSetup(() => 0.3); T.beta.power = 4; T.beta.node = 24; T.startBeta(g); g.enterWood(seed); void D;
+    T.randomSetup(() => 0.3); T.beta.power = 4; T.beta.immortal = true; T.beta.node = 24; T.startBeta(g); g.enterWood(seed); void D;
   }, seed);
+  const state = () => page.evaluate(() => { const g = window.__game, s = g.scene.getScene('Battle'), b = s.b; return JSON.stringify({ on: g.scene.getScenes(true).map((x) => x.scene.key), busy: s.busy, out: s.outcome, fps: Math.round(g.loop.actualFps), phase: b && b.phase, turn: b && b.turn, hp: b && b.hero.hp, foe: b && b.enemy.hp, sh: b && b.shield }); });
+  dump = state;
   const go = async (k) => { await page.evaluate((k) => { const s = window.__game.scene.getScenes(true).find((x) => x.scene.key !== 'Plate'); s.scene.start(k); }, k); await on(k); };
   if (parts.includes('map')) {
     await fresh(5); await go('Wood'); await sleep(900); await shot('map');
@@ -40,7 +42,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     ok(n >= 0, `${foe}: выбьет рун ${n}`); await sleep(300); await shot(`${foe}-preview`);
     await page.evaluate(() => void window.__game.scene.getScene('Battle').onConfirm());
     await page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy || s.outcome; }, null, { timeout: 25000 }); await sleep(300); await shot(`${foe}-after`);
-    await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 1; s.b.enemy.shield = 0; s.b.oneHit = true; s.b.shield = 99999; if (s.b.phase === 'def') void s.onSkip(); });
+    await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 1; s.b.enemy.shield = 0; s.b.oneHit = true; s.b.enemy.hand.forEach((r) => { r.out = true; }); if (s.b.phase === 'def') void s.onSkip(); });
     await page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy && s.b.phase === 'atk'; }, null, { timeout: 25000 });
     await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 1; s.b.enemy.shield = 0; Object.defineProperty(s.b.enemy, 'rules', { value: {} }); s.selected.clear(); s.selected.add(s.b.hand[0].uid); s.updatePreview(); void s.onConfirm(); });
     await page.waitForFunction(() => window.__game.textures.exists('wood-sleep'), null, { timeout: 25000 }); await sleep(3300); await shot(`${foe}-sleep`);
@@ -68,4 +70,4 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     const r = await page.evaluate(() => { const at = window.__save.loadRun(), w = window.__run.wood; return [at, w && w.seed, w && w.at]; }); ok(r[0] === 'Wood' && r[1] === 5 && r[2] === -1, `сохранение: ${r}`);
   }
   await browser.close(); console.log(bad ? `ошибок ${bad}` : 'все проверки прошли'); process.exit(bad ? 1 : 0);
-})().catch((e) => { console.log(e.message); process.exit(1); });
+})().catch(async (e) => { console.log(e.message, dump ? await dump().catch(() => '') : ''); process.exit(1); });
