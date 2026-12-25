@@ -1110,7 +1110,7 @@ export class BattleScene extends Phaser.Scene {
     if (phase === 'atk') {
       if (p.lethal) this.outcomeLine.setText(STR.v2.lethal).setColor(GOOD_COLOR);
     } else {
-      const parts = [this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(p.willTake >= b.hero.hp ? STR.v2.dodgeDie : STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(p.willTake >= b.hero.hp ? STR.v2.willDie : p.willTake > 0 ? STR.v2.willTake : STR.v2.willHold, { v: p.willTake })];
+      const parts = [p.standing ? STR.v2.standing : this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(p.willTake >= b.hero.hp ? STR.v2.dodgeDie : STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(p.willTake >= b.hero.hp ? STR.v2.willDie : p.willTake > 0 ? STR.v2.willTake : STR.v2.willHold, { v: p.willTake })];
       if (p.heal > 0 && !sc.fx.some((f) => f.type === 'heal')) parts.push(fmt(STR.v2.fxHeal, { v: p.heal }));
       this.outcomeLine.setText(parts.join(' · ')).setColor(this.calm ? '#c8b8a8' : p.willTake >= b.hero.hp ? '#ff8a8a' : p.willTake > 0 ? '#ffd0a0' : GOOD_COLOR);
     }

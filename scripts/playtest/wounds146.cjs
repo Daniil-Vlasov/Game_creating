@@ -30,7 +30,7 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
   await confirm(); ok(await seen('−' + r.t + ' HP'), 'число раны стоит'); await sleep(150); await shot('hit'); await sleep(1500); ok(r && 100 - await hpNow() === r.t, `рана как в прогнозе: ${100 - await hpNow()}`);
   }
   if (part === 'heal') {
-  await fight(4, [['earth', 9], ['earth', 6]], { type: 'multi', hits: 3, value: 230 }, 'b.enemy.resist = null;'); await confirm(); ok(await seen('рана'), 'итог серии говорит «рана»'); await sleep(200); await shot('series');
+  await fight(4, [['earth', 9], ['earth', 6]], { type: 'multi', hits: 3, value: 230 }, 'b.enemy.resist = null;'); await confirm(); ok(await seen(', −'), 'итог серии называет потерю HP'); await sleep(200); await shot('series');
   await fight(4, [['earth', 5], ['water', 5]], { type: 'attack', value: 400 }, ''); ok(await seen('лечить нечего'), 'полные HP: лечить нечего'); await shot('full');
   await fight(4, [['earth', 5], ['water', 5]], { type: 'attack', value: 400 }, 'b.hero.hp = 90;'); ok(await seen('Лечит 10 HP'), '90 HP: лечит 10'); await shot('heal');
   }

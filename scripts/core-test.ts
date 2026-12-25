@@ -295,6 +295,11 @@ eq(react('fwae', false, true), 'circle', 'Призма на Буре');
     ok(ev.some((e) => e.k === 'snap') && b.enemy.intent.type === 'stagger' && b.mutedSlot === -1, 'Подготовка сорвана'); b.skip(); b.finishTurn(); ok(b.hero.hp === 5000 && b.enemy.intent.type === 'attack', 'сбитый пропускает ход'); }
   { const b = battle('atk', [], { ...T('scavenger'), hp: 50 }); eq(b.projectIncoming(0), 100, 'Падальщик: ровно половина'); b.hero.hp = 49; b.skip(); b.skip(); eq(b.enemy.boost, 0, 'пересчет в начале хода'); const w = b.hero.hp; b.finishTurn(); ok(w - b.hero.hp === 49, 'Падальщик добивает'); }
   { const b = battle('def', runes('ew'), { ...T('scavenger'), hp: 48 }); const pv = b.preview(b.hand.map((c) => c.uid))!; b.commit(b.hand.map((c) => c.uid)); eq(b.projectIncoming(), pv.willTake, 'Падальщик: превью видит лечение'); }
+  // оба пали от одного удара: победа с 1 HP, и прогноз говорит об этом заранее; врагу хватило сил - обычная смерть
+  for (const [foe, win] of [[60, true], [5000, false]] as const) {
+    const h = runes('ee'), b = battle('def', h, { spells: ['mirrorAegis'], enemy: { hp: foe, actions: { mode: 'cycle', list: [{ type: 'attack', value: 5000 }] } } }); b.hero.hp = 5;
+    const was = JSON.stringify(b.snapshot()), p = b.preview(h.map((c) => c.uid))!; eq(JSON.stringify(b.snapshot()), was, 'Прогноз не меняет бой'); eq(b.hero.hp, 5, 'Прогноз не трогает HP');
+    eq(p.standing, win, 'Оба пали: прогноз'); b.commit(h.map((c) => c.uid)); b.finishTurn(); eq(b.won, win, 'Оба пали: исход'); eq(b.hero.hp, win ? 1 : 0, 'Оба пали: HP'); }
   for (const [gold, hit, left] of [[5, 100, 2], [2, 120, 2]] as const) { const b = battle('def', [], T('tribute')); b.hero.hp = b.hero.maxHp = 1000; b.hero.gold = gold; b.skip(); b.finishTurn(); ok(1000 - b.hero.hp === hit && b.hero.gold === left, `Дань: ${gold} -> ${b.hero.gold}, удар ${1000 - b.hero.hp}`); }
   { const b = battle('def', [], T('pickpocket')); b.hero.hp = b.hero.maxHp = 1000; b.hero.gold = 4; b.skip(); b.finishTurn(); eq(b.hero.gold, 3, 'Ловкие пальцы'); b.heroShield = 500; b.enemy.boost = 0; b.phase = 'enemy'; b.finishTurn(); eq(b.hero.gold, 3, 'за Щитом золото цело'); }
   { const b = battle('atk', [], T('tithe')); b.enemy.hp = 50000; b.energy = 4; b.skip(); eq(b.enemy.hp, 54000, 'Десятина: 4 лишних энергии'); }

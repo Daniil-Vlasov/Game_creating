@@ -125,6 +125,8 @@ export interface Preview {
   lethal: boolean;
   /** Защита: сколько HP герой потеряет от намерения врага (с этим Щитом), если враг не промахнётся. */
   willTake: number;
+  /** Удар смертелен, но враг падет вместе с ним: победа с 1 HP. */
+  standing: boolean;
   /** Туман: шанс промаха врага, % (0 — нет). */
   dodge: number;
   heal: number;
@@ -668,10 +670,12 @@ export class Battle {
       willTake = this.projectIncoming(this.heroShield + score.total + cup, snap.weak ?? 0, snap.poison ?? 0, snap,
         this.boostAt(Math.min(this.hero.maxHp, this.hero.hp - hpLoss + sum('heal') + extra), this.hero.gold));
     }
+    // удар смертелен, но отражение или Шипы добьют врага: прогноз честно проигрывает ход на копии боя
+    const standing = phase === 'def' && energyLeft >= 0 && dodge === 0 && willTake >= this.hero.hp && /damageEnemy|thorns/i.test(JSON.stringify(this.spells.map((s) => s.effect))) && this.outlives(uids);
     const heal = Math.min(sum('heal', 'leech'), this.hero.maxHp - this.hero.hp);
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
-      lethal, willTake, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes, blind: played.some((c) => this.dark.includes(c.uid)) && !this.lamplit(uids),
+      lethal, willTake: standing ? this.hero.hp - 1 : willTake, standing, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes, blind: played.some((c) => this.dark.includes(c.uid)) && !this.lamplit(uids),
     };
   }
 
@@ -703,6 +707,20 @@ export class Battle {
   private markIdle(score: PhaseScore): void {
     if (isDamaging(this.enemy.intent)) return;
     for (const f of score.fx) if (f.type === 'burnGuard' || f.type === 'dodge') f.idle = true;
+  }
+
+  /** Чем кончится ход, если сыграть эти руны: на копии боя, сам бой не меняется. */
+  private outlives(uids: number[]): boolean {
+    const h = this.hero;
+    const hero: HeroLike = {
+      hp: h.hp, maxHp: h.maxHp, gold: h.gold, node: h.node, deck: structuredClone([...new Set([...h.deck, ...this.hand])]), spells: h.spells, mastery: { ...h.mastery },
+      memory: { ...h.memory }, rescued: h.rescued, curios: [...(h.curios ?? [])],
+      heal(n: number): number { const was = this.hp; this.hp = Math.max(0, Math.min(this.maxHp, was + n)); return this.hp - was; },
+    };
+    const b = Battle.restore(hero, this.enemy.def, this.snapshot());
+    b.commit(uids);
+    if (b.phase === 'enemy') b.finishTurn();
+    return b.won;
   }
 
   /** Что сделает реакция — теми же числами, что применит commit; неудача (иммунитет) — красным. */
@@ -1264,6 +1282,8 @@ export class Battle {
     this.hearNews(ev);
     if (this.enemy.isDead) {
       this.won = true;
+      // оба пали от одного удара: победа, герой устоял с 1 HP (владелец, 2026-12-25)
+      if (this.hero.hp <= 0) ev.push({ k: 'heroHp', delta: this.hero.heal(1 - this.hero.hp), hp: this.hero.hp });
       this.fire('onVictory', ev, { cond: { gold: this.hero.gold, cursedHand: this.hand.filter((c) => this.isCursed(c.uid)).length } });
       this.phase = 'over';
       this.noteWin();

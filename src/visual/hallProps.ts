@@ -116,9 +116,9 @@ export function table(p: Pix, pal: EnvPalette, x: number, base: number, w: numbe
   for (let i = 0, a = -w / 2 + 3; a < w / 2 - 9; i++, a += 9 + hash(i, seed) * 5) {
     const k = hash(i * 3, seed);
     if (k < 0.34) mug(R, a, T + 1, pew, hash(i, seed + 4) < 0.4);
-    else if (k < 0.6) { R(a, T + 2, 9, 1.4, pew); R(a + 1, T + 5, 6, 3, tone(0x8a4a2a, pal, 0.15)); R(a + 1, T + 5, 6, 1, tone(0xb87040, pal, 0.1)); R(a + 7, T + 5, 4, 1, tone(BONE, pal, 0.1)); }
+    else if (k < 0.6) { R(a, T + 2, 9, 1.4, pew); R(a + 1, T + 3, 6, 1.4, tone(0x56664a, pal, 0.15)); R(a + 2, T + 4, 3, 1, tone(0x8a9a78, pal, 0.1)); } // еды нет, одна плесень (владелец, 2026-12-25)
     else if (k < 0.8) mug(R, a, T + 1, tone(BRONZE, pal, 0.2), true);
-    else { R(a, T + 5, 7, 4, tone(0xb08a50, pal, 0.15)); R(a + 1, T + 6, 5, 1, tone(0xd8b070, pal, 0.1)); }
+    else { R(a, T + 2, 8, 1.4, pew); R(a + 2, T + 3, 5, 1, tone(0x4e5e46, pal, 0.15)); R(a + 4, T + 3.6, 2, 0.8, tone(0x8a9a78, pal, 0.1)); }
   }
 }
 /** Скамья; fallen - опрокинута, вскочили с места. */

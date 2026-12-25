@@ -26,7 +26,7 @@
     {"id": "longWick", "group": "road", "text": "Зажги фонарь победами три раза, за все забеги", "deed": "lit", "n": 3, "all": true},
     {"id": "lastEmber", "group": "road", "text": "Дойди до шестой точки тракта", "deed": "node", "n": 5},
     {"id": "thunderclap", "group": "road", "text": "Победи элитного кабана", "deed": "elite:boar"},
-    {"id": "shieldToBlade", "group": "road", "text": "Победи трех врагов подряд без единой раны", "deed": "cleanRow", "n": 3},
+    {"id": "shieldToBlade", "group": "road", "text": "Победи семерых врагов подряд без единой раны", "deed": "cleanRow", "n": 7},
     {"id": "longKnife", "group": "road", "text": "Победи разбойника шесть раз, за все забеги", "deed": "kill:robber", "n": 6, "all": true},
     {"id": "softSoles", "group": "road", "text": "Победи утопленника восемь раз, за все забеги", "deed": "kill:drowned", "n": 8, "all": true},
     {"id": "hiredBlade", "group": "road", "text": "Накопи 25 золота", "deed": "gold", "n": 25},
@@ -78,7 +78,7 @@
     {"id": "shackles", "group": "feats", "text": "Прими мощный удар Лича на Щит и не потеряй ни одного HP", "deed": "lichBlock"},
     {"id": "bootNail", "group": "feats", "text": "Победи босса, когда у тебя осталось не больше 10 HP", "deed": "thinBoss"},
     {"id": "goldTooth", "group": "feats", "text": "Накопи 40 золота", "deed": "gold", "n": 40},
-    {"id": "mirrorAegis", "group": "feats", "text": "Победи элиту без единой раны четыре раза, за все забеги", "deed": "cleanElite", "n": 4, "all": true},
+    {"id": "mirrorAegis", "group": "feats", "text": "Победи элиту без единой раны восемь раз, за все забеги", "deed": "cleanElite", "n": 8, "all": true},
     {"id": "timeLoop", "group": "feats", "text": "Победи Лича меньше чем за десять ходов", "deed": "fastLich"},
     {"id": "livingWater", "group": "feats", "text": "Вылечи 300 HP за один забег", "deed": "healed", "n": 300},
     {"id": "stoppedClock", "group": "feats", "text": "Победи Шимелла, пока горит не меньше четырех ламп", "deed": "lamps"}
