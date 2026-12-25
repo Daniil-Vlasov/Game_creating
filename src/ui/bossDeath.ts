@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { HERO_F } from '../visual/heroLift';
+import { HERO_F, STAND_LAMP } from '../visual/heroLift';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { lichOnce, soulSprite } from '../visual/ashLich';
@@ -114,7 +114,7 @@ const bareKing = (scene: Phaser.Scene, look: number): string => posterTex(scene,
 interface Lone { hero: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; at: { x: number; y: number } }
 const HERO = { x: W / 2 - 96, y: 330 } as const;
 function lone(scene: Phaser.Scene, s: Stage, lit: boolean, x: number = HERO.x): Lone {
-  const hero = s.add(scene.add.image(x, HERO.y, lit ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(3 / HERO_F).setTint(0x9a8a90).setAlpha(0).setDepth(D + 20)), at = { x: x + 36, y: HERO.y - 50 };
+  const hero = s.add(scene.add.image(x, HERO.y, lit ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(3 / HERO_F).setTint(0x9a8a90).setAlpha(0).setDepth(D + 20)), at = { x: x + STAND_LAMP.x * 3, y: HERO.y + STAND_LAMP.y * 3 };
   const glow = s.add(scene.add.image(at.x, at.y, 'glow').setBlendMode(ADD).setTint(0xffa040).setScale(3.4).setAlpha(0).setDepth(D + 21));
   return { hero, glow, at };
 }

@@ -10,7 +10,7 @@ export const F = 3;
 export type Stuff = 'skin' | 'fur' | 'bark' | 'silk' | 'leaf' | 'water';
 export interface Paint { r: Ramp; m: Stuff }
 type P2 = readonly [number, number];
-export interface FineOpts { bias?: number; soft?: number; sharp?: boolean }
+export interface FineOpts { bias?: number; soft?: number; sharp?: boolean; /** Насколько круглым выглядит тело поперек: 1 - почти плоско, 2 - левый бок светлый, правый в тени. */ turn?: number }
 
 const hash = (x: number, y: number): number => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
 function noise(x: number, y: number): number {
@@ -58,7 +58,7 @@ export class Fine extends Raster {
         const ex = cx - ax, ey = cy - ay, t = Math.max(0, Math.min(1, ((X - ax) * ex + (Y - ay) * ey) / (ex * ex + ey * ey || 1))), dx = X - ax - ex * t, dy = Y - ay - ey * t, d = dx * dx + dy * dy; if (d < best) { best = d; bx = dx; by = dy; }
       }
       if (!inside) continue;
-      const d = Math.sqrt(best) || 0.01, k = Math.max(0, 1 - d / R), gx = ((X - x0) / (x1 - x0 || 1) - 0.5) * 0.7, gy = ((Y - y0) / (y1 - y0 || 1) - 0.5) * 0.7;
+      const d = Math.sqrt(best) || 0.01, k = Math.max(0, 1 - d / R), gx = ((X - x0) / (x1 - x0 || 1) - 0.5) * 0.7 * (o.turn ?? 1), gy = ((Y - y0) / (y1 - y0 || 1) - 0.5) * 0.7;
       let nx = (-bx / d) * k * 0.9 + gx * (1 - k), ny = (-by / d) * k * 0.9 + gy * (1 - k); const l = Math.hypot(nx, ny); if (l > 0.98) { nx *= 0.98 / l; ny *= 0.98 / l; }
       this.put(x, y, this.lit(x, y, nx, ny, p, o.bias ?? 0));
     }

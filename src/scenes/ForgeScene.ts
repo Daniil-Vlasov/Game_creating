@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { HERO_F } from '../visual/heroLift';
+import { HERO_F, STAND_LAMP } from '../visual/heroLift';
 import { Sound } from '../audio/SoundEngine';
 import { CURIO_SLOTS, FORGE, curioById, type ForgeWork } from '../core/curios';
 import { ELEMENTS, RULES, STR } from '../core/data';
@@ -26,7 +26,7 @@ import { FORGE_SCALE, MASTER, registerForgeArt } from '../visual/forgeArt';
 
 const F = STR.forge;
 const ADD = Phaser.BlendModes.ADD;
-const HERO = { x: 196, y: 356, lx: 40, ly: -48 };
+const HERO = { x: 196, y: 356, lx: STAND_LAMP.x * 2, ly: STAND_LAMP.y * 2 };
 const BTN_Y = 378;
 const UP = 27; // молот поднят, градусы
 

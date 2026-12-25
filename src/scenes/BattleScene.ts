@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { HERO_F } from '../visual/heroLift';
+import { HERO_F, STAND_LAMP } from '../visual/heroLift';
 import { betaOneHit } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
@@ -63,8 +63,8 @@ const HERO_X = 104;
 const HERO_Y = TABLE_TOP + 28;
 const HERO_SCALE = 3;
 /** Фонарь в руке героя относительно точки опоры спрайта (px при масштабе 3). */
-const LANTERN_DX = 36;
-const LANTERN_DY = -50;
+const LANTERN_DX = STAND_LAMP.x * HERO_SCALE;
+const LANTERN_DY = STAND_LAMP.y * HERO_SCALE;
 const ENEMY_X = 540;
 const ENEMY_Y = TABLE_TOP - 6;
 const ENEMY_SCALE = 3;
