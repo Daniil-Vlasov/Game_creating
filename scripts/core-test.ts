@@ -21,7 +21,7 @@ import { CURIOS, FORGE, curioById } from '../src/core/curios';
 import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
 import { hitsOf } from '../src/core/enemyAI';
-import { enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, ROUTE_CFG, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
+import { GROWTH, enemyById, ELITE, ENEMIES, EVENTS, PHASES, PROGRESS, REACTIONS, ROUTE_LAYERS, ROUTE_CFG, RULES, SPELLS, TRAITS, packById, reactionById, stepIn, traitById } from '../src/core/data';
 import { facesOf, rollOption } from '../src/core/dice';
 import { masteryCardInfo, victoryGoldLines } from '../src/core/economy';
 import { mulberry32 } from '../src/core/holdem';
@@ -894,7 +894,7 @@ for (let i = 0; i < 6000; i++) {
   for (let i = 1; i <= 60; i++) { game.reset(); game.runSeed = i * 7717; for (const at of [3, 5, 9]) { game.node = at; const k = L[at].findIndex((n) => n.type === 'event'), n = game.optionNode(k); if (n.type === 'event') { met.add(n.id); eq((game.optionNode(k) as { id: string }).id, n.id, 'место от сида'); } } }
   for (const id of ['tavern_ferry', 'tavern_lantern', 'ford', 'crows', 'idol', 'altar', 'chapel']) ok(met.has(id), `встречается ${id}`);
   const first = [...new Set(Array.from({ length: 80 }, (_, i) => { game.reset(); game.runSeed = i * 991 + 1; game.node = LICH + 2; game.choice = 0; return game.enemy; }))].map((e) => e.hp);
-  ok(Math.max(...first) <= 13000, `первый враг подземелья не толще 13 тысяч: ${Math.max(...first)}`);
+  ok(Math.max(...first) <= GROWTH.hp[LICH - 1], `первый враг подземелья не толще последнего на тракте: ${Math.max(...first)}`);
   // за тракт герой видит все семь мест, даже если ни разу не дрался; брод не выпадает после паромщика
   for (const won of [true, false]) { let p = 0; const seen = new Set([0]); for (let i = 1; i <= LICH; i++) seen.add(p = placeAfter(p, i, won)); eq(seen.size, 7, 'все места тракта'); }
   for (let i = 1; i <= 60; i++) { game.reset(); game.runSeed = i * 7717; game.visitedEvents = ['tavern_ferry']; game.node = 5; ok((game.optionNode(2) as { id?: string }).id !== 'ford', 'брод и паромщик в одном забеге'); }
