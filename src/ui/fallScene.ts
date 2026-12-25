@@ -4,7 +4,7 @@ import { STR } from '../core/data';
 import { profile } from '../core/save';
 import { ELEMENT_GLYPHS } from '../visual/prepareArt';
 import { canvasTexture } from '../visual/pixelArt';
-import { DROP, FALL, HERO_F, LIFT, floorLamp, heroFall, heroLift, liftLantern } from '../visual/heroLift';
+import { DROP, FALL, HERO_F, LIE, LIFT, floorLamp, heroFall, heroLift, liftLantern } from '../visual/heroLift';
 import { fullRect } from './viewport';
 import { posterTex as tex } from './vsPoster';
 import { FS, W, txt } from './widgets';
@@ -82,7 +82,13 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
         } });
         T.delayedCall(340, () => { Sound.heroFall(1); spark(x1 - 20, y1, 8, 26, 14); });
       }
-      if (i === 5) { Sound.heroFall(2); hero.setScale(A * 1.03, A * 0.97); scene.tweens.add({ targets: hero, scaleX: A, scaleY: A, duration: 260 }); }
+      if (i === 4) Sound.heroFall(1);
+      if (i === LIE - 1) scene.tweens.add({ targets: hero, angle: 46, x: X - 14, duration: FALL[i].ms, ease: 'Quad.easeIn' });
+      if (i === LIE) { // рухнул: тело ложится, пыль от удара
+        scene.tweens.killTweensOf(hero); hero.setAngle(0).setX(X); Sound.heroFall(2); spark(X, G, 12, 110, 16);
+        hero.setScale(A * 1.02, A * 0.9); scene.tweens.add({ targets: hero, scaleX: A, scaleY: A, duration: 240, ease: 'Back.easeOut' });
+        await wait(520);
+      }
       await wait(FALL[i].ms);
     }
     // фонарь разгорается
@@ -115,7 +121,7 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
     // второй круг опускается сквозь героя, под ним уже никого нет
     const over = [0, 1, 2].map((k) => add(scene.add.image(0, 0, `fall-circle-${k}`).setBlendMode(ADD).setTint(k === 1 ? 0xfff0c0 : 0xffc868)));
     const ring = add(scene.add.container(X, G - 62 * S, over).setDepth(D + 9)).setScale(0.1, 0.03).setAlpha(0);
-    const beam = add(scene.add.rectangle(X, G, 110, 1, 0xffc060, 0.2).setOrigin(0.5, 1).setBlendMode(ADD).setDepth(D + 4));
+    const beam = add(scene.add.rectangle(X, G, 196, 1, 0xffc060, 0.2).setOrigin(0.5, 1).setBlendMode(ADD).setDepth(D + 4));
     scene.tweens.add({ targets: over[2], angle: 90, duration: 2400 });
     scene.tweens.add({ targets: beam, displayHeight: 62 * S, duration: 420 });
     await tw({ targets: ring, alpha: 1, scaleX: 1.15, scaleY: 0.28, duration: 420, ease: 'Back.easeOut' });

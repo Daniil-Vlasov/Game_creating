@@ -31,19 +31,21 @@ export const LIFT: readonly Pose[] = [
   { bend: -0.14, x: 34, y: -3, swing: 0, ms: 0, lean: -1 },
 ];
 
-/** Падение: качнуло влево, вправо, фонарь выскользнул, на колени, завалился на правую руку, голова повисла. */
+/** Падение: качнуло влево, вправо, фонарь выскользнул, колени подломились, рухнул вперед. Последний кадр - `heroLie`. */
 export const FALL: readonly Pose[] = [
   { bend: -0.1, x: 30, y: 25, swing: 1, ms: 200, lean: -4 },
   { bend: 0.1, x: 36, y: 24, swing: -1, ms: 240, lean: 3 },
   { bend: 0.14, x: 37, y: 25, swing: 0, ms: 130, lean: 4, kneel: 0.3 },
   { bend: 0.1, x: 36, y: 28, swing: 0, ms: 110, lean: 1, kneel: 0.7 },
-  { bend: 0.06, x: 33, y: 37, swing: 0, ms: 380, lean: -1, kneel: 1 },
-  { bend: 0.26, x: 38, y: 43, swing: 0, ms: 420, lean: 6, kneel: 1 },
-  { bend: 0.4, x: 39, y: 43.6, swing: 0, ms: 0, lean: 8, kneel: 1 },
+  { bend: 0.06, x: 32, y: 36, swing: 0, ms: 330, lean: -1, kneel: 1 },
+  { bend: 0.1, x: 37, y: 33, swing: 0, ms: 230, lean: 4, kneel: 1 },
+  { bend: 0, x: 0, y: 0, swing: 0, ms: 0 },
 ];
 /** С этого кадра фонаря в руке нет. */
 export const DROP = 2;
-export const heroFall = (i: number, lit: boolean): Raster => heroPose(FALL[i], lit, i >= DROP);
+/** Кадр, в котором лежит. */
+export const LIE = 6;
+export const heroFall = (i: number, lit: boolean): Raster => (i >= LIE ? heroLie(lit) : heroPose(FALL[i], lit, i >= DROP));
 
 /** Колдует: пустая ладонь поднята, фонарь на полу. */
 export const heroCast = (lit: boolean): Raster => heroPose({ bend: -0.1, x: 37, y: 6, swing: 0, ms: 0 }, lit, true);
@@ -77,9 +79,9 @@ function heroPose(p: Pose, lit: boolean, bare: boolean): Raster {
   const line = (pts: readonly (readonly [number, number])[]): P[] => pts.map(([x, y]) => pt(x, y));
 
   // на коленях: подошвы сапог из-под подола, носками в землю
-  if (kn > 0.45) for (const x of [9.5, 21]) { r.blob(OX + x, OY + 43.4, 2.7, 3, LEATHER, { bias: -0.1 }); r.hair([[OX + x - 2, OY + 43.8], [OX + x, OY + 44.2], [OX + x + 2, OY + 43.8]], LEATHER.r[0], 1, 0.8); }
+  if (kn > 0.45) for (const x of [10.5, 21.5]) { r.shape([[OX + x - 2, OY + 40], [OX + x + 2, OY + 40], [OX + x + 1.9, OY + 45], [OX + x, OY + 46.2], [OX + x - 1.9, OY + 45]], GLOVE, { soft: 1.6 }); r.hair([[OX + x - 1.8, OY + 43.6], [OX + x + 1.8, OY + 43.6]], GLOVE.r[0], 1, 0.9); }
   // плащ: подол ровный, с мягкой волной складок
-  const lift = kn > 0.45 ? 2.6 : 0, hem = (x: number, y: number): P => [OX + x, OY + y - lift * (x > 3 && x < 29 ? 1 : 0.75)];
+  const lift = kn > 0.45 ? 2.6 : 0, hem = (x: number, y: number): P => [OX + 16 + (x - 16) * (1 - kn * 0.14) + lean * kn * 0.6, OY + y - lift];
   r.shape([pt(6, 15), pt(26, 15), pt(27.8, 27), pt(29.6, 36), hem(31.4, 45.8), hem(27, 46.6), hem(23, 45.9), hem(18.6, 46.7), hem(14, 45.9), hem(9.6, 46.7), hem(5, 46), hem(0.6, 45.8), pt(2.4, 36), pt(4.2, 27)], CLOAK, { soft: 6, turn: 2.6, bias: -0.05 });
   // четыре крупные складки: тень и светлый край рядом
   for (const [x0, y0, x1] of [[8.6, 26, 5.4], [13.6, 24, 12.4], [18.8, 24, 20], [23.6, 25, 26]] as const) {
@@ -99,7 +101,6 @@ function heroPose(p: Pose, lit: boolean, bare: boolean): Raster {
   const cx = hx - ux * 2.1, cy = hy - uy * 2.1; // край рукава
   const hand = (): void => {
     r.tube([[cx - ux, cy - uy], [hx - ux * 0.4, hy - uy * 0.4]], 1.15, 1.2, GLOVE);
-    if (bare && kn > 0.9 && p.y > 40) { r.blob(hx + 0.6, hy + 0.7, 2.4, 1.1, GLOVE); return; } // ладонь уперта в пол
     r.blob(hx, hy, 1.9, 1.75, GLOVE, { bias: 0.04 }); r.blob(hx - 1.3, hy - 0.1, 0.75, 1.1, GLOVE, { bias: 0.12 });
     r.hair([[hx - 0.3, hy + 0.5], [hx + 0.5, hy + 0.7], [hx + 1.3, hy + 0.3]], GLOVE.r[0], 1, 0.55, true);
   };
@@ -139,6 +140,39 @@ function heroPose(p: Pose, lit: boolean, bare: boolean): Raster {
   for (const y of [22.4, 24.2]) { const q = sl * ((y - 13) / 13); r.hair(line([[10.4 + q, y + 0.2], [12 + q, y + 0.4], [13.6 + q, y]]), SCARF.r[4], 1, 0.5, true); }
   for (let i = 0; i < 5; i++) { const x = 10.4 + sl + i * 0.85; r.hair(line([[x, 25.6], [x - 0.1, 27.4 + (i % 2) * 0.4]]), SCARF.r[i % 2 ? 2 : 1], 1); }
   if (lit) { const g = bare ? OY + 40 : ly + 4; r.rim(g - 13, g + 13, 0xffb050, 0.55, OX + 12, 9); r.rim(g - 26, g - 12, 0xffb050, 0.25, OX + 14, 6); }
+  return r.outlined();
+}
+
+/** Лежит ничком головой к фонарю: ноги врозь, рука тянется к свету. */
+function heroLie(lit: boolean): Raster {
+  const r = new Fine(W, H), g = OY + 45.4, C = CLOAK.r, M = MANTLE.r, at = (l: readonly (readonly [number, number])[]): P[] => l.map(([x, y]) => [x, g + y]);
+  const PANTS = cloth(ramp(0x3a3a4c), 'skin');
+  const leg = (x: number, y: number, up: number, bias: number): void => {
+    r.tube(at([[24, y - 1.5], [16, y - 0.6], [x + 5, y - up * 0.5]]), 2.9, 1.9, PANTS, bias);
+    // сапог: голенище, каблук вверх, носок в пол
+    r.tube(at([[x + 8, y - up * 0.4], [x + 3, y - up]]), 2.3, 2.1, GLOVE, bias); r.shape(at([[x + 4.4, y - up - 2.2], [x + 0.6, y - up - 2.4], [x - 1.2, y - up - 0.4], [x - 1.4, y + 2], [x + 1.6, y + 2.2], [x + 4.4, y - up + 2.2]]), GLOVE, { soft: 1.8, bias });
+    r.hair(at([[x + 0.4, y - up - 2.2], [x - 0.9, y - up - 0.2], [x - 1.1, y + 1.8]]), GLOVE.r[0], 2, 0.8, true); r.hair(at([[x + 7.4, y - up * 0.4 - 2], [x + 7.2, y - up * 0.4 + 2]]), GLOVE.r[4], 1, 0.6, true);
+  };
+  leg(7, -6.4, 1.2, -0.14); leg(3, -2.2, 0.8, 0);
+  // плащ по спине, край сбился у колен
+  r.shape(at([[14, 0], [15.6, -4], [17, -8.6], [24, -10.4], [31, -11], [38, -13.6], [45, -13], [48, -8], [47, 0], [38, 0.6], [30, -0.2], [23, 0.8]]), CLOAK, { soft: 6 });
+  for (const l of [[[40, -10.6], [30, -8.2], [17.6, -6.8]], [[40, -7], [29, -5], [16.4, -3.6]], [[40, -3.4], [30, -2], [17, -0.8]]] as const) { r.hair(at(l), C[0], 3, 0.3, true); r.hair(at(l), C[0], 1, 0.7, true); r.hair(at(l.map(([x, y]) => [x, y - 0.7] as const)), C[4], 1, 0.35, true); }
+  r.hair(at([[16.9, -8.2], [15.9, -4], [14.6, -0.4]]), C[4], 1, 0.6, true);
+  // ремень и сумка на полу
+  r.tube(at([[38, -13], [33, -8], [27, -3]]), 0.95, 0.95, LEATHER); r.shape(at([[22, -5], [28.6, -5], [29.2, -0.2], [27.6, 1], [23, 1], [21.4, -0.2]]), LEATHER, { soft: 1.8 }); r.hair(at([[21.8, -3], [25.3, -1.6], [28.9, -3]]), LEATHER.r[0], 1, 0.8, true); r.dot(25.3, g - 1.9, 0.5, BRASS.r[3]);
+  // пелерина
+  r.shape(at([[36, -14], [42, -15], [48, -12], [50, -6], [48, 0], [41, 0.4], [36.4, -2.4], [34, -8]]), MANTLE, { soft: 4.6 });
+  r.hair(at([[36.6, -13.4], [34.6, -8], [36.8, -2.8], [41, -0.2]]), M[0], 2, 0.8, true); r.hair(at([[37.5, -13.2], [35.6, -8], [37.7, -3.2], [41.4, -1]]), M[4], 1, 0.45, true);
+  // капюшон: лицом в землю, острый конец сбился назад
+  r.shape(at([[45, -12.2], [48.4, -14], [52, -13.4], [55.4, -10.6], [59.6, -8], [60, -6.6], [57.8, -4], [55.6, -0.6], [50, 0.4], [45.6, -2], [44, -7]]), CLOAK, { soft: 5.4, bias: 0.03 });
+  r.hair(at([[45, -8.6], [51, -9.2], [59.4, -7]]), C[0], 1, 0.8, true); r.hair(at([[45, -9.2], [51, -9.8], [59, -7.6]]), C[4], 1, 0.45, true); r.hair(at([[46.4, -4], [49, -3.4], [51.6, -1.6]]), C[1], 2, 0.5, true);
+  // шарф: вокруг шеи, хвост упал на пол
+  r.tube(at([[45.4, -13], [43.8, -9], [44, -5], [45.6, -1.4]]), 1.5, 1.5, SCARF); r.tube(at([[44.2, -5], [40.6, -3.4], [37.4, -0.6], [32.6, 0.2]]), 1.5, 1.7, SCARF, 0.03);
+  for (let i = 0; i < 4; i++) r.hair(at([[32.2, -1 + i * 0.75], [30, -0.9 + i * 0.75]]), SCARF.r[i % 2 ? 2 : 1], 1);
+  // ближняя рука вытянута к фонарю
+  r.tube(at([[46, -3.4], [50.4, -1.6], [55, -1.3]]), 2.8, 2.3, MANTLE, 0.02); r.hair(at([[55.6, -3.6], [56.2, -1.4], [55.6, 0.8]]), M[0], 2, 0.8, true); r.hair(at([[54.6, -3.4], [55.2, -1.4], [54.6, 0.8]]), M[4], 1, 0.6, true); r.hair(at([[49.4, -3], [50.6, -1.6], [50.4, 0]]), M[1], 1, 0.6, true);
+  r.blob(57.6, g - 0.9, 1.7, 1.4, GLOVE, { bias: 0.05 }); for (const [y, e] of [[-1.7, 60.6], [-0.9, 61.2], [-0.1, 60.6]] as const) r.tube(at([[58, y], [e, y + 0.3]]), 0.5, 0.42, GLOVE, 0.1);
+  if (lit) r.rim(g - 14, g + 1, 0xffb050, 0.6, 40, 9);
   return r.outlined();
 }
 
