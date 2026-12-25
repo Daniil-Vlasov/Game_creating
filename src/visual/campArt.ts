@@ -97,6 +97,16 @@ export function registerCampArt(scene: Phaser.Scene): void {
     if (d >= 1) return null;
     return d < 0.4 ? [0x4a2208, 1] : d < 0.7 ? [0x2e1406, 1] : [0x180a04, 1];
   });
+  // закопченный котелок, снятый с огня: стоит на земле, дужка поднята, внутри похлебка
+  fnTexture(scene, 'camp-pot', 24, 20, (x, y) => {
+    const ex = (x + 0.5 - 12) / 9.5, ey = (y + 0.5 - 12.5) / 6.5, e = ex * ex + ey * ey;
+    if (y === 7 && Math.abs(ex) < 1.02) return [x < 12 ? 0x8a8894 : 0x5a5864, 1];
+    if (y === 8 && Math.abs(ex) < 0.86) return [x % 5 === 2 ? 0xc88a48 : 0x8a5a30, 1];
+    if (y > 8 && e <= 1) return [e > 0.82 ? 0x14121a : ex < -0.45 ? 0x6a4a44 : ex < 0.1 ? 0x3c3a44 : 0x26242e, 1];
+    if (y >= 18 && (Math.abs(x - 6) < 1 || Math.abs(x - 17) < 1)) return [0x14121a, 1];
+    const h = Math.hypot((x + 0.5 - 12) / 9, (y + 0.5 - 8) / 7);
+    return y < 7 && Math.abs(h - 0.95) < 0.1 ? [0x5a5864, 1] : null;
+  });
   if (!scene.anims.exists('camp-burn')) {
     scene.anims.create({ key: 'camp-burn', frames: FLAME_FRAMES.map((_, i) => ({ key: `camp-flame-${i}` })), frameRate: 9, repeat: -1 });
   }

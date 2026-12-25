@@ -32,6 +32,15 @@ import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 const FORK = { w2: 272, w3: 201, h: 310, y: 233, pic: 196, gap: 8 } as const;
 /** Масштаб картинки места и фигуры врага на тропе. */
 const PLACE_SCALE = 2.6, ENEMY_SCALE = 2, BOSS_SCALE = 2.3;
+/** Таверны стоят за обочиной и в рост героя: дверь выше него. */
+const INNS = ['place-tavern', 'place-tavern_lantern', 'place-tavern_crypt'], INN_SCALE = 3.4;
+/** Сколько пикселей пути уже пройдено по этому месту до точки node: точки одного места идут одна за другой. */
+const STEP = 460;
+function walkedHere(place: number, node: number): number {
+  let k = 0;
+  while (node - k > 0 && ROUTE_PLACES.max[node - k - 1] === place) k++;
+  return k * STEP;
+}
 /** Мир справа от места: герой дошёл — место стоит посередине экрана. */
 const AFTER_PLACE = 260;
 const HERO_SPEED = 0.1; // px/мс
@@ -66,6 +75,8 @@ export class WalkScene extends Phaser.Scene {
   private fork = false;
   private mark!: Phaser.GameObjects.Container;
   private hint!: Phaser.GameObjects.Text;
+  /** Сдвиг дальних слоев: сколько пройдено по этому месту. */
+  private from = 0;
   private stopX = 0;
   private walkTime = 0;
   private arrived = false;
@@ -132,13 +143,14 @@ export class WalkScene extends Phaser.Scene {
     this.stone = this.surprise?.def.where === 'deep' ? this.stoneGuest(this.surprise.def.id) : null;
 
     const groundY = 300;
-    this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: this.place });
+    this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: this.place, from: (this.from = walkedHere(this.place, game.node)) });
     this.oldLayers = null;
     // из ворот выходят сразу под землю: улица за спиной осталась по ту сторону
     if (newPlace && !!depthOf(game.prevPlace) === !!depthOf(this.place)) {
       // Плавная смена места: прежнее место поверх нового растворяется в первые секунды пути
       let old!: ReturnType<typeof backdrop>;
-      const objs = collectAdded(this, () => (old = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: game.prevPlace })));
+      const objs = collectAdded(this, () => (old = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: game.prevPlace, from: walkedHere(game.prevPlace, game.node - 1) })));
+      old.update(0, this.time.now);
       this.oldLayers = old;
       this.tweens.add({
         targets: objs, alpha: 0, delay: PLACE_FADE.delay, duration: PLACE_FADE.duration, ease: 'Sine.easeInOut',
@@ -252,9 +264,9 @@ export class WalkScene extends Phaser.Scene {
   /** Детали дальних слоев: крупный объект места и ближний план залов. Слои едут с параллаксом 0,4 и 0,55. */
   private farSpots(): LoreSpot[] {
     const cam = this.cameras.main, deep = depthOf(this.place), out: LoreSpot[] = [];
-    out.push({ kind: deep ?? `landmark${this.place}`, x: () => 320 - cam.scrollX * 0.4, top: deep ? 150 : 190, bottom: 290, w: 90 });
+    out.push({ kind: deep ?? `landmark${this.place}`, x: () => { const x = (320 - (cam.scrollX + this.from) * 0.4) % 640; return x < -160 ? x + 640 : x; }, top: deep ? 150 : 190, bottom: 290, w: 90 });
     const v = vp();
-    for (const [kind, x, h] of this.layers.spots) for (const k of [-1, 0, 1]) { const at = x + k * 640; if (at > v.left && at < v.right + this.camMaxX * 0.55 + 260) out.push({ kind, x: () => at - cam.scrollX * 0.55, top: 300 - h - 6, bottom: 302 }); }
+    for (const [kind, x, h] of this.layers.spots) for (const k of [-1, 0, 1]) { const at = ((x - this.from * 0.55) % 640 + 640) % 640 + k * 640; if (at > v.left && at < v.right + this.camMaxX * 0.55 + 260) out.push({ kind, x: () => at - cam.scrollX * 0.55, top: 300 - h - 6, bottom: 302 }); }
     return out;
   }
 
@@ -274,7 +286,7 @@ export class WalkScene extends Phaser.Scene {
     if (node.type === 'enemy') this.time.delayedCall(BATTLE_PRELOAD_DELAY, () => { this.battlePreload ??= preloadBattle(this, this.place, game.darkness); });
     const key = placeId(node), foe = node.type === 'enemy';
     const elite = isElite(node), boss = this.poiKind(node) === 'boss';
-    const scale = !foe ? PLACE_SCALE : key === 'enemy-snuffer' ? 1 : boss ? BOSS_SCALE : ENEMY_SCALE;
+    const inn = INNS.includes(key), scale = inn ? INN_SCALE : !foe ? PLACE_SCALE : key === 'enemy-snuffer' ? 1 : boss ? BOSS_SCALE : ENEMY_SCALE;
     const h = this.textures.get(key).getSourceImage().height * scale;
     if (foe) {
       const aura = this.add.image(this.poiX, 352 - h * 0.45, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(elite || boss ? 0xa040ff : 0xff4040).setScale(2.6).setAlpha(0.5);

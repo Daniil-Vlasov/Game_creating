@@ -51,7 +51,7 @@ const SEATS: Record<number, { x: number; y: number; dir: number; betX: number; b
   ],
 };
 // UI-3: строки имени/фишек/реплики через 14 px — строки Kurale 12 px не касаются друг друга
-const HERO = { infoX: 258, nameY: 289, stackY: 303, bubbleY: 317, betX: 236, betY: 335, cardX: [292, 348], cardY: 314, handY: 358 };
+const HERO = { infoX: 258, nameY: 289, stackY: 303, bubbleY: 317, betX: 236, betY: 335, cardX: [292, 348], cardY: 309, handY: 354 };
 const BOARD = { y: 200, step: 44, scale: 0.75 };
 const OPP_CARD = 0.6;
 const ROW_Y = 377; // низ ряда 390: метка билда (y 391–398) не накрывает кнопки
@@ -161,8 +161,8 @@ export class PokerScene extends Phaser.Scene {
       this.add.image(-8, 3, 'icon-chipBlue').setScale(2), this.add.image(8, 3, 'icon-chipGreen').setScale(2), this.add.image(0, -4, 'icon-chip').setScale(2),
     ]).setDepth(10).setVisible(false);
     this.potText = label(W / 2, 235, '#ffd860', [0.5, 0]).setLineSpacing(4);
-    // низ строки фиксирован (y 271): лишние строки («… встаёт из-за стола») растут вверх, а не на карты героя
-    this.status = label(W / 2, 271, '#ffe8a0', [0.5, 1]);
+    // низ строки фиксирован (y 262): лишние строки («… встаёт из-за стола») растут вверх, а не на карты героя
+    this.status = label(W / 2, 262, '#ffe8a0', [0.5, 1]);
     this.add.existing(pin(this, button(this, 576, 300, 112, 26, P.combos, () => openPokerHelpOverlay(this)).setDepth(20), 'right', 64));
 
     this.skip = fullRect(this, 0, 0.001).setDepth(30).setInteractive().setVisible(false);
@@ -218,7 +218,7 @@ export class PokerScene extends Phaser.Scene {
     const nameT = t(y + 41, '#f0e4cc').setText(name);
     const chip = () => this.add.image(0, 0, 'icon-chip').setDepth(10).setVisible(false);
     return {
-      portrait, name: nameT, stack: t(y + 57, '#ffd860'), stackIcon: chip(), bubble: t(y + 71, '#ffe8a0'), hand: t(y + 30, '#ffffff', x + dir * 71),
+      portrait, name: nameT, stack: t(y + 57, '#ffd860'), stackIcon: chip(), bubble: t(y + 71, '#ffe8a0'), hand: t(y - 34, '#ffffff', x + dir * 71),
       betIcon: this.add.image(betX - 10, betY, 'icon-chip').setScale(2).setDepth(9).setVisible(false),
       bet: t(betY, '#ffd860', betX + 2).setOrigin(0, 0.5), cards, x, y,
     };
@@ -855,7 +855,10 @@ export class PokerScene extends Phaser.Scene {
   }
 
   private visitOver(reason: Visit['ended']): void {
-    this.settle(reason)();
+    const show = this.settle(reason);
+    const hide = (): void => { for (const s of this.seats) { s.cards.forEach((c) => c.setVisible(false)); s.hand.setText(''); s.bubble.setText(''); } this.board.forEach((c) => c.setVisible(false)); };
+    // последняя раздача: сперва видно, чем побили, итог - по кнопке
+    if (this.board.some((c) => c.visible)) this.setRow([{ label: STR.ok, on: () => { this.clearRow(); hide(); show(); }, w: 120 }]); else { hide(); show(); }
   }
 
   /** Расчет за визит: золото, HP и счетчики меняются и сохраняются сразу; возвращает показ окна итога. */

@@ -16,7 +16,7 @@ export async function playHallVoice(scene: Phaser.Scene): Promise<void> {
   const tw = (c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> => new Promise((ok) => scene.tweens.add({ ...c, onComplete: () => ok() }));
   const wait = (ms: number): Promise<void> => new Promise((ok) => scene.time.delayedCall(ms, () => ok()));
   Sound.hallVoice(7);
-  await tw({ targets: dark, fillAlpha: 0.84, duration: 900 });
+  await tw({ targets: dark, fillAlpha: 0.94, duration: 900 });
   await tw({ targets: say, alpha: 1, duration: 900 });
   await wait(250);
   echo.forEach((e, i) => scene.tweens.add({ targets: e, alpha: { from: 0.16 - i * 0.06, to: 0 }, scale: 1.18 + i * 0.16, y: 172 - i * 8, delay: 900 + i * 420, duration: 2600, ease: 'Sine.easeOut' }));

@@ -135,6 +135,7 @@ const VERGE_Y = 329;
  */
 export function roadPlace(scene: Phaser.Scene, x: number, ground: number, key: string, o: LiveOpts): number {
   const id = key.replace('place-', '');
+  if (id === 'tavern' || id === 'tavern_lantern' || id === 'tavern_crypt') { livePlace(scene, x, VERGE_Y + 2, key, o); return VERGE_Y; }
   if (id === 'lake') { livePlace(scene, x, VERGE_Y + 2, key, o); return VERGE_Y; } // вода озера уже есть вокруг
   if (!(id in RIVERSIDE)) { livePlace(scene, x, ground + 2, key, o); return ground; }
   const water = (): Phaser.GameObjects.Image => scene.add.image(x, VERGE_Y + 2, `river-${id}`).setOrigin(0.5, 1).setScale(o.scale).setTint(o.tint ?? 0xffffff);
@@ -167,7 +168,7 @@ export function vistaTexture(scene: Phaser.Scene, w: number, h: number, seed = 1
     p.ditherV(0, 0, aw, Math.round(g * 0.6), pal.skyTop, pal.skyMid);
     p.ditherV(0, Math.round(g * 0.6), aw, g - Math.round(g * 0.6), pal.skyMid, pal.skyBottom);
     if (d > 0.3) for (let i = 0; i < aw / 4; i++) p.px(r() * aw, r() * g * 0.6, pal.star, 0.25 + r() * 0.5);
-    const mr = 0.2 + r() * 0.6, mx = aw * (moonX ?? mr); p.circle(mx, g * 0.28, 6, pal.sun); if (d > 0.4) p.circle(mx + 3, g * 0.28 - 1, 5, lerpColor(pal.skyTop, pal.skyMid, 0.5));
+    const mr = 0.2 + r() * 0.6, mx = aw * (moonX ?? mr); p.circle(mx, g * 0.28, 6, pal.sun);
     const ridge = (base: number, amp: number, step: number, c: number, c2: number): void => {
       const a = r() * 9, b = r() * 9;
       for (let x = 0; x < aw; x++) { const y = base - Math.abs(Math.sin(x / step + a)) * amp - Math.sin(x / (step * 0.37) + b) * amp * 0.25; for (let yy = Math.round(y); yy < g; yy++) p.px(x, yy, yy - y < 2 ? c2 : c); }

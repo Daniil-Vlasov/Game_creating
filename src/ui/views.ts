@@ -198,9 +198,9 @@ export function backdrop(
   scene: Phaser.Scene,
   darkness: number,
   groundY: number,
-  opts: { bottom?: number; foreground?: boolean; seed?: number; vignette?: boolean; place?: number; mode?: 'walk' | 'battle' } = {},
+  opts: { bottom?: number; foreground?: boolean; seed?: number; vignette?: boolean; place?: number; from?: number; mode?: 'walk' | 'battle' } = {},
 ): Scenery {
-  const s = buildScenery(scene, { darkness, groundY, bottom: opts.bottom, foreground: opts.foreground, seed: opts.seed, place: opts.place, mode: opts.mode });
+  const s = buildScenery(scene, { darkness, groundY, bottom: opts.bottom, foreground: opts.foreground, seed: opts.seed, place: opts.place, from: opts.from, mode: opts.mode });
   // v0.9: виньетка — по краям видимой области (экран телефона шире 640×400), а не по краям центральной зоны
   if (opts.vignette !== false) fitView(scene, addVignette(scene, opts.place !== undefined ? placeDarkness(opts.place, darkness) : darkness));
   return s;

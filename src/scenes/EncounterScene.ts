@@ -38,6 +38,7 @@ import { masteryLevel, trackTitle } from '../core/economy';
 
 /** Земля у костра (низ камней) и ряд кнопок. */
 const CAMP_GROUND = 352;
+const CAMP_POT = W / 2 + 104;
 /** Низ кнопок ≤ 388: ниже — строка метки версии (y 391–398), на телефоне она сдвинута влево из-под скругления. */
 const CAMP_BTN_Y = 372;
 
@@ -512,10 +513,13 @@ export class EncounterScene extends Phaser.Scene {
     if (lm) this.children.list.forEach((o) => { if (o instanceof Phaser.GameObjects.Image && o.texture.key === lm) o.setVisible(false); });
     // ночь вокруг огня — ровная заливка ('camp-dark' 0x07040c × 0.55) на весь экран
     fullRect(this, 0x07040c, 0.55).setDepth(5);
-    // под землей огонь разведен там же, где стоял на дороге: под тем же котелком, рядом ящик и обломок колонны
-    if (depthOf(game.place)) this.add.image(W / 2 + 3, CAMP_GROUND + 2, 'place-campdeep').setOrigin(0.5, 1).setScale(3.4).setTint(0xb08a78).setDepth(6);
+    // стоянка та же, что на дороге: палатка наверху, ящик и обломок колонны внизу; котелок снят с огня и стоит рядом
+    const under = !!depthOf(game.place);
+    this.add.image(CAMP_POT, CAMP_GROUND + 4, 'camp-pot').setOrigin(0.5, 1).setScale(2).setDepth(17);
+    this.add.particles(CAMP_POT, CAMP_GROUND - 30, 'px', { lifespan: 1700, speedY: { min: -16, max: -9 }, speedX: { min: -4, max: 5 }, x: { min: -8, max: 8 }, scale: { start: 1, end: 2.4 }, alpha: { start: 0.28, end: 0 }, tint: 0xc8c4cc, frequency: 260 }).setDepth(17);
+    this.add.image(W / 2 + (under ? 3 : -8), CAMP_GROUND + 2, under ? 'place-campdeep' : 'place-campfire').setOrigin(0.5, 1).setScale(3.4).setTint(0xb08a78).setDepth(6);
     this.fire = addCampFire(this, W / 2, CAMP_GROUND, 10);
-    this.add.image(W / 2 - (depthOf(game.place) ? 146 : 112), CAMP_GROUND - 4, 'hero-sit').setOrigin(0.5, 1).setScale(CAMP_SCALE).setDepth(8)
+    this.add.image(W / 2 - 150, CAMP_GROUND - 4, 'hero-sit').setOrigin(0.5, 1).setScale(CAMP_SCALE).setDepth(8)
       .setTint(lerpColor(0xffffff, 0xffb070, 0.35));
     this.campMenu();
   }

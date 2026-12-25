@@ -69,6 +69,8 @@ export interface SceneryOpts {
   particles?: boolean;
   /** v0.8: место поля (0..6 или id из places.ts). Без place — старый фон (титул, таверна). */
   place?: PlaceRef;
+  /** Сколько уже пройдено по этому месту: слои начинаются отсюда, соседние точки не выглядят одинаково. */
+  from?: number;
   /** v0.8: 'walk' — вид сбоку (по умолчанию), 'battle' — вид со спины героя (BATTLE_HORIZON, bottom = верх стола). */
   mode?: 'walk' | 'battle';
 }
@@ -747,7 +749,8 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   return {
     lamps: [...lampGlows, ...markGlows],
     spots,
-    update(scrollX: number, time: number) {
+    update(camX: number, time: number) {
+      const scrollX = camX + (o.from ?? 0);
       clouds.tilePositionX = L + scrollX * 0.04 + time * 0.004;
       mountains.tilePositionX = L + scrollX * 0.1;
       fogFar.tilePositionX = L + scrollX * 0.15 + time * 0.006;
