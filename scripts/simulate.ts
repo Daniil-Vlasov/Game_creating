@@ -26,6 +26,13 @@
  *   --lantern true      Фонарь возрождения: заряд копится через забеги подряд, как у игрока (сид общий, порядок важен)
  *   --gifts pack|art|both  дары круга перед дорогой: пак, артефакт на выбор (--arts all - открыты все, иначе стартовая треть)
  *   --surprises false  без неожиданных событий
+ *   --series N          N новых игроков, каждый играет забег за забегом одним профилем (--upto K, по умолчанию 40): фонарь и открытые
+ *                       артефакты копятся, счет - на каком забеге первая победа над Личом и Шимеллом
+ *   --eye Q[,Q2,R]      доля наборов рун, которые игрок замечает (1 - бот перебирает все; под смертельным ударом - тоже все); с Q2,R - растет от Q до Q2 за R забегов (опыт)
+ *   --ads true          закалка за рекламу на каждом привале
+ *   --lock N            артефакты закрыты и в паках: открыта стартовая часть, после каждого забега открывается N случайных
+ *   --lock0 true        в паках и находках только стартовые артефакты
+ *   --dump F            все бои и забеги в JSON (сводка по слоям - scripts/dev/balance-sum.py)
  *   --brief             короткий вывод (одна строка на политику)
  */
 import cardsJson from '../src/data/cards.json';
@@ -81,6 +88,14 @@ const AGGR = Number(opt.aggr ?? 0.35);
 /** Цена срыва страшного удара для умного бота (доля его силы). */
 const SNAP = Number(opt.snap ?? 0.5);
 const FAVOR = opt.favor ?? '';
+/** --eye: зоркость игрока сейчас и ее рост с забегами. */
+const EYES = (opt.eye ?? '1').split(',').map(Number);
+let EYE = EYES[0];
+const eyeAt = (run: number): number => (EYES.length < 3 ? EYES[0] : EYES[0] + (EYES[1] - EYES[0]) * Math.min(1, run / EYES[2]));
+/** --series: открытые артефакты профиля, --dump: записи забегов. */
+let OPENED: string[] | null = null;
+interface RunRec { profile: number; run: number; lich: 0 | 1 | 2; won: boolean; death: string | null; gold: number; spells: string[]; temper: number; saved: boolean; battles: BattleRec[] }
+const DUMP: RunRec[] = [];
 /** --lantern: заряд между забегами одной политики. */
 const LAMP = { on: opt.lantern === 'true', points: 0, charged: false, used: 0, wins: 0 };
 /** Мягкое предпочтение реакций (--build-power): игрок со сборкой тянется к «своим» реакциям, но не любой ценой. */
@@ -402,6 +417,10 @@ function campTemper(st: GameState): void {
     const ar = attackRunes(st).filter((x) => st.temperable(x));
     if (!ar.length || !st.campTemper(ar.reduce((a, b) => (b.power < a.power ? b : a)).uid)) break;
   }
+  if (opt.ads === 'true') while (st.temperAds > 0) {
+    const ar = attackRunes(st).filter((x) => st.temperable(x));
+    if (!ar.length || !st.campTemper(ar.reduce((a, b) => (b.power < a.power ? b : a)).uid, true)) break;
+  }
 }
 
 /** Сколько HP обычно стоит бой (замер v0.11): дороже — осторожнее. */
@@ -511,7 +530,9 @@ function smartFork(st: GameState, opts: number[], mode: 'smart' | 'avoid' | 'fig
       return st.hp - DANGER[n.id] * 1.3 < 20 ? -5 : 6;
     }
     if (n.type === 'campfire') {
-      const v = st.hp < st.maxHp * 0.5 ? 12 : 3;
+      // отдых при ранах и закалка: монеты сверх запаса на пак и реклама тянут к костру
+      const work = Math.min(3, Math.max(0, Math.floor((st.gold - 5) / ROUTE_CFG.campfire.temperCost))) + (opt.ads === 'true' ? 2 : 0);
+      const v = st.hp < st.maxHp * 0.5 ? 12 : 3 + work;
       return mode === 'fight' ? v - 50 : v;
     }
     if (n.type !== 'event') return mode === 'fight' ? -46 : 4; // каменные кости и другие точки без события
@@ -623,7 +644,7 @@ function jokerValue(b: Battle, st: GameState, p: NonNullable<ReturnType<Battle['
 interface Move { uids: number[]; val: number; lethal: boolean; skip: boolean }
 
 /** Лучший ход фазы: перебор всех наборов рун по живому превью ядра (то же, что видит игрок) + «Пропустить». */
-function bestMove(b: Battle, st: GameState, smart = false): Move {
+function bestMove(b: Battle, st: GameState, smart = false, eye = EYE): Move {
   const phase = b.phase === 'def' ? 'def' : 'atk';
   // спрятанные темнотой руны бот не видит и вслепую не играет, пока есть другие
   const seen = b.hand.filter((c) => !b.dark.includes(c.uid)), hand = seen.length ? seen : b.hand;
@@ -634,6 +655,7 @@ function bestMove(b: Battle, st: GameState, smart = false): Move {
   if (phase === 'def' && b.projectIncoming() >= st.hp) best.val -= 1e6;
   const erupt = rulesFor(b.spells, 'onPhaseEnd', phase).filter((r) => r.rule.do.some((a) => a.type === 'damageEnemy' && a.from === 'result'));
   for (const idx of subsets(hand.length, b.maxRunes)) {
+    if (eye < 1 && rng() > eye) continue; // этот набор игрок не заметил
     const set = idx.map((i) => hand[i]);
     if (b.cost(set) > b.energy) continue;
     for (const cards of orders(set, !!b.rules.thirdPair)) {
@@ -670,6 +692,8 @@ function bestMove(b: Battle, st: GameState, smart = false): Move {
       if (val > best.val) best = { uids, val, lethal: phase === 'atk' && p.lethal, skip: false };
     }
   }
+  // удар смертелен, а спасения не видно - игрок перебирает руку внимательно
+  if (eye < 1 && phase === 'def' && best.val < -1e5) return bestMove(b, st, smart, 1);
   return best;
 }
 
@@ -773,14 +797,15 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
 
 const spellPacks = (S: Stats): number => (S.buys.get('spell') ?? 0) + (S.buys.get('spellRare') ?? 0);
 
+let PROFILE = 0, RUN_NO = 0;
 function runOnce(p: Policy, S: Stats): void {
-  const packs0 = spellPacks(S);
+  const packs0 = spellPacks(S), b0 = S.battles.length, lich0 = [S.lichFights, S.lichWins];
   const st = new GameState();
   if (!GATES && FORCE_SPELL) st.spells.push(FORCE_SPELL);
   st.spells.push(...FORCE_SPELLS);
   if (opt.gifts === 'pack' || opt.gifts === 'both') { const o = givePack(st); if (o) { if (p.name.startsWith('smart')) smartPick(st, o, S); else takeCard(st, o, 0, S); } st.offer = null; }
   if (opt.gifts === 'art' || opt.gifts === 'both') {
-    const open = opt.arts === 'all' ? SPELLS.map((s) => s.id) : PROGRESS.startArts;
+    const open = opt.arts === 'all' ? SPELLS.map((s) => s.id) : OPENED ?? PROGRESS.startArts;
     const can = giftChoices(open).filter((s) => !st.spells.includes(s));
     const top = Math.max(...can.map((s) => prio(s, st))), best = can.filter((s) => prio(s, st) === top);
     const pick = opt.art ? can.find((s) => s.id === opt.art) : p.name.startsWith('smart') ? best[rint(best.length)] : can[rint(can.length)];
@@ -874,6 +899,7 @@ function runOnce(p: Policy, S: Stats): void {
     } else if (node.type === 'gates') {
       if (opt['gates-out']) SNAPS.push({ ...st, spells: st.spells.map((s) => s.id), packs: [], offer: null, resume: null, runTrackPlays: [...st.runTrackPlays] });
       st.restAtGates();
+      campTemper(st);
       st.enterShop();
       p.shop(st, S);
       noteSpells();
@@ -899,6 +925,7 @@ function runOnce(p: Policy, S: Stats): void {
       const ev = eventById(node.id);
       const o = ev.options[p.event(st, ev)];
       if (o.cost) st.gold -= o.cost;
+      if ((o as { temper?: unknown }).temper) campTemper(st);
       if (o.minigame?.type === 'poker') pokerVisit(st, o.minigame.table, S, layer);
       st.applyOutcome(rollOption(o, Math.random).result);
       if (st.offer) { if (p.name.startsWith('smart')) smartPick(st, st.offer, S); st.offer = null; } // Туман: исход по весам, числа из диапазонов — сидированный Math.random
@@ -913,6 +940,8 @@ function runOnce(p: Policy, S: Stats): void {
 
   S.runs++;
   const won = deathAt === null;
+  if (opt.dump) DUMP.push({ profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
+  if (OPENED) for (const id of everSpells) if (!OPENED.includes(id)) OPENED.push(id);
   if (won && saved) LAMP.wins++;
   if (won) { S.wins++; S.winFights.push(fights); S.winPacks.push(spellPacks(S) - packs0); } else inc(S.deathLayer, deathAt!);
   S.fightsPerRun.push(fights);
@@ -1172,6 +1201,30 @@ if (opt['joker-power']) {
   process.exit(0);
 }
 
+/** --series N: новые игроки, у каждого свой профиль; конец - победа над Шимеллом или --upto забегов. */
+if (opt.series) {
+  const upto = Number(opt.upto ?? 40), full = [...SPELLS], S = newStats('series');
+  for (PROFILE = 0; PROFILE < Number(opt.series); PROFILE++) {
+    Object.assign(LAMP, { points: 0, charged: false });
+    OPENED = [...PROGRESS.startArts];
+    let lichAt = 0, endAt = 0;
+    for (RUN_NO = 1; RUN_NO <= upto && !endAt; RUN_NO++) {
+      rng = mulberry32((SEED * 1_000_003 + PROFILE * 7919 + RUN_NO * 104729) | 0);
+      EYE = eyeAt(RUN_NO - 1);
+      if (opt.lock) SPELLS.splice(0, SPELLS.length, ...full.filter((s) => OPENED!.includes(s.id)));
+      const w = [S.lichWins, S.wins];
+      runOnce(POLICIES[policyArg === 'all' ? 'smart' : policyArg], S);
+      if (opt.lock) for (let k = 0; k < Number(opt.lock); k++) { const shut = full.filter((s) => !OPENED!.includes(s.id)); if (shut.length) OPENED.push(shut[rint(shut.length)].id); }
+      if (!lichAt && S.lichWins > w[0]) lichAt = RUN_NO;
+      if (S.wins > w[1]) endAt = RUN_NO;
+    }
+    console.log(`игрок ${PROFILE + 1}: Лич ${lichAt || '-'} Шимелл ${endAt || '-'} открыто ${OPENED.length}`);
+  }
+  if (opt.dump) fs.writeFileSync(opt.dump, JSON.stringify(DUMP));
+  process.exit(0);
+}
+
+if (opt.lock0) SPELLS.splice(0, SPELLS.length, ...SPELLS.filter((s) => PROGRESS.startArts.includes(s.id)));
 const results: Stats[] = [];
 const t0 = Date.now();
 for (const pn of POLICY_NAMES) {
@@ -1179,11 +1232,12 @@ for (const pn of POLICY_NAMES) {
   if (!p) { console.error(`Неизвестная политика ${pn}. Есть: ${Object.keys(POLICIES).join(', ')}`); process.exit(1); }
   const S = newStats(pn);
   for (let i = 0; i < RUNS; i++) {
-    rng = mulberry32(SEED * 1_000_003 + i * 7919);
+    rng = mulberry32(SEED * 1_000_003 + i * 7919); RUN_NO = i + 1;
     runOnce(p, S);
   }
   results.push(S);
 }
+if (opt.dump) fs.writeFileSync(opt.dump, JSON.stringify(DUMP));
 if (opt['gates-out']) fs.writeFileSync(opt['gates-out'], JSON.stringify(SNAPS));
 if (GATES) {
   for (const S of results) {
