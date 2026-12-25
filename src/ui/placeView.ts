@@ -186,7 +186,7 @@ export function vistaTexture(scene: Phaser.Scene, w: number, h: number, seed = 1
 }
 
 /** Картинка на фоне вида: рамка w×h с центром (x, y), место стоит на земле. */
-export function placeFrame(scene: Phaser.Scene, x: number, y: number, w: number, h: number, key: string, o: { scale?: number; seed?: number; elite?: boolean; back?: string } = {}): Phaser.GameObjects.Container {
+export function placeFrame(scene: Phaser.Scene, x: number, y: number, w: number, h: number, key: string, o: { scale?: number; seed?: number; elite?: boolean; back?: string; moonX?: number } = {}): Phaser.GameObjects.Container {
   const c = scene.add.container(x, y);
   const d = placeDarkness(game.place, game.darkness);
   c.add(scene.add.rectangle(0, 0, w + 6, h + 6, 0x120a0a));
@@ -195,7 +195,7 @@ export function placeFrame(scene: Phaser.Scene, x: number, y: number, w: number,
     // Асгал: за врагом его поляна, вырезка по середине
     const src = scene.textures.get(o.back).getSourceImage(), s = h / src.height, cw = w / s;
     c.add(scene.add.image(0, 0, o.back).setCrop((src.width - cw) / 2, 0, cw, src.height).setScale(s));
-  } else c.add(scene.add.image(0, 0, vistaTexture(scene, w, h, o.seed ?? 1, 0.8, key.startsWith('enemy-') ? 0.12 : undefined)).setDisplaySize(w, h));
+  } else c.add(scene.add.image(0, 0, vistaTexture(scene, w, h, o.seed ?? 1, 0.8, o.moonX ?? (key.startsWith('enemy-') ? 0.12 : undefined))).setDisplaySize(w, h));
   const src = scene.textures.get(key).getSourceImage();
   const enemy = key.startsWith('enemy-');
   const scale = o.scale ?? Math.min(enemy ? 2.4 : 3, (w - 6) / src.width, (h - (enemy ? 14 : 8)) / src.height);
@@ -230,6 +230,7 @@ export function gainRow(scene: Phaser.Scene, x: number, y: number, n: RouteNode,
   // сила врага видна, только если герой с ним уже дрался
   const foe = n.type === 'enemy' ? game.enemyOf(n) : null, met = !!foe && foeMet(foe.id);
   if (g.risk) items.push([foe && !met ? '?' : 'icon-skull', foe ? T.fight : T.risk, GLOW.red, met && foe ? dangerOf(foe) : 1]);
+  if (g.loss) items.push(['icon-coin', T.loss, GLOW.red]);
   const box = scene.add.container(x, y);
   const LH = 17;
   let line: { obj: (Phaser.GameObjects.Image | Phaser.GameObjects.Text)[]; w: number }[] = [], used = 0, row = 0;

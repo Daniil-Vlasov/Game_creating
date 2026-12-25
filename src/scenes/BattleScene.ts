@@ -1143,7 +1143,11 @@ export class BattleScene extends Phaser.Scene {
     const good = p.notes.filter((n) => !n.bad).map((n) => n.text);
     const bad = p.notes.filter((n) => n.bad).map((n) => n.text);
     if (p.hpLoss > 0) bad.push(fmt(STR.v2.hpLoss, { v: p.hpLoss }));
-    if (sc.steps.some((s) => s.kind === 'card' && s.resisted)) bad.push(fmt(b.lights ? STR.resist.short2 : STR.resist.preview, { el: elementById(b.enemy.resist!).name }));
+    if (sc.steps.some((s) => s.kind === 'card' && s.resisted)) {
+      const why = fmt(b.lights ? STR.resist.short2 : STR.resist.preview, { el: elementById(b.enemy.resist!).name });
+      // в панели под числами есть свободная строка: на кромке стола объяснение не прочесть
+      if (phase === 'atk' && !this.outcomeLine.text) this.outcomeLine.setText(why).setColor('#ffb0a0'); else bad.push(why);
+    }
     if (sc.silenced) bad.push(STR.v2.silencedNote);
     if (p.selfLethal) bad.push(fmt(STR.v2.selfLethal, { v: p.hpLoss }));
     // одна строка эффекта на реакцию (у одной руны — почему эффекта нет)

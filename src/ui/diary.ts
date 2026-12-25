@@ -205,7 +205,8 @@ export function openDiary(scene: Phaser.Scene, onClose?: () => void, atDossier =
       if (i % 3) add(scene.add.rectangle(x, y - 8, PAGE.w, 1, 0x3a2414, 0.3).setOrigin(0, 0));
       add(txt(scene, x, y, open ? h.who : T.unknown, FS.body, open ? INK.red : INK.dim, [0, 0]));
       if (open) sayText(scene, x, y + 17, PAGE.w, h.text, { color: INK.main, scarlet: SCARLET.ink }).parts.forEach((t) => add(t));
-      else add(txt(scene, x, y + 17, h.seek, FS.body, INK.dim, [0, 0]).setWordWrapWidth(PAGE.w).setAlign('left'));
+      // о том, кого герой еще не встречал, дневник не подсказывает: Кхарадун до ворот скрыт
+      else if (h.from !== 'snuffer' || profile.bosses.snuffer?.met) add(txt(scene, x, y + 17, h.seek, FS.body, INK.dim, [0, 0]).setWordWrapWidth(PAGE.w).setAlign('left'));
     });
   };
 

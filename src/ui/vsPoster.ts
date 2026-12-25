@@ -99,7 +99,7 @@ export function vsPoster(scene: Phaser.Scene, foe: EnemyDef, traits: readonly st
 
   const label = bold(txt(scene, 0, 382, STR.foe.hero, FS.big, '#e8f4ff', [0, 0.5]).setStroke('#061018', 5), '#e8f4ff').setStroke('#061018', 5).setAlpha(0);
   pin(scene, label, 'left', 18);
-  const right = v.right - 18, top = traits.length > 1 ? 268 : 296, name = txt(scene, right, top, foe.elite ? `${STR.foe.elite} · ${foe.name}` : foe.name, FS.big, '#fff0d8', [1, 0.5]).setStroke('#1a0408', 5).setAlpha(0);
+  const right = v.right - 18, top = traits.length > 1 ? 268 : 296, name = txt(scene, right, top, foe.elite ? `${STR.foe.elite}\n${foe.name}` : foe.name, FS.big, '#fff0d8', [1, foe.elite ? 0.75 : 0.5]).setAlign('right').setStroke('#1a0408', 5).setAlpha(0);
   root.add([label, name]);
 
   return new Promise((done) => {

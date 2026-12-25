@@ -181,7 +181,10 @@ export class WalkScene extends Phaser.Scene {
     if (newPlace) {
       // Подпись нового места
       const cap = txt(this, W / 2, 96, ROUTE_PLACES.names[this.place] ?? '', FS.title, '#fff4d0').setStroke('#000000', 3).setScrollFactor(0).setAlpha(0);
-      this.tweens.add({ targets: cap, alpha: 1, delay: PLACE_FADE.delay, duration: 500, hold: 1600, yoyo: true, onComplete: () => cap.destroy() });
+      // под словами темная лента: луна стоит на той же высоте
+      const band = this.add.rectangle(W / 2, 96, cap.width + 44, 30, 0x0a0812, 0.62).setScrollFactor(0).setAlpha(0);
+      this.children.moveBelow(band as never, cap as never);
+      this.tweens.add({ targets: [cap, band], alpha: 1, delay: PLACE_FADE.delay, duration: 500, hold: 1600, yoyo: true, onComplete: () => { cap.destroy(); band.destroy(); } });
     }
 
     // Прогресс-бар сегмента

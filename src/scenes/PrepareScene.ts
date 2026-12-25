@@ -35,6 +35,7 @@ export class PrepareScene extends Phaser.Scene {
   private art!: Phaser.GameObjects.Container;
   private ui!: Phaser.GameObjects.Container;
   private busy = false;
+  private live: Phaser.GameObjects.Container[] = [];
 
   constructor() {
     super('Prepare');
@@ -75,6 +76,10 @@ export class PrepareScene extends Phaser.Scene {
       block.on('pointerdown', end);
     } else this.cameras.main.fadeIn(350);
     if (game.offer) this.time.delayedCall(400, () => this.openPack());
+    // пак спрятан глазом: пока он не закрыт, кнопки даров не живут, поэтому их и не видно
+    const peek = (): void => { this.live.forEach((b) => b.active && b.setVisible(!this.data.get('peek'))); };
+    this.events.on('spells-changed', peek);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off('spells-changed', peek));
   }
 
   // ------------------------------------------------------------------ сцена
@@ -170,6 +175,7 @@ export class PrepareScene extends Phaser.Scene {
 
   private renderUi(): void {
     this.ui.removeAll(true);
+    this.live = [];
     const G = game.gifts, more = G.pack || G.artifact;
     const packGone = G.pack && !game.offer;
     const head = (x: number, a: string, b: string, gone: boolean): void => {
@@ -181,6 +187,7 @@ export class PrepareScene extends Phaser.Scene {
     const btn = (x: number, label: string, ad: boolean, fn: () => void): void => {
       const b = menuButton(this, x, CARD.btn, BTN_W, 32, label, () => { if (!this.busy) fn(); }, { hot: true });
       if (ad) { b.add(this.add.triangle(-BTN_W / 2 + 15, 0, 0, 0, 0, 10, 9, 5, 0xfff2cc)); (b.list[1] as Phaser.GameObjects.Text).x = 7; }
+      this.live.push(b);
       this.ui.add(b);
     };
     if (!G.pack || game.offer) btn(PACK_X, G.pack ? P.open : P.watch, !G.pack, () => this.takePack());
@@ -188,6 +195,7 @@ export class PrepareScene extends Phaser.Scene {
     if (!G.artifact) btn(ART_X, ready ? P.choose : G.views ? P.watchMore : P.watchTwo, !ready, () => this.takeArtifact());
     const skip = menuButton(this, 0, BTN_Y, 118, 32, more ? P.go : P.skip, () => { if (!this.busy) this.leave(); }, { hot: more });
     pin(this, skip, 'right', 68);
+    this.live.push(skip);
     this.ui.add(skip);
     for (const [c, gone] of [[this.pack, G.pack && !game.offer], [this.art, G.artifact]] as const) if (gone && c.visible) this.vanish(c);
   }
