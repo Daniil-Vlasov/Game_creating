@@ -1,5 +1,4 @@
 {
-  "passiveTag": "Пассивка",
   "economy": {
     "tableGold": "+{n} золота сверх выигрыша",
     "meetGold": "+{n} золота за встречу",
@@ -566,7 +565,7 @@
     "reactionsPage": "{n}/{m}",
     "reactionsClose": "Закрыть",
     "statusesTitle": "Статусы",
-    "traitLabel": "Пассивка",
+    "traitLabel": "Способность",
     "noStatuses": "Статусов нет",
     "enemyStateTitle": "Состояние врага",
     "heroStateTitle": "Состояние героя",
@@ -676,7 +675,7 @@
     "pick": "Коснись артефакта",
     "buffs": "На герое",
     "debuffs": "На враге",
-    "traits": "Пассивки врагов",
+    "traits": "Способности врагов",
     "rules": [
       {
         "t": "Ход",
@@ -900,7 +899,7 @@
     "eliteReward": "Больше золота и редкий пак артефактов",
     "newPhase": "Новая фаза: {name}",
     "noNewTrait": "Теперь он бьет всерьез",
-    "traits": "Пассивки",
+    "traits": "Способности",
     "elitePack": "В лавке ждет редкий пак артефактов",
     "remembers": "Сейчас помнит: {el}"
   },

@@ -104,13 +104,13 @@ export class GatesScene extends Phaser.Scene {
     this.ui.removeAll(true);
     const free = (fn: () => void) => () => { if (!this.busy && !dialogOpen()) fn(); };
     const rest = game.eventDone || game.hp >= game.maxHp;
-    const b = menuButton(this, 0, BTN_Y, 136, 34, game.eventDone ? G.rested : fmt(G.restFor, { n: game.restHp(HALT.healPercent) }), free(() => this.rest()), { locked: rest });
-    pin(this, b, 'left', 74);
+    const b = menuButton(this, 0, BTN_Y, 150, 34, game.eventDone ? G.rested : fmt(G.restFor, { n: game.restHp(HALT.healPercent) }), free(() => this.rest()), { locked: rest });
+    pin(this, b, 'left', 80);
     const temper = menuButton(this, 0, BTN_Y, 136, 34, temperLabel(G.temper, G.temperFree, G.temperAd), free(() => this.pickTemper()), { locked: !canPayTemper() });
-    pin(this, temper, 'left', 214);
+    pin(this, temper, 'left', 226);
     const shop = menuButton(this, 0, BTN_Y, 108, 34, G.shop, free(() => { this.busy = true; fadeTo(this, 'Shop'); }));
     pin(this, shop, 'right', 84);
-    this.ui.add([b, temper, shop, menuButton(this, W / 2 + 54, BTN_Y, 172, 36, G.lift, free(() => this.open()), { hot: true })]);
+    this.ui.add([b, temper, shop, menuButton(this, W / 2 + 62, BTN_Y, 166, 36, G.lift, free(() => this.open()), { hot: true })]);
   }
 
   /** Закалить руну в костре у ворот: те же правила, что на любом привале. */

@@ -18,7 +18,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const shot = (n) => page.screenshot({ path: path.join(OUT, `${id}-forge-${n}.png`) });
   const at = (x, y) => page.evaluate(([x, y]) => { const v = window.__vp(); return [(v.originX + v.zoom * x) / v.dpr, (v.originY + v.zoom * y) / v.dpr]; }, [x, y]);
   const tapAt = async (x, y, ms = 300) => { const p = await at(x, y); await page.touchscreen.tap(p[0], p[1]); await sleep(ms); };
-  const text = (t) => page.evaluate((t) => { let hit = null; const s = window.__game.scene.getScenes(true)[0]; const walk = (o) => { if (!o.visible) return; if (o.type === 'Text' && o.text === t) { const b = o.getBounds(); hit = [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return hit; }, t);
+  const text = (t) => page.evaluate((t) => { let hit = null; const s = window.__game.scene.getScenes(true)[0]; const walk = (o) => { if (!o.visible) return; if (o.type === 'Text' && o.text.replace(/\u00a0/g, ' ') === t) { const b = o.getBounds(); hit = [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return hit; }, t);
   const press = async (t, ms = 350) => { for (let i = 0; i < 40; i++) { const p = await text(t); if (p) return tapAt(p[0], p[1], ms); await sleep(200); } ok(false, `нет «${t}»`); };
   const parts = opt('part', 'forge,fight').split(',');
   await page.goto(`${opt('base', 'http://localhost:5231/')}?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(500);
@@ -39,7 +39,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     await sleep(3600); await shot('done'); await tapAt(320, 200, 700); await free('Forge');
     ok(await run('g.deck.length') === n0 - 1 && await run('g.gold') === gold0 - 10, 'колода на одну меньше, золото списано');
     await press('Сменить стихию: 6'); await tapAt(130, 92); await shot('element'); await press('Выковать', 200); await sleep(6500); await tapAt(320, 200, 700); await free('Forge');
-    await press('Поднять Силу: 4'); await tapAt(130, 92); await shot('temper'); await press('Отмена'); await shot('after');
+    await press('Поднять Силу: 4'); await press('Заплатить 4 зол.'); await tapAt(130, 92); await shot('temper'); await press('Отмена'); await shot('after');
     ok(await run('g.gold') === gold0 - 16, 'отмена бесплатна');
   }
   if (parts.includes('fight')) {

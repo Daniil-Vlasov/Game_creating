@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { STR } from '../core/data';
+import { GATES_AT, STR } from '../core/data';
 import { CURIO_SLOTS, curioById, curioText, picksRune, type CurioDef } from '../core/curios';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
@@ -10,16 +10,21 @@ import { openDeckPicker } from './deckPicker';
 import { fixToScreen } from './itemWindow';
 import { menuButton } from './menuButton';
 import { GLOW, bold, scorched } from './scorched';
+import { sideFrame } from './sideFrame';
 import { fullRect } from './viewport';
 import { FS, H, W, txt } from './widgets';
 
 const C = STR.curio;
 const WIN_W = 380;
 
-/** Гнездо диковинки: медная рамка, значок. Пустое - тусклое. s - сторона в раскладке. */
-export function curioSlot(scene: Phaser.Scene, x: number, y: number, id: string | null, s: number, onTap?: () => void, tap = s): Phaser.GameObjects.Container {
+/** Слоты диковинок видны только с ворот Кхарадуна (или если диковинка уже есть): на тракте о них никто не знает. */
+export const curiosOpen = (): boolean => game.node >= GATES_AT || game.curios.length > 0;
+
+/** Гнездо диковинки: медная рамка (в бою blue - темно-синяя), значок. Пустое - тусклое. s - сторона в раскладке. */
+export function curioSlot(scene: Phaser.Scene, x: number, y: number, id: string | null, s: number, onTap?: () => void, tap = s, blue = false): Phaser.GameObjects.Container {
   const c = scene.add.container(x, y);
-  c.add(scene.add.rectangle(0, 0, s, s, 0x140d10, id ? 0.88 : 0.5).setStrokeStyle(1, id ? 0xc0803a : 0x6a4a34, id ? 1 : 0.7));
+  if (blue) c.add(sideFrame(scene, s, s, !!id));
+  else c.add(scene.add.rectangle(0, 0, s, s, 0x140d10, id ? 0.88 : 0.5).setStrokeStyle(1, id ? 0xc0803a : 0x6a4a34, id ? 1 : 0.7));
   if (id) c.add(scene.add.image(0, 0, `curio-${id}`).setScale(s >= 42 ? 2 : s >= 30 ? 1.5 : 1.25));
   if (onTap && id) {
     c.setSize(tap, tap).setInteractive({ useHandCursor: true });

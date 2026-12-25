@@ -9,7 +9,7 @@
     { "id": "bandage", "name": "Чистые бинты", "price": 7, "where": "any", "do": "heal", "value": 40, "text": "HP +{v}." },
     { "id": "wedge", "name": "Железный клин", "price": 12, "where": "fight", "do": "skip", "value": 1, "text": "Враг пропускает этот ход. Удар, который он готовит, срывается." },
     { "id": "frost", "name": "Ледяная соль", "price": 7, "where": "fight", "do": "calm", "value": 0, "text": "Враг теряет накопленную Ярость и прибавку к ударам." },
-    { "id": "seal", "name": "Свинцовая пломба", "price": 9, "where": "fight", "do": "hush", "value": 1, "text": "Пассивки врага не работают до конца хода." },
+    { "id": "seal", "name": "Свинцовая пломба", "price": 9, "where": "fight", "do": "hush", "value": 1, "text": "Способности врага не работают до конца хода." },
     { "id": "glass", "name": "Закопченное стекло", "price": 7, "where": "fight", "do": "bare", "value": 3, "text": "Враг теряет устойчивость к стихиям. Ходов: {v}." },
     { "id": "brazier", "name": "Ручной горн", "price": 3, "where": "road", "do": "temper", "value": 1, "text": "Следующая закалка у костра бесплатная." },
     { "id": "copper", "name": "Жидкая медь", "price": 12, "where": "road", "do": "copy", "value": 1, "text": "Отливает копию выбранной руны. Копия остается в колоде." },

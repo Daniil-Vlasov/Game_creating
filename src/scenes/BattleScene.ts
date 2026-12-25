@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { betaOneHit } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
-import { GATES_AT, ELEMENTS, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
+import { GATES_AT, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
 import type { EnemyEvent, EnemyState, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
@@ -20,8 +20,9 @@ import { FALLEN, fallenKey } from '../visual/fallen';
 import { battleSay, bossTalk, voiceOf } from '../ui/speech';
 import { vsPoster } from '../ui/vsPoster';
 import { LAST, bossEnd, bossLine, bossMet, hasTalk, lastWords, meetBoss } from '../core/story';
-import { curioById } from '../core/curios';
-import { curioSlot, openCurio } from '../ui/curioView';
+import { CURIO_SLOTS, curioById } from '../core/curios';
+import { curioSlot, curiosOpen, openCurio } from '../ui/curioView';
+import { sortPlate } from '../ui/sideFrame';
 import { menuButton } from '../ui/menuButton';
 import { placeFrame } from '../ui/placeView';
 import { type Plaque, ScoreRow, scoreTier } from '../ui/scoreBoard';
@@ -33,7 +34,7 @@ import { BATTLE_TABLE_TOP, backdrop, cardTable, cardView, decorateCard, setPairB
 import { SparkFx } from '../ui/sparkFx';
 import { TextPool } from '../ui/textPool';
 import { type Button, type PixText, FS, H, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
-import { VIEW_MAX, fullRect, onViewportChange, pin, vp } from '../ui/viewport';
+import { VIEW_MAX, edgeLeft, edgeRight, fullRect, onViewportChange, pin, vp } from '../ui/viewport';
 import { uiPalette } from '../visual/palette';
 import { shadowTexture } from '../visual/battleScenery';
 import { placeDarkness } from '../visual/places';
@@ -259,6 +260,12 @@ export class BattleScene extends Phaser.Scene {
   private hallLights?: HallLights;
   /** Спрятанные руны, которые игрок уже видит спрятанными. */
   private darkShown = new Set<number>();
+  /** Планшет в Кхарадуне: слева столбик диковинок, колода и рука сдвинуты. */
+  private tight = false;
+  private deckX = 36;
+  private curioSize = 46;
+  /** Середина руки и наибольший размах центров рун. */
+  private handSpan: [number, number] = [W / 2 + 20, 500];
   private readonly darkMarks = new Map<CardView, Phaser.GameObjects.GameObject[]>();
   /** Позы героя и врага: твины двигают их, update() переносит на спрайты (+ дыхание целыми px). */
   private heroPose: Pose = { x: HERO_X, y: HERO_Y, s: HERO_SCALE };
@@ -420,10 +427,6 @@ export class BattleScene extends Phaser.Scene {
     txt(this, 34, 70, STR.v2.energy, FS.body, '#fff4d0').setStroke('#000000', 2);
     this.add.circle(18, 91, 7, 0x1a3a5a).setStrokeStyle(2, 0x6ac0ff);
     this.energyText = txt(this, 32, 91, '', FS.title, ENERGY_COLOR, [0, 0.5]).setStroke('#000000', 2);
-    // Диковинки - столбиком под Энергией
-    this.curioBox = this.add.container(0, 128).setDepth(30);
-    pin(this, this.curioBox, 'left', 24);
-    this.updateCurios();
     // Над врагом (колонка ~200 px): намерение (иконка + число + подсказка), ярость, HP, Щит врага, фаза, статусы.
     // Колонка поджата на 4–9 px вверх, чтобы крупный спрайт врага (до 108 px) не налезал на текст.
     this.intentBox = this.add.container(ENEMY_X, INTENT_Y);
@@ -518,15 +521,13 @@ export class BattleScene extends Phaser.Scene {
     this.warnText = txt(this, W / 2, 222, '', FS.body, '#ff8a8a', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
 
     // Колода и кнопки: Переплавка (до Атаки), Пропустить фазу, Ударить / Защититься
-    this.add.image(36, HAND_Y, 'card-back-deck'); // 44×66, масштаб 1
-    this.deckText = txt(this, 36, HAND_Y + 40, '', FS.body, '#fff4d0').setStroke('#000000', 2);
-    this.reforgeBtn = button(this, 96, BTN_Y, 140, 28, STR.v2.reforge, () => this.onReforgeButton());
-    this.skipBtn = button(this, 252, BTN_Y, 140, 28, STR.v2.skipPhase, () => void this.onSkip());
+    this.sideColumns();
+    this.add.image(this.deckX, HAND_Y, 'card-back-deck'); // 44×66, масштаб 1
+    this.deckText = txt(this, this.deckX, HAND_Y + 40, '', FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.reforgeBtn = button(this, this.tight ? 118 : 96, BTN_Y, this.tight ? 132 : 140, 28, STR.v2.reforge, () => this.onReforgeButton());
+    this.skipBtn = button(this, this.tight ? 262 : 252, BTN_Y, this.tight ? 132 : 140, 28, STR.v2.skipPhase, () => void this.onSkip());
     this.confirmBtn = button(this, 470, BTN_Y, 176, 28, STR.v2.confirmAttack, () => void this.onConfirm());
-    // раскладка руки: по Силе и по стихиям
-    this.sortButton(300 - 17, 'power');
-    this.sortButton(300 + 17, 'element');
-    this.turnText = txt(this, 36, 250, '', FS.body, '#fff4d0').setStroke('#000000', 2);
+    this.turnText = txt(this, this.deckX, 250, '', FS.body, '#fff4d0').setStroke('#000000', 2);
     const hall = this.b.lights;
     this.hallLights = hall ? new HallLights(this, W / 2, 256, hall.of, hall.left) : undefined;
     // Справочник реакций (≥ 28px, левый верхний угол — там пусто)
@@ -767,7 +768,7 @@ export class BattleScene extends Phaser.Scene {
     let dealt = 0;
     for (const c of b.hand) {
       if (have.has(c.uid)) continue;
-      const v = cardView(this, 36, HAND_Y, c);
+      const v = cardView(this, this.deckX, HAND_Y, c);
       v.setInteractive();
       v.on('pointerdown', (p: Phaser.Input.Pointer) => this.pressCard(v, p));
       v.on('pointerup', (p: Phaser.Input.Pointer) => {
@@ -807,9 +808,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Кнопка раскладки руки: столбики по убыванию (Сила) или четыре цвета стихий. */
-  private sortButton(y: number, by: 'power' | 'element'): void {
-    const x = W - 20;
-    const b = button(this, x, y, 30, 30, '', () => {
+  private sortButton(w: number, h: number, by: 'power' | 'element'): Phaser.GameObjects.Container {
+    return sortPlate(this, w, h, by, () => {
       if (this.busy || this.b.over || this.press) return;
       this.b.sortHand(by);
       this.sortHand();
@@ -820,9 +820,30 @@ export class BattleScene extends Phaser.Scene {
       this.hand.forEach((_, i) => { if (i < 4) Sound.cardDeal(i); });
       this.texts.float(W / 2 + 20, HAND_Y - 62, STR.v2.sorted[by], '#fff4d0', 8);
     });
-    if (by === 'power') [14, 10, 7, 4].forEach((h, i) => b.add(this.add.rectangle(-9 + i * 5, 7, 4, h, 0x3a2414).setOrigin(0, 1)));
-    else ELEMENTS.forEach((e, i) => b.add(this.add.rectangle(i % 2 ? 4 : -4, i < 2 ? -4 : 4, 7, 7, Phaser.Display.Color.HexStringToColor(e.color).color).setStrokeStyle(1, 0x2a1a10)));
-    pin(this, b, 'right', 20);
+  }
+
+  /**
+   * Бока стола: слева диковинки, справа раскладка руки, в одной рамке. На телефоне они стоят на коричневых
+   * полях, на планшете полей нет - рука и колода теснятся.
+   */
+  private sideColumns(): void {
+    const room = (): number => Math.min(-edgeLeft(), edgeRight() - W) - 4; // ширина коричневого поля
+    const wide = room() >= 50, curios = curiosOpen();
+    this.tight = !wide && curios;
+    this.deckX = this.tight ? 74 : 36;
+    this.handSpan = wide ? [W / 2 + 20, 500] : this.tight ? [330, 404] : [314, 436];
+    const bw = wide ? Math.min(82, room() - 2) : 66, bh = wide ? 58 : 52;
+    const sorts = (['power', 'element'] as const).map((by) => this.sortButton(bw, bh, by));
+    this.curioBox = this.add.container(0, 0).setDepth(30).setVisible(curios);
+    const place = (): void => {
+      const x = wide ? (edgeRight() + W + 4) / 2 : W - 5 - bw / 2;
+      sorts.forEach((b, i) => b.setPosition(Math.round(x), (wide ? 286 : 301) + i * (bh + 6)));
+      this.curioBox.setPosition(Math.round(wide ? (edgeLeft() - 4) / 2 : 26), 270);
+    };
+    this.curioSize = wide ? Math.min(46, room()) : 40;
+    place();
+    onViewportChange(this, place);
+    this.updateCurios();
   }
 
   /** Высота карты руки по состоянию (единая точка истины: раскладка и «подпрыгивания» считают от неё). */
@@ -844,11 +865,11 @@ export class BattleScene extends Phaser.Scene {
 
   /** Место руны i в ряду. */
   private handSpacing(): number {
-    return Math.min(CARD_W + 6, 500 / Math.max(1, this.hand.length));
+    return Math.min(CARD_W + 6, this.handSpan[1] / Math.max(1, this.hand.length - (this.handSpan[1] < 500 ? 1 : 0)));
   }
 
   private handX(i: number): number {
-    return W / 2 + 20 + (i - (this.hand.length - 1) / 2) * this.handSpacing();
+    return this.handSpan[0] + (i - (this.hand.length - 1) / 2) * this.handSpacing();
   }
 
   private layoutHand(): void {
@@ -972,7 +993,8 @@ export class BattleScene extends Phaser.Scene {
 
   private updateCurios(): void {
     this.curioBox.removeAll(true);
-    game.curios.forEach((id, i) => this.curioBox.add(curioSlot(this, 0, i * 34, id, 30, () => this.openCurioWindow(i), 34)));
+    const s = this.curioSize;
+    for (let i = 0; i < CURIO_SLOTS; i++) this.curioBox.add(curioSlot(this, 0, i * (s + 4), game.curios[i] ?? null, s, () => this.openCurioWindow(i), s, true));
   }
 
   /** Окно диковинки в бою: ход и энергия не тратятся, бой ждет. */

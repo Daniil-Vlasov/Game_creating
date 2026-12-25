@@ -60,6 +60,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
       // закалка не закрывает костер: одна руна - и дальше
       if (fired.has(node) && await tapText(/^(В путь|Идти дальше)$/, 600)) continue;
       const o = await page.evaluate(async () => { const g = window.__run; if (window.__game.scene.getScene('Encounter').blocker) return null; if (g.current.type === 'campfire') return g.hp >= g.maxHp ? 'Закалить' : 'Отдохнуть'; const d = await import('/src/core/data.ts'); const e = d.EVENTS.find((x) => x.id === g.current.id); return ((e.kind === 'tavern' ? [...e.options].reverse() : e.options).find((x) => !x.minigame && !(x.cost > g.gold)) || {}).label; });
+      if (await tapText(/^(Принять|Заплатить)/, 600)) continue;
       if (o && /^(Закалить|Отдохнуть)$/.test(o) && await tapText(new RegExp('^' + o), 700)) continue; const p = o && await text(o); if (p) await tapAt(p[0], p[1], 600); else { await tapAt(320, 12, 400); }
       if (stuck > 12 && await tapText(/^(Идти дальше|В путь|Уйти)/)) continue;
     } else await sleep(300);
