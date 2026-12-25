@@ -1,10 +1,10 @@
 /* Сквозной проход касаниями по ссылке беты (с v0.13.11 и тракт, --from=0), враги гибнут с одного удара: от точки --from до --to (или до итога забега).
- * NODE_PATH=$(npm root -g) node scripts/playtest/deep-run.cjs --only=915x412|1280x800 [--from=0|10|12|13|14|17|18|19] [--to=13] [--onehit=0] [--fork=0|1|2] [--port=5231]
+ * NODE_PATH=$(npm root -g) node scripts/playtest/deep-run.cjs --only=915x412|1280x800 [--from=0|12|13|16|18|20|21|23] [--to=13] [--onehit=0] [--fork=0|1|2] [--port=5231]
  * Подставлено: со второго хода HP врага опускается до следующей фазы или до 1; бессмертие беты. Половины пути идут параллельно. */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const opt = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
-const OUT = path.resolve(__dirname, '../../docs/playtest/v0.13/raw'); fs.mkdirSync(OUT, { recursive: true });
+const OUT = path.resolve(__dirname, '../../docs/playtest/v0.14/raw'); fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const id = opt('only', '915x412'), [w, h] = id.split('x').map(Number);
 let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${what}`); };
@@ -54,7 +54,8 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     } else if (k === 'Forge' || k === 'Shop') { if (await page.evaluate(() => !!window.__run.offer)) { if (!(await tapText(/^(Не брать ничего|Пак пропадет|Оставить|Точно оставить)/))) await tapAt(320, 12, 300); } else await tapText(/^В путь$|^Дальше$/, 500);
     } else if (k === 'Stones') { if (!seen.includes('кости') && await tapText(/^Ставка/)) { seen.push('кости'); continue; } if (!(await tapText(/^(Сдаться|Встать|Уйти|Дальше)/))) await tapAt(320, 200, 300);
     } else if (k === 'Encounter') {
-      if (await tapText(/^Дальше$/)) continue;
+      if (await page.evaluate(() => !!window.__run.offer?.found && window.__game.scene.getScene('Encounter').children.list.some((o) => o.depth === 500))) { await tapText(/^(Оставить|Точно оставить)/, 500); continue; } // находка при полных местах
+      if (await tapText(/^(Дальше|К находке)$/)) continue;
       // открыт выбор руны
       const at = await page.evaluate(() => { const l = window.__game.scene.getScenes(true)[0].children.list.filter((o) => o.type === 'Container' && (o.depth === 500 || o.depth === 940)).pop(); const c = l && l.list.filter((o) => o.type === 'Container' && o.input && o.y < 340)[3]; return c && [c.x, c.y]; }); if (at) { await tapAt(at[0], at[1], 600); fired.add(node); continue; }
       // закалка не закрывает костер: одна руна - и дальше

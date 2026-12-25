@@ -1,23 +1,26 @@
 /* Сквозной забег касаниями от заставки до итогов, кусками до ~55 с: каждый кусок перезагружает страницу и жмет «Продолжить».
- * NODE_PATH=$(npm root -g) node scripts/playtest/full-run.cjs --only=915x412|1280x800 [--mode=run|lose|rescue|lich] [--fresh] [--budget=40] [--dpr=1]
+ * NODE_PATH=$(npm root -g) node scripts/playtest/full-run.cjs --only=915x412|1280x800 [--mode=run|lose|rescue|lich] [--fresh] [--budget=40] [--dpr=1] [--honest]
  * Сохранение между кусками - /tmp-файл (--state=путь). Повторять, пока не напечатает «ЗАБЕГ ОКОНЧЕН».
  * Подставлено: HP врага со 2-го хода (в первом бою - с 5-го), HP героя ниже 40 -> 100, Щит 5000 против Лича и смертельных ударов, золото перед покупками и покером.
+ * --honest: ничего не подставлять, забег до первой смерти. Без него забег кончается у ворот Кхарадуна (дальше - deep-run.cjs).
+ * По пути: журнал плашек «Открыт артефакт» (где вышла, что было на экране), открытое до и после перезагрузки.
  * Телефон берет у круга оба дара, планшет пропускает; неожиданный гость: первый доступный ответ.
- * Кадры - docs/playtest/v0.12/raw/run-<экран>-<NN>-<имя>.png */
+ * Кадры - docs/playtest/v0.14/raw/run-<экран>-<NN>-<имя>.png */
 const { chromium } = require('playwright');
 const fs = require('fs'), os = require('os'), path = require('path');
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
-const OUT = path.resolve(__dirname, '../../docs/playtest/v0.12/raw'); fs.mkdirSync(OUT, { recursive: true });
+const OUT = path.resolve(__dirname, '../../docs/playtest/v0.14/raw'); fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const id = opt('only', '915x412'), mode = opt('mode', 'run'), [w, h] = id.split('x').map(Number);
-const STATE = opt('state', path.join(os.tmpdir(), `fullrun-${mode}-${id}.json`)), BUDGET = Number(opt('budget', 40)) * 1000;
+const HONEST = argv.includes('--honest'), TAG = HONEST ? 'honest' : mode;
+const STATE = opt('state', path.join(os.tmpdir(), `fullrun-${TAG}-${id}.json`)), BUDGET = Number(opt('budget', 40)) * 1000;
 const T0 = Date.now(), late = (ms = 0) => Date.now() - T0 + ms > BUDGET;
-let st = { ls: {}, nn: 0, chunk: 0, seen: [], done: {}, mid: null };
+let st = { ls: {}, nn: 0, chunk: 0, seen: [], done: {}, mid: null, plates: [], open: null };
 if (!argv.includes('--fresh') && fs.existsSync(STATE)) st = JSON.parse(fs.readFileSync(STATE, 'utf8'));
 const PLAN = w < 1000
-  ? { 1: 'slime', 2: 'raven', 3: 'goblin!', 5: 'wolf', 6: 'ford', 7: 'drowned', 9: 'toad', 10: 'drowned!', 12: 'campfire', 13: 'wraith' }
-  : { 1: 'bard', 2: 'goblin', 3: 'hermit', 5: 'robber', 6: 'wolf', 7: 'robber!', 9: 'wraith', 10: 'idol', 12: 'wraith', 13: 'wraith!' };
+  ? { 1: 'slime', 2: 'raven', 4: 'wolf', 5: 'campfire', 6: 'toad', 8: 'wraith', 9: 'campfire', 10: 'wolf' }
+  : { 1: 'bard', 2: 'goblin!', 4: 'robber', 5: 'robber!', 6: 'toad', 8: 'drowned', 9: 'idol', 10: 'wraith' };
 let bad = 0;
 const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${what}`); };
 class Stop extends Error {}
@@ -41,21 +44,26 @@ function auditFn() {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: Number(opt('dpr', 1)), hasTouch: true, isMobile: true });
   const page = await ctx.newPage(); page.setDefaultTimeout(30000);
   await page.addInitScript((ls) => { if (!localStorage.length) for (const k in ls) localStorage.setItem(k, ls[k]); }, st.ls);
+  // журнал плашек: что на экране, пока она видна
+  await page.addInitScript(() => { window.__plates = []; let cur = null; setInterval(() => { const G = window.__game; if (!G || !G.scene) return; const P = G.scene.getScene('Plate'), box = P && P.children && P.children.list[0]; if (!box) { cur = null; return; }
+    const W = G.scene.getScene('Walk'), on = G.scene.getScenes(true).filter((s) => s.scene.key !== 'Plate').map((s) => s.scene.key).join('+'), where = on === 'Walk' ? (W.forkOpen ? 'Walk:развилка' : W.guest ? 'Walk:гость' : W.held ? 'Walk:указ' : W.arrived ? 'Walk:вход' : W.walking ? 'Walk:идет' : 'Walk:стоит') : on;
+    if (!cur || cur.box !== box) { cur = { box }; window.__plates.push(cur.r = { t: box.list.filter((o) => o.type === 'Text').map((o) => o.text).join(' '), node: window.__run.node + 1, where: [], ms: 0, at: performance.now() }); }
+    cur.r.ms = Math.round(performance.now() - cur.r.at); if (box.alpha > 0.3 && !cur.r.where.includes(where)) cur.r.where.push(where); }, 40); });
   page.on('pageerror', (e) => ok(false, `pageerror: ${e.stack}`));
   page.on('console', (m) => { if (m.type() === 'error') ok(false, `console: ${m.text()}`); });
-  const save = async () => { st.ls = await page.evaluate(() => ({ ...localStorage })); fs.writeFileSync(STATE, JSON.stringify(st)); };
+  const save = async () => { const pl = await page.evaluate(() => { const p = window.__plates.map((x) => ({ ...x })); window.__plates.length = 0; return p; }); for (const p of pl) { st.plates.push(p); console.log(`  плашка [точка ${p.node}, ${p.ms} мс] ${p.t} :: ${p.where.join(', ')}`); } st.open = await page.evaluate(() => ({ prof: [...window.__save.profile.open], run: [...window.__run.opened], wait: window.__save.newArts ? [...window.__save.newArts] : null })); st.ls = await page.evaluate(() => ({ ...localStorage })); fs.writeFileSync(STATE, JSON.stringify(st)); };
   const tap = async (x, y, ms = 300) => { const c = await page.evaluate(([x, y]) => { const v = window.__vp(); return [(v.originX + v.zoom * x) / v.dpr, (v.originY + v.zoom * y) / v.dpr]; }, [x, y]); await page.touchscreen.tap(c[0], c[1]); await sleep(ms); };
   const wait = (f, a = null, t = 25000) => page.waitForFunction(f, a, { timeout: t });
   const key = () => page.evaluate(() => { const s = window.__game && window.__game.scene.getScenes(true)[0]; return s ? s.sys.settings.key : ''; });
   const leave = (k) => wait((k) => { const s = window.__game.scene.getScenes(true)[0]; return s && s.sys.settings.key !== k; }, k);
-  const shot = async (n) => { const f = await page.evaluate(auditFn); const name = `run-${mode === 'run' ? '' : mode + '-'}${id}-${String(++st.nn).padStart(3, '0')}-${n}`; await page.screenshot({ path: path.join(OUT, `${name}.png`), timeout: 30000 }); for (const x of f) if (!st.seen.includes(x)) { st.seen.push(x); console.log(`  ? [${name}] ${x}`); } };
+  const shot = async (n) => { const f = await page.evaluate(auditFn); const name = `run-${TAG === 'run' ? '' : TAG + '-'}${id}-${String(++st.nn).padStart(3, '0')}-${n}`; await page.screenshot({ path: path.join(OUT, `${name}.png`), timeout: 30000 }); for (const x of f) if (!st.seen.includes(x)) { st.seen.push(x); console.log(`  ? [${name}] ${x}`); } };
   const find = (text) => page.evaluate((text) => { let hit = null; const walk = (o) => { if (!o.visible) return; if (o.type === 'Text' && o.text.replace(/\u00a0/g, ' ').startsWith(text)) { const b = o.getBounds(); hit = [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; for (const s of window.__game.scene.getScenes(true)) [...s.children.list].sort((a, b) => a.depth - b.depth).forEach(walk); return hit; }, text);
   const press = async (text, ms = 400, t = 15000) => { const t0 = Date.now(); let at; while (!(at = await find(text)) && Date.now() - t0 < t) await sleep(200); if (!at) { ok(false, `нет надписи «${text}» (${await key()})`); await shot('NET-NADPISI'); throw new Stop('нет надписи'); } await tap(at[0], at[1], ms); };
   const run = () => page.evaluate(() => { const g = window.__run; return { node: g.node, hp: g.hp, gold: g.gold, spells: g.spells.map((s) => s.id), deck: g.deck.length, cur: g.choice >= 0 ? g.current : null, offer: g.offer && g.offer.pack.id }; });
   const B = (fn, a) => page.evaluate(([f, a]) => (0, eval)(`(${f})`)(window.__game.scene.getScene('Battle'), a), [fn.toString(), a]);
   const snapB = () => B((s) => ({ turn: s.b.turn, phase: s.b.phase, hp: s.b.hero.hp, foe: s.b.enemy.hp, ep: s.b.enemy.phase, traits: s.b.enemy.traits, energy: s.b.energy, hand: s.b.hand.map((c) => c.uid).sort().join() }));
   const pause = async (why) => { if (await key() === 'Battle' && await B((s) => !s.busy && !s.outcome)) { st.mid = await snapB(); await shot('pered-perezagruzkoi'); } else st.mid = null; await save(); throw new Stop(why); };
-  const idle = async (t = 40000) => { const t0 = Date.now(); for (;;) { const q = await B((s) => ({ o: s.outcome, r: !!(s.b && !s.busy && s.hand && s.hand.length && s.hand.every((v, i) => Math.abs(v.x - s.handX(i)) < 1)), fast: s.playing && s.speed === 1 })).catch(() => ({})); if (q.o || q.r) return; if (q.fast) await tap(320, 12, 60); if (Date.now() - t0 > t) { ok(false, `ЗАВИСАНИЕ боя > ${t / 1000} с`); await shot('ZAVISANIE'); throw new Stop('зависание'); } await sleep(150); } };
+  const idle = async (t = 40000) => { const t0 = Date.now(); for (;;) { const q = await B((s) => ({ o: s.outcome, r: !!(s.b && !s.busy && s.hand && s.hand.length && s.hand.every((v, i) => Math.abs(v.x - s.handX(i)) < 1)), fast: s.playing && s.speed === 1 })).catch(() => ({})); if (q.o || q.r) return; if (q.fast) await tap(320, 12, 60); else if (await find('Коснись, чтобы слушать дальше')) { await shot('rech-bossa'); await tap(320, 200, 500); } else if (await page.evaluate(() => window.__run.atBoss)) await tap(320, 200, 150); /* разговор и постер босса листает касание */ if (Date.now() - t0 > t) { ok(false, `ЗАВИСАНИЕ боя > ${t / 1000} с`); await shot('ZAVISANIE'); throw new Stop('зависание'); } await sleep(150); } };
 
   const walk = async () => {
     await sleep(700); const r = await run(); await shot(`put-${r.node + 1}`);
@@ -87,14 +95,15 @@ function auditFn() {
     await sleep(900); const r = await run(); let u = `${r.node}-${r.cur.id || r.cur.type}`;
     if (r.cur.type === 'campfire') {
       await wait(() => !window.__game.scene.getScene('Encounter').blocker); await shot(`kostyor-${u}`);
-      if (!(await page.evaluate(() => window.__run.eventDone))) { if (!st.done.temper) { st.done.temper = 1; await press('Закалить'); await sleep(500); await shot('zakalka-vybor'); await tap(...await rune(), 600); } else await press('Отдохнуть'); }
-      await press(D.ok, 500, 25000);
+      if (!(await page.evaluate(() => window.__run.eventDone))) { if (!st.done.temper) { st.done.temper = 1; if (!HONEST) await page.evaluate(() => { window.__run.gold = Math.max(window.__run.gold, 8); }); await press('Закалить', 600); await shot('zakalka-oplata'); await press('Заплатить', 700); await shot('zakalka-vybor'); const p0 = await page.evaluate(() => window.__run.deck.reduce((a, c) => a + c.power, 0)); await tap(...await rune(), 3600); ok(await page.evaluate(() => window.__run.deck.reduce((a, c) => a + c.power, 0)) > p0, 'костер: руна закалена'); await shot('zakalka-itog'); }
+        if (await find('Отдохнуть') && (await run()).hp < 100) await press('Отдохнуть', 1500); }
+      await press('В путь', 500, 25000);
     } else {
       const ev = D.events.find((e) => e.id === r.cur.id), pk = ev.options.find((o) => o.minigame);
       if (pk && !st.done.poker && r.node === 4 && Date.now() - T0 > 12000) await pause('покер - с нового куска');
       const t0 = Date.now(); const lb = ev.options.map((o) => o.label); let on = null; while (!on && Date.now() - t0 < 15000) { on = await find(lb[0]); await sleep(250); } await wait(() => !window.__game.scene.getScene('Encounter').blocker).catch(() => 0); await sleep(700); await shot(`sobytie-${u}`);
       if (await page.evaluate(() => window.__run.eventDone)) { await press(D.ok); return leave('Encounter'); }
-      if (pk && !st.done.poker && r.node === 4) { await page.evaluate(() => { window.__run.gold = Math.max(window.__run.gold, 40); }); await press(pk.label); await wait(() => window.__game.scene.isActive('Poker')); return poker(); }
+      if (pk && !st.done.poker && r.node === 4) { if (!HONEST) await page.evaluate(() => { window.__run.gold = Math.max(window.__run.gold, 40); }); await press(pk.label); await wait(() => window.__game.scene.isActive('Poker')); return poker(); }
       const o = ev.options.find((x) => !x.minigame && x.dice && (x.cost || 0) <= r.gold) || ev.options.find((x) => !x.minigame && (x.cost || 0) <= r.gold && x.cost === undefined);
       console.log(`событие ${r.cur.id}: «${o.label}»`); await press(o.label, 600); if (o.dice) await shot(`kubik-${u}`);
       const at = await rune(); if (at) { await shot(`vybor-${u}`); await tap(...at, 500); }
@@ -127,10 +136,10 @@ function auditFn() {
       if (q.over) break;
       if (foe === 'lich' && q.ep !== ph) { ph = q.ep; console.log(`  Лич: фаза ${ph + 1}, пассивки ${q.tr}`); await shot(`lich-faza-${ph + 1}`); }
       if (late()) await pause('время');
-      if (q.ph === 'atk' && q.turn >= (st.done.honest ? 2 : 5)) await B((s, f) => { const e = s.b.enemy, n = f === 'lich' && e.def.phases[e.phase + 1]; e.hp = Math.min(e.hp, n ? Math.round(e.maxHp * n.from) + 100 : 1); s.refreshUi(); }, foe);
-      if (q.hp < 40) { console.log(`  HP ${q.hp} -> 100 (подставлено)`); await B((s) => { s.b.hero.hp = 100; s.refreshUi(); }); }
-      if (q.die && foe !== 'lich') console.log(`  СМЕРТЕЛЬНО: лучшая Защита не спасает (HP ${q.hp}), Щит 5000 подставлен`);
-      if ((q.die || foe === 'lich') && q.ph === 'def') await B((s) => { s.b.heroShield = 5000; s.refreshUi(); });
+      if (!HONEST && q.ph === 'atk' && q.turn >= (st.done.honest ? 2 : 5)) await B((s, f) => { const e = s.b.enemy, n = f === 'lich' && e.def.phases[e.phase + 1]; e.hp = Math.min(e.hp, n ? Math.round(e.maxHp * n.from) + 100 : 1); s.refreshUi(); }, foe);
+      if (!HONEST && q.hp < 40) { console.log(`  HP ${q.hp} -> 100 (подставлено)`); await B((s) => { s.b.hero.hp = 100; s.refreshUi(); }); }
+      if (!HONEST && q.die && foe !== 'lich') console.log(`  СМЕРТЕЛЬНО: лучшая Защита не спасает (HP ${q.hp}), Щит 5000 подставлен`);
+      if (!HONEST && (q.die || foe === 'lich') && q.ph === 'def') await B((s) => { s.b.heroShield = 5000; s.refreshUi(); });
       if (!q.best) { console.log('  нет розыгрыша, «Пропустить»'); await press('Пропустить'); await idle(); continue; }
       for (const u of q.best) await tap(...await B((s, u) => { const v = s.hand.find((v) => v.card.uid === u); return [v.x, v.y]; }, u), 120);
       const sel = await B((s, u) => u.every((x) => s.selected.has(x)) && s.selected.size === u.length, q.best); ok(sel, `${tag} ход ${q.turn} ${q.ph}: рун ${q.best.length}, HP ${q.hp}, враг ${q.ehp}/${q.max} [${q.tr}]`);
@@ -139,17 +148,17 @@ function auditFn() {
       if (foe === 'lich' && q.ph === 'atk') { const got = await wait(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy || s.outcome || s.children.list.filter((o) => o.type === 'Text' && o.depth === 151 && o.alpha > 0.9).length >= 3; }).then(() => B((s) => !!s.busy && !s.outcome)); if (got) await shot(`lich-polosa-${q.turn}`); }
       await idle();
     }
-    const o = await B((s) => s.outcome); ok(o === 'win', `бой ${tag}: ${o}`); st.done.honest = 1; if (o !== 'win') { await leave('Battle'); return; }
-    if (foe === 'lich') { await sleep(800); await shot('lich-pobeda'); await press(D.ok); }
-    else { for (let i = 0; i < 40 && !(await find('В лавку')); i++) await tap(320, 12, 250); await sleep(300); await shot(`pobeda-${tag}`); await press('В лавку'); }
+    const o = await B((s) => s.outcome); if (HONEST) console.log(`  бой ${tag}: ${o}`); else ok(o === 'win', `бой ${tag}: ${o}`); st.done.honest = 1; if (o !== 'win') { await leave('Battle'); return; }
+    { if (foe === 'lich') await shot('lich-pobeda'); for (let i = 0; i < (foe === 'lich' ? 160 : 40) && !(await find('В лавку')) && !(await find(D.ok)); i++) await tap(320, 12, 250); await sleep(300); await shot(`pobeda-${tag}`); await press((await find('В лавку')) ? 'В лавку' : D.ok); }
     await leave('Battle');
   };
   const pack = async (n) => { // открытый пак: выбрать среднюю карту и взять
     for (let i = 0; i < 40 && !(await find('Взять')); i++) await tap(320, 12, 250);
-    await sleep(500); await shot(`pak-${n}`);
-    if (!st.done.eye) { st.done.eye = 1; await tap(274, 338, 600); await shot('pak-glaz'); await tap(510, (await page.evaluate(() => window.__game.scene.isActive('Poker'))) ? 340 : 294, 500); }
-    await tap((await page.evaluate(() => window.__run.offer.cards.length)) === 4 ? 246 : 320, 170, 350); await shot(`pak-${n}-vybran`); await press('Взять');
-    for (let i = 0; i < 20 && await page.evaluate(() => !!window.__run.offer); i++) { await sleep(400); const sell = await find('Продать «'); if (sell) { await shot('sloty-polny'); await tap(...sell); } else await tap(320, 56, 200); }
+    await sleep(500); await shot(`pak-${n}`); const shut = await page.evaluate(() => window.__run.offer.cards.filter((c) => c.kind === 'spell' && !window.__save.profile.open.includes(c.spell.id)).map((c) => c.spell.id)); ok(!shut.length, `пак ${n}: закрытых артефактов нет ${shut}`);
+    if (!st.done.eye) { st.done.eye = 1; await tap(274, 331, 700); await shot('pak-glaz'); ok(await find('К награде'), 'глаз: пак спрятан, есть «К награде»'); await press('К награде', 600); }
+    await tap((await page.evaluate(() => window.__run.offer.cards.length)) === 4 ? 246 : 320, 170, 350); await shot(`pak-${n}-vybran`); const full = await page.evaluate(() => { const g = window.__run, c = g.offer.cards[Math.floor((g.offer.cards.length - 1) / 2)]; return c.kind === 'spell' && g.spells.length >= 5; });
+    if (full) { for (let i = 0; i < 2; i++) await press(i ? 'Пак пропадет' : 'Не брать ничего', 500); } else await press('Взять');
+    for (let i = 0; i < 20 && await page.evaluate(() => !!window.__run.offer); i++) { await sleep(400); await tap(320, 56, 200); }
     ok(!(await page.evaluate(() => !!window.__run.offer)), `пак ${n} разобран, артефактов ${(await run()).spells.length}`);
   };
   const shop = async () => {
@@ -157,11 +166,11 @@ function auditFn() {
     if (r.offer) { ok(r.offer === 'spellRare', `лавка ${r.node}: открыт пак элиты «${r.offer}», золото ${r.gold}`); await pack(`elita-${r.node}`); ok((await run()).gold >= r.gold, 'пак элиты бесплатный (замена артефакта продает старый)'); }
     await sleep(400); await shot(`lavka-${r.node}`);
     if (late(8000)) await pause('время');
-    if (!st.done[u]) { st.done[u] = 1; const slot = r.node % 3; await page.evaluate(() => { window.__run.gold = Math.max(window.__run.gold, 30); window.__game.scene.getScene('Shop').renderAll(); }); const g0 = (await run()).gold; await tap(112 + slot * 208, 214, 300);
-      if ((await run()).gold < g0) await pack(`kuplen-${r.node}`); else ok(false, `лавка ${r.node}: касание пака ${slot + 1} не купило`); }
-    const act = !st.done.reroll ? 'reroll' : !st.done.upgrade ? 'upgrade' : !st.done.remove ? 'remove' : '';
-    if (act) { st.done[act] = 1; await page.evaluate(() => { window.__run.gold = 40; window.__game.scene.getScene('Shop').renderAll(); }); const a = await run(); await tap({ reroll: 82, upgrade: 239, remove: 405 }[act], 370, 600); await shot(`lavka-${act}`); if (act !== 'reroll') await tap(...await rune(), 500); const b = await run(); ok(b.gold < a.gold && (act !== 'remove' || b.deck === a.deck - 1), `лавка: ${act}, золото ${a.gold} -> ${b.gold}, колода ${a.deck} -> ${b.deck}`); }
-    await tap(563, 370, 300); await leave('Shop');
+    if (!st.done[u]) { st.done[u] = 1; let slot = r.node % 3; if (HONEST) slot = await page.evaluate(() => { const g = window.__run, p = g.packs.map((x, i) => (x && g.packOnSale(i) && g.gold >= g.packPrice(x) ? (/^spell/.test(x.id) ? 2 : 1) : 0)), m = Math.max(...p); return m ? p.indexOf(m) : -1; }); else await page.evaluate(() => { window.__run.gold = Math.max(window.__run.gold, 30); window.__game.scene.getScene('Shop').renderAll(); }); const g0 = (await run()).gold; if (slot >= 0) await tap(112 + slot * 208, 214, 300); else console.log(`  золота ${g0}, паки не по карману`);
+      if (slot < 0) { /* мимо */ } else if ((await run()).gold < g0) await pack(`kuplen-${r.node}`); else ok(false, `лавка ${r.node}: касание пака ${slot + 1} не купило`); }
+    const act = !st.done.reroll ? 'reroll' : !st.done.remove ? 'remove' : ''; // закалки в лавке нет с 0.13.30
+    if (act && !HONEST) { st.done[act] = 1; await page.evaluate(() => { window.__run.gold = 40; window.__game.scene.getScene('Shop').renderAll(); }); const a = await run(); await tap({ reroll: 113, remove: 320 }[act], 370, 600); await shot(`lavka-${act}`); if (act !== 'reroll') await tap(...await rune(), 500); const b = await run(); ok(b.gold < a.gold && (act !== 'remove' || b.deck === a.deck - 1), `лавка: ${act}, золото ${a.gold} -> ${b.gold}, колода ${a.deck} -> ${b.deck}`); }
+    await tap(527, 370, 300); await leave('Shop');
   };
   const prepare = async () => { // круг перед дорогой
     await wait(() => !window.__game.scene.getScene('Prepare').busy); await sleep(700); await shot('krug');
@@ -195,15 +204,17 @@ function auditFn() {
     throw new Stop('конец');
   };
   try {
-    await page.goto(`http://localhost:5231/${mode === 'run' ? '' : mode === 'lich' ? '?node=14' : '?node=2'}`); await wait(() => window.__game && window.__game.scene.isActive('Splash')); await sleep(1100); if (!st.chunk) { await sleep(700); await shot('zastavka'); }
+    await page.goto(`http://localhost:${opt('port', '5231')}/?insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}${mode === 'run' ? '' : mode === 'lich' ? '&node=11' : '&node=2'}`); await wait(() => window.__game && window.__game.scene.isActive('Splash')); await sleep(1100); if (!st.chunk) { await sleep(700); await shot('zastavka'); }
     await tap(320, 200, 300); await wait(() => window.__game.scene.isActive('Title')); await sleep(900);
     Object.assign(D, await page.evaluate(async () => { const d = await import('/src/core/data.ts'), u = await import('/src/core/surprise.ts'); return { surprises: u.SURPRISES, ok: d.STR.ok, events: d.EVENTS }; }));
     if (!st.chunk++) { await shot('glavnyi'); await press('Новый забег'); } else { if (st.chunk === 2) await shot('glavnyi-prodolzhit'); await press('Продолжить'); }
     await leave('Title');
+    if (st.open) { await sleep(400); const now = await page.evaluate(() => ({ prof: [...window.__save.profile.open], run: [...window.__run.opened] })); const gone = st.open.prof.filter((x) => !now.prof.includes(x)), twice = now.run.filter((x, i) => now.run.indexOf(x) !== i); ok(!gone.length && !twice.length, `после перезагрузки: открыто ${now.prof.length} (было ${st.open.prof.length}), за забег ${now.run.length}${gone.length ? `, пропало ${gone}` : ''}${twice.length ? `, дважды ${twice}` : ''}`); }
     for (;;) {
       const k = await key(), r = await run(); console.log(`${Math.round((Date.now() - T0) / 1000)}s ${k} точка ${r.node + 1} HP ${r.hp} золото ${r.gold} артефакты ${r.spells}`);
       if (mode !== 'run' && k === 'Battle') await (mode === 'lich' ? lichBars : special)();
-      if (k === 'Result') { await sleep(1500); await shot('itogi'); const rec = await page.evaluate(() => ({ r: window.__save.profile.runHistory[0], has: window.__save.hasRun() })); ok(rec.r && rec.r.end === 'win' && !rec.has, `запись: ${JSON.stringify(rec)}`); await press('К костру'); await leave('Result'); await sleep(1200); await shot('glavnyi-posle'); await press('Статистика', 600); await shot('dnevnik'); await save(); console.log('ЗАБЕГ ОКОНЧЕН'); break; }
+      if (k === 'Gates') { await sleep(1500); await shot('vorota'); await save(); console.log(`плашек за забег ${st.plates.length}, открыто ${st.open.run.length}`); console.log('ЗАБЕГ ОКОНЧЕН: ворота'); break; }
+      if (k === 'Result') { await sleep(1500); await shot('itogi'); const rec = await page.evaluate(() => ({ r: window.__save.profile.runHistory[0], has: window.__save.hasRun() })); ok(rec.r && rec.r.end === (HONEST ? 'lose' : 'win') && !rec.has, `запись: ${JSON.stringify(rec)}`); await press('К костру'); await leave('Result'); await sleep(1200); await shot('glavnyi-posle'); await press('Статистика', 600); await shot('dnevnik'); await save(); console.log('ЗАБЕГ ОКОНЧЕН'); break; }
       if (late(k === 'Battle' ? 5000 : 10000)) await pause('время');
       await ({ Prepare: prepare, Walk: walk, Encounter: encounter, Battle: battle, Shop: shop, Poker: poker })[k](); await sleep(250);
     }
