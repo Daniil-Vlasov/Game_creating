@@ -1,3 +1,4 @@
+import ROUTE_JSON from "../src/data/route.json";
 import { SONGS, pickSong } from '../src/core/songs';
 import { bars, compileSong, stepsPerBar } from '../src/audio/bard';
 import { giftChoices, giftTotal, giveArtifact, givePack } from '../src/core/gifts';
@@ -862,6 +863,9 @@ for (let i = 0; i < 6000; i++) {
     ok(g.moveSpell(4, 2) && id(g) === `${found!.id} ${a} ${e} ${d} -` && g.spells.map((s) => s.id).join(' ') === `${found!.id} ${a} ${e} ${d}`, 'в пустой слот встает, порядок срабатывания тот же');
     game.reset(); game.applyOutcome({}); }
   game.curios = ['oil', 'oil', 'oil']; const g0 = game.gold; game.applyOutcome({ curio: 1 }); ok(game.curios.length === 3 && game.gold === g0 + 5, 'слоты полны - золото');
+  // места дороги (0.13.41): у каждого слоя свое место, озеро стоит на 9-й точке подземелья
+  { game.reset(); const P = ROUTE_JSON.places, at: number[] = []; for (let g = 0; g < 60 && !game.isLastNode; g++) { at[game.node] = game.place; game.wonHere = true; game.choose(game.options[0]); game.advance(); } at[game.node] = game.place;
+    ok(P.max.every((m, i) => m < P.names.length && (at[i] ?? m) <= m && (at[i] ?? m) >= P.min[i]), `места дороги: ${at.join()}`); ok(at[20] === 14 && at[12] === 7 && at[23] === 12, 'озеро, ворота, трон на своих точках'); }
   // кубик (0.13.39): у каждого исхода свои грани, число и исход не спорят
   for (const e of EVENTS) for (const o of e.options) if (o.dice && o.outcomes) {
     const f = [...facesOf(o.outcomes).values()], cover = f.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)).sort().join('');
@@ -1018,6 +1022,8 @@ ok([1, 4, 5, 14, 15, 99].map(Tavern.suspicion).join() === '0,0,1,1,2,2' && Taver
   ok(told.join() === Tavern.TALES.miner.flat().join(), 'история по порядку'); ok(!Tavern.TALES.miner.flat().includes(Tavern.tableTalk(2, seats)[0].line), 'рассказал все - просто играет');
   const ids = Object.keys(Tavern.RIVALS), keys = Object.keys(Tavern.PAIRS), pairs = new Set(keys.map((k) => k.split(':').sort().join())); ok(pairs.size === 190 && keys.length === 190 && keys.every((k) => k.split(':').every((x) => ids.includes(x))), 'у каждой пары свой разговор');
   ok(Object.values(Tavern.PAIRS).flat(2).every((l) => l.length <= 90 && !/[ёЁ—–]/.test(l)), 'разговоры пар: длина и буквы');
+  const once = new Set(['smith:miner']); ok(!Tavern.tableTalk(5, seats, Math.random, once).some((x) => x.pair), 'продолжение - в другой вечер');
+  profile.heard['pair:smith:miner'] = 1; { const st = { runSeed: 5, tableOpponents: { x: ['smith'] } }; Tavern.seatFriends(st); ok(Object.values(st.tableOpponents).some((t) => (t as string[]).includes('smith') && (t as string[]).includes('miner')), 'начатый разговор сводит за один стол'); } delete profile.heard['pair:smith:miner'];
   const own = Tavern.tableTalk(5, seats); ok(own.at(-1)!.pair === 'smith:miner', 'говорит своя пара'); ok(Object.values(Tavern.PAIRS).every((t) => t.length === 3 && t.every((l) => l.slice(1).every((x) => x))), 'по три разговора'); for (let i = 0; i < 3; i++) Tavern.pairTold('smith:miner'); ok(!Tavern.tableTalk(5, seats).some((x) => x.pair), 'второй раз не повторяют');
   profile.heard.duo = Tavern.DUO.length; ok(Tavern.tableTalk(5, seats).at(-1)!.pair === 'smith:miner', 'все сказано - сначала'); profile.heard.duo = 0;
   ok(Tavern.tableTalk(5, seats).length === 2 && !/[{}]/.test(Tavern.tableTalk(5, seats).map((x) => x.line).join()) && !Tavern.tableTalk(3, seats).length && !Tavern.tableTalk(2, []).length, 'перебранка двоих');

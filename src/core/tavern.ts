@@ -1,5 +1,6 @@
 import json from '../data/tavern.json';
 import { fmt } from './format';
+import { dealTableOpponents, mulberry32 } from './holdem';
 import { profile, saveProfile } from './save';
 import { allSeen } from './story';
 
@@ -82,10 +83,14 @@ export function pairTold(key: string): void { profile.heard[`pair:${key}`] = (pr
  * Разговор двоих: сперва те пары за столом, у кого есть неслышанное, из них - кого слышали реже.
  * Все услышано - общие перебранки, а когда и они кончились, пары начинают сначала.
  */
-function pairTalk(seats: readonly { seat: number; id: string }[], rnd: () => number): Said[] {
+function pairTalk(seats: readonly { seat: number; id: string }[], rnd: () => number, done: ReadonlySet<string>): Said[] {
   const at = (id: string): { seat: number; id: string } | undefined => seats.find((s) => s.id === id);
   const own = Object.entries(PAIRS).map(([key, talks]) => { const [a, b] = key.split(':').map(at), n = profile.heard[`pair:${key}`] ?? 0; return { key, a, b, n, talks }; })
-    .filter((p) => p.a && p.b).sort((p, q) => p.n - q.n), few = own.filter((p) => p.n === own[0].n), p = few[Math.floor(rnd() * few.length)], shared = profile.heard.duo ?? 0;
+    .filter((p) => p.a && p.b), left = own.filter((p) => !done.has(p.key)); // у пары одна часть за вечер, продолжение - в другой раз
+  if (!left.length) return [];
+  // сперва начатые истории, потом новые, рассказанные до конца - последними
+  const rank = (p: { n: number; talks: string[][] }): number => (p.n >= p.talks.length ? 99 : p.n ? 0 : 1);
+  left.sort((p, q) => rank(p) - rank(q) || p.n - q.n); const few = left.filter((p) => rank(p) === rank(left[0]) && p.n === left[0].n), p = few[Math.floor(rnd() * few.length)], shared = profile.heard.duo ?? 0;
   if (p && (p.n < p.talks.length || shared >= DUO.length)) {
     const lines = p.talks[p.n % p.talks.length];
     return lines.map((line, i) => ({ seat: (i % 2 ? p.b! : p.a!).seat, line, ...(i === lines.length - 1 ? { pair: p.key } : {}) })).filter((x) => x.line); // пустая первая строка: начинает второй
@@ -97,8 +102,8 @@ function pairTalk(seats: readonly { seat: number; id: string }[], rnd: () => num
 }
 /**
  * Говорят трижды за вечер из десяти раздач (владелец, 0.13.38: «в два раза поменьше»): на 2-й, 5-й и 8-й.
- * Разговор в начале раздачи hand (с 1). seats - кто еще за столом: место и id. Пусто - играют молча. */
-export function tableTalk(hand: number, seats: readonly { seat: number; id: string }[], rnd: () => number = Math.random): Said[] {
+ * Разговор в начале раздачи hand (с 1). seats - кто еще за столом: место и id. Пусто - играют молча. done - чей разговор сегодня уже был. */
+export function tableTalk(hand: number, seats: readonly { seat: number; id: string }[], rnd: () => number = Math.random, done: ReadonlySet<string> = new Set()): Said[] {
   if (!seats.length) return [];
   // вторая раздача - своя история у кого-то из шестерых: у того, кто рассказал меньше
   if (hand === 2) {
@@ -110,7 +115,15 @@ export function tableTalk(hand: number, seats: readonly { seat: number; id: stri
   }
   if (hand % 3 !== 2) return [];
   // двоим есть что сказать друг другу; одному - раз за вечер
-  if (seats.length > 1 && (hand < 8 || seats.length > 2)) return pairTalk(seats, rnd);
+  if (seats.length > 1) { const said = pairTalk(seats, rnd, done); if (said.length) return said; }
   const s = seats[Math.floor(rnd() * seats.length)];
   return [{ seat: s.seat, line: next(`chat:${s.id}`, RIVALS[s.id].chat) }];
+}
+
+/** Кто где сидит в новом забеге: из двадцати раскладов берем тот, где больше пар с начатым, но не законченным разговором. */
+export function seatFriends(st: { runSeed: number; tableOpponents: Record<string, string[]> }): void {
+  const open = (t: Record<string, string[]>): number => Object.entries(PAIRS).filter(([key, talks]) => { const n = profile.heard[`pair:${key}`] ?? 0, [a, b] = key.split(':'); return n > 0 && n < talks.length && Object.values(t).some((ids) => ids.includes(a) && ids.includes(b)); }).length;
+  let best = st.tableOpponents, top = open(best);
+  for (let i = 1; i < 20; i++) { const t = dealTableOpponents(mulberry32((st.runSeed ^ Math.imul(i, 0x9e3779b1)) >>> 0)), n = open(t); if (n > top) { best = t; top = n; } }
+  st.tableOpponents = best;
 }

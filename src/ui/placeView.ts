@@ -135,6 +135,7 @@ const VERGE_Y = 329;
  */
 export function roadPlace(scene: Phaser.Scene, x: number, ground: number, key: string, o: LiveOpts): number {
   const id = key.replace('place-', '');
+  if (id === 'lake') { livePlace(scene, x, VERGE_Y + 2, key, o); return VERGE_Y; } // вода озера уже есть вокруг
   if (!(id in RIVERSIDE)) { livePlace(scene, x, ground + 2, key, o); return ground; }
   const water = (): Phaser.GameObjects.Image => scene.add.image(x, VERGE_Y + 2, `river-${id}`).setOrigin(0.5, 1).setScale(o.scale).setTint(o.tint ?? 0xffffff);
   water();

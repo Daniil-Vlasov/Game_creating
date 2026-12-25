@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { ROUTE_PLACES, SPELLS, STR, reached, stepArgs } from '../core/data';
+import { seatFriends } from '../core/tavern';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { RunRecord } from '../core/save';
@@ -68,7 +69,7 @@ export class ResultScene extends Phaser.Scene {
     this.tweens.add({ targets: page, alpha: 1, y: 0, duration: 500, delay: 250, ease: 'Sine.easeOut' });
     Sound.pageTurn();
     const D = camp.top + 2;
-    menuButton(this, W / 2 - 112, 356, 208, 36, R.again, () => { game.reset(); fadeTo(this, 'Walk'); }, { hot: true }).setDepth(D);
+    menuButton(this, W / 2 - 112, 356, 208, 36, R.again, () => { game.reset(); seatFriends(game); fadeTo(this, 'Walk'); }, { hot: true }).setDepth(D);
     menuButton(this, W / 2 + 112, 356, 208, 36, R.camp, () => fadeTo(this, 'Title')).setDepth(D);
     pinBuildLabel(this).setDepth(D);
   }

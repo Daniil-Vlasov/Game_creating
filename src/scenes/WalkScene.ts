@@ -423,27 +423,29 @@ export class WalkScene extends Phaser.Scene {
     layer.add(bold(txt(this, W / 2, 42, STR.forkTitle, FS.title, GLOW.gold), GLOW.gold));
     layer.add(txt(this, W / 2, 62, STR.forkHint, FS.body, GLOW.dim));
     const cw = opts.length > 2 ? FORK.w3 : FORK.w2, total = opts.length * cw + (opts.length - 1) * FORK.gap;
+    // у элиты два правила: картинки на всей развилке ниже, чтобы строки поместились
+    const PIC = FORK.pic - (opts.some((i) => isElite(game.optionNode(i))) ? 34 : 0);
     opts.forEach((idx, k) => {
       const node = game.optionNode(idx);
       const x = W / 2 - total / 2 + cw / 2 + k * (cw + FORK.gap), y = FORK.y;
       const card = this.add.container(x, y);
       const elite = isElite(node), foe = node.type === 'enemy';
       card.add(scorched(this, 0, 0, cw, FORK.h));
-      const picY = -FORK.h / 2 + 18 + FORK.pic / 2;
-      card.add(placeFrame(this, 0, picY, cw - 34, FORK.pic - 6, placeId(node), { seed: idx + game.node * 3, elite }));
-      if (elite) card.add(bold(txt(this, 0, picY - FORK.pic / 2 + 16, STR.foe.elite, FS.title, '#e8b8ff'), '#e8b8ff').setShadow(0, 1, '#1a0828', 4));
-      const ty = picY + FORK.pic / 2 + 11;
+      const picY = -FORK.h / 2 + 18 + PIC / 2;
+      card.add(placeFrame(this, 0, picY, cw - 34, PIC - 6, placeId(node), { seed: idx + game.node * 3, elite }));
+      if (elite) card.add(bold(txt(this, 0, picY - PIC / 2 + 16, STR.foe.elite, FS.title, '#e8b8ff'), '#e8b8ff').setShadow(0, 1, '#1a0828', 4));
+      const ty = picY + PIC / 2 + 11;
       const ink = foe ? GLOW.red : GLOW.gold;
       const name = bold(txt(this, 0, ty, this.nodeName(node), FS.title, ink), ink);
       if (name.width > cw - 38) name.setScale((cw - 38) / name.width);
       card.add(name);
       const gains = gainRow(this, 0, ty + 13, node, cw - 36);
       card.add(gains.box);
-      // чем опасен враг: та же строка, что на постере боя; у элиты две особенности, на них места нет - только имена
+      // чем опасен враг: та же строка, что на постере боя; у элиты их две
       const tr = foe ? (game.enemyOf(node).traits ?? []).flatMap((id) => traitById(id) ?? []) : [];
       if (tr.length) {
-        const t = txt(this, 0, ty + 15 + gains.h, tr.length > 1 ? tr.map((x) => x.name).join(', ') : tr[0].poster ?? '', FS.body, GLOW.dim, [0.5, 0]).setAlign('center').setLineSpacing(-3);
-        if (tr.length > 1) t.setScale(Math.min(1, (cw - 34) / t.width)); else t.setWordWrapWidth(cw - 38);
+        const t = txt(this, 0, ty + 15 + gains.h, tr.map((x) => x.poster ?? '').join('\n'), FS.body, GLOW.dim, [0.5, 0]).setAlign('center').setLineSpacing(-3);
+        t.setWordWrapWidth(cw - 38);
         card.add(t);
       }
       card.setSize(cw, FORK.h).setInteractive({ useHandCursor: true });

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { STR, stepArgs } from '../core/data';
+import { seatFriends } from '../core/tavern';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { dossierNews, endRun, leaveRun, loadRun, openRecords, profile, resetProgress, savedNode, settings } from '../core/save';
@@ -153,6 +154,7 @@ export class TitleScene extends Phaser.Scene {
   private startNew(): void {
     if (this.leaving) return;
     game.reset();
+    seatFriends(game);
     if (betaMode()) return this.go('Beta');
     // QA: ?node=N — начать забег с N-й точки маршрута (проверка тёмных этапов на планшете)
     const n = Number(new URLSearchParams(location.search).get('node'));

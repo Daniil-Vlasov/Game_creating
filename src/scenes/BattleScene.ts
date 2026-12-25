@@ -531,7 +531,8 @@ export class BattleScene extends Phaser.Scene {
     this.confirmBtn = button(this, 470, BTN_Y, 176, 28, STR.v2.confirmAttack, () => void this.onConfirm());
     this.turnText = txt(this, this.deckX, 250, '', FS.body, '#fff4d0').setStroke('#000000', 2);
     const hall = this.b.lights;
-    this.hallLights = hall ? new HallLights(this, W / 2, 256, hall.of, hall.left) : undefined;
+    this.hallLights = hall ? new HallLights(this, W / 2, 241, hall.of, hall.left) : undefined;
+    if (hall) { this.hintText.setY(197); this.warnText.setY(210); } // под подсказками стоят лампы
     // Справочник реакций (≥ 28px, левый верхний угол — там пусто)
     pin(this, button(this, 26, 46, 30, 30, STR.combosButton, () => {
       if (!this.busy) openReactionsOverlay(this); // оверлей не перекрывает анимацию подсчёта
@@ -590,6 +591,8 @@ export class BattleScene extends Phaser.Scene {
     this.enemyAura.setPosition(Math.round(e.x), Math.round(e.y - this.enemyLift - 48 * sk));
     this.crack?.setPosition(this.enemy.x + (CRACK_AT.x - 0.5) * this.enemy.displayWidth, this.enemy.y - (1 - CRACK_AT.y) * this.enemy.displayHeight);
   }
+
+  private reforgePrice(): string { return this.b.reforgeCost > 0 ? fmt(STR.v2.reforgeCost, { n: this.b.reforgeCost }) : STR.v2.reforgeFree; }
 
   /** Мрак зала: от фазы и от того, сколько огней уже погасло. */
   private shade(ms = 700): void {
@@ -1041,7 +1044,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (relabel) this.confirmBtn.setLabel(this.mode === 'reforge' ? STR.v2.reforgeDo : phase === 'atk' ? STR.v2.confirmAttack : STR.v2.confirmDefense);
     this.skipBtn.setLabel(this.mode === 'reforge' ? STR.cancel : STR.v2.skipPhase);
-    this.reforgeBtn.setLabel(`${STR.v2.reforge} (${b.reforgeCost})`);
+    this.reforgeBtn.setLabel(fmt(STR.v2.reforgeBtn, { c: this.reforgePrice() }));
     this.reforgeBtn.setEnabled(live && this.mode === 'play' && b.canReforge);
     this.skipBtn.setEnabled(live);
     if (!live) {
@@ -1066,7 +1069,7 @@ export class BattleScene extends Phaser.Scene {
       this.setRowsVisible(false);
       this.setReaction(STR.v2.reforge);
       this.costLine.setText(fmt(STR.v2.reforgeCostLine, { c: b.reforgeCost }));
-      this.hintText.setText(fmt(STR.v2.reforgeHint, { c: b.reforgeCost > 0 ? b.reforgeCost : STR.v2.reforgeFree }));
+      this.hintText.setText(fmt(STR.v2.reforgeHint, { c: this.reforgePrice() }));
       this.confirmBtn.setEnabled(cards.length >= 1 && cards.length <= REFORGE.maxRunes);
       this.updateEnergy();
       return;
@@ -2454,7 +2457,7 @@ export class BattleScene extends Phaser.Scene {
         case 'tempo': return fmt(E.goldTempo, { n: l.n ?? 0 });
         case 'unhurt': return l.n ? fmt(E.goldUnhurt, { n: l.n }) : E.goldUnhurtClean;
         case 'overkill': return fmt(E.goldOverkill, { n: l.n ?? 0 });
-        case 'variety': return fmt(E.goldVariety, { n: l.n ?? 0 });
+        case 'variety': return fmt(E.goldVariety, { n: l.n ?? 0, w: pluralRu(l.n ?? 0, E.goldVarietyWords) });
         case 'spells': return E.goldSpells;
         case 'curio': return STR.curio.goldLine;
         case 'interest': return fmt(E.goldInterest, { n: l.n ?? 0 });

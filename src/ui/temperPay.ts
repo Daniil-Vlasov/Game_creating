@@ -25,7 +25,7 @@ export function askTemper(scene: Phaser.Scene, go: (ad: boolean) => void, brazie
   if (!cost || !ads) return go(false);
   const buttons: DialogButton[] = [{ label: fmt(T.ad, { n: ads }), fn: () => go(true) }];
   if (game.gold >= cost) buttons.unshift({ label: fmt(T.coins, { n: cost }), fn: () => go(false), good: true });
-  openDialog(scene, { title: STR.temper, lines: [fmt(T.text, { n: ads, m: ROUTE_CFG.campfire.temperMax })], buttons });
+  openDialog(scene, { title: STR.temper, lines: [fmt(game.gold >= cost ? T.text : T.textAd, { n: ads, m: ROUTE_CFG.campfire.temperMax })], buttons });
 }
 
 /** Руна уже выбрана: по рекламе закалка идет только после просмотра. */

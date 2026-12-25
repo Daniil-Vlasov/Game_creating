@@ -159,14 +159,15 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
     // арка входа с клиньями и ступени вниз
     r.ellipse(35, 32, 17, 17, STONE); r.rect(18, 32, 35, 20, STONE[2]); r.rect(18, 32, 2, 20, STONE[3]); r.rect(51, 32, 2, 20, STONE[1]);
     for (let a = 0; a <= 8; a++) { const t = Math.PI * (a / 8); r.line(35 - Math.cos(t) * 13, 32 - Math.sin(t) * 13, 35 - Math.cos(t) * 17, 32 - Math.sin(t) * 17, STONE[0]); }
-    r.ellipse(35, 32, 13, 13, 0x0c1018); r.rect(22, 32, 26, 20, 0x0c1018);
-    r.ellipse(35, 38, 8, 8, cold[0]); r.ellipse(35, 39, 5, 5, cold[1]); r.ellipse(35, 40, 2.5, 2.5, cold[2]);
-    for (let k = 0; k < 5; k++) { r.rect(30 - k * 2, 40 + k * 3, 11 + k * 4, 3, STONE[k < 2 ? 2 : 1]); r.rect(30 - k * 2, 40 + k * 3, 11 + k * 4, 1, k < 2 ? cold[2] : STONE[3]); }
-    // сорванная створка у стены
-    r.poly([[54, 51], [59, 26], [68, 28], [65, 51]], DARKWOOD); r.line(57, 40, 66, 41, IRON[2]); r.line(58, 33, 67, 34, IRON[2]);
+    // створки закрыты: бронзовые полосы, кольца, знаки
+    r.ellipse(35, 32, 13, 13, 0x4c5664); r.rect(22, 32, 27, 20, 0x4c5664); r.ellipse(33, 31, 9, 9, 0x5a6674); r.rect(35, 19, 1, 33, 0x1a1c26);
+    for (const y of [27, 37, 47]) r.rect(22, y, 27, 2, 0x9a7434);
+    r.rect(34, 20, 1, 32, 0x9a7434); r.rect(36, 20, 1, 32, 0x7a5a28); r.rect(31, 40, 2, 3, 0xe0b050); r.rect(38, 40, 2, 3, 0xe0b050);
+    for (const [x, y] of [[26, 31], [30, 23], [40, 23], [44, 31], [25, 41], [45, 41]] as const) { r.rect(x - 1, y, 3, 1, cold[1]); r.rect(x, y - 1, 1, 4, cold[2]); r.set(x + 1, y + 2, cold[1]); }
+    r.rect(14, 51, 43, 2, STONE[3]); r.rect(14, 53, 43, 1, STONE[1]);
     // пепел и потухшие угли
     r.ellipse(10, 52, 9, 4, ash); r.ellipse(62, 53, 8, 3, ash); r.set(7, 50, 0xff7030); r.set(12, 51, 0xc04018);
-    return { r, fx: [{ k: 'glow', x: 35, y: 39, r: 1.3, c: 0x8cb8e0 }, { k: 'smoke', x: 9, y: 48 }, { k: 'sparks', x: 8, y: 50, c: 0xff8040 }] };
+    return { r, fx: [{ k: 'glow', x: 35, y: 32, r: 1, c: 0x6c8cac }, { k: 'smoke', x: 9, y: 48 }, { k: 'sparks', x: 8, y: 50, c: 0xff8040 }] };
   },
   /** «Сухое весло»: корчма на сваях, от крыльца в реку уходит причал, у причала лодка. */
   tavern_ferry: () => {
@@ -475,7 +476,7 @@ const ART: Record<string, () => { r: Raster; fx: PlaceFx[] }> = {
 };
 
 /** Места у воды стоят на обочине за дорогой: линия земли выше, под ними - река (цвет воды места). */
-export const RIVERSIDE: Record<string, number> = { tavern_ferry: 0x3a6a7e, ford: 0x5a7e8a, lake: 0x2a88b8 };
+export const RIVERSIDE: Record<string, number> = { tavern_ferry: 0x3a6a7e, ford: 0x5a7e8a };
 /** У корчмы река идет вдоль всей дороги, а не лужей под крыльцом. */
 export const LONG_RIVER = 'tavern_ferry';
 

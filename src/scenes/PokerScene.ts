@@ -263,15 +263,17 @@ export class PokerScene extends Phaser.Scene {
 
   /** Кто уже сказал слово к ходу (каждый - раз за вечер) и с какой раздачи можно снова. */
   private spoke = new Set<number>();
+  /** Чей разговор за этот вечер уже был. */
+  private talked = new Set<string>();
   private quiet = 0;
 
   /** Разговор за столом в начале раздачи: плашки у говорящих по очереди, карты на столе не закрывают (третий игрок говорит слева). */
   private async chatter(): Promise<void> {
     const v = this.v!, gen = ++this.chatGen;
     const seats = this.opps.map((id, i) => ({ seat: i + 1, id })).filter((s) => v.stacks[s.seat] > 0);
-    for (const s of tableTalk(v.handsPlayed + 1, seats)) {
+    for (const s of tableTalk(v.handsPlayed + 1, seats, Math.random, this.talked)) {
       if (gen !== this.chatGen || !this.sys.isActive()) return;
-      if (s.pair) pairTold(s.pair);
+      if (s.pair) { pairTold(s.pair); this.talked.add(s.pair); }
       const p = this.say(s.seat, s.line);
       await p.done;
       if (s.tale && this.sys.isActive() && !p.cut) { taleTold(s.tale); if (game.poker) game.poker.told = true; this.keep(); }

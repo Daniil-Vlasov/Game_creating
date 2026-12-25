@@ -30,6 +30,7 @@ import { sayPlaque } from '../ui/speech';
 import { placeDarkness } from '../visual/places';
 import { CAMP_SCALE, PAPER_H, addCampFire, playMasteryScroll, playRuneInFire, registerCampArt, type CampFire } from '../visual/campArt';
 import { lerpColor } from '../visual/palette';
+import { ruleText, splitRule } from '../ui/spellText';
 import { cardView, spellView } from '../ui/views';
 import { masteryStrip } from '../ui/packOverlay';
 import { MASTERY, RARITIES } from '../core/data';
@@ -273,7 +274,7 @@ export class EncounterScene extends Phaser.Scene {
       this.showEvent(eventId);
       // закаленная руна остается висеть над печью, пока игрок не выберет дальше
       const x = vp().right - 112, v = cardView(this, x, 128, c);
-      const t = txt(this, x, 182, `${STR.power} ${before} > ${c.power}`, FS.body, '#ffd890').setStroke('#120a08', 3);
+      const t = txt(this, x, 182, `${STR.power} ${before} → ${c.power}`, FS.body, '#ffd890').setStroke('#120a08', 3);
       this.layer.add([v, t]);
       popIn(this, v);
     }), { skipCapped: true }));
@@ -572,7 +573,7 @@ export class EncounterScene extends Phaser.Scene {
       onDone: () => {
         this.busy(false);
         this.campMenu();
-        this.layer.add(txt(this, restX, restY + 56, `${STR.power} ${before} > ${card.power}`, FS.body, '#ffd890').setStroke('#120a08', 2));
+        this.layer.add(txt(this, restX, restY + 56, `${STR.power} ${before} → ${card.power}`, FS.body, '#ffd890').setStroke('#120a08', 2));
       },
     });
   }
@@ -703,7 +704,7 @@ export class EncounterScene extends Phaser.Scene {
       steps.push({ objs: [strip], gap: 200 });
       y = strip.y + 18;
     } else if (!dead && (g?.rune || g?.spell)) {
-      const both = !!(g.rune && g.spell);
+      const both = !!(g.rune && g.spell); let below = 0;
       const cy = even(y + 8 + 42);
       if (g.rune) {
         const { card, before } = g.rune;
@@ -715,9 +716,15 @@ export class EncounterScene extends Phaser.Scene {
         const s = g.spell;
         const v = spellView(this, both ? W / 2 + 60 : W / 2, cy, s).setScale(2);
         this.layer.add(v);
+        // что дали, видно сразу: правило под картинкой, у проклятой вещи с ценой
+        const { effect, curse } = splitRule(s.full), RW = 330;
+        const good = ruleText(this, W / 2, cy + 48, effect, { w: RW, ink: ui.text, accent: '#ffc860', center: true });
+        const bad = curse ? ruleText(this, W / 2, good.bottom + 2, curse[0].toUpperCase() + curse.slice(1), { w: RW, ink: '#ff8a8a', accent: '#ff8a8a', center: true }) : null;
+        const words = [...good.items, ...(bad?.items ?? [])] as Phaser.GameObjects.Text[];
+        this.layer.add(words); below = (bad ?? good).bottom;
         const color = Phaser.Display.Color.HexStringToColor(RARITIES[s.rarity].color).color;
         steps.push({
-          objs: [v], gap: 600,
+          objs: [v, ...words], gap: 600,
           at: () => {
             Sound.packRarity(s.rarity);
             if (s.rarity === 'cursed') { this.fx?.smoke(v.x, v.y + 30, [0x8a1020, 0x1a0408], 10); this.fx?.smoke(v.x, v.y - 10, [0x5a0a14, 0x0a0204], 8); }
@@ -725,7 +732,7 @@ export class EncounterScene extends Phaser.Scene {
           },
         });
       }
-      y = cy + 42 + 4;
+      y = Math.max(cy + 42 + 4, below);
     }
     const by = y + 26;
     const b = dead
