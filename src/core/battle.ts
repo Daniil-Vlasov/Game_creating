@@ -114,7 +114,7 @@ export class BattleRng {
 export type BattlePhase = 'atk' | 'def' | 'enemy' | 'over';
 
 /** Заметка превью: что ляжет и что не сработает (bad — красным). */
-export interface PreviewNote { text: string; bad: boolean }
+export interface PreviewNote { told?: boolean; text: string; bad: boolean }
 
 export interface Preview {
   score: PhaseScore;
@@ -719,8 +719,11 @@ export class Battle {
         const name = this.enemy.traits.map((t) => traitById(t)!).find((t) => t.immune.includes('burn'))?.name ?? STR.v2.immune;
         return { text: `${name}: ${STR.v2.willFail}`, bad: true };
       }
+      // лечение - сколько прибавится на деле: оно идет до удара, лишнее пропадает
+      const room = this.hero.maxHp - this.hero.hp;
+      if (f.type === 'heal' && room < f.n) return this.rules.overheal ? { text: fxText(f, score.phase), bad: false } : { text: room > 0 ? fxText({ ...f, n: room }, score.phase) : STR.v2.healNone, bad: false };
       const fx = r ? { ...f, n: r.next - this.enemy.st('burn') } : f.type === 'weaken' ? { ...f, value: this.enemy.scaleStatus('weak', f.value) } : f;
-      return { text: fxText(fx, score.phase, this.rules.burnTurns), bad: false };
+      return { text: fxText(fx, score.phase, this.rules.burnTurns), bad: false, told: f.type === 'dodge' };
     })];
   }
 

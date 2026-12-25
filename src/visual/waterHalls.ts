@@ -131,7 +131,7 @@ export function caveNear(p: Pix, pal: EnvPalette, id: CaveId, spots: Spot[]): nu
     for (const [x, n] of [[66, 1], [172, 2], [312, 3], [376, 4], [520, 5], [602, 6]] as const) { shrooms(p, x, base, 1.7, n, true); spots.push(['shroom', x, 22]); }
     fire(120); fire(452);
     stoneDwarf(p, pal, 252, base, 1.35, 'healer'); spots.push(['dwarf', 252, 46]);
-    bones(p, pal, 414, base, 1.1, { lying: true }); spots.push(['bones', 414, 18]);
+    bones(p, pal, 414, base, 1.1, { lying: true }); // почти целиком под водой: строку о них не показываем
     return lamps;
   }
   for (const [x, h, w] of [[30, 40, 11], [206, 26, 9], [418, 52, 12], [448, 28, 8], [610, 34, 9]] as const) spike(p, x, base, h, w, c, -1, true);

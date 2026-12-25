@@ -60,8 +60,10 @@ export class TextPool {
   }
 
   /** Плавающий текст (как widgets.floatText, но из пула). */
-  float(x: number, y: number, text: string, color: string, size = 16): void {
+  float(x: number, y: number, text: string, color: string, size = 16, hold = 0): void {
     const t = this.get(x, y, text, size, color);
-    this.scene.tweens.add({ targets: t, y: y - 30, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => this.release(t) });
+    // hold - сколько мс число стоит ярким: важное успевают прочесть
+    if (hold) this.scene.tweens.chain({ targets: t, onComplete: () => this.release(t), tweens: [{ y: y - 20, duration: hold, ease: 'Cubic.easeOut' }, { y: y - 30, alpha: 0, duration: 400 }] });
+    else this.scene.tweens.add({ targets: t, y: y - 30, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => this.release(t) });
   }
 }

@@ -55,7 +55,8 @@ export class PlateScene extends Phaser.Scene {
     // одна - имя и за что, несколько - имена
     const how = one ? (unlockOf(arts[0].id)?.text ?? '').replace(', за все забеги', '') : '';
     const names = arts.slice(0, 3).map((s) => s.name).join(', ') + (arts.length > 3 ? ` ${fmt(STR.unlock.rest, { n: arts.length - 3 })}` : '');
-    const name = txt(this, 0, 0, one ? `${arts[0].name}\n${how}` : names, FS.body, GLOW.main, [0, 0]).setWordWrapWidth(one ? 400 : 230).setAlign('left');
+    const done = fmt(STR.unlock.done, { t: how.charAt(0).toLowerCase() + how.slice(1) });
+    const name = txt(this, 0, 0, one ? `${arts[0].name}\n${done}` : names, FS.body, GLOW.main, [0, 0]).setWordWrapWidth(one ? 400 : 230).setAlign('left');
     const w = 20 + icons.length * step + Math.max(t.width, name.width) + 8, h = Math.max(46, name.height + 24);
     t.setY(-h / 2 + 12);
     name.setY(-h / 2 + 19);

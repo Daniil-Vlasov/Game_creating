@@ -286,8 +286,8 @@ export class WalkScene extends Phaser.Scene {
     const cam = this.cameras.main, deep = depthOf(this.place), out: LoreSpot[] = [];
     out.push({ kind: deep ?? `landmark${this.place}`, x: () => { const x = (320 - (cam.scrollX + this.from) * 0.4) % 640; return x < -160 ? x + 640 : x; }, top: deep ? 150 : 190, bottom: 290, w: 90 });
     const v = vp();
-    for (const [what, x, h] of this.layers.spots) for (const k of [-1, 0, 1]) { // за столом сапог не видно, а в трапезной и у трона пыль стирают
-      const kind = what === 'dwarf' && (deep === 'feast' || deep === 'throne') ? 'dwarfSit' : what;
+    for (const [what, x, h] of this.layers.spots) for (const k of [-1, 0, 1]) { // за столом сапог не видно, а в трапезной и у трона пыль стирают; у озера гном по пояс в воде
+      const kind = what === 'dwarf' && (deep === 'feast' || deep === 'throne' || deep === 'lake') ? 'dwarfSit' : what;
       const at = ((x - this.from * 0.55) % 640 + 640) % 640 + k * 640; if (at > v.left && at < v.right + this.camMaxX * 0.55 + 260) out.push({ kind, x: () => at - cam.scrollX * 0.55, top: 300 - h - 6, bottom: 302 }); }
     return out;
   }

@@ -1110,8 +1110,8 @@ export class BattleScene extends Phaser.Scene {
     if (phase === 'atk') {
       if (p.lethal) this.outcomeLine.setText(STR.v2.lethal).setColor(GOOD_COLOR);
     } else {
-      const parts = [this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(p.willTake >= b.hero.hp ? STR.v2.dodgeDie : STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(p.willTake >= b.hero.hp ? STR.v2.willDie : STR.v2.willTake, { v: p.willTake })];
-      if (p.heal > 0) parts.push(fmt(STR.v2.fxHeal, { v: p.heal }));
+      const parts = [this.calm ? STR.v2.noHit : p.dodge > 0 && p.willTake > 0 ? fmt(p.willTake >= b.hero.hp ? STR.v2.dodgeDie : STR.v2.dodgeLine, { v: p.dodge, t: p.willTake }) : fmt(p.willTake >= b.hero.hp ? STR.v2.willDie : p.willTake > 0 ? STR.v2.willTake : STR.v2.willHold, { v: p.willTake })];
+      if (p.heal > 0 && !sc.fx.some((f) => f.type === 'heal')) parts.push(fmt(STR.v2.fxHeal, { v: p.heal }));
       this.outcomeLine.setText(parts.join(' · ')).setColor(this.calm ? '#c8b8a8' : p.willTake >= b.hero.hp ? '#ff8a8a' : p.willTake > 0 ? '#ffd0a0' : GOOD_COLOR);
     }
     const good = p.notes.filter((n) => !n.bad).map((n) => n.text);
@@ -1129,7 +1129,7 @@ export class BattleScene extends Phaser.Scene {
     this.hintText.setText(good.length ? good.join('\n') : sc.reaction.kind === 'none' && !sc.silenced ? sc.reaction[phase].live : '');
     // в зале короля под подсказкой сразу лампы: место есть на одну строку
     if (b.lights && bad.length && good.length) {
-      this.hintText.setWordWrapWidth(900).setText(good.join(' · ')).setScale(1);
+      this.hintText.setWordWrapWidth(900).setText(p.notes.filter((n) => !n.bad && !n.told).map((n) => n.text).join(' · ')).setScale(1);
       this.warnText.setWordWrapWidth(900).setText(bad.join(' · ')).setScale(1);
       const a = this.hintText.width, z = this.warnText.width, k = Math.min(1, 330 / (a + z + 12)), left = W / 2 - ((a + z + 12) * k) / 2;
       this.hintText.setScale(k).setX(left + (a * k) / 2);
@@ -2020,7 +2020,7 @@ export class BattleScene extends Phaser.Scene {
       Sound.hurt();
       this.figureFlash('hero', 0xff4040, 1);
       this.heroRecoil();
-      this.texts.float(this.hero.x - 22, this.hero.y - 50, `-${ev.taken}`, '#ff5050', 18);
+      this.texts.float(this.hero.x - 66, this.hero.y - 62, fmt(STR.v2.wound, { v: ev.taken }), '#ff6a5a', 20, 650); // левее плаща, на светлом
     } else {
       Sound.block();
       // удар целиком в щит: щит вспыхивает на герое, «Заблокировано»

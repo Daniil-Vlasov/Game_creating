@@ -14,7 +14,7 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
   const start = async (k, f, data) => { await page.evaluate(([k, f, data]) => { new Function('g', 'save', f)(window.__run, window.__save); window.__game.scene.getScenes(true).filter((s) => s.scene.key !== 'Plate')[0].scene.start(k, data); }, [k, f, data]); await sleep(300); await scene(k); await sleep(700); };
   const tap = async (x, y, ms = 300) => { const p = await page.evaluate(([x, y]) => { const v = window.__vp(); return [(v.originX + v.zoom * x) / v.dpr, (v.originY + v.zoom * y) / v.dpr]; }, [x, y]); await page.touchscreen.tap(...p); await sleep(ms); };
   await scene('Title'); await sleep(800);
-  for (const [n, foe, pl] of [[16, 'forges', 9], [18, 'feast', 10], [21, 'treasury', 11], [13, 'mines', 8]]) {
+  for (const [n, foe, pl] of [[16, 'forges', 9], [18, 'feast', 10], [21, 'treasury', 11], [13, 'mines', 8], [20, 'lake', 14]]) {
     await start('Walk', `g.reset(); g.node=${n}; g.place=g.prevPlace=${pl}; g.choice=0; g.surpriseNode=${n};`); await G("S('Walk').surprise = null;");
     // все строки зала: ни одна не накрывает табличку
     const r = await page.evaluate(async () => { const W = window.__game.scene.getScene('Walk'), L = W.lore, out = { hit: 0, n: 0, off: 0, kinds: [] }; for (const i of L.items) { out.kinds.push(i.s.kind); if (!L.plate) {} L.show(i.s); const s = W.signRect(), p = L.plate, y = p.box.y, x = p.box.x; out.n++; if (y - p.h / 2 < 50) out.off++; if (s && x + p.w / 2 > s.left && x - p.w / 2 < s.right && y + p.h / 2 > s.top && y - p.h / 2 < s.bottom) out.hit++; } return out; });
