@@ -514,6 +514,7 @@ function smartFork(st: GameState, opts: number[], mode: 'smart' | 'avoid' | 'fig
       const v = st.hp < st.maxHp * 0.5 ? 12 : 3;
       return mode === 'fight' ? v - 50 : v;
     }
+    if (n.type !== 'event') return mode === 'fight' ? -46 : 4; // каменные кости и другие точки без события
     let v = 2;
     if (n.id === 'altar') v = allowSpells && st.hp > 40 && st.spells.length < RULES.maxSpellSlots && rareLeft(st, 'rare') ? 8 : 0;
     if (n.id === 'idol') v = allowSpells && st.spells.length < RULES.maxSpellSlots ? 6 : 2;
