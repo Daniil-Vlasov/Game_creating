@@ -26,7 +26,7 @@
     {"id": "longWick", "group": "road", "text": "Зажги фонарь победами три раза, за все забеги", "deed": "lit", "n": 3, "all": true},
     {"id": "lastEmber", "group": "road", "text": "Дойди до шестой точки тракта", "deed": "node", "n": 5},
     {"id": "thunderclap", "group": "road", "text": "Победи элитного кабана", "deed": "elite:boar"},
-    {"id": "shieldToBlade", "group": "road", "text": "Победи семерых врагов подряд без единой раны", "deed": "cleanRow", "n": 7},
+    {"id": "shieldToBlade", "group": "road", "text": "Выиграй семь боев подряд без единой раны", "deed": "cleanRow", "n": 7},
     {"id": "longKnife", "group": "road", "text": "Победи разбойника шесть раз, за все забеги", "deed": "kill:robber", "n": 6, "all": true},
     {"id": "softSoles", "group": "road", "text": "Победи утопленника восемь раз, за все забеги", "deed": "kill:drowned", "n": 8, "all": true},
     {"id": "hiredBlade", "group": "road", "text": "Накопи 25 золота", "deed": "gold", "n": 25},

@@ -838,6 +838,8 @@ for (let i = 0; i < 6000; i++) {
   const at = (layer: number, elite: boolean) => { game.reset(); game.node = layer; const n = game.layer.findIndex((x) => x.type === 'enemy' && !!x.elite === elite); game.choice = Math.max(0, n); return n >= 0; };
   let top = 0, deep = 0;
   for (let l = 0; l < game.routeLength; l++) for (const e of [true, false]) if (at(l, e) && !game.enemy.boss) { const r = win(); if (l <= LICH) top += r.curio ? 1 : 0; else { deep++; ok(!!r.curio && game.curios[0] === r.curio, `находка на слое ${l}`); game.curios = ['oil', 'oil', 'oil']; ok(win().lines.some((x) => x.key === 'curio' && x.gold > 0), 'полные слоты - золото'); } }
+  // лечение после боя: вторая половина тракта, не больше недостающего, у Лича и внизу - нет
+  for (const [layer, hp, back] of [[4, 50, 0], [6, 50, ROUTE_CFG.mend.hp], [10, 97, 3], [10, 100, 0], [LICH, 50, 0], [14, 50, 0]]) { at(layer, false); game.hp = hp; const r = win(); eq(r.healed, back, `лечение после боя, точка ${layer + 1}`); eq(game.hp, hp + back, `HP после боя, точка ${layer + 1}`); }
   ok(top === 0 && deep > 3, `находки только в подземелье: наверху ${top}, внизу ${deep}`);
   save.resetProgress(); game.reset(); save.clearRun();
 }

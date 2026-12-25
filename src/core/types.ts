@@ -511,4 +511,6 @@ export interface VictoryResult {
   practice?: { track: string; level: number };
   /** Найденная диковинка. */
   curio?: string;
+  /** Сколько HP вернулось после боя (вторая половина тракта). */
+  healed: number;
 }

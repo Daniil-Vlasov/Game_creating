@@ -2488,7 +2488,7 @@ export class BattleScene extends Phaser.Scene {
       }
     };
     // строк под итогом бывает до четырех: итог поднимается, чтобы они не легли на кнопку
-    const up = 16 * Math.max(0, (r.practice ? 1 : 0) + (r.curio ? 1 : 0) + (e.elite ? 1 : 0) - 1);
+    const up = 16 * Math.max(0, (r.practice ? 1 : 0) + (r.curio ? 1 : 0) + (r.healed ? 1 : 0) + (e.elite ? 1 : 0) - 1);
     const step = Math.min(19, Math.floor((128 - up) / Math.max(1, r.lines.length)));
     let y = top + 82;
     for (const l of r.lines) {
@@ -2518,6 +2518,7 @@ export class BattleScene extends Phaser.Scene {
     Sound.block();
     let ny = ty + 24;
     const note = async (text: string, color: string): Promise<Phaser.GameObjects.Text> => { await this.wait(160); const t = show(txt(this, W / 2, ny, text, FS.body, color)); ny += 16; return t; };
+    if (r.healed) await note(fmt(E.mend, { n: r.healed }), GLOW.green);
     if (r.practice) { await note(fmt(E.practiceUp, { name: trackTitle(r.practice.track), n: r.practice.level }), GLOW.green); Sound.cast(2); }
     if (r.curio) {
       const t = await note(fmt(STR.curio.found, { name: curioById(r.curio).name }), GLOW.gold);
