@@ -98,13 +98,14 @@ const D: Record<string, Death> = {
   } },
   // живой: качнулся и целиком валится на бок, ничего не складывается и не растекается; из-за жилетки сыплется все, что натаскал
   goblin: { ms: 4000, px(b, p, t, plot) {
-    const eye = Math.abs(p.y - b.top - b.h * 0.27) < b.h * 0.1 && (Math.abs(Math.abs(p.x - b.cx) - 7) < 4.5) && ((p.c >> 16) > 0xb0 && (p.c >> 8 & 255) > 0x90 && (p.c & 255) < 0xd0 || p.l < 40);
+    const eye = p.y < b.top + b.h * 0.44 && Math.abs(p.x - b.cx) < b.w * 0.26 && ((p.c >> 16) > 0xa0 && (p.c >> 8 & 255) > 0x70 && (p.c & 255) < 0x60 || p.l < 30 && Math.abs(p.y - b.top - b.h * 0.3) < b.h * 0.08);
     // качается назад, потом падает с разгоном, у земли короткий отскок
     const back = Math.sin(seg(t, 0.06, 0.2) * Math.PI) * -0.12, f = seg(t, 0.18, 0.42), a = back + (inq(f) - Math.sin(seg(t, 0.42, 0.5) * Math.PI) * 0.06) * 1.5;
     // ось - край подошвы, на который он валится; лежа тело остается под своим местом
-    const px = b.cx + b.w * 0.3, dx = p.x - px, dy = p.y - b.g, sn = Math.sin(a), cs = Math.cos(a), x = px + dx * cs - dy * sn - b.h * 0.5 * inq(f), y = b.g + dx * sn + dy * cs + Math.max(0, sn) * -b.w * 0.2;
+    const px = b.cx + b.w * 0.24, dx = p.x - px, dy = p.y - b.g, sn = Math.sin(a), cs = Math.cos(a), x = px + dx * cs - dy * sn - b.h * 0.5 * inq(f), y = b.g + dx * sn + dy * cs;
     const lid = seg(t, 0.44, 0.54), c = eye && lid > (p.y - b.top) % 3 / 3 ? 0x5c7a36 : p.c;
-    plot(x + Math.sin(t * 60) * 0.5 * (1 - seg(t, 0.06, 0.14)), Math.min(b.g, y), lerpColor(c, 0x3a3a34, seg(t, 0.6, 0.86) * 0.35), end(t, 0.86));
+    const X = x + Math.sin(t * 60) * 0.5 * (1 - seg(t, 0.06, 0.14)), Y = Math.min(b.g, y), C = lerpColor(c, 0x3a3a34, seg(t, 0.6, 0.86) * 0.35), A = end(t, 0.86);
+    plot(X, Y, C, A); if (f > 0 && f < 1) { plot(X + 0.4, Y, C, A); plot(X, Y - 0.4, C, A); } // в повороте без дыр
   }, extra(b, t, plot) {
     puff(plot, seg(t, 0.4, 0.58), b, b.cx, 26, 12, [0x6a5e50, 0x4a423a]);
     // краденое: монеты, ложка, ключ, колечко, пуговица
