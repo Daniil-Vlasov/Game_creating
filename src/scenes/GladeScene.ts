@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { ASGAL, STR } from '../core/data';
+import { idleFrame, motionStep, moves } from '../visual/asgalMotion';
 import { fmt } from '../core/format';
 import { testMode } from '../core/testRun';
 import type { GlowId } from '../core/types';
@@ -80,7 +81,9 @@ export class GladeScene extends Phaser.Scene {
     const x = 448;
     this.shadow(x, 130);
     const foe = this.add.image(x, GROUND, woodFoeTexture(this, id)).setOrigin(0.5, 1).setDepth(9);
-    this.tweens.add({ targets: foe, scaleY: 1.012, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // кадры движения рисуются по одному, пока герой идет; готовы - враг задышал
+    if (moves(id)) { let ready = false; const step = (): void => { if (!ready) ready = !motionStep(this, id); else foe.setTexture(`foemove-${id}`, idleFrame(this.time.now)); }; this.time.addEvent({ delay: 40, loop: true, callback: step }); }
+    else this.tweens.add({ targets: foe, scaleY: 1.012, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // фон боя рисуется, пока герой идет
     this.time.delayedCall(500, () => gladeTexture(this, art, BATTLE_TABLE_TOP + 1));
     this.onStop = () => { this.time.delayedCall(350, () => fadeTo(this, 'Battle')); };

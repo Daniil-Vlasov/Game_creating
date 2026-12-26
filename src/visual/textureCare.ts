@@ -11,6 +11,7 @@ const KINDS: { of: RegExp; keep: number }[] = [
   { of: /^env-battle-p\d+-\d+-/, keep: 2 },
   { of: /^table-wing-[LR]-/, keep: 4 },
   { of: /^table-\d+-/, keep: 3 },
+  { of: /^foemove-/, keep: 2 },
 ];
 
 const used = new Map<string, number>();

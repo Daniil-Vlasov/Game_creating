@@ -27,7 +27,11 @@ function hand(r: Fine, x: number, y: number, a: number, len: number, p: Paint, s
   for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * spread, k = len * (i === 1 || i === 2 ? 1 : 0.82); r.tube([[x, y], [x + Math.cos(b) * k * 0.55, y + Math.sin(b) * k * 0.55], [x + Math.cos(b + 0.12) * k, y + Math.sin(b + 0.12) * k]], 0.62, 0.24, p); } r.blob(x, y, 1.15, 1.25, p);
 }
 
-export function warden(): Raster {
+const collar = (r: Fine, c: number, s: number): void => { for (let i = 0; i < 5; i++) r.petal(c + s * (3 + i * 0.7), 19.4 + i * 0.35, 1.57 - s * (1.5 - i * 0.24), 9.5 - i * 0.7, 4, i % 2 ? LEAF : TEAL, s < 0 ? 0.08 : -0.03); };
+const spear = (r: Fine): void => { r.tube([[40, 0], [39.2, 18], [40.4, 36], [39.4, 56]], 0.75, 0.95, BARK); r.petal(40, 5, -1.5, 13, 4.4, SILK, 0.12); r.vein([[40.1, 3.6], [40.5, -5]]); r.petal(39.6, 9, -0.5, 5.5, 2.6, LEAF); r.petal(39.4, 11, 3.6, 5.5, 2.6, TEAL); r.tube([[40, 7], [38.6, 9], [40.8, 11], [38.9, 13]], 0.35, 0.3, LEAF); };
+const spearArm = (r: Fine, c: number): void => { r.tube([[c + 6.5, 21], [c + 12, 29.5], [39.4, 25]], 1.7, 0.95, SKIN, -0.04); };
+const grip = (r: Fine): void => { for (let i = 0; i < 4; i++) r.tube([[38, 23.2 + i * 1.15], [40.4, 23 + i * 1.15], [41.3, 23.9 + i * 1.15]], 0.55, 0.4, SKIN); };
+export function warden(bare = false): Raster {
   const r = new Fine(52, 54, 6), c = 23, q = rnd(7);
   // волосы за спиной
   both((s) => { for (let i = 0; i < 9; i++) r.tube([[c + s * 1.5, 5], [c + s * (5 + i * 0.35), 13], [c + s * (4 + i * 0.75), 24 + i * 1.6]], 1, 0.3, SILK, -0.18 - i * 0.01); });
@@ -37,10 +41,10 @@ export function warden(): Raster {
   // нижнее платье, свет в груди
   r.shape([[c - 3, 18], [c + 3, 18], [c + 3.6, 34], [c + 5.5, 56], [c - 5.5, 56], [c - 3.6, 34]], SILK, { soft: 3 }); r.vein([[c, 22], [c - 0.8, 30], [c + 0.7, 40], [c - 0.4, 54]]); r.vein([[c - 0.6, 29], [c - 2.6, 34]]); r.vein([[c + 0.5, 38], [c + 3, 44]]);
   // копье-ветвь
-  r.tube([[40, 0], [39.2, 18], [40.4, 36], [39.4, 56]], 0.75, 0.95, BARK); r.petal(40, 5, -1.5, 13, 4.4, SILK, 0.12); r.vein([[40.1, 3.6], [40.5, -5]]); r.petal(39.6, 9, -0.5, 5.5, 2.6, LEAF); r.petal(39.4, 11, 3.6, 5.5, 2.6, TEAL); r.tube([[40, 7], [38.6, 9], [40.8, 11], [38.9, 13]], 0.35, 0.3, LEAF);
+  if (!bare) spear(r);
   // руки: слишком длинные
-  r.tube([[c - 6.5, 21], [c - 11.5, 30], [c - 10, 41]], 1.7, 0.95, SKIN); hand(r, c - 10, 41.5, 1.6, 7, SKIN, 0.17); r.tube([[c + 6.5, 21], [c + 12, 29.5], [39.4, 25]], 1.7, 0.95, SKIN, -0.04); for (let i = 0; i < 4; i++) r.tube([[38, 23.2 + i * 1.15], [40.4, 23 + i * 1.15], [41.3, 23.9 + i * 1.15]], 0.55, 0.4, SKIN);
-  both((s) => { for (let i = 0; i < 5; i++) r.petal(c + s * (3 + i * 0.7), 19.4 + i * 0.35, 1.57 - s * (1.5 - i * 0.24), 9.5 - i * 0.7, 4, i % 2 ? LEAF : TEAL, s < 0 ? 0.08 : -0.03); });
+  r.tube([[c - 6.5, 21], [c - 11.5, 30], [c - 10, 41]], 1.7, 0.95, SKIN); hand(r, c - 10, 41.5, 1.6, 7, SKIN, 0.17); if (!bare) { spearArm(r, c); grip(r); }
+  both((s) => collar(r, c, s));
   r.tube([[c, 20.5], [c, 14]], 1.6, 1.5, SKIN, -0.1); r.hair([[c - 2.6, 19.6], [c, 21], [c + 2.6, 19.6]], GOLD, 1); r.dot(c, 21.2, 0.8, GLOW);
   // рога-ветви и лицо
   both((s) => { r.tube([[c + s * 2.6, 4], [c + s * 6, 1.6], [c + s * 7.4, -5]], 0.95, 0.35, HORN); r.tube([[c + s * 5.4, 2.2], [c + s * 11, 1], [c + s * 13.6, -3.6]], 0.75, 0.3, HORN); r.tube([[c + s * 10.6, 1], [c + s * 14.6, 2]], 0.45, 0.25, HORN); r.petal(c + s * 7.4, -4, s < 0 ? -2.3 : -0.85, 4.4, 2.2, LEAF); r.petal(c + s * 13.4, -2.8, s < 0 ? -2.5 : -0.6, 4.4, 2.2, TEAL); r.petal(c + s * 14, 2, s < 0 ? 2.6 : 0.55, 4, 2, LEAF); bloom(r, c + s * 9.6, 0.4, 1.9, BLUSH); });
@@ -83,13 +87,14 @@ export function stag(): Raster {
   return r;
 }
 
-export function lynx(): Raster {
+const paw = (r: Fine, c: number, s: number): void => { r.tube([[c + s * 6, 30], [c + s * 8.8, 38], [c + s * 7.6, 46]], 3.7, 2.4, LILAC, s < 0 ? 0.03 : -0.07); r.blob(c + s * 8, 47, 4.3, 2.6, LILAC, { bias: s < 0 ? 0.1 : 0.02 }); for (const d of [-2, 0, 2]) { r.hair([[c + s * 8 + d - 0.6, 46.6], [c + s * 8 + d - 0.7, 49]], LILAC.r[0], 1, 0.6); r.tube([[c + s * 8 + d, 48.6], [c + s * 8 + d + s * 0.3, 50]], 0.4, 0.15, SILK, 0.2); } };
+export function lynx(bare = false): Raster {
   const r = new Fine(62, 50, 7), c = 27, q = rnd(9);
   // хвост-папоротник
   const tail = (t: number): [number, number] => [42 + Math.sin(t * 2.1) * 12.5, 38 - t * 36]; r.tube([0, 0.25, 0.5, 0.75, 1].map(tail), 1.7, 0.4, PLUM); for (let i = 0; i < 26; i++) { const t = 0.14 + i / 25 * 0.86, [x, y] = tail(t), L = 8.4 * Math.sin(Math.min(1, t * 1.02 + 0.16) * 2.9) + 1.6; r.petal(x, y, -0.15 - t * 1.25, L, 2.3, i % 2 ? TEAL : LEAF, -0.05); r.petal(x, y, -2.7 - t * 0.2 + (1 - t) * -0.4, L, 2.3, i % 2 ? LEAF : TEAL, 0.05); }
   r.blob(c + 9, 32, 13, 11.4, LILAC, { bias: -0.12 }); r.blob(c + 14, 40, 8, 7, LILAC, { bias: -0.08 });
   for (let i = 0; i < 26; i++) { const x = c + 8 + q() * 13, y = 24 + q() * 14; r.dot(x, y, 0.5 + q() * 0.55, LILAC.r[0], 0.4); }
-  both((s) => { r.tube([[c + s * 6, 30], [c + s * 8.8, 38], [c + s * 7.6, 46]], 3.7, 2.4, LILAC, s < 0 ? 0.03 : -0.07); r.blob(c + s * 8, 47, 4.3, 2.6, LILAC, { bias: s < 0 ? 0.1 : 0.02 }); for (const d of [-2, 0, 2]) { r.hair([[c + s * 8 + d - 0.6, 46.6], [c + s * 8 + d - 0.7, 49]], LILAC.r[0], 1, 0.6); r.tube([[c + s * 8 + d, 48.6], [c + s * 8 + d + s * 0.3, 50]], 0.4, 0.15, SILK, 0.2); } });
+  both((s) => { if (!bare || s < 0) paw(r, c, s); });
   // манишка
   for (let i = 0; i < 80; i++) { const y = 42 - i / 80 * 17, u = q() * 2 - 1, w = 7.5 - Math.abs(y - 30) * 0.22; r.tube([[c + u * w, y - 2], [c + u * w * 0.9, y + 1.4], [c + u * w * 0.6, y + 4.4]], 0.85, 0.12, WHITE, -u * 0.1 - 0.06 + q() * 0.14); } r.vein([[c, 30], [c, 41]]); both((s) => { r.vein([[c, 35], [c + s * 3.4, 30.4]]); r.vein([[c, 39], [c + s * 2.6, 35.6]]); });
   both((s) => { r.shape([[c + s * 2.4, 11], [c + s * 6, 3], [c + s * 9.8, -1.6], [c + s * 10.4, 6], [c + s * 9.6, 14]], LILAC, { bias: s < 0 ? 0.05 : -0.05, soft: 2.4 }); r.shape([[c + s * 5, 11], [c + s * 7.6, 4], [c + s * 9.2, 2], [c + s * 9, 9], [c + s * 8.4, 13]], BLUSH, { bias: -0.12, soft: 2 }); r.petal(c + s * 9.6, 0, s < 0 ? -1.9 : -1.24, 6, 2.2, TEAL); r.petal(c + s * 9.4, 0.6, s < 0 ? -1.4 : -1.74, 4.4, 1.7, LEAF); });
@@ -100,7 +105,9 @@ export function lynx(): Raster {
   return r;
 }
 
-export function nymph(): Raster {
+const armL = (r: Fine, c: number): void => { r.tube([[c - 3.8, 21.5], [c - 11, 27], [c - 18, 22], [c - 20.6, 14]], 1.5, 0.75, WATER, 0.1); hand(r, c - 20.7, 13.4, -1.65, 6.6, WATER, 0.24); };
+const armR = (r: Fine, c: number): void => { r.tube([[c + 3.8, 21.5], [c + 11, 28], [c + 17.6, 25], [c + 21.4, 18]], 1.5, 0.75, WATER, 0.05); hand(r, c + 21.5, 17.4, -1.45, 6.6, WATER, 0.24); };
+export function nymph(bare = false): Raster {
   const r = new Fine(58, 52, 4), c = 29, q = rnd(13);
   for (const [w, h, p] of [[27, 4, FOAM], [20, 3, WATER], [13, 2, FOAM]] as const) r.blob(c, 52, w, h, p, { bias: -0.05 });
   // волосы-течение
@@ -108,7 +115,7 @@ export function nymph(): Raster {
   r.shape([[c - 3.8, 20], [c + 3.8, 20], [c + 3, 28], [c + 6, 38], [c + 11, 53], [c - 11, 53], [c - 6, 38], [c - 3, 28]], WATER, { soft: 4, bias: 0.02 }); for (let i = 0; i < 9; i++) { const u = i / 8 * 2 - 1; r.tube([[c + u * 2.4, 29], [c + u * 5, 39], [c + u * 10.5, 53]], 1, 0.7, i % 2 ? FOAM : WATER, -u * 0.08); }
   r.vein([[c, 23], [c + 0.6, 30], [c - 0.8, 38], [c + 0.6, 50]]); r.vein([[c - 0.4, 37], [c - 4.6, 48]]); r.vein([[c, 37], [c + 4.6, 48]]);
   // руки и капли
-  r.tube([[c - 3.8, 21.5], [c - 11, 27], [c - 18, 22], [c - 20.6, 14]], 1.5, 0.75, WATER, 0.1); hand(r, c - 20.7, 13.4, -1.65, 6.6, WATER, 0.24); r.tube([[c + 3.8, 21.5], [c + 11, 28], [c + 17.6, 25], [c + 21.4, 18]], 1.5, 0.75, WATER, 0.05); hand(r, c + 21.5, 17.4, -1.45, 6.6, WATER, 0.24);
+  if (!bare) { armL(r, c); armR(r, c); }
   for (const [x, y, z] of [[c - 20.6, 2.6, 1.3], [c + 22, 6.8, 1.5], [c - 15, 9, 0.8], [c + 15.6, 13, 0.9], [c - 23, 34, 0.9], [c + 22, 37, 1.1]] as const) { r.blob(x, y, z, z * 1.2, WATER, { bias: 0.15 }); r.dot(x - z * 0.3, y - z * 0.4, z * 0.28, 0xffffff); }
   r.tube([[c, 21.4], [c, 15]], 1.45, 1.4, SKIN, -0.12); face(r, c, 10.8, 7.8, 13.8, P(0xc4d8ea, 'skin')); both((s) => { r.eye(c + s * 1.95, 10.8, s, 1.4, 0.8, 0x4ad0e0, 0.12); r.hair([[c + s * 0.9, 9], [c + s * 2.2, 8.3], [c + s * 3.5, 8.7]], 0x5a7aa8, 1, 0.7); r.hair([[c + s * 2.1, 12.2], [c + s * 2.4, 15]], GLOW, 1, 0.9); r.tube([[c + s * 0.4, 3.8], [c + s * 3.8, 6], [c + s * 4.4, 13], [c + s * 3.6, 22], [c + s * 5.6, 31]], 1, 0.35, FOAM, s < 0 ? 0.1 : -0.02); });
   for (let i = 0; i < 7; i++) { const u = i / 6 * 2 - 1; r.petal(c + u * 4.2, 5 - (1 - u * u) * 1.8, -1.57 + u * 1.2, 3.4, 1.8, i % 2 ? LEAF : TEAL); } for (const [x, y, z] of [[-3.8, 4.4, 1.9], [3.8, 4.4, 1.9], [0, 2.8, 2.4]] as const) bloom(r, c + x, y, z, SILK, CREAM);
@@ -159,4 +166,11 @@ export function briar(): Raster {
   r.vein([[24, 7.6], [29, 7.4], [35, 7.2]]); r.eye(29.6, 1.6, -1, 1.7, 1, GLOW, 0.3); r.hair([[27.4, 0.9], [29.6, -0.6], [32, 0]], PLUM.r[0], 1.4, 0.8); for (const [x, y, a] of [[20, 2, -2.7], [21, -1, -2.2], [20, 6, 2.8]] as const) r.petal(x, y, a, 6, 2.6, LEAF);
   return r;
 }
-export const ASGAL_MOBS: Record<string, () => Raster> = { warden, moth, stag, lynx, nymph, willow, dancer, briar };
+export const ASGAL_MOBS: Record<string, () => Raster> = { warden: () => warden(), moth, stag, lynx: () => lynx(), nymph: () => nymph(), willow, dancer, briar };
+const lone = (w: number, h: number, top: number, draw: (r: Fine) => void): Raster => { const r = new Fine(w, h, top); draw(r); return r; };
+/** Для удара: рисунок без бьющей руки и сама рука (копье, лапа), на том же холсте. */
+export const STRIKERS: Record<string, { bare: () => Raster; limbs: () => Raster[] }> = {
+  warden: { bare: () => warden(true), limbs: () => [lone(52, 54, 6, (r) => collar(r, 23, 1)), lone(52, 54, 6, (r) => { spear(r); grip(r); }), lone(52, 54, 6, (r) => spearArm(r, 23))] },
+  lynx: { bare: () => lynx(true), limbs: () => [lone(62, 50, 7, (r) => paw(r, 27, 1))] },
+  nymph: { bare: () => nymph(true), limbs: () => [lone(58, 52, 4, (r) => armL(r, 29)), lone(58, 52, 4, (r) => armR(r, 29))] },
+};

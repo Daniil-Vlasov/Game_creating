@@ -30,6 +30,7 @@ import { vsPoster } from '../ui/vsPoster';
 import { LAST, bossEnd, bossLine, bossMet, hasTalk, lastWords, meetBoss } from '../core/story';
 import { CURIO_SLOTS, curioById } from '../core/curios';
 import { curioSlot, curiosOpen, openCurio } from '../ui/curioView';
+import { HIT, idleFrame, motionSheet, moves, strikeFrame } from '../visual/asgalMotion';
 import { sortPlate } from '../ui/sideFrame';
 import { menuButton } from '../ui/menuButton';
 import { placeFrame } from '../ui/placeView';
@@ -305,6 +306,10 @@ export class BattleScene extends Phaser.Scene {
   private enemyPose: Pose = { x: ENEMY_X, y: ENEMY_Y, s: ENEMY_SCALE };
   /** После победы/поражения позы не применяются — работают финальные твины. */
   private posesLocked = false;
+  /** Лист движений врага Асгала, идет ли он сейчас и ход его удара 0..1. */
+  private alive: string | null = null;
+  private moving = false;
+  private blow: { k: number } | null = null;
   private enemyLift = 0;
   private foeScale = ENEMY_SCALE;
   private lichSunk = 0;
@@ -388,6 +393,9 @@ export class BattleScene extends Phaser.Scene {
     this.heroPose = { x: HERO_X, y: HERO_Y, s: HERO_SCALE };
     this.foeScale = e.sprite === DOR_SPRITE && this.b.enemy.phase ? DOR_SCALE.battle : isWoodFoe(e.sprite) ? 1 : BIG[this.b.enemy.def.sprite] ?? ENEMY_SCALE;
     this.enemyPose = { x: ENEMY_X, y: ENEMY_Y, s: this.foeScale };
+    this.alive = moves(e.sprite) ? motionSheet(this, e.sprite) : null;
+    this.moving = false;
+    this.blow = null;
     this.posesLocked = false;
     this.lastFlash = { hero: -1e9, enemy: -1e9 };
     const enemyKey = e.sprite === DOR_SPRITE ? packTexture(this.b.enemy, 1) : `enemy-${e.sprite}`;
@@ -648,7 +656,8 @@ export class BattleScene extends Phaser.Scene {
     this.scenery.update(0, time);
     // предупреждение — сразу под подсказкой (подсказка бывает в 1–2 строки)
     if (this.warnText && this.hintText && this.warnText.x === W / 2) this.warnText.y = this.hintText.text ? Math.round(this.hintText.y + this.hintText.displayHeight) : this.hintText.y;
-    if (this.posesLocked) return;
+    if (this.posesLocked) { if (this.moving) { this.moving = false; this.enemy.setTexture(`enemy-${this.b.enemy.def.sprite}`); } return; }
+    if (this.alive) { this.moving = true; this.enemy.setTexture(this.alive, this.blow ? strikeFrame(this.blow.k) : idleFrame(time)); }
     // Дыхание героя: плечи поднимаются на 1–2 px (целые пиксели — без «мыла»)
     const h = this.heroPose;
     const breath = Math.round((Math.sin(time * 0.0028) + 1) * 0.9);
@@ -2345,6 +2354,9 @@ export class BattleScene extends Phaser.Scene {
     const slow = this.b.enemy.def.sprite === 'lich' ? 1.9 : 1;
     const far = this.b.enemy.def.sprite === DOR_SPRITE;
     if (far) await this.dorHit();
+    // свой удар врага Асгала: замах, выпад вместе с шагом на камеру, возврат
+    const blow = this.alive ? { k: 0 } : null;
+    if (blow) { this.tweens.killTweensOf(this.blow ?? {}); this.blow = blow; await this.tweenP({ targets: blow, k: HIT[0], duration: multi ? 230 : 360, ease: 'Sine.easeOut' }); void this.tweenP({ targets: blow, k: HIT[1], duration: multi ? 120 : 160, ease: 'Quad.easeIn' }).then(() => { if (this.blow === blow) this.tweens.add({ targets: blow, k: 1, delay: 60, duration: multi ? 220 : 380, ease: 'Sine.easeInOut', onComplete: () => { if (this.blow === blow) this.blow = null; } }); }); }
     if (slow > 1) { Sound.windup(); await this.tweenP({ ...back, y: ENEMY_Y - 16, x: ENEMY_X + 12 * side, s: this.foeScale * 1.05, duration: multi ? 380 : 560, ease: 'Sine.easeInOut' }); await this.wait(120); }
     if (multi) {
       this.seriesCaption(fmt(STR.v2.hitNo, { n: ev.index + 1, m: ev.hits }), '#ffe0a0');

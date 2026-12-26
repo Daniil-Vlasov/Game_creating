@@ -216,7 +216,7 @@ function auditFn() {
       if (k === 'Gates') { await sleep(1500); await shot('vorota'); await save(); console.log(`плашек за забег ${st.plates.length}, открыто ${st.open.run.length}`); console.log('ЗАБЕГ ОКОНЧЕН: ворота'); break; }
       if (k === 'Result') { await sleep(1500); await shot('itogi'); const rec = await page.evaluate(() => ({ r: window.__save.profile.runHistory[0], has: window.__save.hasRun() })); ok(rec.r && rec.r.end === (HONEST ? 'lose' : 'win') && !rec.has, `запись: ${JSON.stringify(rec)}`); await press('К костру'); await leave('Result'); await sleep(1200); await shot('glavnyi-posle'); await press('Статистика', 600); await shot('dnevnik'); await save(); console.log('ЗАБЕГ ОКОНЧЕН'); break; }
       if (late(k === 'Battle' ? 5000 : 10000)) await pause('время');
-      await ({ Prepare: prepare, Walk: walk, Encounter: encounter, Battle: battle, Shop: shop, Poker: poker })[k](); await sleep(250);
+      await ({ Prepare: prepare, Vista: () => leave('Vista'), Walk: walk, Encounter: encounter, Battle: battle, Shop: shop, Poker: poker })[k](); await sleep(250);
     }
   } catch (e) { if (!(e instanceof Stop)) { ok(false, `СБОЙ ${e.message.split('\n')[0]} (${await key().catch(() => '')})`); await shot('SBOY').catch(() => 0); await save().catch(() => 0); } else console.log(`стоп: ${e.message}`); }
   await browser.close(); console.log(`кусок ${st.chunk}, ${Math.round((Date.now() - T0) / 1000)} с, проблем ${bad}`); process.exit(bad ? 1 : 0);
