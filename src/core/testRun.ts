@@ -147,6 +147,8 @@ export function startGuest(st: GameState, who: GuestId): void {
   const seed = Math.floor(Math.random() * 1e9), at = woodMap(seed).findIndex((g) => g.who === who);
   Object.assign(st.wood!, { seed, at, inside: true, spent: 4, trophies: 1 });
 }
+/** Каталог дудочки на /fights/: какую песню сыграть сразу, без разговора. */
+export const pipeTry: { song: string | null; hard: boolean } = { song: null, hard: false };
 /** Дудочка уже у героя: перед врагом поляны или перед садовником. */
 export function startPipe(st: GameState, foe: boolean): void {
   if (foe) startWood(st, FIGHTS.wood[Math.floor(Math.random() * FIGHTS.wood.length)]); else startGuest(st, 'gardener');

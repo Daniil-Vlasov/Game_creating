@@ -2,10 +2,11 @@ import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { SPELLS, STR, enemyById } from '../core/data';
 import { fmt } from '../core/format';
+import { SONGS } from '../core/songs';
 import { game } from '../core/GameState';
 import { endRun, profile } from '../core/save';
 import { lastChance, setTalk, talkInfo } from '../core/story';
-import { FIGHTS, beta, buildWood, startGuest, startPipe, fightSet, saveBeta, startFight, woodStart } from '../core/testRun';
+import { FIGHTS, beta, buildWood, startGuest, startPipe, pipeTry, fightSet, saveBeta, startFight, woodStart } from '../core/testRun';
 import { artPages, setupPages } from '../ui/setupPages';
 import { openSpread } from '../ui/spread';
 import { fullRect, pinCorner } from '../ui/viewport';
@@ -18,17 +19,21 @@ const S = STR.fights;
 export class FightsScene extends Phaser.Scene {
   /** Какая страница открыта: первые две локации или Асгал. После боя возвращаемся на нее же. */
   private wood = false;
+  /** Открыт каталог дудочки. */
+  private songs = false;
 
   constructor() { super('Fights'); }
 
-  create(data?: { wood?: boolean }): void {
+  create(data?: { wood?: boolean; songs?: boolean }): void {
+    this.songs = data?.songs ?? false;
     if (data?.wood !== undefined) this.wood = data.wood;
     Sound.stopMusic();
     lastChance[0] = lastChance[1] = 1; // последние слова мобов слышны в каждом бою
     fullRect(this, 0x0c0a14);
     pinCorner(this, buildLabel(this, W, H), 'right', 2, 'bottom', 2, { l: 200, r: 0, t: 10, b: 0 }).setDepth(930);
     this.cameras.main.fadeIn(200);
-    txt(this, W / 2, 20, S.title, FS.title, '#ffd040');
+    txt(this, W / 2, 20, this.songs ? S.songs : S.title, FS.title, '#ffd040');
+    if (this.songs) return this.catalog();
     txt(this, W / 2, 40, fightSet.own ? fmt(S.mineHint, { list: beta.spells.map((id) => SPELLS.find((s) => s.id === id)!.name).join(', ') || S.empty }) : S.hint, FS.body, '#a89cc0');
     let gone = false;
     const go = (id: string, elite = false): void => {
@@ -91,6 +96,24 @@ export class FightsScene extends Phaser.Scene {
     (['singer', 'gardener'] as const).forEach((who, i) => button(this, 165 + i * 190, y, 186, 28, STR.glow.guest[who], () => guest(who), 0x145a60));
     y += 32;
     ([true, false] as const).forEach((foe, i) => button(this, 165 + i * 190, y, 186, 28, foe ? S.pipeFoe : S.pipeGuest, () => pipe(foe), 0x145a60));
+    button(this, 545, y, 186, 28, S.songs, () => this.scene.restart({ songs: true }), 0x2a4a8a);
     return y + 34;
+  }
+
+  /** Каталог дудочки (0.15.22, владелец): все песни по кнопке, простая и трудная. */
+  private catalog(): void {
+    let gone = false;
+    txt(this, W / 2, 40, S.songsHint, FS.body, '#a89cc0');
+    (['merry', 'road', 'sad'] as const).forEach((mood, c) => {
+      const x = 112 + c * 208;
+      txt(this, x, 62, S.moods[mood], FS.body, '#a0f0d8');
+      SONGS.filter((s) => s.mood === mood).forEach((s, i) => {
+        const b = button(this, x, 86 + i * 28, 200, 25, s.name, () => { if (gone) return; gone = true; pipeTry.song = s.id; startPipe(game, true); fadeTo(this, 'Glade'); }), t = b.list[2] as Phaser.GameObjects.Text;
+        if (t.width > 186) t.setScale(186 / t.width);
+      });
+    });
+    button(this, 200, 378, 150, 26, S.all, () => { if (!gone) this.scene.restart({ songs: false }); }, 0x1e6a5a);
+    const level = (): void => { const b = button(this, 400, 378, 190, 26, fmt(S.level, { v: (pipeTry.hard ? STR.pipe.hard : STR.pipe.easy).toLowerCase() }), () => { pipeTry.hard = !pipeTry.hard; b.destroy(); level(); }, 0x2a4a8a); };
+    level();
   }
 }

@@ -3,7 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { ASGAL, STR } from '../core/data';
 import { idleFrame, motionStep, moves } from '../visual/asgalMotion';
 import { fmt } from '../core/format';
-import { testMode } from '../core/testRun';
+import { testMode, pipeTry } from '../core/testRun';
 import type { GlowId } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { dialogOpen, openDialog } from '../ui/dialog';
@@ -11,7 +11,7 @@ import { glowTexture } from '../ui/glowCards';
 import { game } from '../core/GameState';
 import { profile, saveRun, type RunRecord } from '../core/save';
 import { bossLine, brokenVoice, roadVoice } from '../core/story';
-import { pipeSongs, type SongDef } from '../core/songs';
+import { SONGS, pipeSongs, type SongDef } from '../core/songs';
 import { mulberry32 } from '../core/holdem';
 import { playPipe } from '../ui/pipe';
 import { askVow } from '../ui/vow';
@@ -93,6 +93,7 @@ export class GladeScene extends Phaser.Scene {
     // фон боя рисуется, пока герой идет
     this.time.delayedCall(500, () => gladeTexture(this, art, BATTLE_TABLE_TOP + 1));
     const fight = (): void => { this.time.delayedCall(350, () => fadeTo(this, 'Battle')); }, w = game.wood!;
+    if (pipeTry.song) { const song = SONGS.find((s) => s.id === pipeTry.song)!; this.onStop = () => void this.tryOut(song); return; }
     this.onStop = () => {
       if (!w.flute || w.sung?.[w.at] !== undefined) return fight();
       // с дудочкой можно и не драться
@@ -106,6 +107,14 @@ export class GladeScene extends Phaser.Scene {
         }); });
       }, { hot: true })]);
     };
+  }
+
+  /** Каталог дудочки на /fights/: сыграть, увидеть счет, повторить или вернуться к списку. */
+  private async tryOut(song: SongDef): Promise<void> {
+    this.hero.setVisible(false); this.lamp.setVisible(false);
+    const r = await playPipe(this, song, pipeTry.hard);
+    this.hero.setVisible(true); this.lamp.setVisible(true);
+    openDialog(this, { title: song.name, lines: [r.hits ? fmt(STR.fights.score, { n: r.hits, total: r.total }) : STR.pipe.foeBad.split('. ')[0]], buttons: [{ label: STR.fights.again, good: true, fn: () => void this.tryOut(song) }, { label: STR.fights.back, fn: () => { if (this.gone) return; this.gone = true; pipeTry.song = null; fadeTo(this, 'Fights', { songs: true }); } }] });
   }
 
   /** Выбор: простая песня или трудная. */
