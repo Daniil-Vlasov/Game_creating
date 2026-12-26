@@ -2,10 +2,10 @@ import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { game } from '../core/GameState';
-import { dorKills, saveRun, spilled, type RunRecord } from '../core/save';
-import { bossLine, noteTempt, roadVoice } from '../core/story';
+import { saveRun, type RunRecord } from '../core/save';
+import { bossLine, roadVoice } from '../core/story';
 import { DOR, artOf, glade } from '../core/wood';
-import { dorTempts, dorVoice, lampDies, pathTexture } from '../ui/dorScene';
+import { dorVoice, dorWhisper, rootGate } from '../ui/dorScene';
 import { battleSay } from '../ui/speech';
 import { tidyTextures } from '../visual/textureCare';
 import { lanternGlow } from '../ui/lantern';
@@ -14,7 +14,7 @@ import { HERO_SCALE } from '../ui/placeView';
 import { fullRect, vp } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 import { addCampFire, registerCampArt } from '../visual/campArt';
-import { dorKey, gladeBackdrop, gladeTexture, sleeper, woodFoeTexture } from '../ui/woodArt';
+import { DOR_SCALE, dorKey, gladeBackdrop, gladeTexture, sleeper, woodFoeTexture } from '../ui/woodArt';
 import { BATTLE_TABLE_TOP } from '../ui/views';
 
 const A = STR.asgal, GROUND = 366;
@@ -52,13 +52,13 @@ export class GladeScene extends Phaser.Scene {
     topBar(this, road ? A.road : A.title);
     this.fast = 1;
     this.time0 = 0;
-    this.stopX = road ? 270 : 236;
+    this.stopX = road ? 214 : 236;
     this.lamp = lanternGlow(this, 0, 0, 1.4, 0.4);
     this.hero = this.add.image(vp().left + 24, GROUND, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setDepth(10);
     if (hour) this.hero.setTint(hour.c);
     this.lamp.setDepth(11);
     this.input.on('pointerup', () => { this.fast = 3; });
-    if (won) return void this.yields(won);
+    if (won) return void this.yields(won, back.img);
     if (road) this.dorRoad();
     else if (w.inside && g?.kind === 'fire') this.fireAhead();
     else if (w.inside && g?.foe) this.foeAhead(g.foe, art);
@@ -100,7 +100,7 @@ export class GladeScene extends Phaser.Scene {
     this.onStop = () => this.caption([asleep ? A.sleeps : A.gone], A.back, () => { saveRun('Wood'); fadeTo(this, 'Wood'); });
   }
 
-  /** Луг под деревом Дора: голос, искушение, бой. Согласился - Дор убивает на месте, фонарь отбрасывает героя в начало. */
+  /** Луг под деревом Дора: голос из кроны, потом бой. */
   private dorRoad(): void {
     this.time.delayedCall(500, () => gladeTexture(this, 'throne', BATTLE_TABLE_TOP + 1));
     const voice = roadVoice(game, 'throne');
@@ -108,33 +108,52 @@ export class GladeScene extends Phaser.Scene {
     this.onStop = () => void (async () => {
       await said;
       await new Promise<void>((ok) => { this.time.delayedCall(300, () => ok()); });
-      if (!(await dorTempts(this))) { saveRun('Battle'); return fadeTo(this, 'Battle'); }
-      noteTempt();
-      const record = dorKills(game);
-      await lampDies(this, spilled, spilled > 0);
-      fadeTo(this, 'Result', { record });
+      saveRun('Battle');
+      fadeTo(this, 'Battle');
     })();
   }
 
-  /** Победа: Дор стоит, опустив руки, пропускает и отходит; за деревом открывается дорога. */
-  private async yields(record: RunRecord): Promise<void> {
-    const x = 452, path = this.add.image(640, 400, pathTexture(this)).setOrigin(0.5, 1).setDepth(3).setAlpha(0);
-    this.shadow(x, 74);
+  /** Победа: Дор проводит ладонью, и фонарь снова горит. Корни расходятся, он идет первым, герой за ним, в свет. Кладбище асгальцев - следующая сцена, ее еще нет. */
+  private async yields(record: RunRecord, wall: Phaser.GameObjects.Image): Promise<void> {
+    const x = 392, S = DOR_SCALE.glade, gx = 572, gy = 322;
+    this.shadow(x, 60);
     const shade = this.children.list[this.children.list.length - 1] as Phaser.GameObjects.Ellipse;
-    const dor = this.add.image(x, GROUND, dorKey('2l')).setOrigin(0.5, 1).setScale(0.62).setDepth(9);
+    const dor = this.add.image(x, GROUND, dorKey('2l')).setOrigin(0.5, 1).setScale(S).setDepth(9), gate = rootGate(this, wall, gx, gy, 3);
     this.hero.setX(this.stopX);
     this.lamp.setVisible(false); // Дор погасил его в бою
     const wait = (ms: number): Promise<void> => new Promise((ok) => { this.time.delayedCall(ms, () => ok()); });
     const tw = (c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> => new Promise((ok) => { this.tweens.add({ ...c, onComplete: () => ok() }); });
-    await wait(900);
-    await battleSay(this, A.dor, bossLine(DOR, 'death') ?? '', 'dor', 44);
-    // отступает к стволу, прочь от героя
-    void tw({ targets: shade, x: x - 34, y: shade.y - 34, scale: 0.86, duration: 1700, ease: 'Sine.easeInOut' });
-    await tw({ targets: dor, x: x - 34, y: GROUND - 34, scale: 0.55, duration: 1700, ease: 'Sine.easeInOut' });
+    await wait(1100);
+    dor.setTexture(dorKey('2h'));
+    void dorWhisper(this, dor);
+    await wait(700);
+    const spark = this.add.image(x - dor.displayWidth * 0.3, GROUND - dor.displayHeight * 0.8, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(0.6).setDepth(12);
+    await tw({ targets: spark, x: this.hero.x + 17, y: this.hero.y - 20, duration: 900, ease: 'Sine.easeInOut' });
+    spark.destroy();
     Sound.lanternLit();
-    const light = this.add.image(650, 224, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff0c0).setScale(5, 3).setAlpha(0).setDepth(4);
-    await tw({ targets: [path, light], alpha: 1, duration: 1800, ease: 'Sine.easeInOut' });
-    await wait(1500);
+    this.lamp.setVisible(true).setPosition(this.hero.x + 17, this.hero.y - 20);
+    await wait(700);
+    dor.setTexture(dorKey('2l'));
+    await wait(400);
+    await battleSay(this, A.dor, bossLine(DOR, 'death') ?? '', 'dor', 44);
+    dor.setTexture(dorKey('2'));
+    await gate.open();
+    await wait(400);
+    // он уходит первым
+    dor.setTexture(dorKey('2b'));
+    const go = (o: Phaser.GameObjects.Image, k: number, ms: number): Promise<void> => tw({ targets: o, x: gx, y: gy + 2, scale: k, duration: ms, ease: 'Sine.easeInOut' });
+    void tw({ targets: shade, x: gx, y: gy, scale: 0.7, alpha: 0, duration: 2900, ease: 'Sine.easeInOut' });
+    const led = go(dor, S * 0.78, 2900).then(() => tw({ targets: dor, alpha: 0, duration: 500 }));
+    await wait(1300);
+    // герой за ним: сперва по лугу, потом в проход
+    const steps = this.time.addEvent({ delay: 170, loop: true, callback: () => { const f = this.hero.texture.key === 'hero-0' ? 1 : 0; this.hero.setTexture(`hero-${f}`); if (!f) Sound.footstep(); } });
+    await go(this.hero, HERO_SCALE * 0.8, 3600);
+    await led;
+    const white = fullRect(this, 0xfffaec, 0).setDepth(40);
+    void tw({ targets: [this.hero, this.lamp], alpha: 0, duration: 700 });
+    await tw({ targets: white, fillAlpha: 1, duration: 1500, ease: 'Sine.easeIn' });
+    steps.remove();
+    await wait(400);
     fadeTo(this, 'Result', { record });
   }
 

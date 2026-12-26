@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { FoeHand } from '../ui/foeHand';
 import { artOf } from '../core/wood';
-import { DOR_SPRITE, dorKey, gladeBackdrop, gladeTexture, isWoodFoe, sleeper, trophyTexture, woodFoeTexture } from '../ui/woodArt';
+import { DOR_SCALE, DOR_SPRITE, dorKey, gladeBackdrop, gladeTexture, isWoodFoe, sleeper, trophyTexture, woodFoeTexture } from '../ui/woodArt';
 import { HERO_F, STAND_LAMP } from '../visual/heroLift';
-import { betaOneHit, testMode } from '../core/testRun';
+import { betaOneHit, testMode, woodStart } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
 import { GATES_AT, gladeRule, reactionById, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
@@ -23,7 +23,7 @@ import { GLOW, bold, scorched, waxSeal } from '../ui/scorched';
 import { FALLEN, fallenKey } from '../visual/fallen';
 import { kingAwakes, kingComes, kingLeaves, lichDies } from '../ui/bossDeath';
 import { battleSay, bossTalk, voiceOf } from '../ui/speech';
-import { dorDescends, dorPetals, dorRoots, heldTexture, lampDies } from '../ui/dorScene';
+import { dorDescends, dorPetals, dorRoots, heldTexture, lampDies, dorWhisper } from '../ui/dorScene';
 import { vsPoster } from '../ui/vsPoster';
 import { LAST, bossEnd, bossLine, bossMet, hasTalk, lastWords, meetBoss } from '../core/story';
 import { CURIO_SLOTS, curioById } from '../core/curios';
@@ -96,7 +96,7 @@ const DRAG_LIFT = 24;
 const FLOATING = new Set(['wraith']);
 /** Где макушка у врагов Асгала. */
 const WOOD_TOP = 112;
-const EYES_TOP = 90;
+const EYES_TOP = 99;
 /** Удар, о котором все сказано в самой строке: второй раз теми же словами не повторяем. */
 const PLAIN_HIT = new Set(['attack', 'multi']);
 /** Темнота боя с Гасителем по фазам. */
@@ -348,6 +348,7 @@ export class BattleScene extends Phaser.Scene {
     this.revival = null;
     this.curioWin = null;
     this.b = new Battle(game, e, new BattleRng());
+    if (woodStart.half) { woodStart.half = false; this.b.enemy.hp = 1; }
     if (snap) {
       try {
         this.b = Battle.restore(game, e, snap);
@@ -369,7 +370,7 @@ export class BattleScene extends Phaser.Scene {
     }
     // Герой и враг рисуются до стола: низ героя уходит за край стола (камера за плечом)
     this.heroPose = { x: HERO_X, y: HERO_Y, s: HERO_SCALE };
-    this.foeScale = isWoodFoe(e.sprite) ? 1 : BIG[this.b.enemy.def.sprite] ?? ENEMY_SCALE;
+    this.foeScale = e.sprite === DOR_SPRITE && this.b.enemy.phase ? DOR_SCALE.battle : isWoodFoe(e.sprite) ? 1 : BIG[this.b.enemy.def.sprite] ?? ENEMY_SCALE;
     this.enemyPose = { x: ENEMY_X, y: ENEMY_Y, s: this.foeScale };
     this.posesLocked = false;
     this.lastFlash = { hero: -1e9, enemy: -1e9 };
@@ -779,7 +780,7 @@ export class BattleScene extends Phaser.Scene {
     const f = this.b.enemy, e = f.def;
     return { h: e.about ? 264 : 212, draw: (add, x, y) => {
       const w = PORTRAIT_W, cx = x + w / 2;
-      add(placeFrame(this, cx, y + 62, w - 8, 118, e.looks || e.sprite === DOR_SPRITE ? packTexture(this.b.enemy, 1) : `enemy-${e.sprite}`, { elite: e.elite, seed: 2, back: game.wood ? gladeTexture(this, artOf(game.wood), TABLE_TOP + 1) : undefined }));
+      add(placeFrame(this, cx, y + 62, w - 8, 118, e.sprite === DOR_SPRITE ? (this.b.enemy.phase ? dorKey('2') : 'poster-dor') : e.looks ? packTexture(this.b.enemy, 1) : `enemy-${e.sprite}`, { elite: e.elite, seed: 2, back: game.wood ? gladeTexture(this, artOf(game.wood), TABLE_TOP + 1) : undefined }));
       // «Титул: Имя» - титул мелкой строкой, имя крупно
       const [title, own] = e.name.includes(': ') ? e.name.split(': ') : ['', e.name], dy = title ? 14 : 0;
       if (title) add2(txt(this, cx, y + 134, title, FS.body, GLOW.dim));
@@ -2149,11 +2150,13 @@ export class BattleScene extends Phaser.Scene {
   /** Дор не подходит: бьет лес. Корни из земли, вихрь лепестков; из кроны он только щурится. */
   private async dorHit(): Promise<void> {
     const eyes = !this.b.enemy.phase;
-    if (eyes) this.enemy.setTexture(dorKey('1s'));
-    await this.tweenP({ targets: this.enemyPose, y: ENEMY_Y - 5, duration: 240, ease: 'Sine.easeOut' });
+    // король: жест рукой, глаза загораются, губы шепчут лесу - и лес отвечает
+    this.enemy.setTexture(dorKey(eyes ? '1s' : '2h'));
+    if (eyes) await this.tweenP({ targets: this.enemyPose, y: ENEMY_Y - 3, duration: 240, ease: 'Sine.easeOut' });
+    else await dorWhisper(this, this.enemy);
     if (this.acting === 'petals') await dorPetals(this, { x: ENEMY_X - 40, y: 190 }, { x: this.hero.x, y: this.hero.y - 70 }, this.hero.depth + 2);
     else await dorRoots(this, HERO_X, TABLE_TOP, this.hero);
-    void this.tweenP({ targets: this.enemyPose, y: ENEMY_Y, duration: 260, ease: 'Sine.easeInOut' }).then(() => { if (eyes && !this.b.enemy.phase) this.updateEnemyUi(); });
+    void this.tweenP({ targets: this.enemyPose, y: ENEMY_Y, duration: 260, ease: 'Sine.easeInOut' }).then(() => { if (this.posesLocked || this.b.over) return; if (!eyes || !this.b.enemy.phase) this.updateEnemyUi(); });
   }
 
   private async playHit(ev: { index: number; hits: number; damage: number; blocked: number; taken: number; shieldLeft: number; miss?: boolean }): Promise<void> {
@@ -2405,7 +2408,7 @@ export class BattleScene extends Phaser.Scene {
     const f = this.b.enemy;
     const hp = Math.max(0, hpOverride ?? f.hp);
     // Дор еще не спустился: добивающий удар доигрывает по глазам, полоса пуста
-    if (f.def.sprite === DOR_SPRITE && f.phase > this.formShown) { this.enemy.setTexture(dorKey('1s')); this.enemyBar.width = 0; this.enemyHpText.setText(`0/${f.def.phases![this.formShown].hp}`); return; }
+    if (f.def.sprite === DOR_SPRITE && f.phase > this.formShown) { this.enemy.setTexture(dorKey('1s')); this.enemyBar.width = 0; this.enemyHpText.setText(`0/${f.def.phases![this.formShown].hp ?? f.def.hp}`); return; }
     this.enemy.setTexture(packTexture(f, hp));
     this.darken();
     this.enemyBar.width = Math.max(0, BAR_W * (hp / f.maxHp));
@@ -2513,7 +2516,7 @@ export class BattleScene extends Phaser.Scene {
 
   private battleMusic(): void {
     const boss = game.enemy.boss;
-    if (game.wood) return Sound.playTheme('woodBattle', 0);
+    if (game.wood) return Sound.playTheme(boss ? 'dor' : 'woodBattle', 0);
     Sound.playTheme(game.isDeep ? (boss ? 'deepBoss' : 'deepBattle') : boss ? 'boss' : 'battle', game.darkness);
   }
 
@@ -2628,7 +2631,7 @@ export class BattleScene extends Phaser.Scene {
     column.forEach((o) => o.setAlpha(0));
     await dorDescends(this, {
       eyes: this.enemy, lamp: { x: this.lantern.x, y: this.lantern.y },
-      put: () => { this.enemyLift = this.woodLift(dorKey('2')); this.enemy.setTexture(dorKey('2')).setPosition(ENEMY_X, ENEMY_Y - this.enemyLift); },
+      put: () => { this.foeScale = this.enemyPose.s = DOR_SCALE.battle; this.enemyLift = 0; this.enemy.setTexture(dorKey('2')).setScale(this.foeScale).setPosition(ENEMY_X, ENEMY_Y); this.enemyShadow.setTexture(shadowTexture(this, this.enemy.width)).setScale(this.foeScale).setPosition(ENEMY_X, ENEMY_Y); },
       out: () => { this.hero.setTexture('hero-back-off'); this.tweens.killTweensOf(this.lantern); this.lantern.setVisible(false); },
     });
     this.posesLocked = false;
@@ -2640,7 +2643,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** На сколько поднять врага Асгала, чтобы макушка была на своем месте. Крона Дора висит выше. */
-  private woodLift(key: string): number { return ENEMY_Y - ((key.startsWith('enemy-dor-1') ? EYES_TOP : WOOD_TOP) + this.textures.get(key).getSourceImage().height); }
+  private woodLift(key: string): number { if (key.startsWith('enemy-dor-2')) return 0; return ENEMY_Y - ((key.startsWith('enemy-dor-1') ? EYES_TOP : WOOD_TOP) + this.textures.get(key).getSourceImage().height); }
 
   // ---------------- итоги ----------------
 

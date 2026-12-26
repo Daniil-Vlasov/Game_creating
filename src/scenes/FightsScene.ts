@@ -3,9 +3,9 @@ import { Sound } from '../audio/SoundEngine';
 import { SPELLS, STR, enemyById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { profile } from '../core/save';
+import { endRun, profile } from '../core/save';
 import { lastChance, setTalk, talkInfo } from '../core/story';
-import { FIGHTS, beta, fightSet, saveBeta, startFight } from '../core/testRun';
+import { FIGHTS, beta, buildWood, fightSet, saveBeta, startFight, woodStart } from '../core/testRun';
 import { artPages, setupPages } from '../ui/setupPages';
 import { openSpread } from '../ui/spread';
 import { fullRect, pinCorner } from '../ui/viewport';
@@ -16,9 +16,13 @@ const S = STR.fights;
 
 /** Ссылка разраба /fights/: каждый моб тракта и Кхарадуна и каждый разговор боссов по кнопке. */
 export class FightsScene extends Phaser.Scene {
+  /** Какая страница открыта: первые две локации или Асгал. После боя возвращаемся на нее же. */
+  private wood = false;
+
   constructor() { super('Fights'); }
 
-  create(): void {
+  create(data?: { wood?: boolean }): void {
+    if (data?.wood !== undefined) this.wood = data.wood;
     Sound.stopMusic();
     lastChance[0] = lastChance[1] = 1; // последние слова мобов слышны в каждом бою
     fullRect(this, 0x0c0a14);
@@ -42,7 +46,8 @@ export class FightsScene extends Phaser.Scene {
       return y + Math.ceil(ids.length / 5) * 32;
     };
     let y = 62;
-    for (const [name, ids, boss] of [[S.road, FIGHTS.road, 'lich'], [S.deep, FIGHTS.deep, 'snuffer']] as const) {
+    if (this.wood) y = this.asgal(row, y, (n, after, half) => { if (gone) return; setTalk('dor', n, after); go('dor'); if (half) woodStart.half = true; }, () => { if (gone) return; gone = true; buildWood(game); game.wood!.road = true; const record = endRun('win', game); fadeTo(this, 'Glade', { record }); });
+    else for (const [name, ids, boss] of [[S.road, FIGHTS.road, 'lich'], [S.deep, FIGHTS.deep, 'snuffer']] as const) {
       txt(this, 16, y, name, FS.body, '#ffd8a0', [0, 0.5]);
       y = row(ids, y + 22);
       const t = talkInfo(boss), list: [string, number, boolean][] = Array.from({ length: t.story }, (_, i) => [fmt(S.meet, { n: i + 1 }), i, false]);
@@ -53,6 +58,7 @@ export class FightsScene extends Phaser.Scene {
       if (boss === 'snuffer') button(this, 118 + list.length * 95, y, 91, 28, S.portal, () => { if (!gone) { gone = true; fadeTo(this, 'Portal', { demo: true }); } }, 0x145a60);
       y += 30;
     }
+    button(this, 556, 17, 150, 26, this.wood ? S.toRoad : S.toWood, () => { if (!gone) this.scene.restart({ wood: !this.wood }); }, 0x1e6a5a);
     // конструктор героя: любые артефакты, мастерство, руны и диковинки
     const build = (): void => {
       const { pages } = setupPages(this);
@@ -63,5 +69,18 @@ export class FightsScene extends Phaser.Scene {
       const b = button(this, x, 378, 112, 26, fmt(S[key], { v: key === 'own' ? (fightSet.own ? S.mine : S.auto) : fightSet[key] ? S.on : S.off }), () => { fightSet[key] = !fightSet[key]; b.destroy(); flip(x, key); }, fightSet[key] ? 0x2a7a3a : undefined);
     };
     flip(212, 'own'); flip(330, 'oneHit'); flip(448, 'elite'); flip(566, 'immortal');
+  }
+
+  /** Асгал: враги полян, каждый разговор Дора, бой сразу со второй фазы, сцена после победы. */
+  private asgal(row: (ids: readonly string[], y: number) => number, y: number, dor: (n: number, after: boolean, half: boolean) => void, win: () => void): number {
+    txt(this, 16, y, S.wood, FS.body, '#a0f0d8', [0, 0.5]);
+    y = row(FIGHTS.wood, y + 22) + 14;
+    const t = talkInfo('dor');
+    txt(this, 16, y, enemyById('dor').name, FS.body, '#ff8a70', [0, 0.5]);
+    for (let i = 0; i <= t.story; i++) button(this, 118 + i * 95, y, 91, 28, i < t.story ? fmt(S.meet, { n: i + 1 }) : S.later, () => dor(i, false, false), 0x6a2430);
+    y += 34;
+    button(this, 165, y, 186, 28, S.dorHalf, () => dor(t.story, false, true), 0x145a60);
+    button(this, 355, y, 186, 28, S.dorWin, win, 0x145a60);
+    return y + 34;
   }
 }

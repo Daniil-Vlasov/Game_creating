@@ -113,39 +113,63 @@ function water(p: Pix, y0: number, y1: number, seed: number): void {
 }
 const lampBlob = (p: Pix, x: number, y: number, c: number = C.gold): void => { p.circle(x, y, 5, c, false, 0.22); p.circle(x, y, 3, c, false, 0.4); p.rect(x - 1, y - 1, 3, 3, c); p.px(x, y, 0xffffff); };
 
+/** Белая кора Дора: от лиловой тени до света. */
+const PALE = [0x4a3c78, 0x7466a4, 0xa89cc8, 0xd2c8e4, 0xeeeaf4, 0xfffdf8] as const;
+/** Один корень по кривой: круглый, с продольными жилами. t - толщина (половина) вдоль пути. */
+function rootAt(p: Pix, n: number, at: (u: number) => readonly [number, number], t: (u: number) => number, dim = 0): void {
+  let [lx, ly] = at(0);
+  for (let q = 1; q <= n; q++) {
+    const u = q / n, [x, y] = at(u), dx = x - lx, dy = y - ly, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, r = t(u); lx = x; ly = y;
+    for (let j = -r; j <= r; j += 0.6) { const e = j / r, X = Math.round(x + nx * j), Y = Math.round(y + ny * j), up = nx * j * -0.35 + ny * j * -0.95; p.px(X, Y, Math.abs(e) > 0.9 ? tone(PALE, 0.12 - dim, X, Y) : tone(PALE, 0.6 + up / r * 0.34 - dim + Math.sin(e * 6 + q * 0.03) * 0.06, X, Y)); }
+  }
+}
+/** Стена сплетенных корней от ствола до краев картины. gap - где ее нет (проход). */
+export function rootWall(p: Pix, cx: number, base: number, k: number, H: number, lo = X0, hi = X1): void {
+  const top = (x: number): number => base - H * (1 + 0.12 * Math.exp(-(((x - cx) / (190 * k)) ** 2)) + (noise(x * 0.02, 8) - 0.5) * 0.2);
+  for (let x = lo; x < hi; x++) for (let y = Math.round(top(x) + 6 * k); y < base + 2; y++) p.px(x, y, tone([0x241c4c, 0x302660, 0x3e3274], (y - top(x)) / H * 0.5 + (h2(x, y) - 0.5) * 0.2, x, y));
+  // стоячие корни: уходят в землю
+  for (let i = 0, x = lo - 10; x < hi + 20; i++, x += (15 + h2(i, 7) * 12) * k) { const x0 = x, b = (h2(i, 3) - 0.5) * 46 * k, w = (4 + h2(i, 5) * 4) * k, y0 = top(x0) + 4; rootAt(p, 340, (u) => [x0 + b * Math.sin(u * 3.1) + b * 0.4 * u, y0 + (base + 5 - y0) * u], (u) => w * (0.7 + u * u * 0.8), 0.2); }
+  // лежачие, волной поверх
+  const rows = Math.round(H / (15 * k)); for (let i = 0; i < rows; i++) { const v = i / (rows - 1), w = (4 + h2(i, 77) * 4) * k, f = 0.021 / k * (0.8 + h2(i, 2) * 0.4), n = Math.round((hi - lo) * 1.3); rootAt(p, n, (u) => { const x = lo + (hi - lo) * u, h = base - top(x); return [x, base - h * (0.95 - v * 0.8) + Math.sin(x * f + i * 2.1) * 11 * k + Math.sin(x * f * 2.7 + i) * 3 * k]; }, (u) => w * (0.8 + 0.3 * Math.sin(u * 60 + i)), i % 2 ? 0.1 : 0); }
+  for (let i = 0, x = lo; x < hi; i++, x += 38 * k) { const x0 = x + h2(i, 9) * 12, b = (h2(i, 13) - 0.5) * 60 * k, y0 = top(x0) - 3 * k; rootAt(p, 340, (u) => [x0 + b * u + Math.sin(u * 5 + i) * 7 * k, y0 + (base + 7 - y0) * u], (u) => (3 + h2(i, 23) * 4 + u * 3) * k, h2(i, 29) * 0.12); }
+  for (let i = 0, x = lo; x < hi; i++, x += 23) if (h2(i, 31) > 0.45) leaves(p, x, top(x) + (h2(i, 17) - 0.2) * 14, 11 * k + 3, 6 * k + 2, i % 4 ? C.teal : C.lilac, i + 500, 1.6);
+}
+/** Дерево Дора: белый ствол-трон и круглая крона, внутри нее темно - там горят его глаза. */
+function dorTree(p: Pix, cx: number, base: number, k: number, cy: number): void {
+  const w = 58 * k, rx = 150 * k, ry = 82 * k;
+  for (let y = Math.round(cy); y <= base + 6 * k; y++) {
+    const h = (base - y) / (base - cy), foot = Math.max(0, 1 - (base - y) / (44 * k)) ** 2.2, hw = w * (0.82 + 0.3 * h * h) + foot * w * 0.85;
+    for (let x = Math.round(cx - hw); x <= cx + hw; x++) {
+      const u = (x - cx) / hw; if (y > base - Math.abs(Math.sin(u * 9)) * 6 * k + 6 * k * (1 - Math.abs(u))) continue;
+      const rib = Math.sin(u * 15 + Math.sin(u * 4 + y * 0.02) * 2.4), fine = Math.sin(u * 47 + Math.sin(y * 0.06 + u * 8) * 1.3);
+      p.px(x, y, rib < -0.95 ? PALE[1] : tone(PALE, 0.6 - u * 0.36 + rib * 0.13 + fine * 0.05 - Math.max(0, 0.55 - Math.abs(h - 1) * 1.6) * 0.5, x, y));
+    }
+  }
+  // корни трона: две дуги по сторонам, как подлокотники, и низкая ступень
+  for (const s of [-1, 1]) for (const [d, h, t] of [[1.5, 62, 8], [1.05, 44, 6.5], [2.1, 40, 7]] as const) rootAt(p, 260, (u) => [cx + s * w * (0.35 + d * Math.sin(u * 1.75)), base + 7 * k - h * k * Math.sin(u * 3.0) * (1 - u * 0.12)], (u) => t * k * (0.72 + u * 0.5), d > 2 ? 0.06 : 0);
+  rootAt(p, 420, (u) => [cx - w * 1.5 + w * 3 * u, base + 9 * k - Math.sin(u * 3.14) * 5 * k], (u) => (4 + Math.sin(u * 3.14) * 3) * k);
+  // крона: ветви к ней, темная глубина, плотный край
+  for (const s of [-1, 1]) rootAt(p, 90, (u) => [cx + s * (w * 0.4 + u * rx * 0.62), cy + 52 * k - u * 46 * k], (u) => (12 - u * 8) * k, 0.12);
+  const inside = (x: number, y: number): number => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+  for (let y = Math.round(cy - ry); y < cy + ry; y++) for (let x = Math.round(cx - rx); x < cx + rx; x++) { const e = inside(x, y); if (e < 0.93) p.px(x, y, tone([0x07141f, 0x0b2230, 0x103444, 0x17505c], e * 0.95 + (noise(x * 0.12, y * 0.12) - 0.5) * 0.5, x, y)); }
+  const dark = [0x0b2632, 0x113a48, 0x1a5660, 0x247478, 0x3a9890, 0x6cc4ae], n = 46;
+  for (let i = 0; i < n; i++) { const a = i / n * 6.283, q = 0.6 + h2(i, 41) * 0.18; leaves(p, cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q, 22 * k, 12 * k, dark, i + 60, 1.1); }
+  for (let i = 0; i < 44; i++) { const a = i / 44 * 6.283 + 0.07, q = 0.88 + h2(i, 43) * 0.08, up = -Math.sin(a); leaves(p, cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q, (30 + up * 5) * k, (17 + up * 5) * k, up < -0.35 ? dark : i % 9 === 4 ? C.lilac : C.teal, i + 100, 1.35); }
+  for (let i = 0; i < 16; i++) { const u = i / 15 * 2 - 1; leaves(p, cx + u * rx * 0.74, cy - ry * (0.62 + 0.24 * (1 - u * u)), 30 * k, 15 * k, i % 6 === 2 ? C.lilac : C.teal, i + 200, 1.35); }
+}
+
 /** Рисует поляну целиком. */
 export function drawGlade(to: Pix, id: GladeId, bottom: number): void {
   const p = Object.create(to) as Pix; p.px = (x, y, c, a) => to.px(Math.round(x) - X0, y, c, a);
   if (id === 'throne') {
-    // луг под деревом Дора: белый ствол до неба, он же трон; в бою дерево за Дором, на прогулке - в конце дороги
-    const tall = bottom > 300, cx = tall ? 452 : 540, base = tall ? 322 : 208, w = tall ? 190 : 172, white = [0x5a4c86, 0x8a7cb4, 0xb8aed4, 0xdcd4ea, 0xf4f0f6, 0xfffdf8];
+    // луг перед деревом Дора: дерево видно целиком, крона небольшая, от ствола в обе стороны стена корней - что за ней, не видно
+    const tall = bottom > 300, cx = tall ? 372 : 540, base = tall ? 318 : 214;
     sky(p, [200, 122]);
     for (const [x, q, k, s] of [[-230, 30, 0.66, 3], [-120, 22, 0.72, 6], [24, 26, 0.7, 7], [128, 15, 0.8, 2], [232, 20, 0.76, 9], [330, 14, 0.82, 4], [810, 28, 0.66, 8], [884, 20, 0.7, 5]] as const) { trunk(p, x, G + 1, 0, q, far(C.bark, k, C.blush), s, {}); leaves(p, x, 12, q * 3.4, 24, far(C.teal, k, C.mist), s * 7); }
-    for (let x = X0; x < X1; x += 9) leaves(p, x, G - 4 - noise(x * 0.02, 3) * 12, 12, 7, far(x % 4 ? C.teal : C.lilac, 0.5), x + 2, 1.3);
     field(p, bottom, 9, { flowers: 480 });
-    // тень кроны на траве
-    for (let y = base - 26; y < bottom; y++) for (let x = cx - 330; x < cx + 330; x++) { const e = ((x - cx) / 330) ** 2 + ((y - base - 8) / 60) ** 2; if (e < 1 && Pix.bayer(Math.round(x), y) < (1 - e) * 1.6) p.px(x, y, 0x2c2a66, 0.3); }
-    // корни расходятся по траве
-    for (const [d, L, y0, th] of [[-1, 230, 0, 15], [1, 240, -2, 15], [-1, 150, 12, 13], [1, 158, 13, 13], [-1, 110, 20, 14], [1, 104, 22, 14], [-1, 64, 24, 14], [1, 60, 25, 14]] as const) for (let q = 0; q < L; q++) { const u = q / L, X = cx + d * (w * -0.05 + q), Y = base + y0 * 0.8 + u * 13 + Math.sin(q * 0.07 + th + d) * 4 * u - (1 - u) * 5, t = th * (1 - u) ** 0.7; for (let j = -t; j <= 1; j++) p.px(X, Y + j, tone(white, 0.86 + j / (t + 1) * -0.1 - (j + t) / (t + 1) * 0.5 + (h2(Math.round(X), Math.round(j)) - 0.5) * 0.1, Math.round(X), Math.round(Y + j))); }
-    for (let y = 0; y <= base; y++) {
-      const k = (base - y) / base, root = Math.max(0, 1 - (base - y) / (w * 0.6)) ** 2.4, hw = w * (0.36 + 0.09 * (1 - k)) + root * w * 0.42;
-      for (let x = Math.round(cx - hw); x <= cx + hw; x++) {
-        const u = (x - cx) / hw, wave = Math.sin(y * 0.03 + u * 4) * 0.5, rib = Math.sin(u * 21 + wave * 2 + Math.sin(u * 5 + y * 0.012) * 2.2), fine = Math.sin(u * 58 + Math.sin(y * 0.05 + u * 9) * 1.4);
-        if (y > base - Math.abs(Math.sin(u * 11)) * 7 - Math.abs(u) ** 3 * 9) continue;
-        let c = tone(white, 0.68 - u * 0.36 - Math.max(0, Math.abs(u) - 0.8) * 0.8 + rib * 0.13 + fine * 0.05 + (h2(x, Math.floor(y / 4)) - 0.5) * 0.09, x, y);
-        if (rib < -0.955 && y > 40) c = white[1];
-        p.px(x, y, c);
-      }
-    }
-    // трон: углубление между корнями, без спинки и подлокотников - просто так вырос ствол
-    const deep = tall ? 78 : 98, wide = tall ? 34 : 52; for (let j = 0; j < deep - 12; j++) { const u = j / (deep - 12), hw = Math.sin(Math.min(1, u * 1.25 + 0.08) * 1.57) * wide; for (let i = -hw; i <= hw; i++) p.px(cx + i, base - deep + j, tone(white, 0.44 - i / 110 + (1 - Math.abs(i) / (hw + 1)) * -0.34 + (h2(Math.round(i), j) - 0.5) * 0.08, Math.round(cx + i), base + j)); }
-    for (let j = 0; j < 9; j++) for (let i = -wide - 5; i <= wide + 5; i++) p.px(cx + i, base - 16 + j + Math.abs(i) * 0.06, tone(white, 0.95 - j * 0.07, Math.round(cx + i), j));
-    // крона: закрывает все небо над ним, снизу лиловая тень, свисают ветви
-    for (let i = 0; i < 16; i++) { const u = i / 15 * 2 - 1; leaves(p, cx + u * 330, 30 - Math.abs(u) * 14 + noise(i, 2) * 8, 60, 30, i % 5 === 2 ? C.lilac : C.teal, i + 40, 1); }
-    const low = tall ? 62 : 84;
-    for (let i = 0; i < 9; i++) { const u = i / 8 * 2 - 1; leaves(p, cx + u * 150, low - u * u * 26 + noise(i, 5) * 9, 46, 26, [0x123c50, 0x1a5c6c, 0x268488, 0x4cb8ac, 0x96e2cc, 0xe0fbe8], i + 80, 1.1); }
-    for (let i = 0; i < 26; i++) { const x = cx - 320 + i * 25.6 + h2(i, 4) * 12, L = 16 + h2(i, 9) * 34, y = 46 - Math.abs(x - cx) * 0.07 + (Math.abs(x - cx) < 140 ? low - 36 : 0); for (let q = 0; q < L; q++) { const X = x + Math.sin(q * 0.14 + i) * 2; p.px(X, y + q, C.teal[2]); if (q % 3 === 0) p.rect(X - 2 + (q % 2) * 3, y + q, 2, 2, tone(C.teal, 0.85 - q / L * 0.4, Math.round(X), q)); } }
-    rays(p, [150, 260], bottom, 0.18); fern(p, -60, bottom + 4, 1.3, 8); bell(p, 60, bottom + 5, 1.1, C.lilac); bell(p, 300, bottom + 5, 1, C.lilac, -1);
+    rootWall(p, cx, base, tall ? 1 : 0.72, tall ? 172 : 78);
+    dorTree(p, cx, base, tall ? 1 : 0.72, tall ? 136 : 113);
+    rays(p, [150, 260], bottom, 0.14); fern(p, -60, bottom + 4, 1.3, 8); bell(p, 60, bottom + 5, 1.1, C.lilac); bell(p, 300, bottom + 5, 1, C.lilac, -1);
   } else if (id === 'meadow') {
     sky(p, [330, 122]);
     // три дерева, у которых не видно вершин

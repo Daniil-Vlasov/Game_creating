@@ -5,6 +5,8 @@ import { ELEMENTS, ENEMY_POOLS, MASTERY, ROUTE_LAYERS, RULES, SPELLS } from './d
 import { nextUid } from './deck';
 import { masteryMax } from './economy';
 import type { Card, ElementId } from './types';
+import { ASGAL } from './data';
+import { DOR, woodMap } from './wood';
 
 /**
  * «Бета-тест для разраба» (владелец 2026-12-23): отдельная ссылка /beta/. Игрок сам собирает забег у ворот и проходит вторую фазу.
@@ -103,13 +105,15 @@ export function startBeta(st: GameState): void {
 }
 
 /** Все враги двух первых локаций по порядку встречи; в Кхарадуне в конце две особые элиты. */
-export const FIGHTS: { road: string[]; deep: string[] } = (() => {
+export const FIGHTS: { road: string[]; deep: string[]; wood: string[] } = (() => {
   const all = (deep: boolean): string[] => [...new Set([...ENEMY_POOLS.filter((p) => (p.from > gatesNode) === deep).flatMap((p) => p.ids), ...ENEMY_POOLS.filter((p) => (p.from > gatesNode) === deep).flatMap((p) => p.elites ?? [])])];
-  return { road: all(false), deep: all(true) };
+  return { road: all(false), deep: all(true), wood: ASGAL.foes.map((f) => f.id).filter((id) => id !== DOR) };
 })();
 
 /** Один бой по кнопке: враг на первом слое, где он бывает; чем дальше слой, тем сильнее готовый набор героя. */
 export function startFight(st: GameState, id: string, elite = false): void {
+  st.qaFoe = null;
+  if (ASGAL.foes.some((f) => f.id === id)) return startWood(st, id);
   const boss = ROUTE_LAYERS.findIndex((l) => l[0].type === 'enemy' && l[0].id === id && l.length === 1 && !ENEMY_POOLS.some((p) => p.ids.includes(id)));
   const pool = ENEMY_POOLS.find((p) => p.ids.includes(id) || p.elites?.includes(id));
   let node = boss;
@@ -121,4 +125,25 @@ export function startFight(st: GameState, id: string, elite = false): void {
   else { st.reset(); st.qaStartAt(node); }
   st.choice = ROUTE_LAYERS[node].findIndex((n) => n.type === 'enemy');
   st.qaFoe = { id, elite: elite || !!pool?.elites?.includes(id) };
+}
+
+/** half - бой с Дором с последней капли первой полосы: сразу видно, как он выходит из листьев. Читает сцена боя, один раз. */
+export const woodStart = { half: false };
+/** Собранный герой в Асгале: своя сборка или готовая с полным мастерством. */
+export function buildWood(st: GameState): void {
+  const list = testJson.gates as unknown as TestRun[], t = list[Math.floor(Math.random() * list.length)], keep = beta, node = ROUTE_LAYERS.length;
+  beta = fightSet.own ? { ...beta, node, curios: [] } : { ...freshSetup(), node, power: 4, spells: [...t.spells], mastery: { ...t.mastery }, curios: [] };
+  startBeta(st);
+  beta = keep;
+}
+/** Бой Асгала: враг стоит на настоящей поляне карты, середина пути; Дор - под своим деревом. */
+function startWood(st: GameState, id: string): void {
+  buildWood(st);
+  if (id === DOR) { st.wood!.road = true; return; }
+  for (let s = 1; s < 400; s++) {
+    const seed = Math.floor(Math.random() * 1e9), at = woodMap(seed).findIndex((g) => g.foe === id);
+    if (at < 0) continue;
+    Object.assign(st.wood!, { seed, at, inside: true, spent: 4 });
+    return;
+  }
 }

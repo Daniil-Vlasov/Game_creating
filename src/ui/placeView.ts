@@ -197,7 +197,7 @@ export function placeFrame(scene: Phaser.Scene, x: number, y: number, w: number,
     c.add(scene.add.image(0, 0, o.back).setCrop((src.width - cw) / 2, 0, cw, src.height).setScale(s));
   } else c.add(scene.add.image(0, 0, vistaTexture(scene, w, h, o.seed ?? 1, 0.8, o.moonX ?? (key.startsWith('enemy-') ? 0.12 : undefined))).setDisplaySize(w, h));
   const src = scene.textures.get(key).getSourceImage();
-  const enemy = key.startsWith('enemy-');
+  const enemy = key.startsWith('enemy-') || key === 'poster-dor';
   const scale = o.scale ?? Math.min(enemy ? 2.4 : 3, (w - 6) / src.width, (h - (enemy ? 14 : 8)) / src.height);
   if (enemy && !o.back) c.add(scene.add.image(0, h / 2 - 24 - (src.height * scale) / 3, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(o.elite ? 0xa040ff : 0xff5040).setScale(2.2).setAlpha(0.45));
   c.add(livePlace(scene, 0, h / 2 - (enemy ? 8 : 6), key, { scale, tint: ambientTint(d * 0.35) }));

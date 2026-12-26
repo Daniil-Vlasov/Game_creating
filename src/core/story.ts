@@ -1,5 +1,5 @@
 import storyJson from '../data/story.json';
-import { ASGAL, ENEMY_POOLS, GATES_AT, STR, enemyById } from './data';
+import { ASGAL, ENEMY_POOLS, GATES_AT, enemyById } from './data';
 import { fmt } from './format';
 import type { GameState } from './GameState';
 import { profile, saveProfile } from './save';
@@ -168,8 +168,3 @@ export function roadVoice(st: GameState, at: RoadVoice): string | null {
   saveProfile();
   return list[n % list.length];
 }
-/** Искушение у дерева: согласие стоит жизни. */
-export const TEMPT = storyJson.talks.dor.tempt;
-/** Согласился на искушение - в дневнике остается запись (ответ владельца, «Асгал-2»). Пока ее нет, дневник о ней молчит. */
-export const noteTempt = (): void => { profile.heard.tempt = 1; };
-export const diaryHints = (): Hint[] => profile.heard.tempt ? [...HINTS, { id: 'tempt', who: STR.asgal.dor, from: 'dor', text: TEMPT.note, seek: '' }] : HINTS;

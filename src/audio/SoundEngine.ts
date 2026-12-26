@@ -37,7 +37,7 @@ type Scale = readonly number[];
 
 /** Громкость мелодий Асгала: вровень с песнями барда, инструменты те же. */
 const WOOD_LEVEL = 0.45;
-export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark' | 'deep' | 'deepBattle' | 'deepBoss' | 'hush' | 'wood' | 'woodBattle';
+export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark' | 'deep' | 'deepBattle' | 'deepBoss' | 'hush' | 'wood' | 'woodBattle' | 'dor';
 
 type Pool = 'sfx' | 'music';
 interface Voice {
@@ -185,6 +185,10 @@ const THEMES: Record<ThemeId, ThemeDef> = {
   },
   woodBattle: {
     spb: 8, stepSec: 30 / 104, swing: 0, reverb: 0.4, level: WOOD_LEVEL,
+    main: () => 1, shadow: () => 1, scale: () => MODES.dorian, root: () => 62, progs: () => [[0]], motifDensity: 0,
+  },
+  dor: {
+    spb: 8, stepSec: 30 / 126, swing: 0, reverb: 0.4, level: WOOD_LEVEL,
     main: () => 1, shadow: () => 1, scale: () => MODES.dorian, root: () => 62, progs: () => [[0]], motifDensity: 0,
   },
   // Разговор с боссом: музыка стихла, остался один гул
@@ -1466,11 +1470,18 @@ class SoundEngineImpl {
     [45, 52, 57, 64].forEach((m, i) => this.voice(NOTE(m), 3.4, i ? 'sine' : 'triangle', 0.07 - i * 0.013, { when: 0.35 + i * 0.12, attack: 0.9, filter: 900 }));
   }
 
-  /** Ледяной смешок. */
-  dorSmirk(): void {
-    if (!this.ctx || !this.gate('dorSmirk', 1)) return;
-    [0, 0.17, 0.31].forEach((w, i) => { this.noise(0.12, 0.09 - i * 0.02, 1100, w, 'bandpass', 700, 0.02, 1.6); this.voice(170 - i * 16, 0.13, 'triangle', 0.09 - i * 0.02, { when: w, attack: 0.015, slideTo: 130 - i * 14, filter: 700 }); });
-    [88, 91, 95].forEach((m, i) => this.voice(NOTE(m), 1.8, 'sine', 0.018, { when: 0.5 + i * 0.05, attack: 0.02 }));
+  /** Дор шепчет лесу: три тихих слога без голоса, потом шорох кроны в ответ. */
+  dorWhisper(): void {
+    if (!this.ctx || !this.gate('dorWhisper', 0.5)) return;
+    [[0, 900, 2300], [0.17, 640, 1900], [0.33, 1100, 2700]].forEach(([w, a, b]) => { this.noise(0.13, 0.3, a, w, 'bandpass', a * 0.85, 0.03, 4); this.noise(0.12, 0.2, b, w, 'bandpass', b * 1.1, 0.03, 5); });
+    this.noise(1.1, 0.07, 1700, 0.45, 'bandpass', 3600, 0.3, 0.8);
+  }
+
+  /** Вихрь листьев: шорох поднимается и стихает. */
+  dorLeaves(): void {
+    if (!this.ctx || !this.gate('dorLeaves', 1)) return;
+    this.noise(2.6, 0.1, 900, 0, 'bandpass', 3800, 1.1, 0.7);
+    for (let i = 0; i < 9; i++) this.noise(0.09, 0.05, 3000 + rnd() * 2200, 0.2 + i * 0.24, 'bandpass', 2400, 0.01, 1.4);
   }
 
   /** Камень портала трескается светом: сухой щелчок, искра. k 0..1. */
@@ -2106,9 +2117,9 @@ class SoundEngineImpl {
       case 'deep': this.themeDeep(p, s); break;
       case 'deepBattle': this.themeDeepBattle(p, s); break;
       case 'deepBoss': this.themeDeepBoss(p, s); break;
-      case 'wood': case 'woodBattle':
+      case 'wood': case 'woodBattle': case 'dor':
         if (!this.reserve('music', 6)) break;
-        for (const v of woodStep(this.ctx!, p.main, p.id === 'wood' ? 'walk' : 'battle', p.step, t, p.def.stepSec)) this.track('music', 1, v.env, v.srcs, v.nodes, v.end);
+        for (const v of woodStep(this.ctx!, p.main, p.id === 'wood' ? 'walk' : p.id === 'dor' ? 'dor' : 'battle', p.step, t, p.def.stepSec)) this.track('music', 1, v.env, v.srcs, v.nodes, v.end);
         break;
       case 'hush':
         if (s.inBar === 0 && s.bar % 2 === 0) { this.mDrone(p.shadow, NOTE(p.root), t, p.def.stepSec * 16 + 2.5, 0.09, 260); this.mDrone(p.shadow, NOTE(p.root + 7), t, p.def.stepSec * 16 + 2.5, 0.03, 300); }

@@ -84,6 +84,13 @@ export class Fine extends Raster {
     for (const [x, y] of this.curve(pts, 26)) for (let j = 0; j < Math.ceil(w); j++) for (let i = 0; i < Math.ceil(w); i++) { const X = Math.round(x + i - w / 2), Y = Math.round(y + j - w / 2); if (!over || (X >= 0 && Y >= 0 && X < this.w && Y < this.h && this.c[Y * this.w + X] >= 0)) this.put(X, Y, c, a); }
   }
 
+  /** Ровный шов: как hair, но без разрывов на длинных линиях; прозрачность не копится. */
+  seam(pts: readonly P2[], c: number, w = 1, a = 1, over = false): void {
+    const seen = new Set<number>(); let long = 26;
+    for (let i = 1; i < pts.length; i++) long = Math.max(long, Math.ceil(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * F * 1.4));
+    for (const [x, y] of this.curve(pts, long)) for (let j = 0; j < Math.ceil(w); j++) for (let i = 0; i < Math.ceil(w); i++) { const X = Math.round(x + i - w / 2), Y = Math.round(y + j - w / 2), k = Y * this.w + X; if (seen.has(k)) continue; seen.add(k); if (!over || (X >= 0 && Y >= 0 && X < this.w && Y < this.h && this.c[k] >= 0)) this.put(X, Y, c, a); }
+  }
+
   /** Свет под кожей: ореол и яркая нить. */
   vein(pts: readonly P2[], c = 0x8ff4ea, hot = 0xf4ffff): void {
     const q = this.curve(pts, 22), seen = new Set<number>();

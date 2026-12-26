@@ -2,19 +2,16 @@ import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { fmt } from '../core/format';
-import { TEMPT } from '../core/story';
 import { GRAB, HERO_F, floorLamp, heroFall, liftLantern } from '../visual/heroLift';
 import { canvasTexture, Pix } from '../visual/pixelArt';
-import { remark, stage } from './bossDeath';
+import { stage } from './bossDeath';
 import { noise } from '../visual/asgalScenery';
-import { menuButton } from './menuButton';
-import { battleSay } from './speech';
 import { fullRect, vp } from './viewport';
 import { posterTex } from './vsPoster';
 import { FS, W, txt } from './widgets';
 import { dorKey } from './woodArt';
 
-/** Сцены Дора (0.15.4, анкета владельца 2026-12-25): удары лесом, спуск из кроны, погасший фонарь, искушение, победа. */
+/** Сцены Дора (0.15.4, анкета владельца 2026-12-25): удары лесом, шепот, король из листьев, погасший фонарь, корни расходятся после победы. */
 const ADD = Phaser.BlendModes.ADD;
 const ROOT = [0x5a4c86, 0x8a7cb4, 0xb8aed4, 0xdcd4ea, 0xf4f0f6];
 const LEAVES = [0x268488, 0x4cb8ac, 0x96e2cc, 0xc9a2e8];
@@ -77,32 +74,54 @@ export function dorPetals(scene: Phaser.Scene, a: { x: number; y: number }, b: {
   });
 }
 
-/** Спуск из кроны: глаза закрылись, листва осыпалась, из нее вышел человек. Провел рукой - фонарь погас. */
+/** Шепот лесу: рука поднята, губы шевелятся; по кроне проходит шорох, с нее сыплются листья. */
+export function dorWhisper(scene: Phaser.Scene, dor: Phaser.GameObjects.Image): Promise<void> {
+  Sound.dorWhisper();
+  const h = dor.displayHeight, face = { x: dor.x, y: dor.y - h * 0.9 };
+  const g = scene.add.image(face.x, face.y, 'glow').setBlendMode(ADD).setTint(0xffc040).setScale(0.5).setAlpha(0).setDepth(dor.depth);
+  scene.tweens.add({ targets: g, alpha: 0.55, duration: 260, yoyo: true, hold: 260, onComplete: () => g.destroy() });
+  for (let i = 0; i < 26; i++) {
+    const x = dor.x - 90 + (i * 47) % 180, q = scene.add.image(x, 60 + (i * 29) % 70, petalTexture(scene)).setTint(LEAVES[i % 4]).setScale(1 + (i % 3) * 0.3).setDepth(dor.depth).setAlpha(0);
+    scene.tweens.add({ targets: q, alpha: { from: 1, to: 0 }, x: x - 60 - (i * 13) % 80, y: q.y + 90 + (i * 11) % 50, angle: 320, duration: 900 + (i * 41) % 400, delay: 200 + (i * 23) % 300, onComplete: () => q.destroy() });
+  }
+  return new Promise((ok) => { scene.time.delayedCall(760, () => ok()); });
+}
+
+/** Король собирается из листьев: глаза гаснут, крона осыпается, листья кружат столбом, и из вихря встает он. Провел рукой - фонарь погас. */
 export async function dorDescends(scene: Phaser.Scene, o: { eyes: Phaser.GameObjects.Image; put: () => void; lamp: { x: number; y: number }; out: () => void }): Promise<void> {
   const tw = (c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> => new Promise((ok) => scene.tweens.add({ ...c, onComplete: () => ok() }));
   const wait = (ms: number): Promise<void> => new Promise((ok) => scene.time.delayedCall(ms, () => ok()));
-  const { eyes } = o, x = eyes.x, y = eyes.y - eyes.height / 2, D = eyes.depth + 1;
+  const { eyes } = o, x = eyes.x, top = eyes.y - eyes.height / 2, D = eyes.depth + 1;
   eyes.setTexture(dorKey('1s'));
   await wait(420);
   eyes.setTexture(dorKey('1c'));
   Sound.enemyIntent('curse');
-  await wait(700);
-  for (let i = 0; i < 70; i++) {
-    const q = scene.add.image(x + ((i * 53) % 300) - 150, y - 40 + ((i * 31) % 90), petalTexture(scene)).setTint(LEAVES[i % 4]).setScale(1.2 + (i % 3) * 0.4).setDepth(D).setAlpha(0);
-    scene.tweens.add({ targets: q, alpha: 1, duration: 120, delay: (i % 14) * 40 });
-    scene.tweens.add({ targets: q, x: q.x + ((i * 17) % 60) - 30, y: 250, angle: 300 - ((i * 71) % 600), duration: 1300 + (i * 43) % 700, delay: (i % 14) * 40, ease: 'Sine.easeIn', onComplete: () => q.destroy() });
-  }
-  await tw({ targets: eyes, alpha: 0, duration: 760, ease: 'Sine.easeIn' });
-  // он спускается вдоль ствола
+  await wait(420);
+  await tw({ targets: eyes, alpha: 0, duration: 360 });
   o.put();
-  const to = eyes.y;
-  eyes.setAlpha(0).setY(to - 60);
-  const light = scene.add.image(x, 150, 'glow').setBlendMode(ADD).setTint(0xf0f8ff).setScale(4, 7).setAlpha(0).setDepth(eyes.depth - 1);
-  scene.tweens.add({ targets: light, alpha: 0.6, duration: 700, yoyo: true, hold: 700, onComplete: () => light.destroy() });
-  await tw({ targets: eyes, alpha: 1, y: to, duration: 1300, ease: 'Sine.easeOut' });
-  await wait(260);
+  const feet = eyes.y, tall = eyes.displayHeight, wide = tall * 0.3, W0 = eyes.width, H0 = eyes.height, leaves: { im: Phaser.GameObjects.Image; a: number; h: number; t0: number; r: number }[] = [];
+  eyes.setAlpha(0);
+  Sound.dorLeaves();
+  for (let i = 0; i < 150; i++) leaves.push({ im: scene.add.image(x, top, petalTexture(scene)).setTint(LEAVES[i % 4]).setScale(1 + (i % 4) * 0.25).setDepth(D).setAlpha(0), a: (i * 2.4) % 6.283, h: (i * 37 % 100) / 100, t0: (i % 50) * 14, r: wide * (0.5 + (i * 53 % 60) / 100) });
+  const p = { t: 0 }, T = 2900;
+  await tw({ targets: p, t: T, duration: T, ease: 'Linear', onUpdate: () => {
+    // листья слетают с кроны, кружат столбом и к концу разлетаются; фигура проступает снизу вверх
+    for (const q of leaves) {
+      const t = p.t - q.t0; if (t < 0) continue;
+      const fall = Math.min(1, t / 700), out = Math.max(0, (p.t - 2150) / 750), ang = q.a + t * 0.0075, r = q.r * (1.7 - fall * 0.7) * (1 + out * 2.6), y1 = feet - tall * q.h;
+      q.im.setPosition(x + Math.cos(ang) * r, top + (y1 - top) * fall + Math.sin(ang) * r * 0.28 - out * 26).setRotation(ang * 1.7).setAlpha((1 - out) * Math.min(1, t / 160)).setDepth(Math.sin(ang) > 0 ? D : eyes.depth - 0.001);
+    }
+    const k = Phaser.Math.Clamp((p.t - 900) / 1250, 0, 1), cut = Math.round(H0 * (1 - k));
+    eyes.setAlpha(k ? Math.min(1, k * 1.6) : 0).setCrop(0, cut, W0, H0 - cut);
+  } });
+  leaves.forEach((q) => q.im.destroy());
+  eyes.setCrop().setAlpha(1);
+  await wait(300);
   // рука: по воздуху к фонарю уходит холодная волна
-  const wave = scene.add.image(x - 34, 190, 'glow').setBlendMode(ADD).setTint(0xb8d8ff).setScale(1.2, 0.5).setAlpha(0.9).setDepth(D + 60);
+  eyes.setTexture(dorKey('2h'));
+  Sound.dorWhisper();
+  await wait(420);
+  const wave = scene.add.image(x - tall * 0.2, feet - tall * 0.78, 'glow').setBlendMode(ADD).setTint(0xb8d8ff).setScale(1.2, 0.5).setAlpha(0.9).setDepth(D + 60);
   await tw({ targets: wave, x: o.lamp.x, y: o.lamp.y, scaleX: 2.6, duration: 460, ease: 'Sine.easeIn' });
   wave.destroy();
   Sound.snuffOut();
@@ -113,7 +132,9 @@ export async function dorDescends(scene: Phaser.Scene, o: { eyes: Phaser.GameObj
   }
   const t = txt(scene, o.lamp.x, o.lamp.y - 60, STR.foe.lampOut, FS.title, '#c8d4f0').setStroke('#0a0a18', 4).setDepth(D + 61).setAlpha(0);
   scene.tweens.add({ targets: t, alpha: 1, y: t.y - 12, duration: 300, hold: 1000, yoyo: true, onComplete: () => t.destroy() });
-  await wait(1100);
+  await wait(800);
+  eyes.setTexture(dorKey('2'));
+  await wait(300);
 }
 
 /**
@@ -191,37 +212,34 @@ export async function dorVoice(scene: Phaser.Scene, line: string): Promise<void>
   [veil, main, ...echo].forEach((o) => o.destroy());
 }
 
-/** Искушение у дерева. true - герой согласился: ледяной смешок, и все кончено. */
-export async function dorTempts(scene: Phaser.Scene): Promise<boolean> {
-  await battleSay(scene, STR.asgal.dor, TEMPT.ask, 'dor', 60);
-  const yes = await new Promise<boolean>((ok) => {
-    const all: Phaser.GameObjects.GameObject[] = [], plate = scene.add.rectangle(W / 2, 96, 420, 86, 0x141030, 0.88).setStrokeStyle(1, 0x90e0c8, 0.8).setDepth(1300);
-    const t = txt(scene, W / 2, 74, TEMPT.ask, FS.title, '#f4fff8').setDepth(1301);
-    if (t.width > 400) t.setScale(400 / t.width);
-    let gone = false;
-    const end = (v: boolean) => (): void => { if (gone) return; gone = true; all.forEach((o) => o.destroy()); ok(v); };
-    all.push(plate, t, menuButton(scene, W / 2 - 100, 112, 180, 34, TEMPT.yes, end(true)).setDepth(1301), menuButton(scene, W / 2 + 100, 112, 180, 34, TEMPT.no, end(false)).setDepth(1301));
-  });
-  if (!yes) return false;
-  const dark = fullRect(scene, 0x050814, 0).setDepth(1390).setInteractive(), say = remark(scene, 170, TEMPT.smirk, '#c4dcff').setDepth(1391).setAlpha(0);
-  await new Promise<void>((ok) => scene.tweens.add({ targets: dark, fillAlpha: 0.96, duration: 700, onComplete: () => ok() }));
-  Sound.dorSmirk();
-  await new Promise<void>((ok) => scene.tweens.add({ targets: say, alpha: 1, duration: 260, hold: 1100, yoyo: true, onComplete: () => ok() }));
-  return true;
-}
-
-/** Дорога к кладбищу: от дерева вправо, к горизонту. Рисуется отдельно, чтобы проявиться, когда Дор отошел. */
-export function pathTexture(scene: Phaser.Scene): string {
-  const key = 'dor-path', w = 330, h = 180;
+/** Проход в стене корней: что за ней, до победы не видно. open() - корни расходятся к краям, из прохода льется свет. */
+export function rootGate(scene: Phaser.Scene, wall: Phaser.GameObjects.Image, x: number, ground: number, depth: number): { open: () => Promise<void> } {
+  const w = 104, h = 150, key = 'dor-gate';
+  // свет в проеме: арка с рваным верхом, к земле дорожка
   if (!scene.textures.exists(key)) canvasTexture(scene, key, w, h, (p) => {
-    const tone = [0xb8a888, 0xd2c4a0, 0xe8dcbc, 0xf8f0d8];
-    for (let y = 0; y < h; y++) {
-      const u = y / h, c = 236 - Math.sin(u * 2.6) * 60 - u * u * 120, r = 5 + u ** 1.6 * 62;
-      for (let x = Math.floor(c - r - 6); x <= c + r + 6; x++) {
-        const e = Math.abs(x - c) / (r + noise(y * 0.3, x > c ? 4 : 9) * 6); if (e > 1 || (e > 0.8 && Pix.bayer(x + 900, y) < (e - 0.8) * 5)) continue;
-        p.px(x, y, tone[Math.max(0, Math.min(3, Math.floor(2.6 - e * 1.2 + (noise(x * 0.09, y * 0.2) - 0.5) * 2.4 + Pix.bayer(x + 900, y))))]);
-      }
+    const tone = [0xf0c088, 0xffdca4, 0xffeec8, 0xfffaf0];
+    for (let y = 0; y < h; y++) for (let q = 0; q < w; q++) {
+      const u = (q - w / 2) / (w / 2), top = 14 + u * u * 44 + noise(q * 0.12, 3) * 10; if (y < top || Math.abs(u) > 0.93 + noise(y * 0.1, u > 0 ? 4 : 8) * 0.07) continue;
+      const v = 1 - Math.abs(u) * 0.8 - Math.abs(y / h - 0.6) * 0.5; p.px(q, y, tone[Math.max(0, Math.min(3, Math.floor(v * 4 + Pix.bayer(q, y) - 0.4)))]);
     }
   });
-  return key;
+  const light = scene.add.image(x, ground, key).setOrigin(0.5, 1).setDepth(depth).setVisible(false);
+  const src = wall.texture.getSourceImage() as HTMLCanvasElement, half = (s: number): Phaser.GameObjects.Image => {
+    // створка - кусок самой стены: пока закрыто, шва не видно
+    const k = `dor-leaf-${s}`; if (scene.textures.exists(k)) scene.textures.remove(k);
+    const t = scene.textures.createCanvas(k, w / 2, h)!; t.getContext().drawImage(src, Math.round((s < 0 ? x - w / 2 : x) - wall.x), ground - h, w / 2, h, 0, 0, w / 2, h); t.refresh();
+    return scene.add.image(x + s * w / 2, ground, k).setOrigin(s < 0 ? 0 : 1, 1).setDepth(depth + 0.1).setVisible(false);
+  };
+  const parts = [half(-1), half(1)];
+  return { open: async () => {
+    const tw = (c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> => new Promise((ok) => scene.tweens.add({ ...c, onComplete: () => ok() }));
+    [light, ...parts].forEach((o) => o.setVisible(true));
+    Sound.kingStep(5, false);
+    // дрогнули, потом разошлись
+    for (let i = 0; i < 4; i++) await tw({ targets: parts, scaleX: i % 2 ? 1 : 0.95, duration: 90 });
+    Sound.dorLeaves();
+    const g = scene.add.image(x, ground - h * 0.45, 'glow').setBlendMode(ADD).setTint(0xffe6b0).setScale(1, 2).setAlpha(0).setDepth(depth + 0.2);
+    void tw({ targets: g, alpha: 0.4, scaleX: 5, scaleY: 5, duration: 1900 });
+    await tw({ targets: parts, scaleX: 0.14, duration: 1700, ease: 'Cubic.easeInOut' });
+  } };
 }

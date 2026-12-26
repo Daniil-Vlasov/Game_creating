@@ -16,6 +16,11 @@ export const WOOD = {
     step: 8, root: 62, mode: 'dorian', ch: [1, 3, 4, 7, 1, 3, 7, 1, 1, 7, 4, 5, 1, 7, 7, 1],
     bars: cut("1 - 5 - 4 5 3 - / 1 - 3 4 5 - - - / 6 - 5 - 4 3 4 - / 2 - - - - - 7, - / 1 - 5 - 4 5 7 - / 1' - 7 5 6 - - - / 5 - 4 3 4 - 2 - / 1 - - - - - - - / 1' - - 7 5 - 6 - / 7 - 5 - 4 - - - / 6 - - 5 3 - 4 - / 5 - - - 2 - 3 - / 1' - - 7 5 - 6 - / 1' - 2' - 7 - - - / 5 - 4 3 2 - 7, - / 1 - - - - - - -"),
   },
+  // Дор (0.15.15): вторая мелодия, выбор владельца; под ней барабаны и два тянущих голоса
+  dor: {
+    step: 8, root: 62, mode: 'dorian', ch: [1, 7, 3, 5, 1, 7, 4, 1, 1, 7, 4, 5, 1, 7, 4, 1],
+    bars: cut("5 - - 4 5 - 1' - / 7 - 5 - 4 - - - / 3 - - 4 5 - 3 - / 2 - - - - - . . / 5 - - 4 5 - 1' - / 2' - 1' - 7 - 5 - / 6 - 5 - 4 - 2 - / 1 - - - - - . . / 1' - - 2' 3' - 2' - / 1' - 7 - 5 - - - / 6 - - 7 1' - 6 - / 5 - - - - - 4 5 / 1' - - 2' 3' - 2' - / 1' - 7 - 5 - 4 - / 3 - 5 - 4 - 2 - / 1 - - - - - - -"),
+  },
 } satisfies Record<string, Tune>;
 
 const freq = (m: number): number => 440 * 2 ** ((m - 69) / 12);
@@ -98,7 +103,7 @@ function airOf(c: AudioContext): AudioBuffer {
 
 /** Все, что звучит на восьмой step (мелодия ходит по кругу): st - длина восьмой, с. */
 export function woodStep(c: AudioContext, out: AudioNode, id: keyof typeof WOOD, step: number, t: number, st: number): Tone[] {
-  const T: Tune = WOOD[id], n = T.bars.length, at = step % (n * T.step), i = Math.floor(at / T.step), k = at % T.step, row = T.bars[i], ch = T.ch[i], full = i >= n / 2, m = MODES[T.mode], list: Tone[] = [], battle = id === 'battle';
+  const T: Tune = WOOD[id], n = T.bars.length, at = step % (n * T.step), i = Math.floor(at / T.step), k = at % T.step, row = T.bars[i], ch = T.ch[i], full = i >= n / 2, m = MODES[T.mode], list: Tone[] = [], war = id === 'dor', battle = id === 'battle' || war;
   const deg = (d: number, oct = 0): number => { const x = d - 1; return T.root + m[((x % 7) + 7) % 7] + 12 * (Math.floor(x / 7) + oct); };
   const x = row[k];
   if (x !== '-' && x !== '.') {
@@ -120,7 +125,11 @@ export function woodStep(c: AudioContext, out: AudioNode, id: keyof typeof WOOD,
   }
   const box = (note: number, v: number): void => { list.push(bells(c, out, note, t, 1.9, v, [[1, 1, 1], [2.01, 0.28, 0.6], [4.02, 0.16, 0.3]])); };
   if (!battle && i % 2 && k === 3) box(deg(ch + 4, 1), 0.07);
-  if (battle && k % 2 === 0) list.push(foot(c, out, k % 4 === 2, t, k % 4 === 2 ? 0.22 : 0.42));
+  if (war) {
+    if (k === 0 || k === 3 || k === 4 || k === 6) list.push(foot(c, out, false, t, k ? 0.4 : 0.75));
+    if (full && k % 2) list.push(foot(c, out, true, t, 0.16));
+    if (k === 0) for (const a of [0, 4]) list.push(voice(c, out, deg(ch + a, -1), t, st * T.step * 0.95, full ? 0.2 : 0.12, airOf(c)));
+  } else if (battle && k % 2 === 0) list.push(foot(c, out, k % 4 === 2, t, k % 4 === 2 ? 0.22 : 0.42));
   if (battle && full && (k === 3 || k === 7)) box(deg(ch + 4, 1), 0.05);
   return list;
 }

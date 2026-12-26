@@ -1,11 +1,11 @@
-/* Дор (0.15.4): дорога к дереву, искушение, обе фазы, постер «Фонарь погас», победа; вход в Асгал после Шимелла. Кадры - docs/playtest/v0.15/raw.
- * NODE_PATH=$(npm root -g) node scripts/playtest/dor.cjs --only=915x412|1280x800 [--parts=road,tempt,one,two,win,lose,beta,shimell,voice] [--port=5231] [--dpr=1] */
+/* Дор (0.15.4): дорога к дереву, обе фазы, постер «Фонарь погас», победа; вход в Асгал после Шимелла. Кадры - docs/playtest/v0.15/raw.
+ * NODE_PATH=$(npm root -g) node scripts/playtest/dor.cjs --only=915x412|1280x800 [--parts=road,one,two,win,lose,beta,shimell,voice] [--port=5231] [--dpr=1] */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const opt = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
 const OUT = path.resolve(__dirname, '../../docs/playtest/v0.15/raw'); fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const id = opt('only', '915x412'), [w, h] = id.split('x').map(Number), parts = opt('parts', 'road,tempt,one,two,win,lose').split(',');
+const id = opt('only', '915x412'), [w, h] = id.split('x').map(Number), parts = opt('parts', 'road,one,two,win,lose').split(',');
 let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' : 'FAIL'} ${what}`); };
 (async () => {
   const browser = await chromium.launch();
@@ -33,10 +33,8 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
   const pick = () => { const s = window.__game.scene.getScene('Battle'), b = s.b; s.selected.clear(); for (const c of b.hand) { const sel = [...s.selected].map((u) => b.hand.find((x) => x.uid === u)); if (b.canAdd(sel, c) === 'ok') s.selected.add(c.uid); } s.layoutHand(); s.updatePreview(); };
   const confirm = () => void window.__game.scene.getScene('Battle').onConfirm();
   if (parts.includes('voice')) { await page.evaluate(async () => { const T = await import('/src/core/testRun.ts'); T.beta.node = 24; T.startBeta(window.__run); }); await go('Wood'); await sleep(3000); await shot('voice'); }
-  if (parts.includes('road') || parts.includes('tempt')) {
-    await fresh(); await go('Glade'); await sleep(2600); await shot('road-voice'); await sleep(5200); await shot('road-ask'); await sleep(2600); await shot('road-choice');
-    if (parts.includes('tempt')) { await page.evaluate(() => { window.__run.hp = 50; }); await tap(220, 112); await sleep(1500); await shot('smirk'); for (const [i, ms] of [[0, 2200], [1, 1600], [2, 900], [3, 900]]) { await sleep(ms); await shot(`lamp${i}`); } await on('Result'); await sleep(1500); await shot('result-lose'); ok(await page.evaluate(async () => { const S = await import('/src/core/save.ts'); return S.profile.lantern.points === 0 && S.profile.runHistory[0].end === 'lose' && S.profile.runHistory[0].killer === 'dor'; }), 'искушение: поражение, фонарь пуст'); await go('Title'); await sleep(700); await page.evaluate(async () => { const D = await import('/src/ui/diary.ts'); D.openDiary(window.__game.scene.getScene('Title')); }); await sleep(500); await press('Зацепки'); await sleep(300); await press('Далее'); await sleep(400); await shot('diary'); }
-    else { await tap(420, 112); await on('Battle'); await sleep(2500); await shot('talk'); await tap(320, 200); await sleep(300); for (let i = 0; i < 12 && !(await page.evaluate(() => window.__game.textures.exists('vs-0'))); i++) { await tap(320, 200); await sleep(500); } await sleep(1200); await shot('poster'); }
+  if (parts.includes('road')) {
+    await fresh(); await go('Glade'); await sleep(2600); await shot('road-voice'); await on('Battle'); await sleep(2500); await shot('talk'); for (let i = 0; i < 14 && !(await page.evaluate(() => window.__game.textures.exists('vs-0'))); i++) { await tap(320, 200); await sleep(500); } await sleep(1200); await shot('poster');
   }
   if (parts.includes('one')) {
     await fight(2); await shot('one'); ok(await play(() => window.__game.scene.getScene('Battle').b.held.length === 2), 'корни держат две');
@@ -59,7 +57,7 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
     }
     if (parts.includes('win')) {
       if (await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.hero.hp = 1e5; return s.b.phase === 'def'; })) { await play(() => void window.__game.scene.getScene('Battle').onSkip()); await quiet(); }
-      await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 3001; s.b.enemy.shield = 0; }); await play(pick); await play(confirm); await on('Glade'); for (let i = 0; i < 8; i++) { await sleep(1300); await shot(`win${i}`); } await on('Result'); await sleep(1500); await shot('result-win');
+      await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 3001; s.b.enemy.shield = 0; }); await play(pick); await play(confirm); await on('Glade'); for (let i = 0; i < 13; i++) { await sleep(1000); await shot(`win${String(i).padStart(2, '0')}`); } await on('Result'); await sleep(1500); await shot('result-win');
     } else if (parts.includes('lose')) {
       await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.hero.hp = 1; void s.onSkip(); }); await sleep(2600); for (let i = 0; i < 12; i++) { await sleep(700); await shot(`lose${String(i).padStart(2, '0')}`); } await on('Result'); ok(true, 'итоги после поражения');
     }
