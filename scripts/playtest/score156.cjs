@@ -14,7 +14,7 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
   const idle = async () => { for (let i = 0; i < 200; i++) { if (await S('return b && !s.busy && s.hand && b.phase==="atk" && s.hand.length===b.hand.length').catch(() => false)) return sleep(150); await tap(200, 200, 90); } ok(false, 'бой завис'); };
   await page.evaluate(async () => { const d = await import('/src/core/data.ts'), g = window.__run; g.reset(); while (g.node < 4) g.node++; g.place = g.prevPlace = 4; g.choice = 0; g.spells = ['whetstone', 'chainLinks', 'counterweight', 'sixFinger', 'galeHorn'].map((a) => d.SPELLS.find((s) => s.id === a)); window.__game.scene.getScenes(true).filter((s) => s.scene.key !== 'Plate')[0].scene.start('Battle'); });
   await sleep(400); await page.waitForFunction(() => window.__game.scene.isActive('Battle')); await idle();
-  await S('b.enemy.maxHp = b.enemy.hp = 200000; b.enemy.traits = []; b.hand.forEach((c, i) => { c.element = ["fire", "air", "fire", "earth", "air", "water"][i % 6]; c.rank = 1; c.power = 6; }); s.refreshUi();');
+  await S('b.enemy.maxHp = b.enemy.hp = 200000; b.enemy.traits = []; b.hand.forEach((c, i) => { c.element = ["fire", "earth", "fire", "air", "air", "water"][i % 6]; c.rank = 1; c.power = 6; }); s.refreshUi();');
   for (const u of await S('return b.hand.slice(0, 5).map((c) => c.uid)')) await tap(...await S('const v = s.hand.find((v) => v.card.uid === a); return [v.x, v.y];', u));
   ok(await S('return s.selected.length ?? s.selected.size') === 5, 'с перчаткой выбраны 5 рун');
   const want = await S('return b.preview([...s.selected]).score.total'); await page.screenshot({ path: path.join(OUT, `${id}-score-0.png`) });
