@@ -3,7 +3,7 @@ import { ROUTE_LAYERS, STR } from '../core/data';
 import { game } from '../core/GameState';
 import { profile, saveProfile, saveRun } from '../core/save';
 import { BETA, BETA_NODES, beta, randomSetup, resetSetup, saveBeta, startBeta } from '../core/testRun';
-import { ART_PAGES, setupPages, type Add } from '../ui/setupPages';
+import { artPages, setupPages, type Add } from '../ui/setupPages';
 import { INK, PAGE, openSpread, pageHead } from '../ui/spread';
 import { fullRect, pinCorner } from '../ui/viewport';
 import { buildLabel } from '../visual/pixelFont';
@@ -39,7 +39,7 @@ export class BetaScene extends Phaser.Scene {
     };
 
     const render = [...pages, start];
-    openSpread(this, B.title, B.tabs.map((label, i) => ({ label, pages: () => (i ? 1 : ART_PAGES), render: render[i] })), () => {
+    openSpread(this, B.title, B.tabs.map((label, i) => ({ label, pages: () => (i ? 1 : artPages()), render: render[i] })), () => {
       saveBeta();
       startBeta(game);
       profile.lantern.charged = true;

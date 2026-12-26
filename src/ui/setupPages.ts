@@ -7,6 +7,7 @@ import { masteryLevel, masteryMax, trackTitle } from '../core/economy';
 import { fmt } from '../core/format';
 import { BETA, beta, betaTracks, deckSize, saveBeta } from '../core/testRun';
 import type { Rarity } from '../core/types';
+import buildsJson from '../data/builds.json';
 import { curioSlot } from './curioView';
 import { INK, PAGE, pageHead } from './spread';
 import { spellView } from './views';
@@ -18,7 +19,11 @@ const B = STR.beta;
 const ORDER = Object.keys(RARITIES) as Rarity[];
 const ARTS = [...SPELLS].sort((a, b) => ORDER.indexOf(a.rarity) - ORDER.indexOf(b.rarity));
 const COLS = 6, CELL = 43, PER = COLS * 6;
-export const ART_PAGES = Math.ceil(ARTS.length / PER);
+/** Каталог готовых сборок (0.15.13, владелец): из тир-листа 0.15.10, те, что берут обоих боссов чаще чем в половине забегов. Только на страницах разраба. */
+const BUILDS = buildsJson, TIERS: Record<string, number> = { S: 0xb03a1c, A: 0x2f7a46, B: 0x3c5f96 }, LIST = 8;
+/** Вместо сетки артефактов открыт каталог сборок. */
+let shelf = false;
+export const artPages = (): number => (shelf ? Math.ceil(BUILDS.length / LIST) : Math.ceil(ARTS.length / PER));
 
 /** Страницы «собери героя сам»: артефакты, диковинки, мастерство, руны. Общие для ссылок /beta/ и /fights/. */
 export function setupPages(scene: Phaser.Scene): { pages: [Page, Page, Page, Page]; forget: () => void; para: (add: Add, x: number, y: number, s: string, color?: string, w?: number) => number; btn: (add: Add, x: number, y: number, w: number, label: string, fn: () => void) => void; step: (add: Add, x: number, y: number, name: string, value: string, color: string, less: (() => void) | null, more: (() => void) | null) => void } {
@@ -36,7 +41,38 @@ export function setupPages(scene: Phaser.Scene): { pages: [Page, Page, Page, Pag
     if (more) btn(add, x + 240, y, 30, '+', more);
   };
 
+  let chosen = Math.max(0, BUILDS.findIndex((b) => b.ids.join() === beta.spells.join()));
+  shelf = false;
+  const builds = (p: number, add: Add, refresh: () => void): void => {
+    const same = (i: number): boolean => BUILDS[i].ids.join() === beta.spells.join();
+    const badge = (x: number, y: number, t: string): void => { add(scene.add.rectangle(x, y, 20, 20, TIERS[t]).setStrokeStyle(1, 0x2a1608)); add(txt(scene, x, y, t, FS.body, '#fff4d8')); };
+    if (Math.floor(chosen / LIST) !== p) chosen = p * LIST;
+    BUILDS.slice(p * LIST, (p + 1) * LIST).forEach((b, k) => {
+      const i = p * LIST + k, y = PAGE.y + 13 + k * 29, row = add(scene.add.rectangle(PAGE.lx + PAGE.w / 2, y, PAGE.w, 27, i === chosen ? 0xe2c88e : 0x000000, i === chosen ? 1 : 0.001).setInteractive({ useHandCursor: true }));
+      let down = false;
+      row.on('pointerdown', () => { down = true; }).on('pointerout', () => { down = false; }).on('pointerup', () => { if (down) { Sound.click(); chosen = i; refresh(); } });
+      badge(PAGE.lx + 14, y, b.tier);
+      const name = add(txt(scene, PAGE.lx + 30, y, b.name, FS.body, same(i) ? '#1c6a2c' : INK.main, [0, 0.5]));
+      if (name.width > PAGE.w - 36) name.setScale((PAGE.w - 36) / name.width);
+    });
+    const b = BUILDS[chosen];
+    let y = pageHead(scene, add, PAGE.rx, PAGE.y, b.name);
+    add(txt(scene, PAGE.rx, y + 4, fmt(B.buildRates, { l: b.lich, k: b.king }), FS.body, INK.main, [0, 0.5]));
+    b.ids.forEach((id, i) => add(spellView(scene, PAGE.rx + 30 + i * 50, y + 37, SPELLS.find((s) => s.id === id)!)));
+    y += 62;
+    // длинные описания - чуть мельче, чтобы уместиться на странице
+    const words = (['power', 'play', 'weak'] as const).map((k) => add(txt(scene, PAGE.rx, y, `${B.buildText[k]} ${b[k]}`, FS.body, k === 'weak' ? INK.dim : INK.main, [0, 0]).setWordWrapWidth(PAGE.w).setAlign('left')));
+    for (let q = 1; q > 0.8; q -= 0.04) {
+      let at = y;
+      for (const t of words) { t.setScale(q).setWordWrapWidth(PAGE.w / q).setY(at); at += Math.ceil(t.displayHeight) + 2; }
+      if (at <= PAGE.bottom + 10) break;
+    }
+    btn(add, PAGE.lx + 66, PAGE.bottom - 14, 130, same(chosen) ? B.buildTaken : B.buildTake, () => { beta.spells = [...b.ids]; picked = b.ids[0]; refresh(); });
+    btn(add, PAGE.lx + PAGE.w - 62, PAGE.bottom - 14, 122, B.buildsBack, () => { shelf = false; refresh(); });
+  };
+
   const arts = (p: number, add: Add, refresh: () => void): void => {
+    if (shelf) return builds(p, add, refresh);
     const toggle = (id: string): void => {
       const at = beta.spells.indexOf(id);
       if (at >= 0) beta.spells.splice(at, 1); else if (beta.spells.length < RULES.maxSpellSlots) beta.spells.push(id); else Sound.resistThud();
@@ -57,6 +93,7 @@ export function setupPages(scene: Phaser.Scene): { pages: [Page, Page, Page, Pag
       if (s) tap(v, s.id);
     }
     y += 54;
+    btn(add, PAGE.rx + PAGE.w - 66, y + 28, 130, B.builds, () => { shelf = true; refresh(); });
     const s = SPELLS.find((x) => x.id === picked);
     if (s) {
       add(txt(scene, PAGE.rx, y + 6, s.name, FS.title, INK.main, [0, 0.5]));

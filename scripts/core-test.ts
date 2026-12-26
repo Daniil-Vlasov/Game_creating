@@ -998,13 +998,13 @@ for (const id of ['lich', 'snuffer']) {
     if (!i) { Story.bossMet(false); Story.bossEnd(id, 'lost'); const next = Story.meetBoss(id); ok(next.length === talk.length && next[1] === talk[1] && next[0] !== talk[0], 'первый монолог пропустили: снова он, но без приветствия'); save.profile.bosses = {}; Story.meetBoss(id); }
     if (i >= 4) { save.profile.bosses[id].met % 2 || tails.push(talk[0]); Story.meetBoss(id); }
     Story.bossMet();
-    ok(i < 4 ? talk.length >= 6 && talk.length <= 9 : talk.length === 1, `${id}: встреча ${i + 1}, строк ${talk.length}`);
+    ok(i < 4 ? talk.length >= 6 && talk.length <= 10 : talk.length === 1, `${id}: встреча ${i + 1}, строк ${talk.length}`);
     const key = talk[talk.length - 1]; if (i < 5) ok(key !== prev, 'слова не повторяются подряд'); prev = key;
-    for (let k = 0; k < 12; k++) for (const l of [Story.bossLine(id, 'phase', 1), Story.bossLine(id, 'phase', 2), Story.bossLine(id, 'lantern'), Story.bossLine(id, 'death')]) { ok(!!l && !/[|\[{]/.test(l), `${id}: фраза боя «${l}»`); if (i < 3) ok(!/домой|откр|подним|обрадуется/.test(l!), `рано: ${l}`); }
+    for (let k = 0; k < 12; k++) for (const l of [Story.bossLine(id, 'phase', 1), Story.bossLine(id, 'phase', 2), Story.bossLine(id, 'lantern'), Story.bossLine(id, 'death')]) { ok(!!l && !/[|\[{]/.test(l), `${id}: фраза боя «${l}»`); if (i < 3) ok(!/домой|подним|обрадуется/.test(l!), `рано: ${l}`); }
     Story.bossEnd(id, i % 2 ? 'lost' : 'beaten');
   }
   save.profile.stats.kills = {};
-  ok(Story.HINTS.filter((h) => h.from === id).every((h) => save.profile.hints.includes(h.id)), 'все зацепки в четырех монологах'); ok(tails.every((l, i) => !i || l !== tails[i - 1]) && new Set(tails).size === (id === 'lich' ? 12 : 6), `уколы по кругу: ${new Set(tails).size}`); ok(lines.some((l) => /-й (раз|прием)/.test(l)), 'счет встреч звучит');
+  ok(Story.HINTS.filter((h) => h.from === id).every((h) => save.profile.hints.includes(h.id)), 'все зацепки в четырех монологах'); ok(tails.every((l, i) => !i || l !== tails[i - 1]) && new Set(tails).size === (id === 'lich' ? 12 : 7), `уколы по кругу: ${new Set(tails).size}`); ok(lines.every((l) => !/\d-й|мертвец\w* гост|гости/.test(l)), 'номеров встреч и «гостей» нет');
   const ids = new Set(lines.flatMap((l) => Story.pieces(l).flatMap((p) => p.hint ?? [])));
   for (const h of Story.HINTS.filter((h) => h.from === id)) ok(!!h.seek && ids.has(h.id) && (save.profile.hints = save.profile.hints.filter((q) => q !== h.id), Story.noteHint(h.id)) && !Story.noteHint(h.id), `зацепка ${h.id} звучит и пишется один раз`);
   ok(new Set(Story.HINTS.map((h) => h.seek)).size === Story.HINTS.length, 'подсказки в дневнике разные'); ok([...ids].every((h) => Story.HINTS.some((q) => q.id === h)), 'каждая зацепка есть в дневнике');
@@ -1014,8 +1014,9 @@ save.profile.bosses = {}; save.profile.hints = [];
 
 // Война на тракте: от сида, две доски за забег с разными указами, под землей и на погосте ничего
 for (let seed = 1; seed <= 60; seed++) {
-  game.reset(); game.runSeed = seed; const got: string[] = [], decrees: string[] = [];
-  for (let n = 0; n < 24; n++) { game.node = n; const w = War.warNow(game); ok(JSON.stringify(w) === JSON.stringify(War.warNow(game)), 'у дороги то же от сида'); if (w) { got.push(w.kind); ok(n >= 1 && n <= 8, 'только на тракте'); if (w.decree) decrees.push(w.decree.text); } }
+  game.reset(); game.runSeed = seed; const got: string[] = [], decrees: string[] = [], minds: string[] = [];
+  for (let n = 0; n < 24; n++) { game.node = n; const w = War.warNow(game); ok(JSON.stringify(w) === JSON.stringify(War.warNow(game)), 'у дороги то же от сида'); if (War.thinksHere(game)) minds.push(w?.kind ?? ''); if (w) { if (w.kind !== 'mile') got.push(w.kind); ok(n >= 1 && n <= 8, 'только на тракте'); if (w.decree) decrees.push(w.decree.text); } }
+  ok(minds.length === 1 && minds[0] !== 'mile', 'мысль о дороге раз за забег, не у столба');
   ok(got.length === 5 && decrees.length === 2 && decrees[0] !== decrees[1], `у дороги: ${got.join()}`); // у сторожки (8-й отрезок) и на Костяном поле войны у дороги нет
 }
 ok(War.DECREES.every((d) => !/[ё—]/.test(d.text + d.head + d.sign) && d.text.length <= 110), 'указы без ё, тире и длиннот');
@@ -1029,7 +1030,7 @@ game.reset();
   const profile = save.profile; profile.heard = {}; profile.rivals = {}; const K = profile.stats.kills, R = profile.stats.runs;
   profile.stats.kills = {}; profile.stats.runs = 0; ok(Tavern.hallTalk('griffin').length === 1, 'новичка не обсуждают');
   profile.stats.runs = 3; const heard = new Set(Array.from({ length: Tavern.HALL.oar.length }, () => Tavern.hallTalk('oar')[0])); ok(heard.size === Tavern.HALL.oar.length, 'обрывки не повторяются, пока не кончатся');
-ok([1, 4, 5, 14, 15, 99].map(Tavern.suspicion).join() === '0,0,1,1,2,2' && Tavern.SUSPICION.length === 3 && Tavern.SUSPICION.every((l) => new Set(l).size === 10) && !/Лич|башн|убил|перебил/.test(Tavern.SUSPICION.flat().join()), 'шепот о герое без его побед');
+ok([1, 4, 5, 14, 15, 99].map(Tavern.suspicion).join() === '0,0,1,1,2,2' && Tavern.SUSPICION.length === 3 && Tavern.SUSPICION.every((l) => new Set(l).size === 11) && !/Лич|башн|убил|перебил/.test(Tavern.SUSPICION.flat().join()), 'шепот о герое без его побед');
   profile.stats.kills = K; profile.stats.runs = R;
   ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.greet, 'первая встреча'); ok(Tavern.rivalsDone(['miner', 'smith'], 5, [-0.5, 0.1]) === 1, 'говорит тот, кто проиграл'); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.won, 'помнит проигрыш'); ok(Tavern.rivalGreet('smith') === Tavern.RIVALS.smith.greet && Tavern.rivalHost(['smith', 'miner']) === 2, 'кто не проиграл, тот и не помнит'); Tavern.rivalsDone(['miner'], -5, [0.4]); ok(Tavern.rivalGreet('miner') === Tavern.RIVALS.miner.lost, 'помнит выигрыш');
   const seats = [{ seat: 1, id: 'smith' }, { seat: 2, id: 'miner' }]; profile.rivals.miner = { met: 6, end: '', tale: 5 }; ok(!Tavern.tableTalk(2, seats).some((x) => x.tale), 'Кремень не помянет Гришку, пока тот его не нашел'); profile.rivals.miner.tale = 0; profile.rivals.prentice = { met: 4, end: '', tale: 4 }; const told = Tavern.TALES.miner.map(() => { const a = Tavern.tableTalk(2, seats), b = Tavern.tableTalk(2, seats); ok(a[0].line === b[0].line && !!a[a.length - 1].tale, 'недосказанное повторяют'); Tavern.taleTold(a[a.length - 1].tale!); return a.map((x) => x.line).join(); });

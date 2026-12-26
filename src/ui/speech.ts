@@ -83,12 +83,12 @@ export function sayText(scene: Phaser.Scene, x: number, y: number, width: number
 
 const CPS = 34; // букв в секунду
 /** Печать реплики. Возвращает finish - дописать сразу, и обещание конца печати. */
-export function typeOut(scene: Phaser.Scene, s: SayText, voice: Voice, cps = CPS): { finish: () => void; done: Promise<void> } {
+export function typeOut(scene: Phaser.Scene, s: SayText, voice: Voice | null, cps = CPS): { finish: () => void; done: Promise<void> } {
   let n = 0, over = false, end!: () => void;
   const done = new Promise<void>((ok) => { end = ok; });
   s.reveal(0);
   const stop = (): void => { if (over) return; over = true; ev.remove(); if (s.parts[0]?.active) s.reveal(s.length); end(); };
-  const ev = scene.time.addEvent({ delay: 1000 / cps, loop: true, callback: () => { if (!s.parts[0]?.active) { over = true; ev.remove(); end(); return; } n++; s.reveal(n); if (n % 2) Sound.mutter(voice); if (n >= s.length) stop(); } });
+  const ev = scene.time.addEvent({ delay: 1000 / cps, loop: true, callback: () => { if (!s.parts[0]?.active) { over = true; ev.remove(); end(); return; } n++; s.reveal(n); if (voice && n % 2) Sound.mutter(voice); if (n >= s.length) stop(); } });
   return { finish: stop, done };
 }
 
@@ -135,9 +135,10 @@ export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly str
       scene.tweens.killTweensOf(more);
       more.setAlpha(0);
       if (++k >= lines.length) return close();
-      cur = sayText(scene, W / 2, 310, 560, lines[k], { size: FS.title, center: true });
+      cur = sayText(scene, W / 2, 310, 560, lines[k], { size: FS.title, center: true, color: lines[k].startsWith('*') ? '#c4d2ee' : undefined });
       root.add(cur.parts);
-      const mine = typing = typeOut(scene, cur, voiceOf(foe.id));
+      name.setVisible(!lines[k].startsWith('*')); // мысль героя, а не слова босса
+      const mine = typing = typeOut(scene, cur, lines[k].startsWith('*') ? null : voiceOf(foe.id));
       void mine.done.then(() => { if (over || typing !== mine) return; typing = null; scene.tweens.add({ targets: more, alpha: 0.85, duration: 500, delay: 250 }); });
     };
     dim.on('pointerup', () => { if (typing) typing.finish(); else next(); });

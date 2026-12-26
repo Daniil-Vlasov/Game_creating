@@ -10,7 +10,7 @@ import type { RouteNode } from '../core/types';
 import { backdrop, collectAdded, preloadBattle } from '../ui/views';
 import { openPackOverlay } from '../ui/packOverlay';
 import { tidyTextures } from '../visual/textureCare';
-import { warNow } from '../core/war';
+import { thinksHere, warNow } from '../core/war';
 import { openDecree } from '../ui/decree';
 import { LIE, STAND, fallenKey, type WarArt } from '../visual/fallen';
 import { depthOf, placeDarkness } from '../visual/places';
@@ -26,6 +26,8 @@ import { GLOW, bold, scorched } from '../ui/scorched';
 import { afterTavern, surpriseNow } from '../core/surprise';
 import { guestTexture, openSurprise } from '../ui/surpriseView';
 import { playHallVoice } from '../ui/hallVoice';
+import { think } from '../ui/thought';
+import { thoughts } from '../core/story';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 
 /** Крупные карточки развилки (правка владельца): ширина по числу путей, почти вся карточка - картинка места. */
@@ -63,6 +65,8 @@ export class WalkScene extends Phaser.Scene {
   private walking = false;
   /** Открыт выбор места для находки: по тропе не идем. */
   private held = false;
+  /** Мысль героя, которая ждет, пока он пройдет первые шаги. */
+  private thought: 'tower' | 'road' | null = null;
   private fork = false;
   private mark!: Phaser.GameObjects.Container;
   private hint!: Phaser.GameObjects.Text;
@@ -204,6 +208,7 @@ export class WalkScene extends Phaser.Scene {
       openPackOverlay(this, game.offer, () => { game.offer = null; this.held = false; saveRun('Walk'); refreshBar(); });
     }
     this.progressFill = this.add.rectangle(W / 2 - 149, 62, 1, 4, 0xffd860).setOrigin(0, 0.5).setScrollFactor(0);
+    this.thought = !fork && placeId(game.current) === 'enemy-lich' ? 'tower' : this.place < 6 && thinksHere(game) ? 'road' : null;
     // первый зал за воротами: под сводами проносится голос короля
     if (game.node === GATES_AT + 1 && !this.held) { this.held = true; this.time.delayedCall(700, () => void playHallVoice(this).then(() => { this.held = false; })); }
   }
@@ -390,6 +395,7 @@ export class WalkScene extends Phaser.Scene {
     if (this.walking) {
       this.hero.x = Math.min(this.hero.x + HERO_SPEED * dt, this.stopX);
       this.walkTime += dt;
+      if (this.thought && this.walkTime > 900 && this.quiet) { void think(this, thoughts(this.thought)[0]); this.thought = null; }
       const frame = Math.floor(this.walkTime / 160) % 2;
       if (this.hero.texture.key !== `hero-${frame}`) {
         this.hero.setTexture(`hero-${frame}`);

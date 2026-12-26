@@ -148,6 +148,15 @@ export function hallVoice(): { note: string; line: string } {
   return { note: profile.bosses.snuffer?.met ? V.king : V.stranger, line: V.lines[n % V.lines.length] };
 }
 
+/** Мысли героя звездочками (0.15.13, ответы владельца). У ворот первый раз обе, потом по одной; остальные по кругу. */
+const THOUGHTS = storyJson.thoughts;
+export function thoughts(at: 'gates' | 'tower' | 'road'): string[] {
+  const list = THOUGHTS[at], key = `think:${at}`, n = profile.heard[key] ?? 0;
+  profile.heard[key] = n + 1;
+  saveProfile();
+  return at === 'gates' && !n ? list : [list[(at === 'gates' ? n - 1 : n) % list.length]];
+}
+
 /** Дор говорит с героем в пути (0.15.4): на входе, на поляне, где летят годы, и перед дорогой к трону. По одной фразе за раз, по кругу. */
 export type RoadVoice = 'enter' | 'way' | 'throne';
 export function roadVoice(st: GameState, at: RoadVoice): string | null {

@@ -161,6 +161,16 @@ const ART: Record<string, () => Raster> = {
     for (let x = 2; x < 72; x++) { r.set(x, 25 + (Math.floor(x / 7) % 2), WOOD[3]); r.set(x, 27 + (Math.floor(x / 7 + 1) % 2), WOOD[1]); }
     return r;
   },
+  /** Верстовой столб Вальмара: тесаный камень, синий щит с башней, черточки верст (0.15.13). */
+  mile: () => {
+    const r = new Raster(26, 40), stone = ramp(0x8a8678), gold = 0xd8b050;
+    r.poly([[5, 8], [13, 2], [21, 8], [22, 38], [4, 38]], stone, { round: 0.4 }); r.poly([[2, 36], [24, 36], [25, 39.5], [1, 39.5]], stone);
+    r.poly([[7, 10], [19, 10], [19, 18], [13, 24], [7, 18]], BLUE, { round: 0.3 }); r.line(7, 10, 19, 10, gold); r.line(7, 10, 7, 18, gold); r.line(7, 18, 13, 24, gold); r.line(19, 10, 19, 18, gold); r.line(19, 18, 13, 24, gold);
+    r.rect(11, 13, 4, 7, 0xe6e2d2); for (const x of [11, 14]) r.set(x, 12, 0xe6e2d2); r.rect(12, 17, 2, 3, BLUE[0]);
+    for (const [y, w] of [[27, 10], [30, 7], [33, 9]] as const) r.rect(8, y, w, 1, stone[0]);
+    r.line(18, 25, 20, 32, stone[1]); for (const [x, y] of [[3, 37], [5, 35], [21, 36], [23, 38], [6, 38]]) r.set(x, y, 0x5f7a48);
+    return r;
+  },
   /** Доска с указами. */
   notice: () => {
     const r = new Raster(40, 42), pap = ramp(0xe0d0a4);
@@ -177,7 +187,7 @@ export const FALLEN = ['guard', 'arms', 'seekerLie', 'banner', 'knight', 'guardL
 export const STAND = ['guard', 'arms', 'seeker', 'banner', 'knight', 'spikes'] as const, LIE = ['seekerLie', 'knightLie', 'guardLie'] as const;
 
 /** Что стоит у дороги от войны (v0.13.20). */
-export type WarArt = 'soldier' | 'veteran' | 'cart' | 'post' | 'spikes' | 'notice' | 'yard';
+export type WarArt = 'soldier' | 'veteran' | 'cart' | 'post' | 'spikes' | 'notice' | 'yard' | 'mile';
 
 export function fallenKey(scene: Phaser.Scene, id: (typeof FALLEN)[number] | WarArt): string {
   const key = `fallen-${id}`;
@@ -187,4 +197,4 @@ export function fallenKey(scene: Phaser.Scene, id: (typeof FALLEN)[number] | War
   }
   return key;
 }
-export const fallenRasters = (): Raster[] => [...FALLEN, 'soldier', 'veteran', 'cart', 'post', 'spikes', 'notice', 'yard'].map((id) => ART[id]().outlined(0x0c0a12));
+export const fallenRasters = (): Raster[] => [...FALLEN, 'soldier', 'veteran', 'cart', 'post', 'spikes', 'notice', 'yard', 'mile'].map((id) => ART[id]().outlined(0x0c0a12));

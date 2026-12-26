@@ -6,7 +6,7 @@ import { game } from '../core/GameState';
 import { profile } from '../core/save';
 import { lastChance, setTalk, talkInfo } from '../core/story';
 import { FIGHTS, beta, fightSet, saveBeta, startFight } from '../core/testRun';
-import { ART_PAGES, setupPages } from '../ui/setupPages';
+import { artPages, setupPages } from '../ui/setupPages';
 import { openSpread } from '../ui/spread';
 import { fullRect, pinCorner } from '../ui/viewport';
 import { FS, H, W, button, fadeTo, txt } from '../ui/widgets';
@@ -56,7 +56,7 @@ export class FightsScene extends Phaser.Scene {
     // конструктор героя: любые артефакты, мастерство, руны и диковинки
     const build = (): void => {
       const { pages } = setupPages(this);
-      openSpread(this, S.build, S.tabs.map((label, i) => ({ label, pages: () => (i ? 1 : ART_PAGES), render: pages[i] })), () => { saveBeta(); fightSet.own = true; this.scene.restart(); }, S.ready);
+      openSpread(this, S.build, S.tabs.map((label, i) => ({ label, pages: () => (i ? 1 : artPages()), render: pages[i] })), () => { saveBeta(); fightSet.own = true; this.scene.restart(); }, S.ready);
     };
     button(this, 80, 378, 136, 26, S.build, () => { if (!gone) build(); }, 0x2a4a8a);
     const flip = (x: number, key: 'oneHit' | 'elite' | 'immortal' | 'own'): void => {

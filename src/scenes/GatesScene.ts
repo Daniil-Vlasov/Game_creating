@@ -17,6 +17,8 @@ import { cardView } from '../ui/views';
 import { GLYPH } from '../visual/depthScenery';
 import { GRAB, LIFT, floorLamp, heroLift, liftLantern } from '../visual/heroLift';
 import { posterTex } from '../ui/vsPoster';
+import { think } from '../ui/thought';
+import { thoughts } from '../core/story';
 import { GATE, GATE_SCALE, glyphSpots, registerGatesArt, swingDoors } from '../visual/gatesArt';
 
 const G = STR.gates;
@@ -215,10 +217,22 @@ export class GatesScene extends Phaser.Scene {
         const p = this.add.image(GATE.x + (Math.random() - 0.5) * 230, GATE.ground - Math.random() * 14, 'puff').setTint(0x9aa4b4).setAlpha(0).setDepth(18);
         this.tweens.add({ targets: p, alpha: { from: 0.5, to: 0 }, y: p.y - 14 - Math.random() * 36, x: p.x + (p.x - GATE.x) * 0.35, scale: { from: 0.8, to: 2.6 }, delay: Math.random() * (OPEN.ms - 800), duration: 1700 });
       }
-      this.tweens.add({ targets: this.shade, y: GATE.ground + 14, scale: 0.68, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
-      this.tweens.add({ targets: this.hero, y: GATE.ground + 14, scale: 1.35 / HERO_F, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
-      this.tweens.add({ targets: this.halo, y: GATE.ground + 14 + liftLantern(LIFT.length - 1).y * 1.35, x: HERO.x + liftLantern(LIFT.length - 1).x * 1.35, scale: 1.6, delay: OPEN.walk, duration: 1700, ease: 'Sine.easeInOut' });
-      this.time.delayedCall(OPEN.walk + 1400, done);
+      // створки идут, герой смотрит внутрь и думает; входит, когда мысль кончилась
+      const wait = (ms: number): Promise<void> => new Promise((ok) => { this.time.delayedCall(ms, () => ok()); });
+      const muse = async (): Promise<void> => {
+        await wait(1500);
+        this.time.timeScale = this.tweens.timeScale = 1;
+        this.tweens.add({ targets: [this.note, this.plate], alpha: 0, duration: 400 });
+        for (const line of thoughts('gates')) await think(this, line, { tap: true, depth: 70 });
+      };
+      void Promise.all([wait(OPEN.walk), muse()]).then(() => { if (this.scene.isActive()) this.enter(done); });
     });
+  }
+
+  private enter(done: () => void): void {
+    this.tweens.add({ targets: this.shade, y: GATE.ground + 14, scale: 0.68, duration: 1700, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: this.hero, y: GATE.ground + 14, scale: 1.35 / HERO_F, duration: 1700, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: this.halo, y: GATE.ground + 14 + liftLantern(LIFT.length - 1).y * 1.35, x: HERO.x + liftLantern(LIFT.length - 1).x * 1.35, scale: 1.6, duration: 1700, ease: 'Sine.easeInOut' });
+    this.time.delayedCall(1400, done);
   }
 }

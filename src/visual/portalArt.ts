@@ -3,6 +3,7 @@ import { Fine, type Paint } from './fineKit';
 import { lerpColor, shade } from './palette';
 import { Pix, canvasTexture } from './pixelArt';
 import { hash } from './depthScenery';
+import { mason } from './tradeRoad';
 import { VIEW_MAX } from '../ui/viewport';
 
 /**
@@ -19,7 +20,7 @@ export function grain(x: number, y: number): number {
   const X = Math.floor(x), Y = Math.floor(y), a = x - X, b = y - Y, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), x0 = X & 255, x1 = (X + 1) & 255, r0 = (Y & 255) * N, r1 = ((Y + 1) & 255) * N;
   return (NOISE[r0 + x0] * (1 - u) + NOISE[r0 + x1] * u) * (1 - v) + (NOISE[r1 + x0] * (1 - u) + NOISE[r1 + x1] * u) * v;
 }
-const rock = (x: number, y: number): number => grain(x / 34, y / 26) * 0.5 + grain(x / 13, y / 11) * 0.3 + grain(x / 4.5, y / 4) * 0.2;
+export const rock = (x: number, y: number): number => grain(x / 34, y / 26) * 0.5 + grain(x / 13, y / 11) * 0.3 + grain(x / 4.5, y / 4) * 0.2;
 
 /** Камни кольца: угол начала и конца, высота выступа наружу. Грубые, все разные. */
 export interface Block { a0: number; a1: number; out: number; in: number; tone: number }
@@ -32,15 +33,32 @@ export const BLOCKS: Block[] = (() => {
 export const inPortal = (x: number, y: number): boolean => ((x - P.x) / P.rx) ** 2 + ((y - P.y) / P.ry) ** 2 < 1 && y < P.ground;
 
 /** Свет сверху слева по рельефу: перепад высоты соседних точек. */
-const relief = (h: (x: number, y: number) => number, x: number, y: number): number => (h(x, y) - h(x - 1.5, y - 1.5));
-const quant = (c0: number, c1: number, t: number, x: number, y: number): number => lerpColor(c0, c1, Math.max(0, Math.min(1, (Math.floor(t * 14 + Pix.bayer(x, y)) / 14))));
+export const relief = (h: (x: number, y: number) => number, x: number, y: number): number => (h(x, y) - h(x - 1.5, y - 1.5));
+export const quant = (c0: number, c1: number, t: number, x: number, y: number): number => lerpColor(c0, c1, Math.max(0, Math.min(1, (Math.floor(t * 14 + Pix.bayer(x, y)) / 14))));
 
-/** Пещера и портал: стена, кольцо камней, ступени, пыль и осыпь. Проем прозрачный: за ним слой с туманом. */
+/** Зал гномов у портала (0.15.13): кладка, колонны, карниз; кольцо камней, кольцо камней, ступени, пыль и осыпь. Проем прозрачный: за ним слой с туманом. */
 export function portalTextures(scene: Phaser.Scene): void {
   if (scene.textures.exists('portal-cave')) return;
-  const W = VIEW_MAX.right - VIEW_MAX.left, H = VIEW_MAX.bottom - VIEW_MAX.top, wall = (x: number, y: number): number => rock(x, y) * 9 + Math.abs(grain(x / 60, y / 90) - 0.5) * 8;
+  const W = VIEW_MAX.right - VIEW_MAX.left, H = VIEW_MAX.bottom - VIEW_MAX.top, cols = [-208, -338, -468, 208, 338, 468];
+  /** Стена зала: тесаная кладка, карниз, колонны с бронзой; за колоннами темные арки. */
+  const hall = (x: number, y: number, far: number, px: number, py: number): number => {
+    const dx = x - P.x, dim = far * 0.4;
+    for (const cx of cols) {
+      const u = dx - cx, fb = P.ground + 4 - y, ft = y - 62, w = fb < 14 ? 34 : fb < 22 ? 29 : ft < 14 ? 34 : ft < 22 ? 29 : 23;
+      if (Math.abs(u) > w + 3 || ft < 0) continue;
+      if (Math.abs(u) > w) return 0x08090c;
+      const face = Math.floor(((u + w) / (w * 2 + 1)) * 5), band = [104, 186, 268].some((b) => y >= b && y < b + 8), t = [0.44, 0.7, 0.56, 0.38, 0.24][face] + relief((a, b) => rock(a, b) * 8, x, y) * 0.2 - (ft === 14 || ft === 22 || fb === 14 || fb === 22 ? 0.25 : 0) - dim;
+      return band ? quant(0x1a120c, 0x8a6238, t + ((x + y) % 8 === 0 ? -0.2 : 0.04), px, py) : quant(0x101218, 0x5e626e, t, px, py);
+    }
+    if (y < 62 && y > 44) { const j = y - 44; return quant(0x101218, 0x5e626e, (j < 2 ? 0.75 : j > 15 ? 0.1 : 0.46) + (Math.floor((x + 1000) / 12) % 2 && j > 5 && j < 12 ? -0.2 : 0) + (grain(x / 7, y / 5) - 0.5) * 0.2 - dim, px, py); }
+    // темные арки между колоннами
+    const a = Math.abs(Math.abs(dx) - 273), b = Math.abs(Math.abs(dx) - 403), q = Math.min(a, b), up = Math.max(0, 150 - y), d = Math.hypot(q / 38, up / 40);
+    if (y > 150 ? q < 38 : d < 1) return quant(0x05060a, 0x23262f, mason(x * 1.3, y * 1.3, 30, 17) * 0.55 - far * 0.2, px, py);
+    if (y > 150 ? q < 44 : d < 1.16) return quant(0x101218, 0x5e626e, 0.52 + relief((m, n) => rock(m, n) * 8, x, y) * 0.2 - dim, px, py);
+    return quant(0x0c0e13, 0x474b57, mason(x, y, 46, 25) + 0.04 - (y < 44 ? (44 - y) / 160 : 0) - dim, px, py);
+  };
   canvasTexture(scene, 'portal-cave', W, H, (p) => {
-    const ground = (x: number): number => P.ground - 4 + (grain(x / 40, 3) - 0.5) * 7;
+    const ground = (x: number): number => P.ground - 4 + (grain(x / 40, 3) - 0.5) * 1.6;
     for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
       const x = px + OX, y = py + OY, dx = (x - P.x), dy = (y - P.y), d = Math.hypot(dx / P.rx, dy / P.ry), g = ground(x);
       if (inPortal(x, y)) continue;
@@ -51,8 +69,11 @@ export function portalTextures(scene: Phaser.Scene): void {
         const k = (y - g) / 90, r = relief((a, b) => rock(a * 0.6, b * 2.4) * 8, x, y);
         c = quant(0x14161c, 0x4a4c54, 0.32 + k * 0.22 + r * 0.32 - far * 0.42, px, py);
         if (rock(x * 0.5, y * 1.6 + 90) > 0.6) c = lerpColor(c, 0x6c6a66, 0.2);
+        // плиты пола: швы сходятся к порталу
+        const row = Math.floor(Math.sqrt(Math.max(0, k)) * 5), fr = Math.sqrt(Math.max(0, k)) * 5 - row, sl = dx / (1 + k * 0.9) / 54 + (row & 1) * 0.5, fu = sl - Math.floor(sl);
+        if (Math.min(fu, 1 - fu) < 0.016 || fr < 0.07) c = shade(c, -0.5); else if (fr < 0.2) c = shade(c, 0.1);
         if (y < g + 2) c = shade(c, 0.12);
-      } else c = quant(0x0c0e13, 0x383b45, 0.36 + relief(wall, x, y) * 0.3 + (grain(x / 80, y / 60) - 0.5) * 0.25 - far * 0.4, px, py);
+      } else c = hall(x, y, far, px, py);
       // кольцо: у каждого камня своя высота, скол и трещина
       const b = BLOCKS.find((q) => ang >= q.a0 && ang < q.a1) ?? BLOCKS.find((q) => ang - Math.PI * 2 >= q.a0 && ang - Math.PI * 2 < q.a1);
       if (b) {
@@ -155,29 +176,6 @@ export class PortalPool {
 /** Темнота вокруг фонаря: прозрачная середина, к краям почти черно. Ставится серединой на фонарь. */
 export function gloomTexture(scene: Phaser.Scene, key: string, rx: number, ry: number, deep: number): void {
   canvasTexture(scene, key, 600, 300, (p) => { for (let y = 0; y < 300; y++) for (let x = 0; x < 600; x++) { const d = Math.hypot((x - 300) * 4 / rx, (y - 150) * 4 / ry), k = Math.max(0, Math.min(1, d)) ** 1.15 * deep; p.px(x, y, 0x020308, Math.floor(k * 24 + Pix.bayer(x, y)) / 24); } });
-}
-
-/** Переход: длинная пещера сбоку, без кладки. far - стена, near - тропа и камни спереди. */
-export const CAVE = { w: 1500, floor: 330 } as const;
-export function passageTextures(scene: Phaser.Scene): void {
-  if (scene.textures.exists('passage-0')) return;
-  const H = VIEW_MAX.bottom - VIEW_MAX.top, part = 500, roof = (x: number): number => 78 + (grain(x / 110, 5) - 0.5) * 70 + (grain(x / 28, 6) - 0.5) * 22, floor = (x: number): number => CAVE.floor - 30 + (grain(x / 70, 8) - 0.5) * 12, wall = (x: number, y: number): number => rock(x, y) * 10 + Math.abs(grain(x / 90, y / 120) - 0.5) * 12;
-  for (let k = 0; k < 3; k++) canvasTexture(scene, `passage-${k}`, part, H, (p) => {
-    for (let py = 0; py < H; py++) for (let px = 0; px < part; px++) {
-      const x = px + k * part, y = py + OY, r = roof(x), f = floor(x); let c: number;
-      if (y < r) c = quant(0x050609, 0x1e2027, 0.2 + relief(wall, x, y) * 0.2 + (y > r - 5 ? 0.22 : 0), px, py);
-      else if (y > f) {
-        const path = y > CAVE.floor - 14 && y < CAVE.floor + 14, q = relief((a, b) => rock(a * 0.6, b * 2.2) * 8, x, y);
-        c = quant(0x16181e, 0x6e6e74, (path ? 0.46 : 0.3) + q * 0.3 - Math.max(0, y - 350) / 200, px, py);
-        if (y < f + 2) c = shade(c, 0.16);
-      } else { const u = (y - r) / (f - r); c = quant(0x0d0f15, 0x565a66, 0.3 + relief(wall, x, y) * 0.28 + (grain(x / 70, y / 50) - 0.5) * 0.3 + Math.sin(u * Math.PI) * 0.12, px, py); }
-      p.px(px, py, c);
-    }
-    // каменные сосульки и столбы
-    const spike = (x: number, y: number, h: number, w: number, dir: 1 | -1, s: number): void => { for (let j = 0; j < h; j++) { const q = w * (1 - j / h) ** 1.3 + 0.7 + (grain(j / 5, s) - 0.5) * 1.8; for (let a = -q; a <= q; a++) { const X = Math.round(x + a) - k * part, Y = Math.round(y + dir * j) - OY; if (X >= 0 && X < part) p.px(X, Y, quant(0x0d0f14, 0x565a66, 0.46 - (a / q) * 0.3 + (rock(x + a, y + j) - 0.5) * 0.6 - (dir > 0 ? (1 - j / h) * 0.24 : 0), X, Y)); } } };
-    for (let i = 0; i < 46; i++) { const x = i * 34 + hash(i, 41) * 26, big = hash(i, 42) > 0.76; spike(x, roof(x) - 6, big ? 60 + hash(i, 43) * 46 : 14 + hash(i, 43) * 26, big ? 9 : 3.4, 1, i); if (hash(i, 44) > 0.6) spike(x + 12, floor(x + 12) + 7, big ? 46 : 14 + hash(i, 45) * 20, big ? 9 : 5, -1, i + 90); }
-    for (let i = 0; i < 60; i++) { const x = hash(i, 51) * CAVE.w, y = CAVE.floor + 18 + hash(i, 52) * 36, r = 2 + hash(i, 53) * 5; for (let b = -r; b <= r * 0.5; b++) for (let a = -r * 1.5; a <= r * 1.5; a++) { const X = Math.round(x + a) - k * part; if (X >= 0 && X < part && (a / (r * 1.5)) ** 2 + (b / r) ** 2 < 0.9) p.px(X, Math.round(y + b - OY), quant(0x15161b, 0x64666e, 0.5 - (b / r) * 0.35 - (a / r) * 0.12, X, Math.round(y + b))); } }
-  });
 }
 
 const paint = (r: readonly number[], m: Paint['m']): Paint => ({ r: r as unknown as Paint['r'], m });

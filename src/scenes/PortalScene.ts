@@ -9,7 +9,8 @@ import { VIEW_MAX, fullRect, vp } from '../ui/viewport';
 import { posterTex } from '../ui/vsPoster';
 import { W, fadeTo } from '../ui/widgets';
 import { HERO_F, LIFT, STAND_LAMP, heroLift, heroStand, liftLantern } from '../visual/heroLift';
-import { BLOCKS, CAVE, PORTAL, PortalPool, WEBS, WEB_AT, gloomTexture, passageTextures, portalTextures } from '../visual/portalArt';
+import { BLOCKS, PORTAL, PortalPool, WEBS, WEB_AT, gloomTexture, portalTextures } from '../visual/portalArt';
+import { ROAD, passageTextures } from '../visual/tradeRoad';
 import { tidyTextures } from '../visual/textureCare';
 
 const ADD = Phaser.BlendModes.ADD, OX = VIEW_MAX.left, OY = VIEW_MAX.top;
@@ -56,15 +57,15 @@ export class PortalScene extends Phaser.Scene {
   private wait(ms: number): Promise<void> { return new Promise((ok) => { this.time.delayedCall(ms, () => ok()); }); }
   private tw(c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> { return new Promise((ok) => { this.tweens.add({ ...c, onComplete: () => ok() }); }); }
 
-  /** Пещерный переход сбоку: герой идет, светит только его фонарь. Касание - быстрее. */
+  /** Старая торговая дорога гномов сбоку: герой идет, светит только его фонарь. Касание - быстрее. */
   private passage(): void {
     this.cameras.main.fadeIn(600);
-    const left = vp().left, right = vp().right, world = this.add.container(left, OY), far = CAVE.w - (right - left);
+    const left = vp().left, right = vp().right, world = this.add.container(left, OY), far = ROAD.w - (right - left);
     for (let k = 0; k < 3; k++) world.add(this.add.image(k * 500, 0, `passage-${k}`).setOrigin(0).setTint(0xe0dcd8));
     gloomTexture(this, 'portal-gloom', 560, 400, 0.94);
     const gloom = this.add.image(0, 0, 'portal-gloom').setScale(4).setDepth(11);
-    const shade = this.add.ellipse(0, CAVE.floor + 1, 40, 8, 0x000000, 0.5), glow = this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(0xffa858).setScale(9, 7).setAlpha(profile.lantern.charged ? 0.4 : 0.3), near = lanternGlow(this, 0, 0, 1.5, 0.5);
-    const hero = this.add.image(left + 30, CAVE.floor, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE);
+    const shade = this.add.ellipse(0, ROAD.floor + 1, 40, 8, 0x000000, 0.5), glow = this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(0xffa858).setScale(9, 7).setAlpha(profile.lantern.charged ? 0.4 : 0.3), near = lanternGlow(this, 0, 0, 1.5, 0.5);
+    const hero = this.add.image(left + 30, ROAD.floor, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE);
     [glow, near].forEach((g) => g.setDepth(12)); hero.setDepth(10);
     let fast = 1, t = 0, gone = false, foot = -1;
     this.input.on('pointerup', () => { fast = 3; });
@@ -74,9 +75,9 @@ export class PortalScene extends Phaser.Scene {
       const go = Math.min(total, t * 0.115), lead = stopX - left - 30, x = go < lead ? left + 30 + go : Math.max(stopX, Math.min(right - 90, stopX + go - lead - far));
       world.x = left - Phaser.Math.Clamp(go - lead, 0, far);
       const f = Math.floor(t / 160);
-      hero.setTexture(`hero-${f % 2}`).setPosition(x, CAVE.floor);
+      hero.setTexture(`hero-${f % 2}`).setPosition(x, ROAD.floor);
       if (f % 2 === 0 && f !== foot) { foot = f; Sound.footstep(); }
-      shade.setPosition(x, CAVE.floor + 1); glow.setPosition(x + 14, CAVE.floor - 34); gloom.setPosition(x + 14, CAVE.floor - 60); near.setPosition(x + 16, CAVE.floor - 24);
+      shade.setPosition(x, ROAD.floor + 1); glow.setPosition(x + 14, ROAD.floor - 34); gloom.setPosition(x + 14, ROAD.floor - 60); near.setPosition(x + 16, ROAD.floor - 24);
       if (go >= total && !gone) {
         gone = true;
         this.cameras.main.fadeOut(450, 0, 0, 0);

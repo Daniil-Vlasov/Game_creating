@@ -1332,11 +1332,18 @@ class SoundEngineImpl {
     [0, 0.2, 0.38, 0.54, 0.68, 0.8, 0.9, 0.98, 1.05].forEach((w, i) => this.voice(NOTE([57, 62, 64, 69][i % 4] + (i >> 2) * 5), 0.4, 'triangle', 0.045, { when: w, attack: 0.02 }));
   }
 
-  /** Голос под печатающийся текст: слог за слогом. lich - шепот и рокот, king - камень и глухая медь, man - бормотание. */
+  /** Голос под печатающийся текст: слог за слогом. lich - шепот с эхом, king - камень и глухая медь, man - бормотание. */
   mutter(who: 'lich' | 'king' | 'man' | 'dwarf' | 'dor'): void {
-    if (!this.ctx || !this.gate('mutter', who === 'man' || who === 'dwarf' ? 0.085 : 0.11)) return;
+    if (!this.ctx || !this.gate('mutter', who === 'man' || who === 'dwarf' ? 0.085 : who === 'lich' ? 0.15 : 0.11)) return;
     const k = rnd();
-    if (who === 'lich') { this.voice(NOTE(33 + pick([0, 1, 3])), 0.16, 'sawtooth', 0.085, { filter: 420 + k * 260, attack: 0.02 }); this.noise(0.12, 0.05, 1500 + k * 900, 0, 'bandpass', 700, 0.03, 2); }
+    if (who === 'lich') {
+      // шепот с эхом (владелец 2026-12-26): две полосы шума, как гласная без голоса, и тот же слог дважды отдается под башней
+      const v = pick([[620, 1500], [480, 1900], [760, 1250], [420, 2300], [560, 1050]]), d = 0.13 + k * 0.06, hiss = k > 0.68;
+      this.noise(d, 0.64, v[0], 0, 'bandpass', v[0] * 0.86, 0.03, 4); this.noise(d, 0.5, v[1], 0, 'bandpass', v[1] * 1.1, 0.03, 5);
+      if (hiss) this.noise(0.1, 0.12, 4600, 0.02, 'bandpass', 3400, 0.03, 1.6);
+      this.voice(NOTE(38 + pick([0, 1, 3])), d + 0.1, 'triangle', 0.09, { attack: 0.05, filter: 420 });
+      this.noise(d + 0.06, 0.26, v[1] * 0.92, 0.24, 'bandpass', v[1] * 0.8, 0.05, 6); this.noise(d + 0.12, 0.13, v[1] * 0.8, 0.5, 'bandpass', v[1] * 0.66, 0.07, 7);
+    }
     else if (who === 'dor') { const n = NOTE(45 + pick([0, 3, 7])); this.voice(n, 0.2, 'triangle', 0.08, { attack: 0.03, filter: 900 }); this.voice(n * 2.01, 0.24, 'sine', 0.022, { attack: 0.05 }); this.noise(0.13, 0.018, 2600, 0, 'bandpass', 1500, 0.04, 2.4); }
 // нижние ноты динамик телефона почти не играет: тот же голос звучит и октавой-двумя выше (владелец 2026-12-26: «погромче»)
     else if (who === 'king') { const up = pick([0, 2, 5]); this.voice(NOTE(29 + pick([0, 2, 5])), 0.24, 'triangle', 0.24, { attack: 0.02, filter: 500 }); this.voice(NOTE(41 + pick([0, 2, 5])), 0.2, 'sawtooth', 0.12, { attack: 0.03, filter: 360 }); this.noise(0.1, 0.03, 260, 0, 'lowpass', 120, 0.01, 0.8); this.voice(NOTE(53 + up), 0.2, 'sawtooth', 0.075, { attack: 0.02, filter: 900 }); }
