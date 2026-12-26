@@ -150,7 +150,7 @@ export function hallVoice(): { note: string; line: string } {
 
 /** Мысли героя звездочками (0.15.13, ответы владельца). У ворот первый раз обе, потом по одной; остальные по кругу. */
 const THOUGHTS = storyJson.thoughts;
-export function thoughts(at: 'gates' | 'tower' | 'road'): string[] {
+export function thoughts(at: 'gates' | 'tower' | 'road' | 'trade'): string[] {
   const list = THOUGHTS[at], key = `think:${at}`, n = profile.heard[key] ?? 0;
   profile.heard[key] = n + 1;
   saveProfile();

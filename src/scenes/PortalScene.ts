@@ -10,6 +10,8 @@ import { posterTex } from '../ui/vsPoster';
 import { W, fadeTo } from '../ui/widgets';
 import { HERO_F, LIFT, STAND_LAMP, heroLift, heroStand, liftLantern } from '../visual/heroLift';
 import { BLOCKS, PORTAL, PortalPool, WEBS, WEB_AT, gloomTexture, portalTextures } from '../visual/portalArt';
+import { thoughts } from '../core/story';
+import { think } from '../ui/thought';
 import { ROAD, passageTextures } from '../visual/tradeRoad';
 import { tidyTextures } from '../visual/textureCare';
 
@@ -67,6 +69,8 @@ export class PortalScene extends Phaser.Scene {
     const shade = this.add.ellipse(0, ROAD.floor + 1, 40, 8, 0x000000, 0.5), glow = this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(0xffa858).setScale(9, 7).setAlpha(profile.lantern.charged ? 0.4 : 0.3), near = lanternGlow(this, 0, 0, 1.5, 0.5);
     const hero = this.add.image(left + 30, ROAD.floor, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE);
     [glow, near].forEach((g) => g.setDepth(12)); hero.setDepth(10);
+    // мысль у пустых лавок (владелец 2026-12-26)
+    this.time.delayedCall(1600, () => { void think(this, thoughts('trade')[0]); });
     let fast = 1, t = 0, gone = false, foot = -1;
     this.input.on('pointerup', () => { fast = 3; });
     const total = far + (right - left) - 120, stopX = left + (right - left) * 0.42;
