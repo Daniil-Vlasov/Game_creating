@@ -10,6 +10,7 @@ import stringsJson from '../data/strings.json';
 import economyJson from '../data/economy.json';
 import progressJson from '../data/progress.json';
 import asgalJson from '../data/asgal.json';
+import type { SpellRule, Word } from './types';
 import type {
   Affinity, ResistDef, TraitRule, EconomyDef, PackDef, PackId, ElementId, EnemyDef, EventDef, MasteryTrack, Phase, RageDef, Rarity, ReactionDef,
   RouteNode, SpellDef, StatusDef, TraitDef,
@@ -44,6 +45,9 @@ export const ASGAL = asgalJson as unknown as {
   /** Руны Света и Тьмы. */
   glow: { dark: number[]; light: { steam: number; magma: number }; max: number; foeTurn: number; blood: number };
   guests: { id: string; gives: string }[];
+  /** Обещания жителям: какие, чем вредит нарушенное, сколько держать сразу. */
+  words: { max: number; rarity: Rarity[] } & Record<Word, { text: string; effect: SpellRule[]; broken: string }>;
+  flute: { good: number; from: number } & Record<'easy' | 'hard', { min: number; fly: number; hit: number }>;
   arts: Record<Exclude<GladeArt, 'throne'>, { name: string; foes: string[] }>;
   hand: { by: [number, number][]; spread: number };
   growth: { hp: number; hit: number };

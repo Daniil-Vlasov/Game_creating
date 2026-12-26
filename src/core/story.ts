@@ -158,6 +158,15 @@ export function thoughts(at: 'gates' | 'tower' | 'road' | 'trade'): string[] {
 }
 
 /** Дор говорит с героем в пути (0.15.4): на входе, на поляне, где летят годы, и перед дорогой к трону. По одной фразе за раз, по кругу. */
+/** Герой нарушил слово: Дор говорит об этом один раз. null - говорить не о чем. */
+export function brokenVoice(st: GameState): string | null {
+  if (!st.wood?.remark) return null;
+  st.wood.remark = false;
+  const list = storyJson.talks.dor.broken, n = profile.heard['dor:broken'] ?? 0;
+  profile.heard['dor:broken'] = n + 1;
+  saveProfile();
+  return list[n % list.length];
+}
 export type RoadVoice = 'enter' | 'way' | 'throne';
 export function roadVoice(st: GameState, at: RoadVoice): string | null {
   const w = st.wood, list = storyJson.talks.dor.road[at], key = `dor:${at}`;

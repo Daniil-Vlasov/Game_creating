@@ -1,5 +1,6 @@
 import ROUTE_JSON from "../src/data/route.json";
-import { SONGS, pickSong } from '../src/core/songs';
+import { SONGS, pickSong, pipeSongs } from '../src/core/songs';
+import { pipeSong } from '../src/audio/pipe';
 import { bars, compileSong, stepsPerBar } from '../src/audio/bard';
 import { giftChoices, giftTotal, giveArtifact, givePack } from '../src/core/gifts';
 import * as Story from '../src/core/story';
@@ -17,7 +18,7 @@ import * as H from '../src/core/holdem';
  */
 import * as Wood from '../src/core/wood';
 import { Battle, BattleRng, type BEvent, type HeroLike } from '../src/core/battle';
-import { battleEndGold } from '../src/core/spells';
+import { battleEndGold, vowed } from '../src/core/spells';
 import { CURIOS, FORGE, curioById } from '../src/core/curios';
 import * as St from '../src/core/stones';
 import * as test from '../src/core/testRun';
@@ -1180,6 +1181,26 @@ ok([1, 4, 5, 14, 15, 99].map(Tavern.suspicion).join() === '0,0,1,1,2,2' && Taver
     // жители: просят то, что у героя есть, и меняют раз
     for (let seed = 1; seed <= 60; seed++) for (const who of ['singer', 'gardener'] as const) { game.reset(); game.enterWood(seed); const w = game.wood!; w.trophies = seed % 2; Wood.enterGlade(w, Wood.woodMap(seed).findIndex((g) => g.who === who)); const n = game.deck.length, hp = game.hp, t = w.trophies, ask = game.guestAsk; ok(game.guestTrade(game.deck[0].uid) && game.glows.length === 1 && game.glows[0] === (who === 'singer' ? 'dark' : 'light'), 'обмен'); ok(ask === 'rune' ? game.deck.length === n - 1 : ask === 'trophy' ? w.trophies === t - 1 : ask === 'blood' ? game.hp === hp - G.blood : !game.spare, `цена ${ask}`); ok(!w.inside, 'с поляной покончено'); Wood.enterGlade(w, w.at); ok(!w.inside, 'второй раз жителя нет'); }
     { game.reset(); game.enterWood(3); game.glows = ['dark', 'light', 'light']; const b = new Battle(game, { ...ASGAL.foes[0], actions: calm }, new BattleRng(4)); b.start(); let n = 0; while (b.glowPile.length && n++ < 40) { b.skip(); if (b.hand.length > 1) b.commit([b.hand[0].uid]); else b.skip(); b.hero.hp = 100; b.enemy.hp = 9e6; b.finishTurn(); } ok(b.glowHand.length === 3, 'руны приходят из колоды'); save.saveRun('Wood'); game.reset(); ok(game.glows.length === 0 && save.loadRun() === 'Wood' && game.glows.length === 3, 'руны в сохранении'); game.reset(); }
+  }
+  // Дудочка и обещания (0.15.21)
+  {
+    const F = ASGAL.flute, WD = ASGAL.words;
+    for (const d of SONGS) for (const k of ['easy', 'hard'] as const) { const q = pipeSong(d, F[k].min, F.from); ok(q.length >= 20 && q.length <= 31 && q.notes.length >= 10 && q.notes.every((n, i) => n.lane >= 0 && n.lane < 4 && n.at < q.length && (!i || n.at - q.notes[i - 1].at >= F[k].min - 1e-6)), `песня ${d.id} ${k}: ${q.length.toFixed(1)} с, нот ${q.notes.length}`); }
+    { const own = SONGS.slice(3, 6).map((d) => d.id), r = mulberry32(5); for (let k = 0; k < 30; k++) { const two = pipeSongs(own, r); ok(own.includes(two.easy.id) && own.includes(two.hard.id) && two.easy !== two.hard, 'песни из услышанных'); const all = pipeSongs([], r); ok(!!all.easy && !!all.hard, 'не слышал - из всех'); } }
+    const at = (seed: number, who: 'singer' | 'gardener' | null): void => { game.reset(); game.enterWood(seed); const w = game.wood!; w.trophies = 1; Wood.enterGlade(w, Wood.woodMap(seed).findIndex((g) => (who ? g.who === who : g.kind === 'foe'))); };
+    for (let seed = 1; seed <= 40; seed++) {
+      at(seed, 'singer'); { const n = game.glows.length; ok(game.guestTrade(game.deck[0].uid, true) && game.wood!.flute === true && game.glows.length === n, 'дудочка вместо руны'); }
+      at(seed, 'gardener'); ok(!game.guestTrade(game.deck[0].uid, true) && !game.wood!.flute, 'у садовника дудочки нет'); eq(game.played(9, 10, false, false, false), 0, 'простая с ошибкой'); ok(!game.guestFree && game.guestRunes === 2, 'две руны'); ok(game.guestTrade(game.deck[0].uid) && game.glows.length === 2, 'получил две');
+      at(seed, 'gardener'); { const n = game.deck.length, hp = game.hp; eq(game.played(10, 10, true, true, true), 2, 'трудная чистая'); ok(game.guestTrade() && game.deck.length === n && game.hp === hp && game.wood!.trophies === 1, 'ничего не просит'); }
+      at(seed, null); eq(game.played(5, 10, false, true, false), -1, 'не понравилось'); ok(game.wood!.inside && game.wood!.trophies === 1, 'будет бой');
+      at(seed, null); game.played(10, 10, true, false, false); ok(!game.wood!.inside && game.wood!.trophies === 2 && !game.offer, 'враг уснул, трофей');
+      at(seed, null); game.played(10, 10, true, true, false); ok(game.wood!.trophies === 2 && !!game.offer, 'трофей и пак');
+      // слово
+      at(seed, seed % 2 ? 'singer' : 'gardener'); { const g = game.guestWord!, again = game.guestWord!; ok(!!g && g.spell.id === again.spell.id && g.vow === again.vow && WD.rarity.includes(g.spell.rarity), 'вещь за слово не меняется'); ok(game.giveWord() && !game.wood!.inside, 'дал слово'); const mine = game.spells.find((s) => s.id === g.spell.id)!; ok(mine.vow === g.vow && !!mine.word, 'вещь у героя');
+        save.saveRun('Wood'); game.reset(); save.loadRun(); ok(game.spells.find((s) => s.id === g.spell.id)?.vow === g.vow, 'слово в сохранении'); if (g.vow !== 'element') { game.breakVow(g.vow); ok(!!game.spells.find((s) => s.id === g.spell.id)?.spoiled && game.wood!.remark === true, 'нарушил - портится'); } }
+      at(seed, 'gardener'); game.spells = [0, 1].map((i) => vowed(SPELLS.filter((s) => s.rarity === 'epic' && !s.vow)[i], i ? 'rest' : 'back')); ok(game.guestWord === null, 'больше двух слов нельзя');
+    }
+    game.reset();
   }
   ok(ASGAL.noUse.every((id) => SPELLS.some((s) => s.id === id)), 'артефакты не для Асгала есть в игре');
   { game.reset(); game.enterWood(7); const r = mulberry32(3); for (let k = 0; k < 300; k++) ok(openPackCards(game, packById('spell'), r).every((c) => c.kind !== 'spell' || !ASGAL.noUse.includes(c.spell.id)), 'в паке Асгала нет артефактов про золото и лавку'); game.reset(); }

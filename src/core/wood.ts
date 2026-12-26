@@ -1,6 +1,6 @@
 import { ASGAL, enemyById, type GladeArt } from './data';
 import { mulberry32 } from './holdem';
-import type { EnemyDef } from './types';
+import type { EnemyDef, Word } from './types';
 
 /**
  * Асгал (0.15.0): забег по карте полян. Герой ходит между соседними полянами свободно и может вернуться,
@@ -27,6 +27,14 @@ export interface WoodState {
   voices?: string[];
   /** Что попросил житель поляны. */
   asks?: Record<number, Ask>;
+  /** Дудочка певицы: до конца забега. */
+  flute?: boolean;
+  /** Где герой уже играл и как вышло: -1 не вышло, 0 хорошо, 1-2 лучше. */
+  sung?: Record<number, number>;
+  /** Вещь, которую житель поляны дает за слово. */
+  gifts?: Record<number, { id: string; vow: Word }>;
+  /** Герой нарушил слово, Дор об этом еще не сказал. */
+  remark?: boolean;
 }
 
 /** Чем платят жителю: обычная руна, трофей, кровь, артефакт из запаса. */
@@ -105,10 +113,11 @@ export const canGo = (w: WoodState, i: number): boolean => !w.inside && pathsFro
 /** Во что обойдется вход: годы проходят только в первый раз. */
 export const stepCost = (w: WoodState, i: number): number => (w.done[i] ? 1 : woodMap(w.seed)[i].cost);
 /** Идти больше некуда: осталась дорога к Дору. */
-export const roadToDor = (w: WoodState): boolean => !w.inside && !freshAhead(w);
+export const roadToDor = (w: WoodState, noBack = false): boolean => !w.inside && !freshAhead(w, noBack);
 
 /** Хватит ли переходов дойти хоть до одной поляны, где герой не был. Нет - дорога к Дору открыта сразу, без пустых шагов. */
-function freshAhead(w: WoodState): boolean {
+/** noBack - герой обещал не возвращаться: через пройденные поляны не идет. */
+function freshAhead(w: WoodState, noBack = false): boolean {
   const map = woodMap(w.seed), left = movesLeft(w), best = new Map<number, number>();
   let row = pathsFrom(w).map((i): [number, number] => [i, 0]);
   while (row.length) {
@@ -117,6 +126,7 @@ function freshAhead(w: WoodState): boolean {
       const d = at + stepCost(w, i);
       if (d > left) continue;
       if (!w.done[i]) return true;
+      if (noBack) continue;
       if ((best.get(i) ?? Infinity) <= d) continue;
       best.set(i, d);
       for (const j of map[i].links) next.push([j, d]);

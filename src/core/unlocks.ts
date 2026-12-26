@@ -25,6 +25,7 @@ function look(st: GameState): void {
   const d = st.tally.deeds;
   peak(d, 'node', st.node);
   if (st.wood?.road && !st.spoiled.length) peak(d, 'w:dorClean', 1);
+  if (st.wood?.road) peak(d, 'w:word', st.spells.filter((s) => s.word && !s.spoiled).length);
   peak(d, 'gold', st.gold);
   peak(d, 'curios', st.curios.length);
   peak(d, 'healed', st.tally.healed);

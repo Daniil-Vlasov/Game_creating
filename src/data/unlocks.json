@@ -105,7 +105,7 @@
     {"id": "savedHour", "group": "wood", "text": "Проживи на полянах сто лет, за все забеги", "deed": "w:lived", "n": 100, "all": true},
     {"id": "hatNest", "group": "wood", "text": "Отдай жителю Асгала то, что он просит", "deed": "w:trade"},
     {"id": "yearEvening", "group": "wood", "text": "Побывай на полянах каждого вида, за все забеги", "deed": "w:art:*", "n": 5, "all": true},
-    {"id": "roundDance", "group": "wood", "text": "Сыграй на дудочке пять песен, за все забеги", "deed": "w:song", "n": 5, "all": true},
+    {"id": "roundDance", "group": "wood", "text": "Сыграй на дудочке пять песен, за все забеги", "deed": "w:songs", "n": 5, "all": true},
     {"id": "bucketLake", "group": "wood", "text": "Обменяйся и с певицей, и с садовником, за все забеги", "deed": "w:trade:*", "n": 2, "all": true},
     {"id": "sideStep", "group": "wood", "text": "Усыпи Долгого, не потеряв ни одного HP", "deed": "w:clean:warden"},
     {"id": "keeperWord", "group": "wood", "text": "Дай слово жителю и сдержи его", "deed": "w:word"},

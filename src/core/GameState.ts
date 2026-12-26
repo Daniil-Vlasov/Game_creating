@@ -7,10 +7,10 @@ import { createDeck, nextUid } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
 import { dealTableOpponents, mulberry32, type Visit } from './holdem';
-import { growArts, handSizeOf, roadSum, spoil } from './spells';
+import { growArts, handSizeOf, roadSum, spoil, vowed } from './spells';
 import { bump, newTally, type Tally } from './tally';
 import { DOR, enterGlade, glade, leaveGlade, newWood, quiet, stepCost, woodFoe, woodMap, type Ask, type WoodState } from './wood';
-import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, GlowId, PackDef, PackId, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult, Vow } from './types';
+import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, GlowId, PackDef, PackId, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult, Vow, Word } from './types';
 
 /** Покер в сохранении. brawl — место того, кто полез в драку (кубик еще не брошен); paid — золото уже выдано, left — неоткрытые трофеи. */
 export interface PokerSave {
@@ -120,6 +120,8 @@ export class GameState {
   /** Артефакты, слово о которых герой нарушил (id), и стихия, от которой отказался ради Молчания о стихии. */
   spoiled: string[] = [];
   vowEl: ElementId | null = null;
+  /** Что дано жителями Асгала за слово: артефакт - обещание. */
+  words: Record<string, Word> = {};
   /** Лавка, где артефакт уже обменяли (Обмен без слов). */
   tradedNode = -1;
   /** На тракте день: ночь пережили у костра. Следующий костер вернет вечер. */
@@ -289,6 +291,7 @@ export class GameState {
       this.spells[i] = spoil(s);
       out.push(i);
     });
+    if (out.length && this.wood) this.wood.remark = true;
     return out;
   }
   /** Держит ли герой слово такого вида. */
@@ -299,7 +302,7 @@ export class GameState {
   /** Войти на поляну и записать это в дела забега. */
   enterGlade(i: number): boolean {
     const w = this.wood!, cost = stepCost(w, i), seen = quiet(w, i), g = woodMap(w.seed)[i], ahead = enterGlade(w, i), d = this.tally.deeds;
-    if (seen) this.deed('w:back');
+    if (seen) { this.deed('w:back'); this.breakVow('back'); }
     else {
       this.deed(`w:art:${g.art}`);
       this.deed('w:glades');
@@ -481,34 +484,87 @@ export class GameState {
     return asks[w.at] = from[hashStr(`ask:${w.seed}:${w.at}`) % from.length];
   }
 
-  /** Обмен с жителем: герой отдает, что просят, и получает руну. uid - выбранная руна колоды. false - не вышло. */
-  guestTrade(uid?: number): boolean {
+  /** Песня понравилась настолько, что житель ничего не просит. */
+  get guestFree(): boolean { return (this.wood?.sung?.[this.wood.at] ?? -1) >= 1; }
+  /** Сколько рун даст житель: после хорошей песни две. */
+  get guestRunes(): number { return Math.min((this.wood?.sung?.[this.wood.at] ?? -1) >= 0 ? 2 : 1, ASGAL.glow.max - this.glows.length); }
+
+  /** Обмен с жителем: герой отдает, что просят, и получает руну или дудочку певицы. uid - выбранная руна колоды. false - не вышло. */
+  guestTrade(uid?: number, flute = false): boolean {
     const w = this.wood, who = w && glade(w)?.who, gives = ASGAL.guests.find((g) => g.id === who)?.gives as GlowId | undefined;
-    if (!w || !gives || this.glows.length >= ASGAL.glow.max) return false;
-    const ask = this.guestAsk;
+    if (!w || !gives || (flute ? w.flute || who !== 'singer' : this.guestRunes < 1)) return false;
+    const ask = this.guestFree ? null : this.guestAsk;
     if (ask === 'rune') { if (!this.deck.some((c) => c.uid === uid)) return false; this.deck = this.deck.filter((c) => c.uid !== uid); }
     if (ask === 'trophy') w.trophies--;
     if (ask === 'blood') this.heal(-ASGAL.glow.blood);
     if (ask === 'spare') this.spare = null;
-    this.glows.push(gives);
-    this.deed('w:trade'); this.deed(`w:trade:${who}`); this.deed(`w:pay:${ask}`); this.deed('w:peace');
+    if (flute) w.flute = true;
+    else for (let n = this.guestRunes; n > 0; n--) this.glows.push(gives);
+    this.deed('w:trade'); this.deed(`w:trade:${who}`); if (ask) this.deed(`w:pay:${ask}`); this.deed('w:peace');
     leaveGlade(w, true);
     return true;
   }
 
+  /** Что житель даст за слово: сильный артефакт и обещание. null - слов уже два или дать нечего. */
+  get guestWord(): { spell: SpellDef; vow: Word } | null {
+    const w = this.wood!, W = ASGAL.words, kept = this.spells.filter((s) => s.vow && !s.spoiled);
+    const held = new Set([...this.spells.map((s) => s.id), this.spare?.id]), old = w.gifts?.[w.at];
+    if (kept.length >= W.max) return null;
+    if (old && !held.has(old.id) && !kept.some((s) => s.vow === old.vow)) return { spell: vowed(SPELLS.find((s) => s.id === old.id)!, old.vow), vow: old.vow };
+    const vows = (['rest', 'element', 'back'] as Word[]).filter((v) => !kept.some((s) => s.vow === v)), rnd = mulberry32(hashStr(`word:${w.seed}:${w.at}`));
+    const spell = this.weightedPick(SPELLS.filter((s) => W.rarity.includes(s.rarity) && !s.vow && !held.has(s.id) && !ASGAL.noUse.includes(s.id) && canDrop(s)), rnd);
+    if (!spell || !vows.length) return null;
+    const vow = vows[Math.floor(rnd() * vows.length)];
+    (w.gifts ??= {})[w.at] = { id: spell.id, vow };
+    return { spell: vowed(spell, vow), vow };
+  }
+  /** Герой дал слово. Места нет - вещь ждет выбора на карте. */
+  giveWord(): boolean {
+    const g = this.guestWord, w = this.wood!;
+    if (!g) return false;
+    this.words[g.spell.id] = g.vow;
+    if (this.spells.length < RULES.maxSpellSlots) this.spells.push(g.spell);
+    else this.offer = { pack: packById('spell'), cards: [{ kind: 'spell', spell: g.spell }], found: true };
+    this.deed('w:peace');
+    leaveGlade(w, true);
+    return true;
+  }
+
+  /** Песня на дудочке: hits из total нот, clean - ни одной ошибки. Возвращает, как вышло: -1 не понравилось, 0 хорошо, 1 и 2 - лучше. */
+  played(hits: number, total: number, clean: boolean, hard: boolean, sad: boolean): number {
+    const w = this.wood!, foe = glade(w)?.kind === 'foe', good = total > 0 && hits / total >= ASGAL.flute.good, level = good ? Number(hard) + Number(clean) : -1;
+    (w.sung ??= {})[w.at] = level;
+    if (!good) return level;
+    this.deed('w:songs');
+    if (hard) this.deed('w:songHard');
+    if (clean) this.deed('w:songClean');
+    if (!foe) { this.deed('w:song'); if (sad) this.deed('w:songSad'); return level; }
+    // враг уснул без боя; лучшая песня дает и то, что дала бы победа
+    this.deed('w:songSleep'); this.deed('w:peace');
+    if (level >= 1) w.trophies++;
+    if (level >= 2) this.gladePack(Math.random);
+    leaveGlade(w, true);
+    return level;
+  }
+
+  /** Пак поляны, один из трех. Где идут годы - пак редких артефактов. */
+  private gladePack(rnd: () => number): void {
+    const years = (glade(this.wood!)?.cost ?? 1) > 1, kinds = (years ? ['spellRare'] : ['spell', 'mastery', 'rune']) as PackId[], first = Math.floor(rnd() * kinds.length);
+    for (let i = 0; i < kinds.length && !this.offer; i++) {
+      const pack = packById(kinds[(first + i) % kinds.length]), cards = openPackCards(this, pack, rnd).slice(0, 3);
+      if (cards.length) this.offer = { pack, cards };
+    }
+  }
+
   /** Победа на поляне: трофей уснувшего и пак, один из трех. Где идут годы - пак редких артефактов. Золота в Асгале нет. */
   private woodVictory(s: BattleStats, rnd: () => number): VictoryResult {
-    const w = this.wood!, years = (glade(w)?.cost ?? 1) > 1;
+    const w = this.wood!;
     if (!w.road) w.trophies++;
     this.tally.turns += s.turns;
     this.tally.damageTaken += s.damageTaken;
     bump(this.tally.kills, this.enemy.id);
     if (w.road) return { lines: [], gold: 0 };
-    const kinds = (years ? ['spellRare'] : ['spell', 'mastery', 'rune']) as PackId[], first = Math.floor(rnd() * kinds.length);
-    for (let i = 0; i < kinds.length && !this.offer; i++) {
-      const pack = packById(kinds[(first + i) % kinds.length]), cards = openPackCards(this, pack, rnd).slice(0, 3);
-      if (cards.length) this.offer = { pack, cards };
-    }
+    this.gladePack(rnd);
     const practice = practiceTrack(this.mastery, s);
     if (practice) this.mastery[practice.track] = practice.level;
     return { lines: [], gold: 0, practice };
@@ -629,6 +685,7 @@ export class GameState {
   }
 
   private soldArt(s: SpellDef): void {
+    delete this.words[s.id];
     this.gold += this.sellPrice(s);
     this.deed('sell');
     if (s.vow === 'element') this.vowEl = null;

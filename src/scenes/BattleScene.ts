@@ -27,7 +27,7 @@ import { kingAwakes, kingComes, kingLeaves, lichDies } from '../ui/bossDeath';
 import { battleSay, bossTalk, voiceOf } from '../ui/speech';
 import { dorDescends, dorPetals, dorRoots, heldTexture, lampDies, dorWhisper } from '../ui/dorScene';
 import { vsPoster } from '../ui/vsPoster';
-import { LAST, bossEnd, bossLine, bossMet, hasTalk, lastWords, meetBoss } from '../core/story';
+import { LAST, bossEnd, bossLine, bossMet, hasTalk, lastWords, meetBoss, brokenVoice } from '../core/story';
 import { CURIO_SLOTS, curioById } from '../core/curios';
 import { curioSlot, curiosOpen, openCurio } from '../ui/curioView';
 import { HIT, idleFrame, motionSheet, moves, strikeFrame } from '../visual/asgalMotion';
@@ -2188,6 +2188,7 @@ export class BattleScene extends Phaser.Scene {
         Sound.curseRune();
         if (s) { this.texts.float(s.x, s.y + 34, STR.vow.broken, '#ff7a6a', 16); this.burst(s.x, s.y, 0x9a2030, 18, 40); }
         await this.wait(620);
+        if (b.enemy.def.id === 'dor') { const line = brokenVoice(game); if (line) await battleSay(this, b.enemy.def.name, line, voiceOf('dor')); }
         break;
       }
       case 'mute':

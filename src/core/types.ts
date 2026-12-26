@@ -301,7 +301,9 @@ export interface SpellRule {
 }
 
 /** sell - ничего не продавать, rest - не отдыхать у костра, skip - не пропускать фаз, element - не играть одну стихию. */
-export type Vow = 'sell' | 'rest' | 'skip' | 'element';
+export type Vow = 'sell' | 'rest' | 'skip' | 'element' | 'back';
+/** Слово, которое просят жители Асгала. */
+export type Word = 'rest' | 'element' | 'back';
 
 export interface SpellDef {
   id: string;
@@ -320,6 +322,8 @@ export interface SpellDef {
   wood?: boolean;
   /** Обещание: чего герой не делает, пока вещь при нем. Нарушил - вместо effect остается broken, вещь не снять и не продать. */
   vow?: Vow;
+  /** Дана жителем Асгала за слово. */
+  word?: boolean;
   broken?: SpellRule[];
   brokenText?: string;
   /** Слово уже нарушено. */

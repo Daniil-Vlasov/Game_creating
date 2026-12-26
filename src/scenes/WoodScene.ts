@@ -3,10 +3,10 @@ import { Sound } from '../audio/SoundEngine';
 import { ASGAL, STR, gladeRule } from '../core/data';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
-import { roadVoice } from '../core/story';
+import { brokenVoice, roadVoice } from '../core/story';
 import { dorVoice } from '../ui/dorScene';
 import { saveRun } from '../core/save';
-import { askVow } from '../ui/vow';
+import { askVow, guardVow } from '../ui/vow';
 import { canGo, movesLeft, quiet, roadToDor, stepCost, woodMap, type Glade } from '../core/wood';
 import { drawAsgalMap } from '../visual/asgalMap';
 import { canvasTexture } from '../visual/pixelArt';
@@ -56,7 +56,7 @@ export class WoodScene extends Phaser.Scene {
     this.add.image(VIEW_MAX.left, VIEW_MAX.top, key).setOrigin(0);
     const left = movesLeft(w), bar = topBar(this, `${A.title} · ${fmt(A.moves, { n: left })}`), refreshBar = (): void => bar();
     this.overlay = barButtons(this, refreshBar, () => this.leaving || this.held);
-    const road = roadToDor(w);
+    const road = roadToDor(w), last = road || roadToDor(w, game.keeps('back'));
     for (const g of map) this.spot(g, road);
     this.ring = this.add.circle(0, 0, 33).setStrokeStyle(3, 0xffe080).setVisible(false).setDepth(5);
     // герой с фонарем стоит там, куда дошел
@@ -64,16 +64,22 @@ export class WoodScene extends Phaser.Scene {
     lanternGlow(this, hx + 6, hy - 10, 0.9, 0.5).setDepth(8);
     const hero = this.add.image(hx, hy, 'hero-0').setOrigin(0.5, 1).setScale(1).setDepth(9);
     this.tweens.add({ targets: hero, y: hy - 2, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    if (road) this.throne();
+    if (last) this.throne();
     else this.note(w.spent === 0 ? `${A.pick}. ${A.gold}` : data?.saved ? STR.lanternSaved : A.pick);
     // голос из крон на входе в Асгал
-    const voice = w.spent === 0 ? roadVoice(game, 'enter') : null;
-    if (voice) { this.held = true; this.time.delayedCall(700, () => void dorVoice(this, voice).then(() => { this.held = false; saveRun('Wood'); })); }
-    if (!game.offer) void askVow(this);
-    if (game.offer) {
+    const voice = w.spent === 0 ? roadVoice(game, 'enter') : brokenVoice(game);
+    if (voice) { this.held = true; this.time.delayedCall(700, () => void dorVoice(this, voice).then(() => { this.held = false; saveRun('Wood'); show(); })); }
+    const show = (): void => {
+      if (!game.offer) return void askVow(this);
       this.held = true;
-      openPackOverlay(this, game.offer, () => { game.offer = null; this.held = false; saveRun('Wood'); refreshBar(); });
-    }
+      openPackOverlay(this, game.offer, () => {
+        game.offer = null; this.held = false;
+        // от вещи за слово отказались: слова герой не давал
+        for (const id of Object.keys(game.words)) if (!game.spells.some((s) => s.id === id) && game.spare?.id !== id) delete game.words[id];
+        saveRun('Wood'); refreshBar();
+      });
+    };
+    if (!voice) show();
   }
 
   private get blocked(): boolean { return this.leaving || this.held || !!this.overlay?.open || dialogOpen(); }
@@ -140,9 +146,12 @@ export class WoodScene extends Phaser.Scene {
   private pick(g: Glade, can: boolean): void {
     const w = game.wood!, been = quiet(w, g.i), rule = been ? undefined : gladeRule(g.rule ?? ''), cost = stepCost(w, g.i);
     const price = cost > 1 ? fmt(A.years, { n: cost, w: pluralRu(cost, A.moveWords) }) : A.one;
-    if (g.who) return this.openPanel(g.x, g.y, 33, STR.glow.guest[g.who], w.done[g.i]?.won ? STR.glow.guestDone : STR.glow.guestText[g.who], price, can ? () => this.go(g) : null);
-    this.openPanel(g.x, g.y, 33, been ? (g.kind === 'fire' ? A.fire : A.still) : rule?.name ?? A.noRule, been && g.kind === 'fire' ? A.fireText : rule?.desc ?? '', price, can ? () => this.go(g) : null);
+    if (g.who) return this.openPanel(g.x, g.y, 33, STR.glow.guest[g.who], w.done[g.i]?.won ? STR.glow.guestDone : STR.glow.guestText[g.who], price, can ? () => this.leave(g) : null);
+    this.openPanel(g.x, g.y, 33, been ? (g.kind === 'fire' ? A.fire : A.still) : rule?.name ?? A.noRule, been && g.kind === 'fire' ? A.fireText : rule?.desc ?? '', price, can ? () => this.leave(g) : null);
   }
+
+  /** Обещал не возвращаться на поляны - сперва спросить. */
+  private leave(g: Glade): void { if (quiet(game.wood!, g.i)) guardVow(this, 'back', () => this.go(g)); else this.go(g); }
 
   private go(g: Glade): void {
     const w = game.wood!;

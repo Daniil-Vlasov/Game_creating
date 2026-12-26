@@ -9,8 +9,12 @@ import { openDeckPicker } from '../ui/deckPicker';
 import { dialogOpen, openDialog } from '../ui/dialog';
 import { glowTexture } from '../ui/glowCards';
 import { game } from '../core/GameState';
-import { saveRun, type RunRecord } from '../core/save';
-import { bossLine, roadVoice } from '../core/story';
+import { profile, saveRun, type RunRecord } from '../core/save';
+import { bossLine, brokenVoice, roadVoice } from '../core/story';
+import { pipeSongs, type SongDef } from '../core/songs';
+import { mulberry32 } from '../core/holdem';
+import { playPipe } from '../ui/pipe';
+import { askVow } from '../ui/vow';
 import { DOR, artOf, glade, leaveGlade, type GuestId } from '../core/wood';
 import { dorVoice, dorWhisper, rootGate } from '../ui/dorScene';
 import { battleSay } from '../ui/speech';
@@ -57,6 +61,8 @@ export class GladeScene extends Phaser.Scene {
     if (hour) { back.img.setTint(hour.c); fullRect(this, hour.c, 0.08); }
     topBar(this, road ? A.road : A.title);
     this.gone = false;
+    this.lulled = false;
+    this.said = Promise.resolve();
     this.time0 = 0;
     this.stopX = road ? 214 : 236;
     this.lamp = lanternGlow(this, 0, 0, 1.4, 0.4);
@@ -71,8 +77,8 @@ export class GladeScene extends Phaser.Scene {
     else void this.silence(g?.foe, hour?.c);
     this.walking = true;
     // поляна, где летят годы: голос из крон
-    const years = !road && !!g && g.cost > 1 && w.inside, voice = years ? roadVoice(game, 'way') : null;
-    if (voice) { const go = this.onStop; let said = false, came = false; this.onStop = () => { came = true; if (said) go(); }; void dorVoice(this, voice).then(() => { said = true; if (came) go(); }); }
+    const years = !road && !!g && g.cost > 1 && w.inside, voice = (road ? null : brokenVoice(game)) ?? (years ? roadVoice(game, 'way') : null);
+    if (voice) this.said = new Promise((ok) => { const go = this.onStop; let said = false, came = false; this.onStop = () => { came = true; if (said) go(); }; void dorVoice(this, voice).then(() => { said = true; ok(); if (came) go(); }); });
   }
 
   private shadow(x: number, wide: number): void { this.add.ellipse(x, GROUND, wide, 12, 0x0a2030, 0.35).setDepth(8); }
@@ -82,12 +88,50 @@ export class GladeScene extends Phaser.Scene {
     this.shadow(x, 130);
     const foe = this.add.image(x, GROUND, woodFoeTexture(this, id)).setOrigin(0.5, 1).setDepth(9);
     // кадры движения рисуются по одному, пока герой идет; готовы - враг задышал
-    if (moves(id)) { let ready = false; const step = (): void => { if (!ready) ready = !motionStep(this, id); else foe.setTexture(`foemove-${id}`, idleFrame(this.time.now)); }; this.time.addEvent({ delay: 40, loop: true, callback: step }); }
+    if (moves(id)) { let ready = false; const step = (): void => { if (this.lulled) return; if (!ready) ready = !motionStep(this, id); else foe.setTexture(`foemove-${id}`, idleFrame(this.time.now)); }; this.time.addEvent({ delay: 40, loop: true, callback: step }); }
     else this.tweens.add({ targets: foe, scaleY: 1.012, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // фон боя рисуется, пока герой идет
     this.time.delayedCall(500, () => gladeTexture(this, art, BATTLE_TABLE_TOP + 1));
-    this.onStop = () => { this.time.delayedCall(350, () => fadeTo(this, 'Battle')); };
+    const fight = (): void => { this.time.delayedCall(350, () => fadeTo(this, 'Battle')); }, w = game.wood!;
+    this.onStop = () => {
+      if (!w.flute || w.sung?.[w.at] !== undefined) return fight();
+      // с дудочкой можно и не драться
+      const box = this.add.container(0, 0).setDepth(21), pick = (go: () => void) => (): void => { if (!box.active || dialogOpen()) return; box.destroy(); go(); };
+      box.add([menuButton(this, W / 2 - 96, 100, 176, 34, STR.pipe.fight, pick(fight)), menuButton(this, W / 2 + 108, 100, 216, 34, STR.pipe.play, () => {
+        if (!box.active || dialogOpen()) return;
+        this.pickSong(STR.pipe.foeHint, (song, hard) => { box.destroy(); void this.play(song, hard).then(async (level) => {
+          if (level < 0) return this.caption([STR.pipe.foeBad], STR.pipe.fight, fight);
+          await this.lull(foe, id);
+          this.caption([level ? STR.pipe.foeTrophy : STR.pipe.foeGood], A.back, () => this.toMap());
+        }); });
+      }, { hot: true })]);
+    };
   }
+
+  /** Выбор: простая песня или трудная. */
+  private pickSong(hint: string, go: (song: SongDef, hard: boolean) => void): void {
+    const w = game.wood!, P = STR.pipe, two = pipeSongs(profile.songs, mulberry32(w.seed ^ (w.at * 7919 + 13))), line = (s: SongDef, kind: string): string => fmt(P.line, { kind, name: s.name, mood: P.mood[s.mood] });
+    openDialog(this, { title: P.choose, lines: [line(two.easy, P.easy), line(two.hard, P.hard), hint], buttons: [{ label: P.easy, good: true, fn: () => go(two.easy, false) }, { label: P.hard, fn: () => go(two.hard, true) }] });
+  }
+
+  /** Герой садится и играет. Возвращает, как вышло. */
+  private async play(song: SongDef, hard: boolean): Promise<number> {
+    this.hero.setVisible(false); this.lamp.setVisible(false);
+    const r = await playPipe(this, song, hard), level = game.played(r.hits, r.total, r.clean, hard, song.mood === 'sad');
+    this.hero.setVisible(true); this.lamp.setVisible(true);
+    saveRun(level >= 0 && !game.wood!.inside ? 'Wood' : 'Glade');
+    return level;
+  }
+
+  /** Враг засыпает под песню: одна картинка тихо сменяет другую. */
+  private async lull(foe: Phaser.GameObjects.Image, id: string): Promise<void> {
+    this.lulled = true;
+    const s = (await sleeper(this, id, foe.x, GROUND, 9)).setAlpha(0);
+    await new Promise<void>((ok) => { this.tweens.add({ targets: s, alpha: 1, duration: 1500, ease: 'Sine.easeInOut' }); this.tweens.add({ targets: foe, alpha: 0, duration: 1500, delay: 300, ease: 'Sine.easeInOut', onComplete: () => ok() }); });
+  }
+  private lulled = false;
+  /** Голос из крон договорил. */
+  private said: Promise<void> = Promise.resolve();
 
   private fireAhead(): void {
     registerCampArt(this);
@@ -128,8 +172,8 @@ export class GladeScene extends Phaser.Scene {
       const hint = this.add.container(0, 0).setDepth(21), t = txt(this, x, GROUND - img.displayHeight - 14, `${G.guest[who]}. ${G.tap}`, FS.title, '#f4fff8').setStroke('#0a2030', 4);
       const quit = menuButton(this, 118, 100, 150, 34, G.leave, () => { if (this.gone || dialogOpen()) return; leaveGlade(game.wood!, false); this.toMap(); });
       hint.add([t, quit]);
-      const askText = fmt(G.ask[ask], { n: ASGAL.glow.blood, name: game.spare?.name ?? '' });
-      const done = (): void => {
+      if (who === 'singer') this.time.delayedCall(6200, () => { if (!this.gone) { game.deed('w:listen'); saveRun('Glade'); } });
+      const done = (what: string[]): void => {
         hint.destroy();
         saveRun('Wood');
         Sound.lanternLit();
@@ -137,7 +181,33 @@ export class GladeScene extends Phaser.Scene {
         fly(gift, this.hero.x + 4, this.hero.y - 40);
         // отданное уже у жителя: просто гаснет над ладонью
         this.tweens.add({ targets: price, alpha: 0, duration: 500 });
-        this.time.delayedCall(800, () => { layer.forEach((o) => o.destroy()); this.caption([G.got[gives]], A.back, () => this.toMap()); });
+        this.time.delayedCall(800, () => { layer.forEach((o) => o.destroy()); this.caption(what, A.back, () => this.toMap()); });
+      };
+      const P = STR.pipe, icon = gives === 'dark' ? 'icon-note-dark' : 'icon-flower-gold';
+      const talk = (): void => {
+        const w = game.wood!, n = game.guestRunes, free = game.guestFree, word = game.guestWord, sells = who === 'singer' && !w.flute;
+        const rune = n > 1 ? fmt(P.two, { v: P.twoOf[gives] }) : G.runeOf[gives], what = n > 0 && sells ? fmt(P.gifts, { a: rune, b: P.name }) : fmt(G.gives, { v: n > 0 ? rune : P.name });
+        const pay = (flute: boolean): void => {
+          const got = [flute ? P.got : n > 1 ? fmt(P.gotTwo, { v: P.twoOf[gives] }) : G.got[gives]];
+          if (ask === 'rune' && !free) openDeckPicker(this, G.pickRune, (c) => { if (game.guestTrade(c.uid, flute)) done(got); });
+          else if (game.guestTrade(undefined, flute)) done(got);
+        };
+        const buttons = [];
+        if (n > 0) buttons.push({ label: n > 1 ? P.takeTwo : P.takeRune[gives], good: true, fn: () => pay(false) });
+        if (sells) buttons.push({ label: P.take, good: true, fn: () => pay(true) });
+        if (word) buttons.push({ label: STR.word.give, fn: () => this.askWord(done, talk) });
+        if (w.flute && w.sung?.[w.at] === undefined) buttons.push({ label: P.play, fn: () => this.pickSong(P.guestHint, (song, hard) => {
+          layer.forEach((o) => (o as Phaser.GameObjects.Image).setVisible(false)); hint.setVisible(false);
+          void this.play(song, hard).then((level) => {
+            layer.forEach((o) => (o as Phaser.GameObjects.Image).setVisible(true)); hint.setVisible(true);
+            openDialog(this, { title: G.guest[who], icon, lines: [level < 0 ? P.guestBad : level ? P.guestBest : P.guestGood], buttons: [{ label: STR.ok, good: true, fn: talk }] });
+          });
+        }) });
+        buttons.push({ label: STR.itemClose });
+        const lines = [free ? P.free : fmt(G.asks, { v: fmt(G.ask[ask], { n: ASGAL.glow.blood, name: game.spare?.name ?? '' }) }), what];
+        if (n > 0) lines.push(G.desc[gives]);
+        if (sells) lines.push(P.desc);
+        openDialog(this, { title: G.guest[who], icon, lines, buttons, grid: buttons.length > 2 });
       };
       const zone = this.add.zone(x, GROUND - img.displayHeight / 2, img.displayWidth * 0.8, img.displayHeight + 20).setInteractive({ useHandCursor: true });
       let down = false;
@@ -145,16 +215,19 @@ export class GladeScene extends Phaser.Scene {
         if (!down || this.gone || dialogOpen() || !hint.active) return;
         down = false;
         Sound.click();
-        openDialog(this, {
-          title: G.guest[who], icon: gives === 'dark' ? 'icon-note-dark' : 'icon-flower-gold',
-          lines: [fmt(G.asks, { v: askText }), fmt(G.gives, { v: G.runeOf[gives] }), G.desc[gives]],
-          buttons: [{ label: G.give, good: true, fn: () => {
-            if (ask === 'rune') openDeckPicker(this, G.pickRune, (c) => { if (game.guestTrade(c.uid)) done(); });
-            else if (game.guestTrade()) done();
-          } }, { label: STR.itemClose }],
-        });
+        talk();
       });
     };
+  }
+
+  /** Житель дает вещь за слово: что она делает, что обещаешь и чем обернется обман. */
+  private askWord(done: (what: string[]) => void, back: () => void): void {
+    const g = game.guestWord, T = STR.word;
+    if (!g) return;
+    openDialog(this, { title: g.spell.name, lines: [g.spell.full ?? '', g.spell.brokenText!.replace(STR.vow.broken, T.lose)], buttons: [{ label: T.give, good: true, fn: () => {
+      if (!game.giveWord()) return;
+      void askVow(this).then(() => done(game.offer ? [T.got, T.wait] : [T.got]));
+    } }, { label: STR.itemClose, fn: back }] });
   }
 
   private gone = false;
@@ -193,13 +266,13 @@ export class GladeScene extends Phaser.Scene {
   private async silence(id: string | undefined, tint?: number): Promise<void> {
     const w = game.wood!, asleep = !!id && !!w.done[w.at]?.won;
     if (asleep) { if (id !== 'nymph') this.shadow(448, 150); const s = await sleeper(this, id!, 448, GROUND - (id === 'nymph' ? WATER_UP : 0), 9); if (tint) s.setTint(tint); }
-    this.onStop = () => this.caption([asleep ? A.sleeps : A.gone], A.back, () => { saveRun('Wood'); fadeTo(this, 'Wood'); });
+    this.onStop = () => void this.said.then(() => this.caption([asleep ? A.sleeps : A.gone], A.back, () => { saveRun('Wood'); fadeTo(this, 'Wood'); }));
   }
 
   /** Луг под деревом Дора: голос из кроны, потом бой. */
   private dorRoad(): void {
     this.time.delayedCall(500, () => gladeTexture(this, 'throne', BATTLE_TABLE_TOP + 1));
-    const voice = roadVoice(game, 'throne');
+    const voice = brokenVoice(game) ?? roadVoice(game, 'throne');
     const said = voice ? new Promise<void>((ok) => { this.time.delayedCall(500, () => void dorVoice(this, voice).then(ok)); }) : Promise.resolve();
     this.onStop = () => void (async () => {
       await said;

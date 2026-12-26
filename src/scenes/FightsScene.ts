@@ -5,7 +5,7 @@ import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { endRun, profile } from '../core/save';
 import { lastChance, setTalk, talkInfo } from '../core/story';
-import { FIGHTS, beta, buildWood, startGuest, fightSet, saveBeta, startFight, woodStart } from '../core/testRun';
+import { FIGHTS, beta, buildWood, startGuest, startPipe, fightSet, saveBeta, startFight, woodStart } from '../core/testRun';
 import { artPages, setupPages } from '../ui/setupPages';
 import { openSpread } from '../ui/spread';
 import { fullRect, pinCorner } from '../ui/viewport';
@@ -46,7 +46,7 @@ export class FightsScene extends Phaser.Scene {
       return y + Math.ceil(ids.length / 5) * 32;
     };
     let y = 62;
-    if (this.wood) y = this.asgal(row, y, (n, after, half) => { if (gone) return; setTalk('dor', n, after); go('dor'); if (half) woodStart.half = true; }, () => { if (gone) return; gone = true; buildWood(game); game.wood!.road = true; const record = endRun('win', game); fadeTo(this, 'Glade', { record }); }, (who) => { if (gone) return; gone = true; startGuest(game, who); fadeTo(this, 'Glade'); });
+    if (this.wood) y = this.asgal(row, y, (n, after, half) => { if (gone) return; setTalk('dor', n, after); go('dor'); if (half) woodStart.half = true; }, () => { if (gone) return; gone = true; buildWood(game); game.wood!.road = true; const record = endRun('win', game); fadeTo(this, 'Glade', { record }); }, (who) => { if (gone) return; gone = true; startGuest(game, who); fadeTo(this, 'Glade'); }, (foe) => { if (gone) return; gone = true; startPipe(game, foe); fadeTo(this, 'Glade'); });
     else for (const [name, ids, boss] of [[S.road, FIGHTS.road, 'lich'], [S.deep, FIGHTS.deep, 'snuffer']] as const) {
       txt(this, 16, y, name, FS.body, '#ffd8a0', [0, 0.5]);
       y = row(ids, y + 22);
@@ -76,7 +76,7 @@ export class FightsScene extends Phaser.Scene {
   }
 
   /** Асгал: враги полян, каждый разговор Дора, бой сразу со второй фазы, сцена после победы. */
-  private asgal(row: (ids: readonly string[], y: number) => number, y: number, dor: (n: number, after: boolean, half: boolean) => void, win: () => void, guest: (who: 'singer' | 'gardener') => void): number {
+  private asgal(row: (ids: readonly string[], y: number) => number, y: number, dor: (n: number, after: boolean, half: boolean) => void, win: () => void, guest: (who: 'singer' | 'gardener') => void, pipe: (foe: boolean) => void): number {
     txt(this, 16, y, S.wood, FS.body, '#a0f0d8', [0, 0.5]);
     y = row(FIGHTS.wood, y + 22) + 14;
     const t = talkInfo('dor');
@@ -89,6 +89,8 @@ export class FightsScene extends Phaser.Scene {
     txt(this, 16, y, S.people, FS.body, '#a0f0d8', [0, 0.5]);
     y += 24;
     (['singer', 'gardener'] as const).forEach((who, i) => button(this, 165 + i * 190, y, 186, 28, STR.glow.guest[who], () => guest(who), 0x145a60));
+    y += 32;
+    ([true, false] as const).forEach((foe, i) => button(this, 165 + i * 190, y, 186, 28, foe ? S.pipeFoe : S.pipeGuest, () => pipe(foe), 0x145a60));
     return y + 34;
   }
 }

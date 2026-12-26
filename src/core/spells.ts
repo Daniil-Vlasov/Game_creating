@@ -1,5 +1,5 @@
-import { PHASES, RULES } from './data';
-import type { ElementId, Phase, SpellAction, SpellCond, SpellDef, SpellHook, SpellRule } from './types';
+import { ASGAL, PHASES, RULES } from './data';
+import type { ElementId, Phase, SpellAction, SpellCond, SpellDef, SpellHook, SpellRule, Word } from './types';
 
 /**
  * Движок правил заклинаний v2 (docs/systems/spells-v2.md): общие для боя, превью и симулятора части —
@@ -155,6 +155,9 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
 
 /** Слово нарушено: от вещи остается только вред, снять ее нельзя. */
 export const spoil = (s: SpellDef): SpellDef => ({ ...s, effect: s.broken ?? [], penalty: [], full: s.brokenText ?? s.full, spoiled: true });
+
+/** Вещь за слово: сама та же, но нарушенное обещание ее портит. */
+export const vowed = (s: SpellDef, v: Word): SpellDef => { const w = ASGAL.words[v]; return { ...s, vow: v, word: true, full: `${s.full ?? ''}. ${w.text}`, broken: w.effect, brokenText: w.broken }; };
 
 /** Артефакты, что растут от дел на дороге (growOn): отдых у костра, закалка. */
 export function growArts(spells: readonly SpellDef[], memory: Record<string, number>, on: 'rest' | 'temper'): void {

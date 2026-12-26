@@ -3,7 +3,7 @@ import { game, type GameState } from './GameState';
 import type { Battle, BattleSnap, BEvent } from './battle';
 import { ASGAL, ENEMIES, LOCATIONS, PROGRESS, ROUTE_LAYERS, packById, SPELLS } from './data';
 import { bumpUid } from './deck';
-import { roadSum, spoil } from './spells';
+import { roadSum, spoil, vowed } from './spells';
 import { bump, newTally, type Counts, type Tally } from './tally';
 import { earnedRecords } from './dossier';
 import { pickSong, type SongDef, type SongMood } from './songs';
@@ -11,7 +11,7 @@ import { START_ARTS, freshArts, keepDeeds, setPool } from './unlocks';
 import type { BossMemory } from './story';
 import type { RivalMemory } from './tavern';
 import type { PhaseScore } from './scoring';
-import type { Card, PackCard, PackDef, PackId, SpellDef, VictoryResult } from './types';
+import type { Card, PackCard, PackDef, PackId, SpellDef, VictoryResult, Word } from './types';
 
 /**
  * Сохранения (v0.10.4), без Phaser. Два ящика на устройстве:
@@ -490,9 +490,10 @@ export function loadRun(): RunScreen | null {
       if (!s) throw new Error(`Нет артефакта ${id}`);
       return s;
     };
-    const cards = offer?.cards.map((c): PackCard => (c.kind === 'spell' ? { kind: 'spell', spell: spell(c.id) } : c));
+    const words = ((rest as unknown as { words?: Record<string, Word> }).words ?? {}), art = (id: string): SpellDef => (words[id] ? vowed(spell(id), words[id]) : spell(id));
+    const cards = offer?.cards.map((c): PackCard => (c.kind === 'spell' ? { kind: 'spell', spell: art(c.id) } : c));
     const next = {
-      ...rest, spare: spare ? spell(spare) : null, spells: spells.map(spell).map((s) => ((rest as unknown as { spoiled?: string[] }).spoiled?.includes(s.id) ? spoil(s) : s)), packs: packs.map((p): PackDef | null => (p ? packById(p) : null)), runTrackPlays: new Map(runTrackPlays),
+      ...rest, spare: spare ? spell(spare) : null, spells: spells.map(art).map((s) => ((rest as unknown as { spoiled?: string[] }).spoiled?.includes(s.id) ? spoil(s) : s)), packs: packs.map((p): PackDef | null => (p ? packById(p) : null)), runTrackPlays: new Map(runTrackPlays),
       offer: offer && cards ? { pack: packById(offer.pack), cards, found: offer.found, nest: offer.nest } : null,
     };
     game.reset();

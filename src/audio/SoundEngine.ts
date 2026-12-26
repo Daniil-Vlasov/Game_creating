@@ -1477,6 +1477,35 @@ class SoundEngineImpl {
     this.noise(1.1, 0.07, 1700, 0.45, 'bandpass', 3600, 0.3, 0.8);
   }
 
+  /** Нота тростниковой дудочки: мягкий тон, дыхание в начале, легкая дрожь. */
+  pipe(midi: number, sec: number): void {
+    if (!this.ctx) return;
+    const f = 440 * 2 ** ((midi - 69) / 12), d = Math.min(1.5, Math.max(0.32, sec * 1.15));
+    this.voice(f, d, 'triangle', 0.17, { attack: 0.035, filter: f * 3.2 });
+    this.voice(f * 2, d * 0.8, 'sine', 0.035, { attack: 0.05 });
+    this.voice(f * 1.005, d, 'sine', 0.05, { attack: 0.09 });
+    this.noise(0.1, 0.05, f * 2, 0, 'bandpass', f * 2.4, 0.012, 1.6);
+    if (d > 0.5) this.noise(d * 0.8, 0.012, f * 2, 0.06, 'bandpass', f * 2, 0.1, 2);
+  }
+  /** Мимо ноты: один выдох без тона. */
+  pipeMiss(): void {
+    if (!this.ctx || !this.gate('pipeMiss', 0.08)) return;
+    this.noise(0.14, 0.07, 900, 0, 'bandpass', 500, 0.01, 1.2);
+  }
+  /** Низ песни: одна тихая струна в начале такта, чтобы слышать счет. */
+  pipeBass(midi: number): void {
+    if (!this.ctx) return;
+    const f = 440 * 2 ** ((midi - 69) / 12);
+    this.voice(f, 1.5, 'triangle', 0.1, { attack: 0.006, filter: 700 });
+    this.voice(f * 1.5, 1.1, 'sine', 0.03, { attack: 0.01, when: 0.02 });
+  }
+  /** Пока герой играет, музыка поляны молчит. */
+  pipeStage(on: boolean): void {
+    if (on) { this.stageTheme = this.wantTheme; this.stopMusic(); }
+    else if (this.stageTheme) { this.playTheme(this.stageTheme.id, this.stageTheme.d); this.stageTheme = null; }
+  }
+  private stageTheme: { id: ThemeId; d: number } | null = null;
+
   /** Певица Асгала тянет несколько тихих нот без слов. */
   guestSong(): void {
     if (!this.ctx || !this.gate('guestSong', 4)) return;

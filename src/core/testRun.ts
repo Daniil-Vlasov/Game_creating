@@ -147,6 +147,11 @@ export function startGuest(st: GameState, who: GuestId): void {
   const seed = Math.floor(Math.random() * 1e9), at = woodMap(seed).findIndex((g) => g.who === who);
   Object.assign(st.wood!, { seed, at, inside: true, spent: 4, trophies: 1 });
 }
+/** Дудочка уже у героя: перед врагом поляны или перед садовником. */
+export function startPipe(st: GameState, foe: boolean): void {
+  if (foe) startWood(st, FIGHTS.wood[Math.floor(Math.random() * FIGHTS.wood.length)]); else startGuest(st, 'gardener');
+  st.wood!.flute = true;
+}
 /** Бой Асгала: враг стоит на настоящей поляне карты, середина пути; Дор - под своим деревом. */
 function startWood(st: GameState, id: string): void {
   buildWood(st);
