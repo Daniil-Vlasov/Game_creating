@@ -85,6 +85,8 @@ export interface Scenery {
   lamps: Phaser.GameObjects.Image[];
   /** Что можно коснуться на ближнем плане (подземелье): [вид, X, высота]. */
   spots: Spot[];
+  /** Кхарадун: убрать фигуры ближнего плана в этих местах рисунка (0-640). Звать до касаний по spots. */
+  gaps?(xs: number[]): void;
 }
 
 // ---------------------------------------------------------------- небо
@@ -755,7 +757,15 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   return {
     aim(x: number, camX: number) { shift = x - (LM_W / 2 - 14) * 2 + (camX + (o.from ?? 0)) * 0.4; },
     lamps: [...lampGlows, ...markGlows],
-    spots,
+    spots: [...spots],
+    gaps(xs: number[]) {
+      if (!under) return;
+      const key = `${keys.near}-g${xs.map((x) => Math.round(x)).join('_')}`, left: Spot[] = [];
+      if (scene.textures.exists(key)) scene.textures.remove(key);
+      canvasTexture(scene, key, TW, 150, (p) => void depthNear(p, pal, under, rng(101 + place * 17 + 3), left, xs));
+      near.setTexture(key);
+      this.spots.splice(0, this.spots.length, ...left);
+    },
     update(camX: number, time: number) {
       const scrollX = camX + (o.from ?? 0);
       clouds.tilePositionX = L + scrollX * 0.04 + time * 0.004;

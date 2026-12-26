@@ -255,17 +255,19 @@ export function depthLandmark(p: Pix, pal: EnvPalette, id: DepthId, ox: number, 
 }
 
 /** Ближний план. Возвращает X огней (гномьи лампы). */
-export function depthNear(p: Pix, pal: EnvPalette, id: DepthId, r: () => number, spots: Spot[] = []): number[] {
+export function depthNear(p: Pix, pal: EnvPalette, id: DepthId, r: () => number, spots: Spot[] = [], gaps: readonly number[] = []): number[] {
   if (cave(id)) return caveNear(p, pal, id, spots);
   const base = p.h - 1, c = pal.stoneDark, lamps: number[] = [];
   const post = (x: number, br = false): void => { pillar(p, x, br ? base - 56 : -10, base, 11, c, { broken: br, tile: true, bands: 46 }); rubble(p, x + 22, base, br ? 7 : 3, c, r, true); };
   // в тронном зале до героя темно: лампы стоят, но не горят
   const fire = (x: number): void => { brazier(p, pal, x, base, 1, id !== 'throne'); if (id === 'throne') return; lamps.push(x); spots.push(['lantern', x, 34]); };
-  const dwarf: typeof stoneDwarf = (...a) => { stoneDwarf(...a); spots.push(['dwarf', a[2], 34 * a[4]]); }, stele = (x: number, n: number): void => { mural(p, pal, x, base, n); spots.push(['stele', x, 52]); };
-  const dead: typeof bones = (...a) => { bones(...a); spots.push(['bones', a[2], a[5]?.lying ? 16 : 28]); };
+  // за гостем и событием на дороге фигур нет: одно на другом не стоит (владелец 2026-12-26)
+  const shut = (x: number): boolean => gaps.some((g) => { const d = Math.abs(g - x) % TW; return Math.min(d, TW - d) < 66; });
+  const dwarf: typeof stoneDwarf = (...a) => { if (shut(a[2])) return; stoneDwarf(...a); spots.push(['dwarf', a[2], 34 * a[4]]); }, stele = (x: number, n: number): void => { if (shut(x)) return; mural(p, pal, x, base, n); spots.push(['stele', x, 52]); };
+  const dead: typeof bones = (...a) => { if (shut(a[2])) return; bones(...a); spots.push(['bones', a[2], a[5]?.lying ? 16 : 28]); };
   if (id === 'mines') {
     timber(p, pal, 60, base, 74, 96, {}); lamp(p, pal, 66, base - 90, true); lamps.push(66); spots.push(['lantern', 66, 88]);
-    cart(p, pal, 166, base, 1.15); spots.push(['cart', 166, 26]); pick(p, pal, 210, base); stele(292, 0); fire(352); dwarf(p, pal, 236, base, 1.35, 'pick'); dwarf(p, pal, 390, base, 1.3, 'pick', true);
+    if (!shut(166)) { cart(p, pal, 166, base, 1.15); spots.push(['cart', 166, 26]); } pick(p, pal, 210, base); stele(292, 0); fire(352); dwarf(p, pal, 236, base, 1.35, 'pick'); dwarf(p, pal, 390, base, 1.3, 'pick', true);
     timber(p, pal, 426, base, 70, 96, { broken: true }); dead(p, pal, 470, base, 1.15); pick(p, pal, 498, base, 1, true); stele(572, 1); rubble(p, 620, base, 5, c, r, true);
   } else if (id === 'forges') {
     post(34); anvil(p, pal, 104, base, 1.5); spots.push(['anvil', 104, 36]); fire(160); stele(236, 2); barrel(p, pal, 300, base, 1.3); post(366, true); dead(p, pal, 408, base, 1.15, { lying: true });
@@ -273,8 +275,8 @@ export function depthNear(p: Pix, pal: EnvPalette, id: DepthId, r: () => number,
     fire(470); anvil(p, pal, 524, base, 1.5); barrel(p, pal, 584, base, 1.3, true);
   } else if (id === 'feast') {
     dwarf(p, pal, 62, base - 12, 1.4, 'feast'); dwarf(p, pal, 122, base - 12, 1.4, 'feast', true); dwarf(p, pal, 520, base - 12, 1.4, 'feast');
-    table(p, pal, 92, base, 120, 1.7, 3); spots.push(['table', 92, 34]); fire(178); post(222); bench(p, pal, 262, base, 40, 1.6, true); stele(330, 3); barrel(p, pal, 392, base, 1.5); barrel(p, pal, 428, base, 1.5, true);
-    table(p, pal, 526, base, 90, 1.7, 8); spots.push(['table', 526, 34]); fire(466); dead(p, pal, 618, base, 1.15, { flip: true });
+    if (!shut(92)) { table(p, pal, 92, base, 120, 1.7, 3); spots.push(['table', 92, 34]); } fire(178); post(222); bench(p, pal, 262, base, 40, 1.6, true); stele(330, 3); barrel(p, pal, 392, base, 1.5); barrel(p, pal, 428, base, 1.5, true);
+    if (!shut(526)) { table(p, pal, 526, base, 90, 1.7, 8); spots.push(['table', 526, 34]); } fire(466); dead(p, pal, 618, base, 1.15, { flip: true });
   } else if (id === 'treasury') {
     post(30); hoard(p, pal, 104, base, 100, 34, 4); spots.push(['gold', 104, 34]); chest(p, pal, 168, base, 1.5); fire(220); stele(292, 4); chest(p, pal, 354, base, 1.4, false); post(410, true);
     dwarf(p, pal, 446, base, 1.35, 'pick', true); dwarf(p, pal, 326, base, 1.35, 'door'); hoard(p, pal, 486, base, 120, 26, 8); dead(p, pal, 556, base, 1.15, { lying: true }); fire(604);

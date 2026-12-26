@@ -12,12 +12,15 @@ export type LoreWorld = 'deep' | 'road';
 const LORE = lore as unknown as Record<LoreWorld, Record<string, string[]>>;
 const SHOW_MS = 4600, TAP = 34;
 
-/** Какая строка вида была показана последней: подряд не повторяются, между сценами тоже. */
-const seen = new Map<string, number>();
-function nextLine(world: LoreWorld, kind: string): string {
-  const list = LORE[world][kind], was = seen.get(kind), n = was === undefined ? Math.floor(Math.random() * list.length) : (was + 1) % list.length;
-  seen.set(kind, n);
-  return list[n];
+/** Каждая строка звучит за забег один раз (владелец 2026-12-26); помнит сам забег, по началу строки. */
+const mark = (line: string): string => line.slice(0, 28);
+const fresh = (world: LoreWorld, kind: string): string[] => (LORE[world][kind] ?? []).filter((l) => !game.loreSeen.includes(mark(l)));
+function nextLine(world: LoreWorld, kind: string): string | null {
+  const list = fresh(world, kind);
+  if (!list.length) return null;
+  const line = list[Math.floor(Math.random() * list.length)];
+  game.loreSeen.push(mark(line));
+  return line;
 }
 
 export interface LoreSpot { kind: string; x: () => number; top: number; bottom?: number; w?: number }
@@ -30,7 +33,8 @@ export class LoreTaps {
 
   constructor(private scene: Phaser.Scene, private world: LoreWorld, spots: LoreSpot[], private busy: () => boolean, private covered: (x: number) => boolean = () => false, private sign: () => Phaser.Geom.Rectangle | null = () => null) {
     // ниже места и доски указов: касание места важнее
-    spots.filter((s) => LORE[world][s.kind]).forEach((s, i) => {
+    // у вида все строки прочитаны - ни кружка, ни касания до следующего забега
+    spots.filter((s) => fresh(world, s.kind).length).forEach((s, i) => {
       const bottom = s.bottom ?? 302, h = Math.max(TAP, bottom - s.top);
       const zone = scene.add.zone(0, bottom - h / 2, Math.max(TAP, s.w ?? 0), h).setScrollFactor(0).setDepth(-1).setInteractive({ useHandCursor: true });
       const spark = scene.add.circle(0, s.top + 7, 4, 0xe8332a).setStrokeStyle(1.5, 0x2a0608).setScrollFactor(0).setAlpha(0);
@@ -43,10 +47,15 @@ export class LoreTaps {
   }
 
   private show(s: LoreSpot): void {
+    const line = nextLine(this.world, s.kind);
+    if (!line) return;
     Sound.click();
-    if (this.world === 'deep') { game.deed(`lore:${s.kind.replace('Sit', '')}`); touchRun(); }
+    if (this.world === 'deep') game.deed(`lore:${s.kind.replace('Sit', '')}`);
+    touchRun();
+    // дочитанные виды гаснут сразу
+    this.items = this.items.filter((it) => fresh(this.world, it.s.kind).length > 0 || (it.zone.destroy(), it.spark.destroy(), false));
     this.clear();
-    const t = txt(this.scene, 0, 0, nextLine(this.world, s.kind), FS.body, GLOW.main).setWordWrapWidth(228).setAlign('center');
+    const t = txt(this.scene, 0, 0, line, FS.body, GLOW.main).setWordWrapWidth(228).setAlign('center');
     const w = Math.ceil(t.width) + 20, h = Math.ceil(t.height) + 12;
     const bg = this.scene.add.rectangle(0, 0, w, h, 0x120a0e, 0.86).setStrokeStyle(1, 0x9a7430, 0.8);
     const y = Math.max(76 + h / 2, s.top - 8 - h / 2);

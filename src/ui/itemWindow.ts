@@ -3,6 +3,7 @@ import { Sound } from '../audio/SoundEngine';
 import { RARITIES, RULES, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import type { SpellDef } from '../core/types';
 import { touchRun } from '../core/save';
 import { uiPalette } from '../visual/palette';
 import { SLOT } from '../visual/textures';
@@ -11,10 +12,10 @@ import { spellView, type SpellView } from './views';
 import { fullRect } from './viewport';
 import { FS, H, W, button, panel, rarityChip, txt } from './widgets';
 
-/** shop — лавка, bag — сумка на прогулке (продажа по цене лавки), battle — бой (продажи нет), swap — кто уступит место новому. */
+/** shop — лавка, bag — сумка на прогулке (продажи нет, есть запас), battle — бой (продажи нет), swap — кто уступит место новому. */
 export type ItemMode = 'shop' | 'bag' | 'battle' | 'look' | 'swap';
 
-const canSell = (m: ItemMode): boolean => m === 'shop' || m === 'bag';
+const canSell = (m: ItemMode): boolean => m === 'shop';
 
 /**
  * Закрепить объект (и всех потомков) на экране: scrollFactor 0. Нужно в сценах с прокруткой камеры (прогулка):
@@ -44,6 +45,8 @@ function modalBlocker(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, 
 
 export interface ItemWindowOpts {
   mode: ItemMode;
+  /** Артефакт из запаса: места в ряду у него нет. */
+  item?: SpellDef;
   onSell?: () => void;
   onClose?: () => void;
 }
@@ -53,7 +56,7 @@ export interface ItemWindowOpts {
  * кнопки «Продать (+N зол.)» (в бою — недоступна), «Закрыть». Закрывается касанием вне окна.
  */
 export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWindowOpts): Phaser.GameObjects.Container {
-  const spell = game.spells[index], seat = game.seat().indexOf(spell);
+  const spell = opts.item ?? game.spells[index], seat = opts.item ? -1 : game.seat().indexOf(spell);
   const ui = uiPalette(game.darkness);
   const light = ui.style === 'light';
   const layer = scene.add.container(0, 0).setDepth(DEPTH);
@@ -81,13 +84,13 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
   const curseInk = light ? '#7a1020' : RARITIES.cursed.ink;
 
   // Шапка: слот с иконкой → имя (16 px) → плашка редкости → номер слота
-  box.add(spellView(scene, left + SLOT / 2, top + 16 + SLOT / 2, spell, seat));
+  box.add(spellView(scene, left + SLOT / 2, top + 16 + SLOT / 2, spell, seat < 0 ? undefined : seat));
   const tx = left + SLOT + 12;
   box.add(txt(scene, tx, top + 22, spell.name, FS.title, ui.text, [0, 0.5]));
   const chip = rarityChip(scene, 0, top + 42, spell.rarity);
   chip.x = tx + chip.width / 2;
   box.add(chip);
-  box.add(txt(scene, tx, top + 60, fmt(STR.itemSlot, { n: seat + 1, t: RULES.maxSpellSlots }), FS.body, ui.textDim, [0, 0.5]));
+  box.add(txt(scene, tx, top + 60, opts.item ? STR.bag.spareInfo : fmt(STR.itemSlot, { n: seat + 1, t: RULES.maxSpellSlots }), FS.body, ui.textDim, [0, 0.5]));
 
   // Описание: эффект, затем проклятие
   box.add(scene.add.rectangle(cx, top + 76, WIN_W - 28, 1, light ? 0x8a5a2b : 0x7a4a9a, 0.6));
@@ -113,7 +116,7 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
   }
   const swap = opts.mode === 'swap';
   const orderY = Math.min(Math.max(y + 8, top + 110), top + WIN_H - 52);
-  if (!swap) box.add(txt(scene, cx, orderY, STR.itemOrder, FS.body, ui.textDim));
+  if (!swap) box.add(txt(scene, cx, orderY, opts.item ? STR.bag.spareTake : STR.itemOrder, FS.body, ui.textDim));
 
   // Кнопки
   const by = orderY + 28;
@@ -144,6 +147,8 @@ export interface SpellRowOpts {
   gap?: number;
   mode: ItemMode;
   depth?: number;
+  /** Центр запасного слота по X (сумка): артефакты тянут туда и обратно. */
+  spareX?: number;
   /** Можно ли сейчас трогать слоты (в бою — не во время подсчёта). */
   canInteract?: () => boolean;
   /** Режим swap: игрок решил, какой артефакт уступит место. */
@@ -165,7 +170,8 @@ export class SpellRow {
   slots: SpellView[] = [];
   /** Те же виды и пустые места - по слотам слева направо. */
   private cells: SpellView[] = [];
-  private press: { i: number; view: SpellView; pointer: number; x0: number; y0: number; drag: boolean; moved: boolean } | null = null;
+  private press: { i: number; view: SpellView; pointer: number; x0: number; y0: number; drag: boolean; moved: boolean; seats: (string | null)[]; spare: boolean } | null = null;
+  private spareView: SpellView | null = null;
   private readonly gap: number;
   private readonly depth: number;
 
@@ -201,7 +207,7 @@ export class SpellRow {
       if (s) {
         v.setInteractive({ useHandCursor: true });
         v.on('pointerdown', (p: Phaser.Input.Pointer) => {
-          if (!this.press && this.allowed()) this.press = { i, view: v, pointer: p.id, x0: p.worldX, y0: p.worldY, drag: false, moved: false };
+          if (!this.press && this.allowed()) this.press = { i, view: v, pointer: p.id, x0: p.worldX, y0: p.worldY, drag: false, moved: false, seats: [...game.seats], spare: false };
         });
         v.on('pointerup', () => {
           const d = this.press;
@@ -214,7 +220,29 @@ export class SpellRow {
       this.cells.push(v);
       this.container.add(v);
     }
+    this.renderSpare();
     fixToScreen(this.container);
+  }
+
+  private renderSpare(): void {
+    this.spareView = null;
+    const x = this.opts.spareX, s = game.spare;
+    if (x === undefined) return;
+    const v = this.spareView = spellView(this.scene, x, this.opts.y, s).setAlpha(s ? 1 : 0.55);
+    this.container.add(v);
+    if (!s) return;
+    v.setInteractive({ useHandCursor: true });
+    v.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (!this.press && this.allowed()) this.press = { i: -1, view: v, pointer: p.id, x0: p.worldX, y0: p.worldY, drag: false, moved: false, seats: [], spare: false };
+    });
+    v.on('pointerup', () => {
+      const d = this.press;
+      if (!d || d.view !== v || d.drag) return;
+      this.press = null;
+      if (!this.allowed()) return;
+      Sound.click();
+      openItemWindow(this.scene, -1, { mode: this.opts.mode, item: s });
+    });
   }
 
   private allowed(): boolean {
@@ -261,7 +289,18 @@ export class SpellRow {
       d.view.setScale(1.15);
       Sound.cardSelect(true);
     }
-    const last = RULES.maxSpellSlots - 1;
+    const last = RULES.maxSpellSlots - 1, sx = this.opts.spareX;
+    if (d.i < 0) { // из запаса: едет за пальцем, место под ним выделено
+      const x = Phaser.Math.Clamp(p.worldX - d.x0 + sx!, this.slotX(0) - 12, sx! + 12), to = this.spareAt(x);
+      d.view.setPosition(x, this.opts.y - 5);
+      this.cells.forEach((v, i) => v.setScale(i === to ? 1.1 : 1));
+      return;
+    }
+    if (sx !== undefined) { // в запас: правее последнего слота
+      const x = p.worldX - d.x0 + this.slotX(d.i), over = x > (this.slotX(last) + sx) / 2;
+      if (over !== d.spare) { d.spare = over; this.spareView?.setScale(over ? 1.1 : 1); if (over) Sound.cardDeal(last); }
+      if (over) { d.view.setPosition(Math.min(x, sx + 12), this.opts.y - 5); return; }
+    }
     const x = Phaser.Math.Clamp(p.worldX - d.x0 + this.slotX(d.i), this.slotX(0) - 12, this.slotX(last) + 12);
     d.view.setPosition(x, this.opts.y - 5);
     const from = this.cells.indexOf(d.view);
@@ -278,6 +317,12 @@ export class SpellRow {
     Sound.cardDeal(to);
   }
 
+  /** Над каким слотом артефакт из запаса; -1 - остался у себя. */
+  private spareAt(x: number): number {
+    const last = RULES.maxSpellSlots - 1;
+    return x > (this.slotX(last) + this.opts.spareX!) / 2 ? -1 : Phaser.Math.Clamp(Math.round((x - this.slotX(0)) / this.gap), 0, last);
+  }
+
   /** Палец отпущен: ряд встает по местам, новый порядок уходит в игру. */
   private drop(): void {
     const d = this.press;
@@ -285,6 +330,13 @@ export class SpellRow {
     this.press = null;
     if (!d.drag) return;
     this.container.setDepth(this.depth);
+    if (d.i < 0 || d.spare) {
+      // ряд мог подвинуться по дороге к запасу: порядок возвращается, меняются только двое
+      if (d.spare) { game.seats = d.seats; game.seat(); }
+      if (game.swapSpare(d.spare ? d.i : this.spareAt(d.view.x))) { Sound.cardDeal(0); this.changed(); return; }
+      this.render();
+      return;
+    }
     if (d.moved) this.changed();
     else this.render();
   }

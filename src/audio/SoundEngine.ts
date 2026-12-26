@@ -1338,7 +1338,8 @@ class SoundEngineImpl {
     const k = rnd();
     if (who === 'lich') { this.voice(NOTE(33 + pick([0, 1, 3])), 0.16, 'sawtooth', 0.085, { filter: 420 + k * 260, attack: 0.02 }); this.noise(0.12, 0.05, 1500 + k * 900, 0, 'bandpass', 700, 0.03, 2); }
     else if (who === 'dor') { const n = NOTE(45 + pick([0, 3, 7])); this.voice(n, 0.2, 'triangle', 0.08, { attack: 0.03, filter: 900 }); this.voice(n * 2.01, 0.24, 'sine', 0.022, { attack: 0.05 }); this.noise(0.13, 0.018, 2600, 0, 'bandpass', 1500, 0.04, 2.4); }
-    else if (who === 'king') { this.voice(NOTE(29 + pick([0, 2, 5])), 0.24, 'triangle', 0.17, { attack: 0.02, filter: 500 }); this.voice(NOTE(41 + pick([0, 2, 5])), 0.2, 'sawtooth', 0.04, { attack: 0.03, filter: 360 }); this.noise(0.1, 0.03, 260, 0, 'lowpass', 120, 0.01, 0.8); }
+// нижние ноты динамик телефона почти не играет: тот же голос звучит и октавой-двумя выше (владелец 2026-12-26: «погромче»)
+    else if (who === 'king') { const up = pick([0, 2, 5]); this.voice(NOTE(29 + pick([0, 2, 5])), 0.24, 'triangle', 0.24, { attack: 0.02, filter: 500 }); this.voice(NOTE(41 + pick([0, 2, 5])), 0.2, 'sawtooth', 0.12, { attack: 0.03, filter: 360 }); this.noise(0.1, 0.03, 260, 0, 'lowpass', 120, 0.01, 0.8); this.voice(NOTE(53 + up), 0.2, 'sawtooth', 0.075, { attack: 0.02, filter: 900 }); }
     else this.voice((who === 'dwarf' ? 88 : 125) * (0.9 + k * 0.35), 0.075, 'sawtooth', 0.035, { attack: 0.012, filter: 520 + rnd() * 500 });
   }
 

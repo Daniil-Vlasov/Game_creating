@@ -79,6 +79,8 @@ export class GameState {
   seats: (string | null)[] = [];
   /** Артефакты, открытые в этом забеге (для итогов). */
   opened: string[] = [];
+  /** Записи мира, прочитанные в этом забеге (начала строк): второй раз не показываются. */
+  loreSeen: string[] = [];
   /** Запасной слот: сюда уходит артефакт, уступивший место; в лавке продается сам. */
   spare: SpellDef | null = null;
   /** Что продалось из запасного слота при входе в лавку. */
@@ -569,6 +571,17 @@ export class GameState {
     row[to] = s;
     this.seats = row.map((x) => x?.id ?? null);
     this.seat();
+    return true;
+  }
+
+  /** Запас и слот меняются местами: артефакт уходит в запас, запасной встает на его место (владелец 2026-12-26). Любая сторона может быть пустой. */
+  swapSpare(seat: number): boolean {
+    const row = this.seat(), was = row[seat] ?? null;
+    if (seat < 0 || seat >= row.length || (!was && !this.spare)) return false;
+    row[seat] = this.spare;
+    this.spare = was;
+    this.seats = row.map((x) => x?.id ?? null);
+    this.spells.splice(0, this.spells.length, ...row.filter((x): x is SpellDef => x !== null));
     return true;
   }
 

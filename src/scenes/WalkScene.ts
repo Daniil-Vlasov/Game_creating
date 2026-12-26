@@ -138,6 +138,11 @@ export class WalkScene extends Phaser.Scene {
     this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: this.place, from: (this.from = walkedHere(this.place, game.node)) });
     this.oldLayers = null;
     this.clearSpot(worldW - W);
+    if (depthOf(this.place)) {
+      // где на рисунке ближнего плана окажутся гость (в миг встречи) и само место (когда герой дошел)
+      const at = (x: number, hero: number): number => { const cam = Phaser.Math.Clamp(hero - 240, 0, worldW - W); return (((x - cam + (this.from + cam) * 0.55) % 640) + 640) % 640; };
+      this.layers.gaps?.([at(this.poiX, this.stopX), ...(this.standing ? [at(this.standing.x, this.surpriseX)] : [])]);
+    }
     // из ворот выходят сразу под землю: улица за спиной осталась по ту сторону
     if (newPlace && !!depthOf(game.prevPlace) === !!depthOf(this.place)) {
       // Плавная смена места: прежнее место поверх нового растворяется в первые секунды пути

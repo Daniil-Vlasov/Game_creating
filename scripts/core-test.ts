@@ -870,6 +870,9 @@ for (let i = 0; i < 6000; i++) {
     ok(!!o.found && g.spells.length === 5 && g.gold === at, 'слоты полны: находка ждет, а не пропадает');
     ok(g.takeFromPack(o, 0, 1, true) && g.spare?.id === b && id(g) === `${a} ${found!.id} ${c} ${d} ${e}` && g.gold === at, 'старый ушел в запас, новый на его месте');
     const price = g.sellPrice(g.spare!); g.enterShop(() => 0.3); ok(!g.spare && g.gold === at + price && g.spareSold!.gold === price, 'лавка купила запас');
+    { const ids = (): string => g.seat().map((s) => s?.id ?? '-').join(' '), was = ids(), first = was.split(' ')[0], gold = g.gold; // запас и слот меняются местами
+      ok(g.swapSpare(0) && g.spare?.id === first && ids().startsWith('- '), 'в пустой запас: место освободилось'); ok(g.swapSpare(0) && !g.spare && ids() === was, 'из запаса на то же место');
+      g.swapSpare(0); g.swapSpare(1); ok(g.spare?.id === was.split(' ')[1] && ids().split(' ')[1] === first && g.gold === gold, 'двое поменялись, золото то же'); g.swapSpare(1); g.swapSpare(0); ok(ids() === was && !g.spare && !g.swapSpare(7), 'все на местах'); }
     g.spells.splice(2, 1); g.seat(); eq(id(g), `${a} ${found!.id} - ${d} ${e}`, 'проданный оставил пустое место');
     ok(g.moveSpell(0, 1) && id(g) === `${found!.id} ${a} - ${d} ${e}`, 'сосед сдвигается на освободившееся');
     ok(g.moveSpell(4, 2) && id(g) === `${found!.id} ${a} ${e} ${d} -` && g.spells.map((s) => s.id).join(' ') === `${found!.id} ${a} ${e} ${d}`, 'в пустой слот встает, порядок срабатывания тот же');
