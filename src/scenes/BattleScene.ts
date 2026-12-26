@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { type SceneSkip, sceneSkip } from '../ui/sceneSkip';
 import { askVow, guardVow } from '../ui/vow';
 import { FoeHand } from '../ui/foeHand';
 import { artOf } from '../core/wood';
@@ -106,6 +107,8 @@ const GLOOM = [0.3, 0.48, 0.76];
 interface Pose { x: number; y: number; s: number }
 /** Во сколько раз касание ускоряет анимацию текущего розыгрыша (подсчёт, удар, ход врага). */
 const FAST_SPEED = 3;
+/** Пропуск сцены: доиграть мигом. */
+const SKIP_SPEED = 60;
 /** Бюджет шагов подсчёта фазы, мс (финальный удар — сверх него; вся фаза ≤ 2,5 с без ускорения). */
 const SCORE_STEPS_MS = 1050;
 /** Размах объявления реакции: чем труднее собрать, тем крупнее. */
@@ -351,6 +354,8 @@ export class BattleScene extends Phaser.Scene {
     this.speed = 1;
     this.tweens.timeScale = 1;
     this.time.timeScale = 1;
+    this.sorts = [];
+    this.skip = null;
     // «Продолжить» посреди боя: тот же ход со снимка
     const snap = game.resume;
     game.resume = null;
@@ -990,7 +995,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Кнопка раскладки руки: столбики по убыванию (Сила) или четыре цвета стихий. */
   private sortButton(w: number, h: number, by: 'power' | 'element'): Phaser.GameObjects.Container {
-    return sortPlate(this, w, h, by, () => {
+    const plate = sortPlate(this, w, h, by, () => {
       if (this.busy || this.b.over || this.press) return;
       this.b.sortHand(by);
       this.sortHand();
@@ -1001,6 +1006,8 @@ export class BattleScene extends Phaser.Scene {
       this.hand.forEach((_, i) => { if (i < 4) Sound.cardDeal(i); });
       this.texts.float(W / 2 + 20, HAND_Y - 62, STR.v2.sorted[by], '#fff4d0', 8);
     });
+    this.sorts.push(plate);
+    return plate;
   }
 
   /**
@@ -2736,7 +2743,7 @@ export class BattleScene extends Phaser.Scene {
     const list: { name: string; desc: string; rule?: TraitDef['rule'] }[] = rule ? [rule] : found.length ? found : [{ name: head, desc: STR.foe.noNewTrait }];
     const D = 150, left = VIEW_MAX.left, full = VIEW_MAX.right - VIEW_MAX.left;
     const h = 44 + Math.max(1, list.length) * 48 + (hold ? 20 : 0), cy = 196, top = cy - h / 2;
-    this.startPlay();
+    this.startScene();
     const dim = fullRect(this, 0x05020a, 0.55).setDepth(D).setAlpha(0);
     const strip = this.add.rectangle(left, cy, full, h, 0x1c0f10, 0.94).setOrigin(0, 0.5).setDepth(D).setScale(1, 0);
     const edges = [top, top + h].map((y) => this.add.rectangle(W / 2, y, full, 2, 0xb8642a).setDepth(D).setScale(0, 1));
@@ -2823,7 +2830,7 @@ export class BattleScene extends Phaser.Scene {
     const reward = winBattle(this.b);
     this.refreshBar();
     this.busy = true;
-    this.startPlay();
+    this.startScene();
     // Дор не падает: опускает руки, дальше - луг, где он отходит с дороги
     if (sprite === DOR_SPRITE) {
       this.enemy.setTexture(dorKey('2l'));
@@ -2861,7 +2868,6 @@ export class BattleScene extends Phaser.Scene {
 
   /**
    * Окно победы (правка 8, анкета 0.11): темный подпаленный свиток, строки награды по одной, крупный итог, сургуч.
-   * Касание ускоряет.
    */
   private async goldPanel(r: WonBattle): Promise<void> {
     this.busy = true;
@@ -2871,8 +2877,7 @@ export class BattleScene extends Phaser.Scene {
     const e = this.b.enemy.def;
     fullRect(this, 0x000000, 0.62).setDepth(200).setInteractive();
     const paper = scorched(this, W / 2, H / 2 + 8, PW, PH).setDepth(D).setAlpha(0);
-    this.startPlay();
-    this.speedHint.setPosition(W / 2, top + PH - 32).setDepth(D + 2).setColor(GLOW.dim).setStroke('#000000', 0);
+    this.startScene(D + 5);
     await this.tweenP({ targets: paper, alpha: 1, scaleY: { from: 1.5, to: 2 }, duration: 200, ease: 'Cubic.easeOut' });
     const show = <T extends Phaser.GameObjects.Text>(t: T, dy = 6): T => {
       t.setDepth(D + 1).setAlpha(0);
@@ -3039,8 +3044,19 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.speedHint, alpha: 0.45, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
+  private skip: SceneSkip | null = null;
+  private sorts: Phaser.GameObjects.Container[] = [];
+  /** Не счет колоды, а сцена (гибель врага, свиток победы): касание не ускоряет, пропуск в углу. */
+  private startScene(depth?: number): void {
+    this.endPlay();
+    if (this.b.over) this.sorts.forEach((o) => o.setVisible(false)); // слова встают на их место
+    this.skip = sceneSkip(this, () => { this.skip = null; this.setSpeed(SKIP_SPEED); }, { depth, delay: 500 });
+  }
+
   private endPlay(): void {
     this.playing = false;
+    this.skip?.off();
+    this.skip = null;
     this.setSpeed(1);
     this.tweens.killTweensOf(this.speedHint);
     this.speedHint.setVisible(false);

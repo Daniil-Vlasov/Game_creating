@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sceneSkip } from './sceneSkip';
 import { Sound } from '../audio/SoundEngine';
 import { CROSS, crossing, deckAt, sackRaster, type CrossId } from '../visual/crossing';
 import { bardRaster } from '../visual/placeArt';
@@ -33,11 +34,12 @@ export function placeCrossing(scene: Phaser.Scene, cx: number, id: CrossId, tint
   return { id, left, right, feet: (x) => ROAD_Y + deckAt(id, (x - left) / DECK), dropSack: () => { sack?.destroy(); sack = null; } };
 }
 
-/** Герой переходит мост до точки to; касание ускоряет. */
+/** Герой переходит мост до точки to. */
 export function walkAcross(scene: Phaser.Scene, hero: Phaser.GameObjects.Image, c: Crossing, to: number, done: () => void): void {
   const from = hero.x, st = { x: from };
   let step = 0;
-  const tween = scene.tweens.add({
+  const skip = sceneSkip(scene);
+  scene.tweens.add({
     targets: st, x: to, duration: (to - from) / (c.id === 'bridge' ? 0.13 : 0.16),
     onUpdate: () => {
       const k = Math.floor((st.x - from) / 15);
@@ -46,8 +48,6 @@ export function walkAcross(scene: Phaser.Scene, hero: Phaser.GameObjects.Image, 
       hero.setPosition(st.x, c.feet(st.x) + sway - (k % 2)).setTexture(`hero-${k % 2}`);
       if (k !== step) { step = k; if (k % 2 === 0) Sound.footstep(); }
     },
-    onComplete: () => { scene.input.off('pointerdown', fast); done(); },
+    onComplete: () => { skip.off(); done(); },
   });
-  const fast = (): void => { tween.timeScale = 4; };
-  scene.input.on('pointerdown', fast);
 }

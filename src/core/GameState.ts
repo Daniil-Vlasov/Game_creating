@@ -24,6 +24,8 @@ export interface PokerSave {
   told?: boolean;
 }
 
+/** Погост: отсюда и до башни всегда темно. */
+const GRAVE = 6;
 const GATES = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
 const gap = (p: { from: number; to: number }, n: number): number => Math.max(p.from - n, n - p.to, 0);
 
@@ -120,6 +122,8 @@ export class GameState {
   vowEl: ElementId | null = null;
   /** Лавка, где артефакт уже обменяли (Обмен без слов). */
   tradedNode = -1;
+  /** На тракте день: ночь пережили у костра. Следующий костер вернет вечер. */
+  day = false;
   /** Асгал: забег по карте полян (null - герой еще на тракте или в Кхарадуне). */
   wood: WoodState | null = null;
 
@@ -320,6 +324,9 @@ export class GameState {
 
   /** 0 = лайт-фэнтези, 1 = дарк-фэнтези; плавно растёт с глубиной маршрута (можно дробный индекс слоя). */
   darknessAt(progress: number): number {
+    // тракт до погоста: вечер или день, их меняют костры (владелец 2026-12-26)
+    const at = Math.max(0, Math.min(ROUTE_PLACES.min.length - 1, Math.ceil(progress)));
+    if (at < GATES && ROUTE_PLACES.min[at] < GRAVE) return ROUTE_CFG.time[this.day ? 'day' : 'evening'];
     const L = locationOf(Math.max(0, progress)), t = Math.max(0, progress - L.from) / (L.to - L.from);
     // подземелье начинается в темноте: ворота ночью, лестница чуть светлее, дно - черное
     return Math.min(1, L.id === 'road' ? t : t === 0 ? 0.9 : 0.7 + 0.3 * t);
@@ -383,7 +390,7 @@ export class GameState {
     if (cur.type === 'event' && !this.visitedEvents.includes(cur.id)) this.visitedEvents.push(cur.id);
     if (cur.type === 'enemy') this.met.push(cur.id);
     if (cur.type === 'event') this.deed(`ev:${cur.id}`);
-    if (cur.type === 'campfire') this.deed('camp');
+    if (cur.type === 'campfire') { this.deed('camp'); this.day = !this.day; }
     if (this.packsNode === this.node && this.gold === 0) this.deed('broke');
     const foes = this.rolledFoes.filter((id): id is string => !!id);
     if (foes.length) this.offered = foes;

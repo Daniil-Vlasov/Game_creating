@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
+import { sceneSkip } from './sceneSkip';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { DWARVES, noteHint, pieces } from '../core/story';
 import type { EnemyDef } from '../core/types';
 import { posterMob } from '../visual/posterArt';
-import { menuButton } from './menuButton';
 import { GLOW } from './scorched';
-import { VIEW_MAX, fullRect, pinCorner, vp } from './viewport';
+import { VIEW_MAX, fullRect, vp } from './viewport';
 import { posterTex } from './vsPoster';
 import { FS, W, txt } from './widgets';
 
@@ -95,7 +95,7 @@ export function typeOut(scene: Phaser.Scene, s: SayText, voice: Voice | null, cp
 const D = 1490;
 /**
  * Разговор с боссом перед постером (v0.13.19): экран темнеет, босс крупно, слова внизу печатаются.
- * Касание дописывает фразу, следующее - листает; «Пропустить» закрывает все. Возвращает, дошел ли до последней фразы.
+ * Касание дописывает фразу, следующее - листает; «Пропустить» в углу закрывает все. Возвращает, дошел ли до последней фразы.
  */
 export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly string[]): Promise<boolean> {
   const L = VIEW_MAX.left, FW = VIEW_MAX.right - L, B = VIEW_MAX.bottom, root = scene.add.container(0, 0).setDepth(D);
@@ -125,6 +125,7 @@ export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly str
     const close = (): void => {
       if (over) return;
       over = true;
+      skip.off();
       typing?.finish();
       const kids = [...root.list];
       scene.tweens.add({ targets: root, alpha: 0, duration: 260, onComplete: () => { scene.tweens.killTweensOf(kids); root.destroy(); ok(k >= lines.length - 1); } });
@@ -142,9 +143,7 @@ export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly str
       void mine.done.then(() => { if (over || typing !== mine) return; typing = null; scene.tweens.add({ targets: more, alpha: 0.85, duration: 500, delay: 250 }); });
     };
     dim.on('pointerup', () => { if (typing) typing.finish(); else next(); });
-    const skip = menuButton(scene, 0, 0, 116, 28, STR.story.skip, close);
-    root.add(skip);
-    pinCorner(scene, skip, 'right', 70, 'top', 24, { l: -58, r: 58, t: -14, b: 14 });
+    const skip = sceneSkip(scene, close, { depth: D + 1 });
     scene.time.delayedCall(380, next);
   });
 }

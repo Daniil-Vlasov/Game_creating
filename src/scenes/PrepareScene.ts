@@ -73,7 +73,6 @@ export class PrepareScene extends Phaser.Scene {
       const block = fullRect(this, 0, 0.001).setScrollFactor(0).setDepth(2001).setInteractive();
       const end = (): void => { if (!block.active) return; tw.remove(); w(1); cam.scrollX = x0; block.destroy(); this.busy = false; };
       const tw = this.tweens.add({ targets: o, t: 1, duration: 760, ease: 'Sine.easeOut', onUpdate: () => { w(o.t); cam.scrollX = x0 + Math.round(60 * (1 - o.t)); }, onComplete: end });
-      block.on('pointerdown', end);
     } else this.cameras.main.fadeIn(350);
     if (game.offer) this.time.delayedCall(400, () => this.openPack());
     // пак спрятан глазом: пока он не закрыт, кнопки даров не живут, поэтому их и не видно

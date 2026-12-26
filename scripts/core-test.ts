@@ -763,7 +763,7 @@ for (let i = 0; i < 6000; i++) {
     save.saveRun('Gates'); ok(save.loadRun() === 'Gates' && game.node === LICH + 1 && game.eventDone, 'ворота в сохранении');
     game.advance(); ok(game.place === 8 && !game.eventDone, 'за воротами - лестница');
     ok(stepIn(1).n === 1 && stepIn(12).loc.id === 'road' && stepIn(12).n === 12 && stepIn(12).t === 12 && stepIn(14).loc.id === 'depth' && stepIn(14).n === 2 && stepIn(14).t === 12, 'шаги по местам');
-    let up = true; for (let i = 0; i < LICH; i++) up &&= game.darknessAt(i + 1) > game.darknessAt(i); ok(up && game.darknessAt(game.routeLength - 1) === 1, 'темнота растет');
+    ok(game.darknessAt(LICH) > game.darknessAt(0) && game.darknessAt(game.routeLength - 1) === 1, 'к концу темно');
   }
   game.reset(); game.node = 2;
   // Конец забега: история и статистика
@@ -1192,6 +1192,12 @@ for (let i = 0; i < 16; i++) {
   const foe = game.current.type === 'enemy' ? game.enemy : ENEMIES[0], b = new Battle(game, foe, new BattleRng(i)); b.start(); ok(b.hand.length > 0, 'бой начинается');
 }
 ok(!test.betaImmortal(), 'бессмертие только по ссылке беты');
+// Время суток: забег с вечера, костер меняет вечер на день и обратно, у погоста и башни темно всегда
+{ game.reset(); const T = ROUTE_CFG.time, camp = (): void => { Object.defineProperty(game, 'current', { configurable: true, get: () => ({ type: 'campfire', next: [0] }) }); game.advance(); delete (game as unknown as { current?: unknown }).current; };
+  eq(game.darkness, T.evening, 'забег начинается вечером'); game.choose(game.options[0]); game.advance(); eq(game.darkness, T.evening, 'без костра время то же');
+  camp(); eq(game.darkness, T.day, 'после костра день'); camp(); eq(game.darkness, T.evening, 'второй костер - снова вечер');
+  for (const day of [false, true]) { game.day = day; for (const n of [8, 9, 10, 11]) ok(game.darknessAt(n) > 0.7, 'погост и башня темные'); ok(game.darknessAt(12) === 0.9, 'ворота ночью'); } }
+game.reset();
 game.reset();
 
 console.log(`core-test: ${checks} проверок, ошибок ${fails}`);

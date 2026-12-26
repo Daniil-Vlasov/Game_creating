@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sceneSkip } from '../ui/sceneSkip';
 import { takeComeback } from '../comeback';
 import { Sound } from '../audio/SoundEngine';
 import { STR, stepArgs } from '../core/data';
@@ -169,7 +170,7 @@ export class TitleScene extends Phaser.Scene {
     this.depart();
   }
 
-  /** К кругу перед дорогой: меню гаснет, герой встает, камера уезжает; касание пропускает. */
+  /** К кругу перед дорогой: меню гаснет, герой встает, камера уезжает. */
   private depart(): void {
     this.leaving = true;
     let left = false;
@@ -181,7 +182,8 @@ export class TitleScene extends Phaser.Scene {
       this.scene.start('Prepare', { skip });
     };
     this.tweens.add({ targets: this.ui, alpha: 0, duration: 220 });
-    fullRect(this, 0, 0.001).setScrollFactor(0).setDepth(1999).setInteractive().on('pointerdown', () => leave(true));
+    fullRect(this, 0, 0.001).setScrollFactor(0).setDepth(1999).setInteractive();
+    sceneSkip(this, () => leave(true), { depth: 2000 });
     this.camp.depart(() => leave(false));
   }
 

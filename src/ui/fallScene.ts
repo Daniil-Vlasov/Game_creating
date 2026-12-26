@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sceneSkip } from './sceneSkip';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { profile } from '../core/save';
@@ -41,7 +42,7 @@ export function circleTexture(scene: Phaser.Scene, part: 0 | 1 | 2): string {
 /**
  * Падение героя (v0.13.16, владелец): колено, фонарь падает на пол и разгорается, вокруг загорается алхимический круг,
  * второй опускается сверху и уносит героя. rise - бой у Лича: никто никуда не уходит, герой поднимается сам.
- * line - слова фонаря. Касание ускоряет.
+ * line - слова фонаря. Пропуск - серые буквы в углу.
  */
 export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number }; rise?: boolean; line?: string }): Promise<void> {
   const lit = profile.lantern.charged || !!o.line, T = scene.time, all: Phaser.GameObjects.GameObject[] = [];
@@ -51,7 +52,7 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
   const dark = add(fullRect(scene, 0x07040a, 0)).setDepth(D).setInteractive();
   const speed = (v: number): void => { T.timeScale = v; scene.tweens.timeScale = v; };
   speed(1);
-  dark.on('pointerdown', () => speed(3));
+  const skip = sceneSkip(scene);
 
   // пол и круг на нем
   const floor = add(scene.add.image(X, G - 2, 'glow').setBlendMode(ADD).setTint(0x6a5a40).setScale(7, 1.7).setAlpha(0).setDepth(D + 1));
@@ -144,6 +145,7 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
     await wait(o.line ? 900 : 380);
   };
   return run().then(async () => {
+    skip.off();
     speed(1);
     // у Лича бой продолжается в этой же сцене: убираем за собой
     if (o.rise) { scene.tweens.add({ targets: all.filter((g) => g !== dark), alpha: 0, duration: 380 }); await tw({ targets: dark, fillAlpha: 0, duration: 450 }); all.forEach((g) => g.destroy()); }

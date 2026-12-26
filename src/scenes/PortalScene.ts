@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sceneSkip } from '../ui/sceneSkip';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { profile, type RunRecord } from '../core/save';
@@ -37,6 +38,7 @@ export class PortalScene extends Phaser.Scene {
     tidyTextures(this);
     this.data0 = data ?? {};
     this.stop = null;
+    this.left = false;
     this.pool = null;
     passageTextures(this);
     portalTextures(this);
@@ -59,7 +61,7 @@ export class PortalScene extends Phaser.Scene {
   private wait(ms: number): Promise<void> { return new Promise((ok) => { this.time.delayedCall(ms, () => ok()); }); }
   private tw(c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> { return new Promise((ok) => { this.tweens.add({ ...c, onComplete: () => ok() }); }); }
 
-  /** Старая торговая дорога гномов сбоку: герой идет, светит только его фонарь. Касание - быстрее. */
+  /** Старая торговая дорога гномов сбоку: герой идет, светит только его фонарь. */
   private passage(): void {
     this.cameras.main.fadeIn(600);
     const left = vp().left, right = vp().right, world = this.add.container(left, OY), far = ROAD.w - (right - left);
@@ -71,19 +73,22 @@ export class PortalScene extends Phaser.Scene {
     [glow, near].forEach((g) => g.setDepth(12)); hero.setDepth(10);
     // мысль у пустых лавок (владелец 2026-12-26)
     this.time.delayedCall(1600, () => { void think(this, thoughts('trade')[0]); });
-    let fast = 1, t = 0, gone = false, foot = -1;
-    this.input.on('pointerup', () => { fast = 3; });
+    let t = 0, gone = false, foot = -1;
     const total = far + (right - left) - 120, stopX = left + (right - left) * 0.42;
     this.stop = (dt) => {
-      t += dt * fast;
+      t += dt;
       const go = Math.min(total, t * 0.115), lead = stopX - left - 30, x = go < lead ? left + 30 + go : Math.max(stopX, Math.min(right - 90, stopX + go - lead - far));
       world.x = left - Phaser.Math.Clamp(go - lead, 0, far);
       const f = Math.floor(t / 160);
       hero.setTexture(`hero-${f % 2}`).setPosition(x, ROAD.floor);
       if (f % 2 === 0 && f !== foot) { foot = f; Sound.footstep(); }
       shade.setPosition(x, ROAD.floor + 1); glow.setPosition(x + 14, ROAD.floor - 34); gloom.setPosition(x + 14, ROAD.floor - 60); near.setPosition(x + 16, ROAD.floor - 24);
-      if (go >= total && !gone) {
+      if (go >= total) out();
+    };
+    const skip = sceneSkip(this, () => out()), out = (): void => {
+      if (!gone) {
         gone = true;
+        skip.off();
         this.cameras.main.fadeOut(450, 0, 0, 0);
         this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => { this.stop = null; this.input.removeAllListeners(); this.children.removeAll(true); this.front(); });
       }
@@ -116,7 +121,8 @@ export class PortalScene extends Phaser.Scene {
   }
 
   private async wake(o: { hero: Phaser.GameObjects.Image; cave: Phaser.GameObjects.Image; cracks: Phaser.GameObjects.Image; webs: Phaser.GameObjects.Image[]; warm: Phaser.GameObjects.Image; near: Phaser.GameObjects.Image; gloom: Phaser.GameObjects.Image; lit: boolean }): Promise<void> {
-    fullRect(this, 0, 0.001).setDepth(60).setInteractive().on('pointerdown', () => { this.time.timeScale = this.tweens.timeScale = 2.5; });
+    fullRect(this, 0, 0.001).setDepth(60).setInteractive();
+    const skip = sceneSkip(this, () => this.leave());
     // фонарь идет вверх, к камню
     for (let i = RISE; i < LIFT.length; i++) {
       const l = liftLantern(i), ms = Math.max(90, LIFT[i].ms);
@@ -165,6 +171,14 @@ export class PortalScene extends Phaser.Scene {
     void this.tw({ targets: [o.hero, o.warm, o.near], alpha: 0, duration: 620 });
     void this.tw({ targets: halo, scale: 11, duration: 900 });
     await this.tw({ targets: veil, fillAlpha: 1, duration: 950, ease: 'Quad.easeIn' });
+    skip.off();
+    this.leave();
+  }
+
+  private left = false;
+  private leave(): void {
+    if (this.left) return;
+    this.left = true;
     const { record, demo } = this.data0;
     fadeTo(this, demo ? 'Fights' : record ? 'Result' : 'Wood', record ? { record } : undefined);
   }

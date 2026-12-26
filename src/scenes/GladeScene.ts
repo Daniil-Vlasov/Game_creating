@@ -36,7 +36,6 @@ export class GladeScene extends Phaser.Scene {
   private walking = false;
   private stopX = 0;
   private time0 = 0;
-  private fast = 1;
   private onStop: () => void = () => undefined;
 
   constructor() {
@@ -57,14 +56,12 @@ export class GladeScene extends Phaser.Scene {
     if (hour) { back.img.setTint(hour.c); fullRect(this, hour.c, 0.08); }
     topBar(this, road ? A.road : A.title);
     this.gone = false;
-    this.fast = 1;
     this.time0 = 0;
     this.stopX = road ? 214 : 236;
     this.lamp = lanternGlow(this, 0, 0, 1.4, 0.4);
     this.hero = this.add.image(vp().left + 24, GROUND, 'hero-0').setOrigin(0.5, 1).setScale(HERO_SCALE).setDepth(10);
     if (hour) this.hero.setTint(hour.c);
     this.lamp.setDepth(11);
-    this.input.on('pointerup', () => { this.fast = 3; });
     if (won) return void this.yields(won, back.img);
     if (road) this.dorRoad();
     else if (w.inside && g?.kind === 'fire') this.fireAhead();
@@ -265,8 +262,8 @@ export class GladeScene extends Phaser.Scene {
   update(_t: number, dt: number): void {
     if (!this.hero?.active) return;
     if (this.walking) {
-      this.hero.x = Math.min(this.stopX, this.hero.x + 0.12 * this.fast * dt);
-      this.time0 += dt * this.fast;
+      this.hero.x = Math.min(this.stopX, this.hero.x + 0.12 * dt);
+      this.time0 += dt;
       const f = Math.floor(this.time0 / 160) % 2;
       if (this.hero.texture.key !== `hero-${f}`) { this.hero.setTexture(`hero-${f}`).setY(f ? GROUND : GROUND - 1); if (!f) Sound.footstep(); }
       if (this.hero.x >= this.stopX) { this.walking = false; this.hero.setTexture('hero-0').setY(GROUND); this.onStop(); }

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sceneSkip } from '../ui/sceneSkip';
 import { guardVow } from '../ui/vow';
 import { HERO_F } from '../visual/heroLift';
 import { Sound } from '../audio/SoundEngine';
@@ -129,16 +130,15 @@ export class GatesScene extends Phaser.Scene {
       Sound.coin();
       this.refreshBar();
       this.card?.destroy();
-      // касание ускоряет показ
       const z = fullRect(this, 0x000000, 0.001).setDepth(60).setInteractive();
-      z.on('pointerup', () => { this.time.timeScale = this.tweens.timeScale = 4; });
+      const skip = sceneSkip(this);
       const v = cardView(this, 164, 440, { ...c, power: before, tempered: level - 1 }).setDepth(30);
       this.card = v;
       this.time.delayedCall(560, () => Sound.campfireRuneBurn());
       playRuneInFire(this, this.fire, v, {
         level, restX: 232, restY: 190,
         onHot: () => { v.powerText.setText(String(c.power)); Sound.campfireUpgrade(); },
-        onDone: () => { z.destroy(); this.time.timeScale = this.tweens.timeScale = 1; this.busy = false; this.say(fmt(STR.runeTempered, { p: c.power })); this.renderUi();
+        onDone: () => { z.destroy(); skip.off(); this.busy = false; this.say(fmt(STR.runeTempered, { p: c.power })); this.renderUi();
           this.tweens.add({ targets: v, y: 440, alpha: 0, delay: 1700, duration: 520, ease: 'Quad.easeIn', onComplete: () => { if (this.card === v) this.card = undefined; v.destroy(); } }); },
       });
     }), { skipCapped: true }));
@@ -188,14 +188,15 @@ export class GatesScene extends Phaser.Scene {
     return at;
   }
 
-  /** Фонарь вверх: знаки загораются, створки со скрипом уходят внутрь. Касание ускоряет. */
+  /** Фонарь вверх: знаки загораются, створки со скрипом уходят внутрь. */
   private open(): void {
     this.busy = true;
     this.ui.setVisible(false);
     this.say(G.opening);
     const block = fullRect(this, 0, 0.001).setDepth(60).setInteractive();
-    block.on('pointerdown', () => { this.time.timeScale = this.tweens.timeScale = 3; });
-    const done = (): void => { this.time.timeScale = this.tweens.timeScale = 1; game.advance(); fadeTo(this, 'Walk'); };
+    let left = false;
+    const done = (): void => { if (left) return; left = true; skip.off(); block.setDepth(90); game.advance(); fadeTo(this, 'Walk'); };
+    const skip = sceneSkip(this, done);
     const raised = this.raise();
     const step = 95, from = raised + 120;
     this.marks.forEach(({ img, glow }, i) => this.time.delayedCall(from + i * step, () => {
@@ -226,7 +227,6 @@ export class GatesScene extends Phaser.Scene {
       const wait = (ms: number): Promise<void> => new Promise((ok) => { this.time.delayedCall(ms, () => ok()); });
       const muse = async (): Promise<void> => {
         await wait(1500);
-        this.time.timeScale = this.tweens.timeScale = 1;
         this.tweens.add({ targets: [this.note, this.plate], alpha: 0, duration: 400 });
         for (const line of thoughts('gates')) await think(this, line, { tap: true, depth: 70 });
       };

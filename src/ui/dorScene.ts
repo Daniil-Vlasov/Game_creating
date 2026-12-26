@@ -142,7 +142,7 @@ export async function dorDescends(scene: Phaser.Scene, o: { eyes: Phaser.GameObj
  * points - сколько очков сгорело; 0 - фонарь не был заряжен, строки про очки нет. lit - фонарь еще горел: гаснет на постере, иначе он темный сразу.
  */
 export async function lampDies(scene: Phaser.Scene, points: number, lit = false): Promise<void> {
-  const s = stage(scene, 3), D = 1410, X = W / 2, v = vp();
+  const s = stage(scene), D = 1410, X = W / 2, v = vp();
   Sound.stopMusic();
   Sound.defeat();
   await s.tw({ targets: s.dark, fillAlpha: 1, duration: 380 });

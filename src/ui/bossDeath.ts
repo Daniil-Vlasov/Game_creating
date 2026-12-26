@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sceneSkip } from './sceneSkip';
 import { HERO_F, STAND_LAMP } from '../visual/heroLift';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
@@ -14,7 +15,7 @@ import { FS, W, txt } from './widgets';
 
 /**
  * Большие сцены боссов (v0.13.37, владелец): гибель Лича, уход короля Шимелла, его победа в темноте и лампы, которые зажигает фонарь героя.
- * Идут поверх боя, касание ускоряет.
+ * Идут поверх боя, пропуск - серые буквы в углу (sceneSkip.ts).
  */
 const ADD = Phaser.BlendModes.ADD, D = 1400;
 export interface Stage {
@@ -25,17 +26,18 @@ export interface Stage {
   /** Убрать сцену: ms - за сколько рассеется мрак, 0 - оставить темноту до смены экрана. */
   end: (ms: number) => Promise<void>;
 }
-export function stage(scene: Phaser.Scene, fast: number): Stage {
+export function stage(scene: Phaser.Scene): Stage {
   const all: Phaser.GameObjects.GameObject[] = [], T = scene.time;
   const speed = (v: number): void => { T.timeScale = v; scene.tweens.timeScale = v; };
   const add = <O extends Phaser.GameObjects.GameObject>(g: O): O => { all.push(g); return g; };
   const tw = (c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> => new Promise((ok) => scene.tweens.add({ ...c, onComplete: () => ok() }));
   const dark = add(fullRect(scene, 0x010002, 0)).setDepth(D).setInteractive();
   speed(1);
-  dark.on('pointerdown', () => speed(fast));
+  const skip = sceneSkip(scene);
   return {
     dark, add, tw, wait: (ms) => new Promise((ok) => T.delayedCall(ms, () => ok())),
     end: async (ms) => {
+      skip.off();
       speed(1);
       if (!ms) return;
       const live = all.filter((g) => g.active);
@@ -50,7 +52,7 @@ const h = (n: number): number => { const s = Math.sin(n * 127.1) * 43758.5453; r
 
 /** Лич: застыл, души солдат рвутся из груди, он держит их руками, ссыхается, на миг снова тот, кем был, и осыпается пеплом. */
 export async function lichDies(scene: Phaser.Scene, img: Phaser.GameObjects.Image, sunk: number): Promise<void> {
-  const s = stage(scene, 3), S = 3, X = W / 2, G = 352, id = 'lich', ms = deathMs(id);
+  const s = stage(scene), S = 3, X = W / 2, G = 352, id = 'lich', ms = deathMs(id);
   const src = img.texture.getSourceImage() as HTMLCanvasElement, w = src.width, hh = src.height;
   const pixels = (key: string): Uint8ClampedArray => { const c = document.createElement('canvas'), i = scene.textures.get(key).getSourceImage() as HTMLCanvasElement; c.width = i.width; c.height = i.height; const x = c.getContext('2d')!; x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; };
   const fx = new Death2D(id, pixels(img.texture.key), w, hh, 0, pixels(posterTex(scene, 'lich-once', () => lichOnce().outlined())));
@@ -136,7 +138,7 @@ export function remark(scene: Phaser.Scene, y: number, line: string, color = '#a
 
 /** Король сам задувает последнюю лампу и ложится спать; рядом горит только фонарь героя (владелец 2026-12-26: «гасит свет и просто лежит и спит»). */
 export async function kingLeaves(scene: Phaser.Scene, img: Phaser.GameObjects.Image, look: number, lit: boolean): Promise<void> {
-  const s = stage(scene, 3), X = W / 2, G = 330;
+  const s = stage(scene), X = W / 2, G = 330;
   lampTextures(scene);
   Sound.stopMusic();
   Sound.bossDeath('freeze');
@@ -187,7 +189,7 @@ export async function kingLeaves(scene: Phaser.Scene, img: Phaser.GameObjects.Im
 
 /** Последняя лампа погасла: фраза, шаги все ближе, из темноты выходят глаза и корона, рука закрывает фонарь. Экран остается черным (back - за сколько рассеется, если бой продолжается: бессмертие в бета-тесте). */
 export async function kingComes(scene: Phaser.Scene, lit: boolean, back = 0): Promise<void> {
-  const s = stage(scene, 1.6), eyeY = 170;
+  const s = stage(scene), eyeY = 170;
   Sound.stopMusic();
   await s.tw({ targets: s.dark, fillAlpha: 1, duration: 900 });
   const l = lone(scene, s, lit), a = lit ? 0.8 : 0.55, X = W / 2 + 74;
@@ -235,7 +237,7 @@ export async function kingComes(scene: Phaser.Scene, lit: boolean, back = 0): Pr
 /** До героя король сидел без света: фонарь подошел, и гномьи лампы стали заниматься от него сами, одна за другой, до самого трона. */
 /** Возвращает, как убрать темноту: ее держат, пока не проступит разговор, иначе между ними мелькает стол боя. */
 export async function kingAwakes(scene: Phaser.Scene, lit: boolean, first: boolean): Promise<() => Promise<void>> {
-  const s = stage(scene, 3), a = lit ? 0.8 : 0.6, X = W / 2, step = first ? 430 : 260;
+  const s = stage(scene), a = lit ? 0.8 : 0.6, X = W / 2, step = first ? 430 : 260;
   lampTextures(scene);
   s.dark.fillAlpha = 1;
   const l = lone(scene, s, lit, X - 10);

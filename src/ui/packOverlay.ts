@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sceneSkip } from './sceneSkip';
 import { askVow } from './vow';
 import { Sound } from '../audio/SoundEngine';
 import { MASTERY, RARITIES, SPELLS, STR, elementById, nativePhase, packById } from '../core/data';
@@ -103,7 +104,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   const blocker = fullRect(scene, 0x000000, 0.7).setInteractive();
   root.add([blocker, panel(scene, W / 2, H / 2 + 6, 620, 360)]);
   root.add(txt(scene, W / 2, 44, offer.found ? E.foundTitle : offer.nest ? SPELLS.find((s) => s.id === 'hatNest')!.name : game.packName(offer.pack), FS.title, ui.text));
-  const hint = txt(scene, W / 2, 61, STR.tapToSpeedUp, FS.body, ui.textDim);
+  const hint = txt(scene, W / 2, 61, '', FS.body, ui.textDim);
   root.add(hint);
   const fx = new SparkFx(scene, DEPTH + 5);
 
@@ -112,21 +113,14 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   const ch = 228;
   const cy = 190;
   let selected = -1;
-  let revealed = false;
   const frames: Phaser.GameObjects.Rectangle[] = [];
   const kind = packKindOf(offer.pack.icon);
   const px = W / 2;
   // тёмная «бархатная» подложка: свечение редкости читается и на светлом пергаменте
   root.add(scene.add.rectangle(W / 2, cy, Math.min(608, n * (cw + 8) + 20), ch + 10, 0x120a14, 0.94).setStrokeStyle(2, ui.panelBorder));
 
-  // ---- ускорение: 1-е касание ×2,5, 2-е — до выбора почти мгновенно ----
-  let taps = 0;
   const setSpeed = (v: number) => { scene.tweens.timeScale = v; scene.time.timeScale = v; fx.setTimeScale(v); };
-  blocker.on('pointerup', () => {
-    if (revealed) return;
-    taps++;
-    setSpeed(taps === 1 ? 2.5 : 12);
-  });
+  let skip = sceneSkip(scene, undefined, { depth: DEPTH + 9, delay: 600 });
 
   // ---- карты: рубашка со свечением редкости → лицо ----
   const cards = offer.cards.map((c, i) => {
@@ -237,7 +231,8 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     eyeZone.destroy();
     zones.forEach((z) => z.destroy());
     cards.forEach((k) => { k.face.setVisible(false); k.glow.setVisible(false); k.back.setVisible(false); });
-    hint.setText(STR.tapToSpeedUp);
+    hint.setText('');
+    skip = sceneSkip(scene, undefined, { depth: DEPTH + 9 });
     registerCampArt(scene);
     let ended = false;
     const end = () => {
@@ -248,7 +243,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     };
     let done = false;
     const tap = scene.add.zone(VIEW_MAX.left, VIEW_MAX.top, VIEW_MAX.right - VIEW_MAX.left, VIEW_MAX.bottom - VIEW_MAX.top).setOrigin(0).setInteractive();
-    tap.on('pointerup', () => (done ? end() : setSpeed(3)));
+    tap.on('pointerup', () => { if (done) end(); });
     root.add(tap);
     Sound.masteryScroll();
     const sc = playMasteryScroll(scene, {
@@ -265,6 +260,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   };
 
   const close = () => {
+    skip.off();
     setSpeed(1);
     fx.emitter.destroy();
     root.destroy();
@@ -279,7 +275,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     tell.setText(c?.kind === 'spell' ? termLines(c.spell).join('\n') : '');
   };
   const finish = () => {
-    revealed = true;
+    skip.off();
     setSpeed(1);
     hint.setText(offer.found ? E.foundHint : fmt(E.packPick, { m: offer.pack.pick, n }));
     takeBtn.setVisible(true);

@@ -42,6 +42,22 @@ const DARK: EnvPalette = {
   felt: 0x1e2a2a, feltDark: 0x121c1c, wood: 0x3e2626, woodDark: 0x221414, woodLight: 0x5a3a36,
 };
 
+/** Вечер на тракте (владелец 2026-12-26): солнце садится, небо от синего к оранжевому, в окнах и фонарях уже свет. */
+const DUSK: EnvPalette = {
+  skyTop: 0x1e2c62, skyMid: 0x6c4c8a, skyBottom: 0xf2a062, horizonGlow: 0xff7c3e,
+  sun: 0xffb868, cloudLight: 0xf4ac8c, cloudShadow: 0x70507e, star: 0xffffff,
+  mountainLit: 0x80709e, mountainShadow: 0x484274, snow: 0xf2bcaa, haze: 0xc08c92,
+  hill: 0x44606a, forestDark: 0x1e3040, forestMid: 0x2c444c, forestLight: 0x506a50,
+  leafDark: 0x203c3a, leafMid: 0x375a3e, leafLight: 0x728a48, bark: 0x5e4036, barkDark: 0x30222a,
+  grassDark: 0x284a3e, grassMid: 0x406e42, grassLight: 0x82a050,
+  dirt: 0x60443a, dirtDark: 0x382832, path: 0xb48e74, pathDark: 0x785a50, pathLight: 0xdab088,
+  stone: 0x787490, stoneDark: 0x4a4864, flower: 0xd4647e, flower2: 0xeabc64,
+  fog: 0xc8a0b8, lampGlow: 0xffb850, silhouette: 0x181e2e,
+  felt: 0x28603f, feltDark: 0x1c4630, wood: 0x7a4e30, woodDark: 0x4e3022, woodLight: 0xa06c42,
+};
+/** Темнота, при которой палитра - чистый вечер (route.json → time.evening). */
+const EVENING = 0.42;
+
 export interface UiPalette {
   panel: number; panelBorder: number; text: string; textDim: string;
   accent: number; accentText: string; danger: number; good: number; bar: number; style: 'light' | 'dark';
@@ -71,9 +87,10 @@ export function shade(c: number, amt: number): number {
 export function envPalette(darkness: number): EnvPalette {
   // Нелинейно: тень приходит быстрее в середине забега
   const t = Math.max(0, Math.min(1, darkness));
-  const e = t * t * (3 - 2 * t);
+  const s = (v: number): number => v * v * (3 - 2 * v), e = s(t), dusk = t < EVENING ? s(t / EVENING) : t < 0.62 ? s((0.62 - t) / (0.62 - EVENING)) : 0;
   const out = {} as EnvPalette;
-  (Object.keys(LIGHT) as (keyof EnvPalette)[]).forEach((k) => (out[k] = lerpColor(LIGHT[k], DARK[k], e)));
+  // от света через вечер к мраку
+  (Object.keys(LIGHT) as (keyof EnvPalette)[]).forEach((k) => (out[k] = t < EVENING ? lerpColor(LIGHT[k], DUSK[k], dusk) : lerpColor(lerpColor(LIGHT[k], DARK[k], e), DUSK[k], dusk)));
   // Тёплые огни не гаснут
   out.lampGlow = lerpColor(LIGHT.lampGlow, DARK.lampGlow, t * 0.5);
   return out;

@@ -116,7 +116,8 @@ export function drawSky(p: Pix, pal: EnvPalette, d: number, G: number, r: () => 
   // Солнце → кровавая луна (боковые полосы неба — без светила)
   if (sun === null) return;
   const sx = Math.round(sun?.x ?? 500 - d * 330);
-  const sy = Math.round(sun?.y ?? G * (0.42 - d * 0.22));
+  // вечером солнце садится за горы
+  const sy = Math.round(sun?.y ?? G * (d < 0.5 ? 0.42 + Math.min(1, d / 0.42) * 0.26 : 0.42 - d * 0.22));
   const disc = discColor(pal, d);
   for (const [rad, a] of [[30, 0.12], [22, 0.2], [16, 0.35]] as const) {
     for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) {
@@ -726,7 +727,7 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
         tint: 0xe8ff80, blendMode: 'ADD', frequency: (4000 / fireflies) * k, quantity: 1,
       }).setScrollFactor(0);
     }
-    if (d > 0.35) {
+    if (d > 0.45) {
       scene.add.particles(0, 0, 'px', {
         x: { min: BLEED.left, max: BLEED.right }, y: G + 20, lifespan: 5000,
         speedY: { min: -30, max: -12 }, speedX: { min: -6, max: 10 },

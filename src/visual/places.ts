@@ -15,19 +15,19 @@ export interface PlaceDef {
   /** Слои маршрута, на которых место допустимо (ориентир директора, источник истины — route.json → places). */
   minLayer: number;
   maxLayer: number;
-  /** Диапазон darkness места: darkness маршрута зажимается в него (темнеет к финалу, не убывает). */
+  /** Диапазон darkness места: darkness маршрута зажимается в него (до погоста - день или вечер, от погоста темнеет к финалу). */
   dark: [number, number];
   /** Добавка к плотности тумана. */
   fog: number;
 }
 
 export const PLACES: readonly PlaceDef[] = [
-  { id: 'road', minLayer: 0, maxLayer: 1, dark: [0, 0.12], fog: 0 },
-  { id: 'mill', minLayer: 2, maxLayer: 3, dark: [0.1, 0.26], fog: 0 },
-  { id: 'bridge', minLayer: 4, maxLayer: 5, dark: [0.24, 0.4], fog: 0.08 },
-  { id: 'barrows', minLayer: 6, maxLayer: 7, dark: [0.4, 0.54], fog: 0.15 },
-  { id: 'ruins', minLayer: 8, maxLayer: 9, dark: [0.54, 0.68], fog: 0.1 },
-  { id: 'marsh', minLayer: 10, maxLayer: 10, dark: [0.68, 0.8], fog: 0.4 },
+  { id: 'road', minLayer: 0, maxLayer: 1, dark: [0, 0.42], fog: 0 },
+  { id: 'mill', minLayer: 2, maxLayer: 3, dark: [0, 0.42], fog: 0 },
+  { id: 'bridge', minLayer: 4, maxLayer: 5, dark: [0, 0.42], fog: 0.08 },
+  { id: 'barrows', minLayer: 6, maxLayer: 7, dark: [0, 0.42], fog: 0.15 },
+  { id: 'ruins', minLayer: 8, maxLayer: 9, dark: [0, 0.42], fog: 0.1 },
+  { id: 'marsh', minLayer: 10, maxLayer: 10, dark: [0, 0.42], fog: 0.4 },
   { id: 'graveyard', minLayer: 11, maxLayer: 14, dark: [0.8, 1], fog: 0.15 },
   { id: 'tower', minLayer: 15, maxLayer: 15, dark: [0.86, 0.92], fog: 0.1 },
   // залы под землей: порядок всегда один (v0.13.17)

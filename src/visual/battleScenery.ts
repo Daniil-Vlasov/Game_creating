@@ -578,7 +578,7 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
       tint: 0xe8ff80, blendMode: 'ADD', frequency: (4000 / fireflies) * k, quantity: 1,
     });
   }
-  if (!under && d > 0.35) {
+  if (!under && d > 0.45) {
     scene.add.particles(0, 0, 'px', {
       x: { min: L, max: BLEED.right }, y: bottom, lifespan: 5000,
       speedY: { min: -30, max: -12 }, speedX: { min: -6, max: 10 },

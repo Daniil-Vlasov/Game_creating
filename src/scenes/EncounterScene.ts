@@ -1,4 +1,5 @@
 import { betaImmortal } from '../core/testRun';
+import { type SceneSkip, sceneSkip } from '../ui/sceneSkip';
 import { glade } from '../core/wood';
 import { gladeBackdrop } from '../ui/woodArt';
 import Phaser from 'phaser';
@@ -77,7 +78,7 @@ const isTavern = (n: RouteNode): boolean => n.type === 'event' && eventById(n.id
 /**
  * Точки интереса без боя: события «Туман» (таверны, события с кубиком) и костёр.
  * До выбора видны только подписи и цена золотом; исход тайный. Опция с кубиком: choose → rolling (грань случайная,
- * касание ускоряет) → result; без кубика: choose → result.
+ * пропуск в углу) → result; без кубика: choose → result.
  */
 /** Мелькающая грань: любая, кроме той, что выпадет. */
 const otherFace = (n: number): number => 1 + ((n + Math.floor(Math.random() * 5)) % 6);
@@ -163,20 +164,24 @@ export class EncounterScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ окно события (анимации v0.8)
 
-  /** Ускорение анимаций касанием (как у пака мастерства): часы, твины и искры сцены. */
+  /** Ход времени: часы, твины и искры сцены. */
   private setSpeed(s: number): void {
     this.time.timeScale = s;
     this.tweens.timeScale = s;
     this.fx?.setTimeScale(s);
   }
 
-  /** Пока идёт анимация — экран под «заслонкой»: касание ускоряет (×4) или вызывает onTap. */
-  private busy(on: boolean, onTap?: () => void): void {
+  private skip: SceneSkip | null = null;
+  /** Пока идёт анимация — экран под «заслонкой»: пропуск серыми буквами в углу; onTap - касание листает дальше. */
+  private busy(on: boolean, onTap?: () => void, onSkip?: () => void): void {
     this.blocker?.destroy();
     this.blocker = undefined;
+    this.skip?.off();
+    this.skip = null;
     if (!on) { this.setSpeed(1); return; }
     const z = this.add.zone(VIEW_MAX.left, VIEW_MAX.top, VIEW_MAX.right - VIEW_MAX.left, VIEW_MAX.bottom - VIEW_MAX.top).setOrigin(0).setDepth(50).setInteractive();
-    z.on('pointerup', onTap ?? (() => this.setSpeed(4)));
+    if (onTap) z.on('pointerup', onTap);
+    else this.skip = sceneSkip(this, onSkip, { depth: 60, delay: 700 });
     this.blocker = z;
   }
 
@@ -395,7 +400,7 @@ export class EncounterScene extends Phaser.Scene {
       this.busy(true, go);
       this.time.delayedCall(950, go);
     };
-    this.busy(true, finish);
+    this.busy(true, undefined, finish);
   }
 
   /**
@@ -591,7 +596,7 @@ export class EncounterScene extends Phaser.Scene {
     const v = cardView(this, W / 2, 440, { ...card, power: before, tempered: level - 1 });
     v.setDepth(30);
     this.campCard = v;
-    this.busy(true); // касание ускоряет показ
+    this.busy(true);
     Sound.campfireStoneTap();
     const restX = W / 2 + 150, restY = 196;
     this.time.delayedCall(560, () => Sound.campfireRuneBurn());

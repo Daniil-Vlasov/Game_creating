@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sceneSkip } from '../ui/sceneSkip';
 import { HERO_F, STAND_LAMP } from '../visual/heroLift';
 import { Sound } from '../audio/SoundEngine';
 import { CURIO_SLOTS, FORGE, curioById, type ForgeWork } from '../core/curios';
@@ -218,7 +219,7 @@ export class ForgeScene extends Phaser.Scene {
     this.goods.setVisible(false);
     this.say(F.working);
     const block = fullRect(this, 0, 0.001).setDepth(60).setInteractive();
-    block.on('pointerdown', () => { this.time.timeScale = this.tweens.timeScale = 3; });
+    const skip = sceneSkip(this);
     const topY = MASTER.anvilTop - 8, KY = 196, dy = topY - KY, lit = profile.lantern.charged, stand = this.hero.texture.key;
     const until = (ms: number, on: (t: number) => void, delay = 0): Promise<void> => new Promise((done) => { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: ms, delay, onUpdate: () => on(o.t), onComplete: () => done() }); });
     for (let i = 0; i < (free ? 0 : 5); i++) {
@@ -268,9 +269,9 @@ export class ForgeScene extends Phaser.Scene {
       this.tweens.add({ targets: fx.img, alpha: 0, scale: 2.5, duration: 260, onComplete: () => fx.destroy() });
       this.tweens.add({ targets: [shade, palm], alpha: 0, duration: 300 });
       await new Promise<void>((done) => this.tweens.add({ targets: v, alpha: 1, scale: 1.5, duration: 260, ease: 'Back.easeOut', onComplete: () => done() }));
-      this.time.timeScale = this.tweens.timeScale = 1;
+      skip.off();
       this.say(w === 'temper' ? fmt(F.doneTemper, { a: from[0].power, b: made.power }) : w === 'merge' ? fmt(F.doneMerge, { p: made.power }) : F.doneElement);
-      block.off('pointerdown').on('pointerup', () => {
+      block.on('pointerup', () => {
         [block, hot, shade, palm, lamp, ...rings].forEach((o) => o.destroy());
         this.hero.setTexture(stand);
         this.tweens.add({ targets: v, x: 40, y: 8, scale: 0.2, alpha: 0, duration: 240, onComplete: () => v.destroy() });

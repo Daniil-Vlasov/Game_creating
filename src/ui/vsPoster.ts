@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sceneSkip } from './sceneSkip';
 import { Sound } from '../audio/SoundEngine';
 import { STR, traitById } from '../core/data';
 import type { EnemyDef } from '../core/types';
@@ -109,6 +110,7 @@ export function vsPoster(scene: Phaser.Scene, foe: EnemyDef, traits: readonly st
     const finish = (): void => {
       if (over) return;
       over = true;
+      skip.off();
       timers.forEach((t) => t.remove());
       const kids = [...root.list];
       scene.tweens.add({
@@ -134,6 +136,6 @@ export function vsPoster(scene: Phaser.Scene, foe: EnemyDef, traits: readonly st
     // медленный наезд, чтобы постер не стоял мертвым
     at(520, () => { scene.tweens.add({ targets: hero, x: hx + 6, duration: HOLD + 400 }); scene.tweens.add({ targets: mob, x: mx - 6, duration: HOLD + 400 }); scene.tweens.add({ targets: glow, alpha: 0.34, duration: 240, yoyo: true, repeat: -1 }); });
     at(600 + HOLD + (traits.length - 1) * 700, finish);
-    at(150, () => dim.on('pointerup', finish));
+    const skip = sceneSkip(scene, finish);
   });
 }
