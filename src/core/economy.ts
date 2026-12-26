@@ -219,7 +219,7 @@ export function openPackCards(h: EconHero, pack: PackDef, rnd: Rnd): PackCard[] 
     for (let i = 0; i < pack.show && pool.length > 0; i++) {
       const left = [...new Set(pool.map((s) => s.rarity))];
       const rarity = pickWeighted(left, (r) => w[r] ?? 0, rnd)!;
-      const s = pickWeighted(pool.filter((x) => x.rarity === rarity), () => 1, rnd)!;
+      const s = pickWeighted(pool.filter((x) => x.rarity === rarity), (x) => (h.wood && x.wood ? ASGAL.woodWeight : 1), rnd)!; // вещи Асгала в самом Асгале попадаются чаще
       out.push({ kind: 'spell', spell: s });
       pool.splice(pool.indexOf(s), 1);
     }

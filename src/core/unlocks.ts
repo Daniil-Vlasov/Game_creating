@@ -8,7 +8,7 @@ import type { Counts } from './tally';
  * Дела копятся в счетчиках забега (tally.deeds), условия - unlocks.json: deed - дело, n - сколько раз (по умолчанию 1),
  * «a|b» - любое из двух; all - считается за все забеги; «ev:*» - сколько разных дел с этим началом.
  */
-export interface Unlock { id: string; group: 'road' | 'depth' | 'feats'; text: string; deed: string; n?: number; all?: boolean }
+export interface Unlock { id: string; group: 'road' | 'depth' | 'feats' | 'wood'; text: string; deed: string; n?: number; all?: boolean }
 export const START_ARTS: readonly string[] = unlocksJson.start;
 export const UNLOCKS = unlocksJson.list as Unlock[];
 export const unlockOf = (id: string): Unlock | undefined => UNLOCKS.find((u) => u.id === id);
@@ -24,6 +24,7 @@ const peak = (d: Counts, k: string, v: number): void => { if (v > (d[k] ?? 0)) d
 function look(st: GameState): void {
   const d = st.tally.deeds;
   peak(d, 'node', st.node);
+  if (st.wood?.road && !st.spoiled.length) peak(d, 'w:dorClean', 1);
   peak(d, 'gold', st.gold);
   peak(d, 'curios', st.curios.length);
   peak(d, 'healed', st.tally.healed);
@@ -40,6 +41,9 @@ export function progressOf(u: Unlock, run: Counts, all: Counts): number {
 
 /** Условие, которое само рассказывает о Кхарадуне: до ворот его не показываем. */
 export const isDeepUnlock = (u: Unlock): boolean => u.group === 'depth' || ['lamps', 'dieShimell'].includes(u.deed);
+
+/** Условие про Асгал: пока герой там не был, его не показываем. */
+export const isWoodUnlock = (u: Unlock): boolean => u.group === 'wood';
 
 /** Какие артефакты забег только что открыл; all - дела прошлых забегов. */
 export function freshArts(open: readonly string[], st: GameState, all: Counts): string[] {

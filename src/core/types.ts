@@ -212,7 +212,24 @@ export interface SpellCond {
   /** Энергия фазы потрачена вся. */
   energyAll?: boolean;
   /** Ход боя: не позже max, каждый every-й, нечетный / четный. */
-  turn?: { max?: number; every?: number; odd?: boolean };
+  turn?: { min?: number; max?: number; every?: number; odd?: boolean };
+  /** Герой лечился в этот ход / в прошлый ход. */
+  healedNow?: boolean;
+  healedPrev?: boolean;
+  /** Рун столько же, сколько в прошлой фазе, / на n больше; в прошлой фазе их было ровно prevRunes. */
+  sameCount?: boolean;
+  countStep?: number;
+  prevRunes?: number;
+  /** Первая руна той же стихии, что последняя в прошлой фазе. */
+  follows?: boolean;
+  /** За прошлый ход ни одной реакции. */
+  quiet?: boolean;
+  /** Стихии те же и в том же порядке, что в прошлой Атаке. */
+  chant?: boolean;
+  /** Рун за ход столько же, сколько за прошлый: эта Защита и следующая Атака. */
+  round?: boolean;
+  /** Враг ударил сквозь Туман и ни разу не промахнулся. */
+  through?: boolean;
   /** Рун стихии в фазе нет. */
   elemLacks?: string;
   /** Золота не меньше. */
@@ -283,6 +300,9 @@ export interface SpellRule {
   limit?: { perTurn?: number; perBattle?: number };
 }
 
+/** sell - ничего не продавать, rest - не отдыхать у костра, skip - не пропускать фаз, element - не играть одну стихию. */
+export type Vow = 'sell' | 'rest' | 'skip' | 'element';
+
 export interface SpellDef {
   id: string;
   name: string;
@@ -296,6 +316,14 @@ export interface SpellDef {
   penalty?: SpellRule[];
   /** Встречается только в подземелье. */
   where?: 'deep';
+  /** Вещь Асгала: после открытия выпадает везде, там - чаще. */
+  wood?: boolean;
+  /** Обещание: чего герой не делает, пока вещь при нем. Нарушил - вместо effect остается broken, вещь не снять и не продать. */
+  vow?: Vow;
+  broken?: SpellRule[];
+  brokenText?: string;
+  /** Слово уже нарушено. */
+  spoiled?: boolean;
   /** v0.7: стихийная пассивка (значок стихии на иконке). */
   element?: ElementId | 'circle';
   /** v0.7: mult (×Множ.) или rule (ломка правил). */
@@ -509,6 +537,8 @@ export interface PackOffer {
   cards: PackCard[];
   /** Не пак, а находка с дороги: артефакт из события, которому не хватило слота. */
   found?: boolean;
+  /** Пак из Гнезда в шапке: обычный пак, но открывается на дороге. */
+  nest?: boolean;
 }
 
 export interface EconomyDef {

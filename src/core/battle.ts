@@ -5,8 +5,8 @@ import { EnemyState, hitsOf, isDamaging, pickCurseTargets, type EnemyEvent, type
 import { fmt } from './format';
 import { bump, type Counts } from './tally';
 import { type PhaseFx, type PhaseScore, type ScoreCtx, fxText, runeCost, scorePhase } from './scoring';
-import { type BattleRules, type CondCtx, type PerCtx, type RuleRef, buildRules, condOk, counterText, maxRunesOf, perCount, perValue, rulesFor, spellPopup } from './spells';
-import type { Card, ElementId, EnemyAction, GlowId, EnemyActionType, EnemyDef, Phase, SpellAction, SpellDef, SpellHook, SpellRule } from './types';
+import { type BattleRules, type CondCtx, type Past, type PerCtx, newPast, roundOf, rowOf, type RuleRef, buildRules, condOk, counterText, maxRunesOf, perCount, perValue, rulesFor, spellPopup } from './spells';
+import type { Card, ElementId, EnemyAction, GlowId, EnemyActionType, EnemyDef, Phase, SpellAction, SpellDef, SpellHook, SpellRule, Vow } from './types';
 
 /**
  * Бой v2 (docs/design/cards-v2-spec.md, раздел 2; docs/systems/spells-v2.md): энергия, две фазы хода,
@@ -38,6 +38,9 @@ export interface HeroLike {
   heal(n: number): number;
   /** Счетчики дел забега (core/unlocks.ts). */
   tally?: { deeds: Counts; cleanRow?: number };
+  /** Стихия, от которой герой отказался; нарушить слово: какие слоты почернели. */
+  vowEl?: ElementId | null;
+  breakVow?(v: Vow): number[];
 }
 
 export type BEvent =
@@ -81,6 +84,8 @@ export type BEvent =
   | { k: 'roots'; uids: number[]; by: string }
   | { k: 'words'; energy: number }
   | { k: 'gold'; amount: number }
+  /** Герой нарушил слово: артефакт в слоте почернел. */
+  | { k: 'vow'; slot: number }
   | { k: 'curio'; id: string }
   /** Асгал: руны героя (uid) выбили руны врага (номера в руке); taken - эти руны он унес до конца боя. */
   | { k: 'knock'; pairs: { uid: number; foe: number }[]; taken: boolean }
@@ -181,6 +186,18 @@ export class Battle {
   held: number[] = [];
   /** Лучший удар героя в этом бою. */
   private bestHit = 0;
+  /** Память о прошлых фазах и ходах (артефакты Асгала). */
+  past: Past = newPast();
+  /** В этот ход уже была реакция. */
+  private reacted = false;
+  /** Невыпавший снег: сколько ударит в начале следующего хода. */
+  snow = 0;
+  /** Боль на потом: урон сквозь Щит, который придет на следующем ходу врага, и удар, от которого он остался. */
+  pain = { raw: 0, base: 0 };
+  /** Вежливый туман: на сколько % ослабнет следующая атака врага. */
+  private hush = 0;
+  /** Итоги прошлых Атак (последние три). */
+  private strikes: number[] = [];
   /** Стихии рун, сыгранных за этот ход. */
   private turnEls: ElementId[] = [];
   /** Истощение, применённое в этом ходу (бьёт и по запасу Защиты). */
@@ -354,6 +371,11 @@ export class Battle {
     return Math.max(2, maxRunesOf(this.rules) + (this.enemy.rules.maxRunes?.v ?? 0));
   }
 
+  /** До скольких HP лечит бой: Имя на воде поднимает выше полного. */
+  get hpCap(): number {
+    return this.hero.maxHp + this.rules.overMax;
+  }
+
   get over(): boolean {
     return this.won || this.lost;
   }
@@ -365,6 +387,8 @@ export class Battle {
     if (mute === 'left' || (rules.chargeMute && this.enemy.winding)) this.mutedId = this.hero.spells[0]?.id ?? null;
     else if (!mute) this.mutedId = null;
     this.rules = buildRules(this.spells);
+    this.enemy.rageDelay = this.rules.rageLater;
+    this.enemy.hold = this.rules.hold;
   }
 
   /** Новости врага после урона: встал, сбился. */
@@ -522,6 +546,12 @@ export class Battle {
     ev.push({ k: 'turnStart', turn: this.turn, energy: this.energy });
     this.fire('onTurnStart', ev, { cond: { enemy: this.enemy.status, turn: this.turn } });
     this.fade(ev);
+    if (this.snow > 0 && !this.enemy.isDead) {
+      const slot = this.spells.findIndex((s) => s.effect.some((r) => r.do.some((a) => a.type === 'lateStrike'))), d = this.enemy.damageDirect(this.snow);
+      if (slot >= 0) ev.push({ k: 'spell', slot, text: spellPopup(this.spells[slot]), popup: spellPopup(this.spells[slot]) });
+      ev.push({ k: 'enemyDamage', amount: d, hp: this.enemy.hp, source: 'reflect' });
+    }
+    this.snow = 0;
     this.checkEnd(ev, 'start');
     this.dim(ev);
     this.stare(ev);
@@ -682,7 +712,7 @@ export class Battle {
       }
       case 'charge': this.chargeAttack(c.value, ev); break;
       case 'shield': this.heroShield += c.value; ev.push({ k: 'heroShield', amount: c.value, total: this.heroShield }); break;
-      case 'heal': this.healHero(c.value, ev); break;
+      case 'heal': this.healHero(c.value * this.rules.healTimes, ev); break;
       case 'skip': en.jam(); ev.push({ k: 'snap' }); this.refreshRules(); break;
       case 'calm': en.calm(); break;
       case 'hush': {
@@ -741,6 +771,7 @@ export class Battle {
       memory: this.hero.memory ?? {},
       foe: this.enemy.rules,
       lastAtk: this.lastAtk,
+      past: this.past,
       turn: this.turn,
       enemyHpRatio: this.enemy.hp / this.enemy.maxHp,
     };
@@ -755,14 +786,15 @@ export class Battle {
 
   /** Что накопил джокер — подпись на его иконке. */
   counter(spell: SpellDef): string {
+    if (this.pain.raw > 0 && spell === this.rules.laterPain?.spell) return `−${woundOf(this.pain.raw, this.pain.base)}`;
     return counterText(spell, { stacks: this.stacks[spell.id] ?? 0, stored: this.stored[spell.id] ?? 0, battlePairs: this.battlePairs,
       plays: this.trackPlays, seen: this.reactionsPlayed.size, turn: this.turn, memory: this.hero.memory?.[spell.id] ?? 0,
-      missingHp: Math.max(0, this.hero.maxHp - this.hero.hp), healed: this.healed, attacks: this.attacks });
+      missingHp: Math.max(0, this.hero.maxHp - this.hero.hp), healed: this.healed, attacks: this.attacks, sameRow: this.past.row, since: this.past.since });
   }
 
   /** Условия конца фазы — одни и те же у розыгрыша и превью. */
   private endCond(score: PhaseScore, streak: number, plays: ReadonlyMap<string, number>, prevAttack = 0): CondCtx {
-    return { reactions: score.fx.length ? score.fx.map((f) => f.reaction.id) : [score.reaction.id], runes: score.physical, enemy: this.enemy.snapshot(),
+    return { past: this.past, phase: score.phase, reactions: score.fx.length ? score.fx.map((f) => f.reaction.id) : [score.reaction.id], runes: score.physical, enemy: this.enemy.snapshot(),
       sameReaction: score.sameReaction, plays, heroHpRatio: this.hpRatio, ...score.elem, prevReaction: this.lastReaction, prevElems: this.lastElems,
       streak, cursedPlayed: score.runes.filter((r) => r.cursed).length, gold: this.hero.gold,
       heroFull: this.hero.hp >= this.hero.maxHp, foeCalm: !isDamaging(this.enemy.intent), foeShield: this.enemy.shield > 0, foeStrong: this.foeStrong, turn: this.turn, energyLeft: this.energy,
@@ -854,14 +886,14 @@ export class Battle {
           if (a.type === 'heal') { const h = perValue(a, { elems: score.elem.elems }); if (h > 0) extra += this.healOf(h); }
         }
       }
-      const over = Math.max(0, sum('heal') + extra - (this.hero.maxHp - this.hero.hp));
+      const over = Math.max(0, sum('heal') + extra - Math.max(0, this.hpCap - this.hero.hp));
       const cup = Math.floor(over * (this.rules.overheal?.ratio ?? 0));
       willTake = this.projectIncoming(this.heroShield + score.total + cup, snap.weak ?? 0, snap.poison ?? 0, snap,
-        this.boostAt(Math.min(this.hero.maxHp, this.hero.hp - hpLoss + sum('heal') + extra), this.hero.gold));
+        this.boostAt(Math.min(this.hpCap, this.hero.hp - hpLoss + sum('heal') + extra), this.hero.gold), sum('heal') + extra > 0);
     }
     // удар смертелен, но отражение или Шипы добьют врага: прогноз честно проигрывает ход на копии боя
     const standing = phase === 'def' && energyLeft >= 0 && dodge === 0 && willTake >= this.hero.hp && /damageEnemy|thorns/i.test(JSON.stringify(this.spells.map((s) => s.effect))) && this.outlives(uids, light);
-    const heal = Math.min(sum('heal', 'leech'), this.hero.maxHp - this.hero.hp);
+    const heal = Math.min(sum('heal', 'leech'), Math.max(0, this.hpCap - this.hero.hp));
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
       lethal, willTake: standing ? this.hero.hp - 1 : willTake, standing, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes, blind: played.some((c) => this.dark.includes(c.uid)) && !this.lamplit(uids),
@@ -870,26 +902,27 @@ export class Battle {
   }
 
   /** Сколько HP заберёт текущее намерение врага при заданной обороне (без промаха и без смерти врага от Шипов). */
-  projectIncoming(shield = this.heroShield, weak = this.enemy.st('weak'), poison = this.enemy.st('poison'), status = this.enemy.status, boost = this.enemy.boost): number {
-    const a = this.enemy.intent;
-    if (!isDamaging(a) || this.enemy.disarmed) return 0;
-    if (a.type === 'petals') return this.enemy.bypass(a, weak, poison);
+  projectIncoming(shield = this.heroShield, weak = this.enemy.st('weak'), poison = this.enemy.st('poison'), status = this.enemy.status, boost = this.enemy.boost, healed = false): number {
+    const a = this.enemy.intent, late = (left: number): number => (this.pain.raw > 0 ? woundOf(this.pain.raw - Math.min(left, this.pain.raw), this.pain.base) : 0);
+    if (!isDamaging(a) || this.enemy.disarmed) return late(shield);
+    if (a.type === 'petals') return this.enemy.bypass(a, weak, poison) + late(shield);
     const past = this.enemy.fxOf('storm');
-    const d = this.enemy.perHit(a, this.enemy.projectedRage, weak, poison, this.strikeCut(a, status), boost);
+    const d = this.enemy.perHit(a, this.enemy.projectedRage, weak, poison, this.strikeCut(a, status, healed), boost);
     let taken = 0;
     for (let i = 0; i < hitsOf(a); i++) {
       const b = Math.min(shield, d - Math.floor((d * past) / 100));
       shield -= b;
-      taken += woundOf(d - b, d * hitsOf(a));
+      if (!this.rules.laterPain) taken += woundOf(d - b, d * hitsOf(a));
     }
-    return taken;
+    return taken + late(shield);
   }
 
   /** На сколько % ослабят этот удар правила onEnemyAct (Откупная монета), если хватит золота. */
-  private strikeCut(a: EnemyAction, status: Record<string, number>): number {
+  private strikeCut(a: EnemyAction, status: Record<string, number>, healed = false): number {
     let cut = 0;
+    const past = healed ? { ...this.past, healNow: true } : this.past;
     for (const ref of rulesFor(this.spells, 'onEnemyAct')) {
-      if (!condOk(ref.rule.if, { action: a.type, gold: this.hero.gold, enemy: status })) continue;
+      if (!condOk(ref.rule.if, { action: a.type, gold: this.hero.gold, enemy: status, past })) continue;
       for (const x of ref.rule.do) if (x.type === 'cutStrike') cut = Math.max(cut, x.value ?? 0);
     }
     return cut;
@@ -903,11 +936,11 @@ export class Battle {
 
   /** Чем кончится ход, если сыграть эти руны: на копии боя, сам бой не меняется. */
   private outlives(uids: number[], light: boolean): boolean {
-    const h = this.hero;
+    const h = this.hero, cap = this.hpCap;
     const hero: HeroLike = {
       hp: h.hp, maxHp: h.maxHp, gold: h.gold, node: h.node, deck: structuredClone([...new Set([...h.deck, ...this.hand])]), spells: h.spells, mastery: { ...h.mastery },
       memory: { ...h.memory }, rescued: h.rescued, curios: [...(h.curios ?? [])],
-      heal(n: number): number { const was = this.hp; this.hp = Math.max(0, Math.min(this.maxHp, was + n)); return this.hp - was; },
+      heal(n: number): number { const was = this.hp; this.hp = Math.max(0, Math.min(Math.max(was, cap), was + n)); return this.hp - was; },
     };
     const b = Battle.restore(hero, this.enemy.def, this.snapshot());
     b.commit(uids, light);
@@ -921,6 +954,7 @@ export class Battle {
     const left = this.energy - this.cost(score.runes.map((r) => r.card));
     const fed = this.leftoverHeal(left);
     const warn: PreviewNote[] = fed > 0 ? [{ text: fmt(STR.foe.feeds, { v: fed }), bad: true }] : [];
+    if (this.breaks(score.runes.map((r) => r.card))) warn.push({ text: STR.vow.willBreak, bad: true });
     return [...warn, ...score.fx.map((f) => {
       if (f.idle) return { text: STR.v2.foeIdle, bad: true };
       const burn = f.type === 'burn' || f.type === 'burnGuard';
@@ -930,7 +964,7 @@ export class Battle {
         return { text: `${name}: ${STR.v2.willFail}`, bad: true };
       }
       // лечение - сколько прибавится на деле: оно идет до удара, лишнее пропадает
-      const room = this.hero.maxHp - this.hero.hp;
+      const room = Math.max(0, this.hpCap - this.hero.hp);
       if (f.type === 'heal' && room < f.n) return this.rules.overheal ? { text: fxText(f, score.phase), bad: false } : { text: room > 0 ? fxText({ ...f, n: room }, score.phase) : STR.v2.healNone, bad: false };
       const fx = r ? { ...f, n: r.next - this.enemy.st('burn') } : f.type === 'weaken' ? { ...f, value: this.enemy.scaleStatus('weak', f.value) } : f;
       return { text: fxText(fx, score.phase, this.rules.burnTurns), bad: false, told: f.type === 'dodge' };
@@ -958,6 +992,7 @@ export class Battle {
     const score = scorePhase(played, ctx);
     this.shroud(score);
     if (light) { this.shine(score); this.glowHand.splice(this.glowHand.indexOf('light'), 1); ev.push({ k: 'aura' }); }
+    if (phase === 'atk') this.past.since = 0;
     const prevAttack = this.lastAttack;
     this.fullRow = this.energy === 0 ? this.fullRow + 1 : 0;
     this.peak('energyRow', this.fullRow);
@@ -968,6 +1003,7 @@ export class Battle {
 
     this.markIdle(score);
     this.notePlay(score);
+    if (this.breaks(played)) this.breakVow('element', ev);
     const playedSet = new Set(played.map((c) => c.uid));
     this.hand = this.hand.filter((c) => !playedSet.has(c.uid));
     for (const id of score.clearStored) { this.stored[id] = 0; this.stacks[id] = 0; }
@@ -995,7 +1031,7 @@ export class Battle {
       const back = this.enemy.rules.mirror;
       if (back) this.enemy.grudge = Math.floor((r.damage * back.v) / 100);
       this.lastAtk = { reaction: score.reaction.kind === 'none' ? null : score.reaction.id, element: score.runes.find((r) => !r.cursed || this.rules.cursedPowerRatio > 0)?.card.element ?? null };
-      if (vuln > 0 && score.total > 0) this.enemy.setSt('vuln', vuln - 1);
+      if (vuln > 0 && score.total > 0 && !this.rules.hold) this.enemy.setSt('vuln', vuln - 1);
       if (this.enemy.isDead && score.runes.some((x) => !x.cursed && x.card.element === this.enemy.resist)) this.deed('resistKill');
       if (this.lastReaction === 'steam' && score.reaction.id === 'steam') this.deed('steamTwice');
     } else {
@@ -1015,6 +1051,7 @@ export class Battle {
       per: { runesPlayed: score.physical, energyLeft: this.energy, enemy: this.enemy.snapshot(), elems: score.elem.elems,
         pairs: score.pairs, battlePairs: this.battlePairs },
     });
+    this.remember(phase, score);
     const hot = phase === 'atk' && !this.enemy.isDead ? this.scorchOf(played.length) : 0;
     if (hot > 0) {
       ev.push({ k: 'foe', name: this.enemy.rules.scorch!.name });
@@ -1030,6 +1067,32 @@ export class Battle {
     this.leaveHand(played, returnUids, ev, taken);
     if (!this.checkEnd(ev, phase)) this.nextPhase(phase, ev);
     return { score, events: ev };
+  }
+
+  /** Играет ли герой стихию, от которой дал слово отказаться. */
+  private breaks(cards: readonly Card[]): boolean {
+    return !!this.hero.vowEl && this.hero.spells.some((s) => s.vow === 'element' && !s.spoiled) && cards.some((c) => c.element === this.hero.vowEl);
+  }
+
+  private breakVow(v: Vow, ev: BEvent[]): void {
+    for (const slot of this.hero.breakVow?.(v) ?? []) ev.push({ k: 'vow', slot });
+    this.refreshRules();
+  }
+
+  /** Фаза сыграна (score) или пропущена: что запомнят следующие. */
+  private remember(phase: Phase, score: PhaseScore | null): void {
+    const p = this.past, n = score?.physical ?? 0, live = score?.runes.filter((r) => !r.cursed || this.rules.cursedPowerRatio > 0) ?? [];
+    p.danced = phase === 'def' ? roundOf(p, n, phase) : false;
+    p.row = rowOf(p, n);
+    p.runes = n;
+    p.last = live.at(-1)?.card.element ?? null;
+    p.carry = live.at(-1)?.contrib ?? 0;
+    p.turnRunes += n;
+    if (score && score.reaction.kind !== 'none') this.reacted = true;
+    if (phase !== 'atk') return;
+    if (!score) return;
+    p.atk = live.map((r) => r.card.element);
+    this.strikes = [...this.strikes, score.total].slice(-3);
   }
 
   /** Туман врага: Атака прошла мимо - ни урона, ни того, что считается от удара. */
@@ -1178,6 +1241,8 @@ export class Battle {
       cond: { runes: 0, enemy: this.enemy.snapshot(), heroHpRatio: this.hpRatio },
       per: { runesPlayed: 0, energyLeft: this.energy, enemy: this.enemy.snapshot() },
     });
+    this.remember(phase, null);
+    this.breakVow('skip', ev);
     if (!this.checkEnd(ev, phase)) this.nextPhase(phase, ev);
     return ev;
   }
@@ -1237,13 +1302,15 @@ export class Battle {
 
   /** Лечение артефактом: с Росой и пассивкой врага. У реакций они уже в числе эффекта. */
   private healOf(n: number): number {
-    return Math.floor((n + (this.rules.healBonus?.value ?? 0)) * (this.enemy.rules.healMult?.v ?? 1));
+    return Math.floor((n + (this.rules.healBonus?.value ?? 0)) * (this.enemy.rules.healMult?.v ?? 1) * this.rules.healTimes);
   }
 
   private healHero(n: number, ev: BEvent[]): void {
     if (n <= 0) return;
     const d = this.hero.heal(n);
     this.syncBoost();
+    this.past.healNow = true;
+    this.past.since += n;
     this.healed += n; // считается и лечение сверх полного HP (Живая вода)
     if (d !== 0) ev.push({ k: 'heroHp', delta: d, hp: this.hero.hp });
     const { healStrike, overheal } = this.rules;
@@ -1343,13 +1410,26 @@ export class Battle {
     this.acting = false;
   }
 
+  /** Боль на потом: вчерашний урон встречает сегодняшний Щит, что остался после удара. */
+  private settle(due: { raw: number; base: number }, ev: BEvent[]): void {
+    if (due.raw <= 0 || this.hero.hp <= 0) return;
+    const b = Math.min(this.heroShield, due.raw), hp = woundOf(due.raw - b, due.base), src = this.rules.laterPain;
+    this.heroShield -= b;
+    if (src) ev.push({ k: 'spell', slot: src.slot, text: spellPopup(src.spell), popup: spellPopup(src.spell) });
+    if (b > 0) ev.push({ k: 'heroShield', amount: -b, total: this.heroShield });
+    this.loseHp(hp, ev);
+  }
+
   private enemyDeed(ev: BEvent[]): void {
-    const en = this.enemy, lost = this.damageTaken;
+    const en = this.enemy, lost = this.damageTaken, due = this.pain;
+    let through = false;
+    this.pain = { raw: 0, base: 0 };
     for (const e of en.beginAct()) ev.push({ k: 'enemy', ev: e });
     let a: EnemyAction = en.intent;
     if (en.disarmed) {
       ev.push({ k: 'disarmed' });
       en.endAct(false);
+      this.settle(due, ev);
       this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status, hurt: this.damageTaken > lost }, heroShieldLeft: this.heroShield });
       return;
     }
@@ -1371,7 +1451,9 @@ export class Battle {
         const blocked = past1 ? 0 : Math.min(this.heroShield, d - Math.floor((d * past) / 100));
         dealt += d;
         this.heroShield -= blocked;
-        const taken = past1 ? d : woundOf(d - blocked, d * hits);
+        const late = !past1 && !!this.rules.laterPain && d > blocked;
+        if (late) this.pain = { raw: this.pain.raw + d - blocked, base: d * hits };
+        const taken = past1 ? d : late ? 0 : woundOf(d - blocked, d * hits);
         takenTotal += taken;
         if (taken > 0) { this.hero.heal(-taken); this.damageTaken += taken; this.hurt = true; }
         ev.push({ k: 'hit', index: i, hits, damage: d, blocked, taken, shieldLeft: this.heroShield, hp: this.hero.hp });
@@ -1386,6 +1468,7 @@ export class Battle {
         this.fire('onEnemyHit', ev, { cond: { blocked, enemy: en.status }, blocked });
         if (en.isDead || this.hero.hp <= 0) return;
       }
+      through = this.fog > 0 && !gone.some((m) => m);
       if (missed > 0) this.deed('miss');
       if (hits > 1 && !landed) this.deed('missAll');
       if (landed && a.type === 'heavy' && takenTotal === 0 && en.def.id === 'lich') this.deed('lichBlock');
@@ -1408,6 +1491,7 @@ export class Battle {
       if (landed) this.foeAttackFx(fxNow, dealt, ev);
       en.gloom = 1;
       en.endAct(landed);
+      if (this.hush) { this.applyStatus('weak', this.hush, ev); this.hush = 0; }
     } else {
       if (a.type === 'words') { this.drained = a.energy ?? 0; ev.push({ k: 'words', energy: this.drained }); }
       if (a.type === 'curse') this.pendingCurse = Math.max(0, a.count ?? 0);
@@ -1422,7 +1506,8 @@ export class Battle {
     }
     const dues = Math.min(this.hero.gold, en.rules.tribute?.v.gold ?? 0);
     if (dues > 0 && en.rules.tribute && this.hero.gold >= en.rules.tribute.v.gold) { this.hero.gold -= dues; ev.push({ k: 'steal', gold: dues, by: en.rules.tribute.name }); }
-    this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status, hurt: this.damageTaken > lost }, heroShieldLeft: this.heroShield });
+    this.settle(due, ev);
+    this.fire('onEnemyTurnEnd', ev, { cond: { enemy: en.status, hurt: this.damageTaken > lost, through }, heroShieldLeft: this.heroShield });
   }
 
   private foeHeal(pct: number, ev: BEvent[]): void {
@@ -1468,7 +1553,7 @@ export class Battle {
       ev.push({ k: 'enemyDamage', amount: d, hp: en.hp, source: 'burn' });
       this.fire('onBurnTick', ev, { cond: { enemy: en.status } });
       if (en.isDead) return;
-      if (!this.rules.burnForever && !this.burnHeld && en.fadeBurn() <= 0) ev.push({ k: 'statusRemoved', id: 'burn' });
+      if (!this.rules.burnForever && !this.rules.hold && !this.burnHeld && en.fadeBurn() <= 0) ev.push({ k: 'statusRemoved', id: 'burn' });
       if (this.rules.burnGrow > 1) en.growBurn(this.rules.burnGrow, statusById('burn')?.maxStack ?? 999);
     }
     if (this.scald.left > 0) {
@@ -1491,7 +1576,11 @@ export class Battle {
 
   private endTurn(ev: BEvent[]): void {
     this.fire('onTurnEnd', ev, { per: { energyLeft: this.energy } });
-    this.carry = Math.min(ENERGY.carryMax, this.energy) + this.energyNextBonus;
+    this.carry = Math.min(Math.max(ENERGY.carryMax, this.rules.seed), this.energy) + this.energyNextBonus;
+    const p = this.past;
+    p.healPrev = p.healNow; p.healNow = false;
+    p.quiet = !this.reacted; this.reacted = false;
+    p.turnPrev = p.turnRunes; p.turnRunes = 0;
     this.energyNextBonus = 0;
     this.drawCards(this.handSize - this.hand.length, ev, false);
     if (this.pendingCurse > 0) {
@@ -1526,7 +1615,7 @@ export class Battle {
   private peak(k: string, v: number): void { const d = this.hero.tally?.deeds; if (d && v > (d[k] ?? 0)) d[k] = v; }
 
   private noteWin(): void {
-    const { def } = this.enemy, clean = this.damageTaken === 0, hp = this.hero.hp, deep = this.hero.node > 12;
+    const { def } = this.enemy, clean = this.damageTaken === 0, hp = this.hero.hp, wood = !!def.runes, deep = this.hero.node > 12 && !wood;
     this.deed(`kill:${def.id}`);
     if (def.elite) { this.deed(`elite:${def.id}`); if (deep) this.deed('eliteDeep'); else if (this.hero.node >= 6) this.deed('eliteRoad'); if (clean) this.deed('cleanElite'); }
     if (deep) { this.deed('deepWins'); if (!this.foeShut) this.deed('noShieldWin'); }
@@ -1534,6 +1623,13 @@ export class Battle {
     if (t) t.cleanRow = clean ? (t.cleanRow ?? 0) + 1 : 0;
     this.peak('cleanRow', t?.cleanRow ?? 0);
     if (def.elite && this.reforgeUsed === 0) this.deed('elitePlain');
+    if (wood) {
+      this.deed('w:wins');
+      if (clean) this.deed(`w:clean:${def.id}`);
+      if (hp < 10) this.deed('w:thin');
+      if (this.turn > 8) this.deed('w:long');
+      if (this.reactionsPlayed.has('steam')) this.deed('w:fog');
+    }
     if (hp < 10) this.deed('thinWin');
     if (hp <= 10 && def.boss) this.deed('thinBoss');
     if (this.wasCursed) this.deed('curseWin');
@@ -1581,7 +1677,7 @@ export class Battle {
   }): void {
     for (const ref of rulesFor(this.spells, hook, o.phase)) {
       if (this.firing.has(ref.key)) continue; // защита от рекурсии onStatusApplied
-      if (!condOk(ref.rule.if, { ...o.cond, row: this.spells, slot: ref.slot })) continue;
+      if (!condOk(ref.rule.if, { past: this.past, ...o.cond, row: this.spells, slot: ref.slot })) continue;
       const lim = ref.rule.limit;
       if (lim?.perTurn !== undefined && (this.turnCount.get(ref.key) ?? 0) >= lim.perTurn) continue;
       if (lim?.perBattle !== undefined && (this.battleCount.get(ref.key) ?? 0) >= lim.perBattle) continue;
@@ -1631,7 +1727,7 @@ export class Battle {
     per?: PerCtx; result?: number; played?: Card[]; returnUids?: number[]; contrib?: Map<number, number>; blocked?: number; heroShieldLeft?: number;
     strike?: number; reaction?: string;
   }): void {
-    const src = (from?: string) => (from === 'result' ? o.result : from === 'strike' ? o.strike : o.blocked) ?? 0;
+    const src = (from?: string) => (from === 'result' ? o.result : from === 'strike' ? o.strike : from === 'past3' ? this.strikes.reduce((n, v) => n + v, 0) : o.blocked) ?? 0;
     const say = (text: string) => ev.push({ k: 'spell', slot: ref.slot, text, popup: spellPopup(ref.spell) || text });
     const per: PerCtx = { ...o.per, spellsRight: Math.max(0, this.spells.length - 1 - ref.slot), stored: this.stored[ref.spell.id] ?? 0,
       cursedInHand: this.hand.filter((c) => this.isCursed(c.uid)).length, spellCount: this.spells.length, stacks: this.stacks[ref.spell.id] ?? 0 };
@@ -1669,7 +1765,7 @@ export class Battle {
         const v = Math.floor(src(a.from) * (a.ratio ?? 0));
         if (this.enemy.isDead) break;
         if (v <= 0) break;
-        const d = a.from === 'result' ? this.enemy.damageDirect(v) : this.direct(v, ev);
+        const d = a.from === 'result' || a.from === 'past3' ? this.enemy.damageDirect(v) : this.direct(v, ev);
         say(fmt(STR.v2.fxReflect, { v: d }));
         ev.push({ k: 'enemyDamage', amount: d, hp: this.enemy.hp, source: 'reflect' });
         break;
@@ -1680,6 +1776,13 @@ export class Battle {
         if (v > 0) say(fmt(STR.v2.spellStored, { v }));
         break;
       }
+      case 'lateStrike':
+        this.snow = Math.floor((o.result ?? 0) * (a.ratio ?? 0));
+        break;
+      case 'weakNext':
+        this.hush = Math.max(this.hush, a.value ?? 0);
+        say(spellPopup(ref.spell));
+        break;
       case 'jam':
         this.enemy.jam();
         this.refreshRules();

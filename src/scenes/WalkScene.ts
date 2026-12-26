@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { askVow } from '../ui/vow';
+import { placeMini } from '../ui/placeView';
 import { Sound } from '../audio/SoundEngine';
 import { GATES_AT, ROUTE_CFG, ROUTE_LAYERS, ROUTE_PLACES, STR, eventById, stepArgs, traitById } from '../core/data';
 import { fmt } from '../core/format';
@@ -202,8 +204,9 @@ export class WalkScene extends Phaser.Scene {
 
     // Прогресс-бар сегмента
     this.progressBg = this.add.rectangle(W / 2, 62, 300, 6, 0x000000, 0.5).setScrollFactor(0);
-    // игру закрыли, пока находка ждала места
-    if (game.offer?.found) {
+    // игру закрыли, пока находка ждала места; или в Гнезде в шапке лежит пак
+    if (!game.offer) void askVow(this);
+    if (game.offer?.found || game.offer?.nest) {
       this.held = true;
       openPackOverlay(this, game.offer, () => { game.offer = null; this.held = false; saveRun('Walk'); refreshBar(); });
     }
@@ -466,6 +469,13 @@ export class WalkScene extends Phaser.Scene {
       const name = bold(txt(this, 0, ty, this.nodeName(node), FS.title, ink), ink);
       if (name.width > cw - 38) name.setScale((cw - 38) / name.width);
       card.add(name);
+      // Чужой календарь: что ждет за этой точкой
+      const far = game.hasArt('farSight') ? game.aheadOf(idx).slice(0, 3) : [];
+      if (far.length) {
+        const fw = far.length * 42 + 8, fx = -(cw - 34) / 2 + fw / 2 + 4, fy = picY - PIC / 2 + 36;
+        card.add([this.add.rectangle(fx, fy, fw, 64, 0x0a0610, 0.86).setStrokeStyle(1, 0xd8b060, 0.8), txt(this, fx, fy - 24, STR.trade.next, FS.body, GLOW.gold)]);
+        far.forEach((n, i) => card.add(placeMini(this, fx + (i - (far.length - 1) / 2) * 42, fy, 34, 30, n)));
+      }
       const gains = gainRow(this, 0, ty + 13, node, cw - 36);
       card.add(gains.box);
       // чем опасен враг: та же строка, что на постере боя; у элиты их две

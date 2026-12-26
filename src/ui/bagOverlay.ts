@@ -34,7 +34,7 @@ export interface BagOpts {
   onGold?: () => void;
   onClose?: () => void;
   /** Слоты заняты: выбрать, какой артефакт уступит место новому. */
-  swap?: { name: string; onPick: (i: number) => void };
+  swap?: { name: string; hint?: string; noSpare?: boolean; label?: string; onPick: (i: number) => void };
 }
 
 export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
@@ -70,8 +70,8 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
   layer.add(button(scene, W / 2, top + winH - 24, 140, 28, opts.swap ? STR.bag.back : STR.bag.close, close));
 
   // запасной слот: артефакт, уступивший место, ждет здесь лавки
-  if (opts.swap) layer.add(spellView(scene, W / 2 + 132, rowY, game.spare).setAlpha(game.spare ? 1 : 0.55));
-  layer.add([txt(scene, W / 2 + 132, rowY + 30, STR.bag.spare, FS.body, ui.textDim)]);
+  if (opts.swap && !opts.swap.noSpare) layer.add(spellView(scene, W / 2 + 132, rowY, game.spare).setAlpha(game.spare ? 1 : 0.55));
+  if (!opts.swap?.noSpare) layer.add([txt(scene, W / 2 + 132, rowY + 30, STR.bag.spare, FS.body, ui.textDim)]);
 
   // диковинки: свой ряд под артефактами, касание открывает окно; до ворот Кхарадуна ряда нет
   if (withCurios) {
@@ -82,7 +82,7 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
 
   let lastGold = game.gold;
   const refresh = (): void => {
-    hint.setText(opts.swap ? (game.wood ? STR.asgal.swap : STR.bag.swap) : game.spells.length ? STR.bag.hint : game.spare ? STR.bag.hint : game.curios.length ? '' : STR.bag.empty);
+    hint.setText(opts.swap?.hint ? opts.swap.hint : opts.swap ? (game.wood ? STR.asgal.swap : STR.bag.swap) : game.spells.length ? STR.bag.hint : game.spare ? STR.bag.hint : game.curios.length ? '' : STR.bag.empty);
     const d = game.gold - lastGold;
     lastGold = game.gold;
     if (d > 0) {
@@ -94,8 +94,8 @@ export function openBag(scene: Phaser.Scene, opts: BagOpts = {}): BagHandle {
     }
   };
   row = new SpellRow(scene, {
-    x: W / 2 - 28, y: rowY, mode: opts.swap ? 'swap' : 'bag', spareX: opts.swap ? undefined : W / 2 + 132, depth: DEPTH + 10,
-    onSwap: (i) => opts.swap?.onPick(i),
+    x: opts.swap?.noSpare ? W / 2 : W / 2 - 28, y: rowY, mode: opts.swap ? 'swap' : 'bag', spareX: opts.swap ? undefined : W / 2 + 132, depth: DEPTH + 10,
+    onSwap: (i) => opts.swap?.onPick(i), swapLabel: opts.swap?.label,
     canInteract: () => isOpen,
     onChanged: refresh,
   });

@@ -1549,6 +1549,558 @@
         {"trigger": "onScore", "phase": "both", "do": [{"type": "repeatPrev"}]}
       ],
       "popup": "Еще раз"
+    },
+    {
+      "id": "yesterRain",
+      "name": "Вчерашний дождь",
+      "rarity": "common",
+      "price": 4,
+      "icon": "yesterRain",
+      "full": "Лечился в прошлый ход: +11 Множ. на весь этот ход",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"healedPrev": true}, "do": [{"type": "addMult", "value": 11}]}
+      ],
+      "wood": true,
+      "popup": "+Множ",
+      "element": "water"
+    },
+    {
+      "id": "lakelessDrop",
+      "name": "Капля без озера",
+      "rarity": "common",
+      "price": 4,
+      "icon": "lakelessDrop",
+      "full": "Каждый Туман в Защите лечит 12 HP",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "def", "if": {"reaction": ["steam"]}, "do": [{"type": "heal", "value": 12}]}
+      ],
+      "wood": true,
+      "popup": "+HP",
+      "element": "water"
+    },
+    {
+      "id": "stayLeaf",
+      "name": "Лист, который не упал",
+      "rarity": "common",
+      "price": 4,
+      "icon": "stayLeaf",
+      "full": "С четвертого хода боя каждая руна: +9 Силы",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"turn": {"min": 4}}, "do": [{"type": "addPower", "value": 9, "per": "runesPlayed"}]}
+      ],
+      "wood": true,
+      "popup": "+Сила"
+    },
+    {
+      "id": "footTap",
+      "name": "Притоп",
+      "rarity": "common",
+      "price": 4,
+      "icon": "footTap",
+      "full": "Рун столько же, сколько в прошлой фазе: +10 Множ.",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"sameCount": true}, "do": [{"type": "addMult", "value": 10}]}
+      ],
+      "wood": true,
+      "popup": "+Множ"
+    },
+    {
+      "id": "halfWord",
+      "name": "Полслова",
+      "rarity": "common",
+      "price": 4,
+      "icon": "halfWord",
+      "full": "Вторая руна фазы считается трижды",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"runes": {"min": 2}}, "do": [{"type": "repeatSlot", "slot": 1, "count": 2}]}
+      ],
+      "wood": true,
+      "popup": "×3"
+    },
+    {
+      "id": "quietBrook",
+      "name": "Тихий ручей",
+      "rarity": "common",
+      "price": 4,
+      "icon": "quietBrook",
+      "full": "Лечился в этот ход: следующая атака врага слабее на 35 %",
+      "effect": [
+        {"trigger": "onEnemyAct", "if": {"healedNow": true}, "do": [{"type": "cutStrike", "value": 35}]}
+      ],
+      "wood": true,
+      "popup": "Тише",
+      "element": "water"
+    },
+    {
+      "id": "morrowSeed",
+      "name": "Семечко на завтра",
+      "rarity": "common",
+      "price": 4,
+      "icon": "morrowSeed",
+      "full": "Неистраченная энергия Защиты переходит в следующую Атаку, до 5",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "seed", "value": 5}]}
+      ],
+      "wood": true,
+      "popup": "+Энергия"
+    },
+    {
+      "id": "afterSound",
+      "name": "Отзвук",
+      "rarity": "common",
+      "price": 4,
+      "icon": "afterSound",
+      "full": "Первая руна той же стихии, что последняя в прошлой фазе: +10 Множ.",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"follows": true}, "do": [{"type": "addMult", "value": 10}]}
+      ],
+      "wood": true,
+      "popup": "+Множ"
+    },
+    {
+      "id": "palmFog",
+      "name": "Туман в ладонях",
+      "rarity": "common",
+      "price": 4,
+      "icon": "palmFog",
+      "full": "Каждый промах врага лечит 15 HP",
+      "effect": [
+        {"trigger": "onEnemyMiss", "do": [{"type": "heal", "value": 15}]}
+      ],
+      "wood": true,
+      "popup": "+HP"
+    },
+    {
+      "id": "leafCoin",
+      "name": "Листья вместо монет",
+      "rarity": "common",
+      "price": 4,
+      "icon": "leafCoin",
+      "full": "Каждая покупка в лавке лечит 10 HP",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "buyHeal", "value": 10}]}
+      ],
+      "wood": true
+    },
+    {
+      "id": "heldSnow",
+      "name": "Невыпавший снег",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "heldSnow",
+      "full": "Каждая Атака ход спустя бьет еще раз, на 60 % прежнего урона",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "atk", "do": [{"type": "lateStrike", "ratio": 0.6}]}
+      ],
+      "wood": true,
+      "popup": "Снег!"
+    },
+    {
+      "id": "twoVoices",
+      "name": "Песня на два голоса",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "twoVoices",
+      "full": "Рун в Защите столько же, сколько было в Атаке: Защита вдвое сильнее",
+      "effect": [
+        {"trigger": "onScore", "phase": "def", "if": {"sameCount": true}, "do": [{"type": "mulMult", "value": 2}]}
+      ],
+      "wood": true,
+      "popup": "×2"
+    },
+    {
+      "id": "noteLadder",
+      "name": "Лесенка из нот",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "noteLadder",
+      "full": "Рун ровно на одну больше, чем в прошлой фазе: фаза сильнее в 2,2 раза",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"countStep": 1}, "do": [{"type": "mulMult", "value": 2.2}]}
+      ],
+      "wood": true,
+      "popup": "×2,2"
+    },
+    {
+      "id": "longBreath",
+      "name": "Долгий вдох",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "longBreath",
+      "full": "Сыграл в фазе одну руну: следующей фазе +24 Множ.",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"prevRunes": 1}, "do": [{"type": "addMult", "value": 24}]}
+      ],
+      "wood": true,
+      "popup": "+Множ",
+      "element": "air"
+    },
+    {
+      "id": "dryWater",
+      "name": "Сухая вода",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "dryWater",
+      "full": "Руны Воды дают в Атаке двойную Силу",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "waterAtk", "value": 2}]}
+      ],
+      "wood": true,
+      "popup": "×2",
+      "element": "water"
+    },
+    {
+      "id": "oldDew",
+      "name": "Прошлогодняя роса",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "oldDew",
+      "full": "За каждые 10 HP, вылеченные после прошлой Атаки: +5 Множ. следующей, до +30",
+      "effect": [
+        {"trigger": "onScore", "phase": "atk", "do": [{"type": "addMult", "value": 5, "per": "since", "div": 10, "max": 30}]}
+      ],
+      "wood": true,
+      "popup": "+Множ",
+      "element": "water"
+    },
+    {
+      "id": "foreignShade",
+      "name": "Чужая тень",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "foreignShade",
+      "full": "Каждый промах врага: +4 Множ. до конца боя, до +32",
+      "effect": [
+        {"trigger": "onEnemyMiss", "do": [{"type": "addStack", "count": 1}]},
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 4, "per": "stacks", "max": 32}]}
+      ],
+      "wood": true,
+      "popup": "+Множ"
+    },
+    {
+      "id": "silenceDebt",
+      "name": "Долг тишине",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "silenceDebt",
+      "full": "Ход без единой реакции: +24 Множ. на весь следующий ход",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"quiet": true}, "do": [{"type": "addMult", "value": 24}]}
+      ],
+      "wood": true,
+      "popup": "+Множ"
+    },
+    {
+      "id": "preDawn",
+      "name": "Час до рассвета",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "preDawn",
+      "full": "Ярость врага приходит на 3 хода позже",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "rageLater", "value": 3}]}
+      ],
+      "wood": true
+    },
+    {
+      "id": "waterName",
+      "name": "Имя на воде",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "waterName",
+      "full": "Лечение поднимает HP выше полного, до +50",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "overMax", "value": 50}]}
+      ],
+      "wood": true,
+      "element": "water"
+    },
+    {
+      "id": "dreamRest",
+      "name": "Остаток сна",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "dreamRest",
+      "full": "Сила последней руны фазы прибавляется к следующей фазе вдвойне",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addPower", "value": 2, "per": "carry"}]}
+      ],
+      "wood": true,
+      "popup": "+Сила"
+    },
+    {
+      "id": "mutePact",
+      "name": "Обмен без слов",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "mutePact",
+      "full": "В каждой лавке можно один раз обменять артефакт на другой той же редкости",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "swapArt", "value": 1}]}
+      ],
+      "wood": true
+    },
+    {
+      "id": "strangeCalendar",
+      "name": "Чужой календарь",
+      "rarity": "uncommon",
+      "price": 6,
+      "icon": "strangeCalendar",
+      "full": "На развилке видно, что ждет за следующей точкой",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "farSight", "value": 1}]}
+      ],
+      "wood": true
+    },
+    {
+      "id": "laterPain",
+      "name": "Боль на потом",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "laterPain",
+      "full": "Урон, который прошел сквозь Щит, приходит на ход позже, и его можно закрыть новым Щитом",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "laterPain"}]}
+      ],
+      "wood": true,
+      "popup": "Потом"
+    },
+    {
+      "id": "roundSong",
+      "name": "Песня по кругу",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "roundSong",
+      "full": "Каждая фаза подряд с тем же числом рун: +5 Множ., до +40",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 5, "per": "sameRow", "max": 40}]}
+      ],
+      "wood": true,
+      "popup": "+Множ"
+    },
+    {
+      "id": "refrain",
+      "name": "Припев",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "refrain",
+      "full": "Те же стихии в том же порядке, что в прошлой Атаке: Атака втрое сильнее",
+      "effect": [
+        {"trigger": "onScore", "phase": "atk", "if": {"chant": true}, "do": [{"type": "mulMult", "value": 3}]}
+      ],
+      "wood": true,
+      "popup": "×3"
+    },
+    {
+      "id": "upRain",
+      "name": "Дождь снизу вверх",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "upRain",
+      "full": "Каждый вылеченный HP отнимает у врага 40 HP",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "healStrike", "ratio": 40}]}
+      ],
+      "wood": true,
+      "popup": "Дождь!",
+      "element": "water"
+    },
+    {
+      "id": "politeFog",
+      "name": "Вежливый туман",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "politeFog",
+      "full": "Враг промахнулся: его следующая атака слабее на 70 %",
+      "effect": [
+        {"trigger": "onEnemyMiss", "do": [{"type": "weakNext", "value": 70}]}
+      ],
+      "wood": true,
+      "popup": "Прошу"
+    },
+    {
+      "id": "waitingFog",
+      "name": "Туман, который ждет",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "waitingFog",
+      "full": "Враг ударил сквозь Туман и ни разу не промахнулся: следующая Атака сильнее в 5 раз",
+      "effect": [
+        {"trigger": "onEnemyTurnEnd", "if": {"through": true}, "do": [{"type": "nextAtk", "value": 400}]}
+      ],
+      "wood": true,
+      "popup": "×5"
+    },
+    {
+      "id": "pocketSummer",
+      "name": "Лето в кармане",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "pocketSummer",
+      "full": "С седьмого хода боя Атака и Защита втрое сильнее",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"turn": {"min": 7}}, "do": [{"type": "mulMult", "value": 3}]}
+      ],
+      "wood": true,
+      "popup": "×3"
+    },
+    {
+      "id": "savedHour",
+      "name": "Скопленный час",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "savedHour",
+      "full": "С каждой четвертой Атакой бьют еще раз три прошлые",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "atk", "if": {"everyAttack": 4}, "do": [{"type": "damageEnemy", "from": "past3", "ratio": 1}]}
+      ],
+      "wood": true,
+      "popup": "Час!"
+    },
+    {
+      "id": "hatNest",
+      "name": "Гнездо в шапке",
+      "rarity": "rare",
+      "price": 8,
+      "icon": "hatNest",
+      "full": "Каждые пять точек дороги приносит пак артефактов",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "nest", "value": 5}]}
+      ],
+      "wood": true
+    },
+    {
+      "id": "yearEvening",
+      "name": "Вечер длиной в год",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "yearEvening",
+      "full": "Состояния на враге не проходят до конца боя",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "statusHold"}]}
+      ],
+      "wood": true,
+      "kind": "rule"
+    },
+    {
+      "id": "roundDance",
+      "name": "Хоровод",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "roundDance",
+      "full": "Рун за ход столько же, сколько за прошлый: руны этой Защиты и следующей Атаки считаются трижды",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "if": {"round": true}, "do": [{"type": "repeatAll", "count": 2}]}
+      ],
+      "wood": true,
+      "popup": "×3",
+      "kind": "rule"
+    },
+    {
+      "id": "bucketLake",
+      "name": "Озеро в ведре",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "bucketLake",
+      "full": "Любое лечение в бою втрое сильнее",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "healTimes", "value": 3}]}
+      ],
+      "wood": true,
+      "element": "water",
+      "kind": "rule"
+    },
+    {
+      "id": "sideStep",
+      "name": "Шаг в сторону",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "sideStep",
+      "full": "В Защите любая реакция с Водой дает еще и Туман",
+      "effect": [
+        {"trigger": "passive", "do": [{"type": "sideStep"}]}
+      ],
+      "wood": true,
+      "popup": "Туман",
+      "element": "water",
+      "kind": "rule"
+    },
+    {
+      "id": "keeperWord",
+      "name": "Слово лавочнику",
+      "rarity": "epic",
+      "price": 10,
+      "icon": "keeperWord",
+      "full": "Атака и Защита сильнее в 2,5 раза. Обещание: ничего не продавать",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "mulMult", "value": 2.5}]}
+      ],
+      "wood": true,
+      "popup": "×2,5",
+      "vow": "sell",
+      "broken": [
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "mulMult", "value": 0.7}]}
+      ],
+      "brokenText": "Слово нарушено: Атака и Защита слабее на 30 %. До конца забега не снять и не продать",
+      "kind": "rule"
+    },
+    {
+      "id": "coldHands",
+      "name": "Холодные руки",
+      "rarity": "legendary",
+      "price": 12,
+      "icon": "coldHands",
+      "full": "Все реакции сильнее на 4 уровня. Обещание: не отдыхать у костра",
+      "effect": [
+        {"trigger": "onReaction", "phase": "both", "do": [{"type": "levelBonus", "value": 4}]}
+      ],
+      "wood": true,
+      "popup": "+4 ур.",
+      "vow": "rest",
+      "broken": [
+        {"trigger": "onReaction", "phase": "both", "do": [{"type": "levelBonus", "value": -2}]}
+      ],
+      "brokenText": "Слово нарушено: все реакции слабее на 2 уровня. До конца забега не снять и не продать",
+      "kind": "rule"
+    },
+    {
+      "id": "windPact",
+      "name": "Уговор с ветром",
+      "rarity": "legendary",
+      "price": 12,
+      "icon": "windPact",
+      "full": "Каждая Атака бьет трижды. Обещание: не пропускать ни одной фазы",
+      "effect": [
+        {"trigger": "onPhaseEnd", "phase": "atk", "do": [{"type": "damageEnemy", "from": "result", "ratio": 2}]}
+      ],
+      "wood": true,
+      "popup": "Удар!",
+      "element": "air",
+      "vow": "skip",
+      "broken": [
+        {"trigger": "onTurnStart", "do": [{"type": "loseHp", "value": 6}]}
+      ],
+      "brokenText": "Слово нарушено: каждый ход −6 HP. До конца забега не снять и не продать",
+      "kind": "rule"
+    },
+    {
+      "id": "elementHush",
+      "name": "Молчание о стихии",
+      "rarity": "legendary",
+      "price": 12,
+      "icon": "elementHush",
+      "full": "Все руны считаются трижды. Обещание: не играть одну стихию, ее выбираешь сразу",
+      "effect": [
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "repeatAll", "count": 2}]}
+      ],
+      "wood": true,
+      "popup": "×3",
+      "vow": "element",
+      "broken": [
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "repeatAll", "count": -0.5}]}
+      ],
+      "brokenText": "Слово нарушено: все руны дают половину Силы. До конца забега не снять и не продать",
+      "kind": "rule"
     }
   ]
 }

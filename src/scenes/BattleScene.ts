@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { askVow, guardVow } from '../ui/vow';
 import { FoeHand } from '../ui/foeHand';
 import { artOf } from '../core/wood';
 import { DOR_SCALE, DOR_SPRITE, dorKey, gladeBackdrop, gladeTexture, isWoodFoe, sleeper, trophyTexture, woodFoeTexture } from '../ui/woodArt';
@@ -634,7 +635,7 @@ export class BattleScene extends Phaser.Scene {
       this.refreshUi();
       this.updatePreview();
       // снимок сделан после Защиты — остаётся ход врага
-      void this.intro().then(() => this.runEvents(start)).then(() => (this.resumed ? this.afterPhase() : this.afterEvents()));
+      void askVow(this).then(() => this.intro()).then(() => this.runEvents(start)).then(() => (this.resumed ? this.afterPhase() : this.afterEvents()));
     });
   }
 
@@ -940,7 +941,8 @@ export class BattleScene extends Phaser.Scene {
     this.spellsLabel.setVisible(!text);
   }
 
-  private async onDark(): Promise<void> {
+  private async onDark(sure = false): Promise<void> {
+    if (!sure && game.keeps('skip')) return guardVow(this, 'skip', () => void this.onDark(true));
     this.busy = true;
     this.glowSel = null;
     this.selected.clear();
@@ -1388,8 +1390,9 @@ export class BattleScene extends Phaser.Scene {
     this.updatePreview();
   }
 
-  private async onSkip(): Promise<void> {
+  private async onSkip(sure = false): Promise<void> {
     if (this.busy || this.b.over) return;
+    if (!sure && this.mode !== 'reforge' && game.keeps('skip')) return guardVow(this, 'skip', () => void this.onSkip(true));
     if (this.mode === 'reforge') {
       this.mode = 'play';
       this.selected.clear();
@@ -1821,7 +1824,7 @@ export class BattleScene extends Phaser.Scene {
   private async runEvents(events: BEvent[]): Promise<void> {
     this.floatSlot = 0;
     const first = events.find((e) => (e.k === 'hit' || e.k === 'heroHp') && e.hp !== undefined);
-    if (first?.k === 'hit') this.barHp = Math.min(this.b.hero.maxHp, first.hp! + first.taken); else if (first?.k === 'heroHp') this.barHp = first.hp! - first.delta;
+    if (first?.k === 'hit') this.barHp = Math.min(this.b.hpCap, first.hp! + first.taken); else if (first?.k === 'heroHp') this.barHp = first.hp! - first.delta;
     for (const ev of events) {
       if ((ev.k === 'hit' || ev.k === 'heroHp') && ev.hp !== undefined) this.barHp = ev.hp;
       await this.playEvent(ev);
@@ -2162,6 +2165,15 @@ export class BattleScene extends Phaser.Scene {
         this.heroFloat(STR.stealFailed, '#ffd860', 8);
         await this.wait(300);
         break;
+      case 'vow': {
+        this.spellRow.render();
+        this.slots = this.spellRow.slots;
+        const s = this.slots[ev.slot];
+        Sound.curseRune();
+        if (s) { this.texts.float(s.x, s.y + 34, STR.vow.broken, '#ff7a6a', 16); this.burst(s.x, s.y, 0x9a2030, 18, 40); }
+        await this.wait(620);
+        break;
+      }
       case 'mute':
         this.updateMute();
         if (ev.slot >= 0) { Sound.curseRune(); await (b.turn > 1 && b.enemy.rules.mute ? this.bloodName(b.enemy.rules.mute.name) : this.wait(260)); }

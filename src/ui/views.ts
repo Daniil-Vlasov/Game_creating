@@ -168,7 +168,8 @@ export function spellView(scene: Phaser.Scene, x: number, y: number, spell: Spel
     c.add(scene.add.rectangle(h - 6, h - 6, 12, 12, 0x120a0e));
     c.add(scene.add.rectangle(h - 6, h - 6, 10, 10, color));
     c.add(txt(scene, h - 5, h - 5, rarityMark(spell.rarity), FS.body, spell.rarity === 'cursed' ? RARITIES.cursed.ink : '#120a0e'));
-    if (spell.penalty) c.add(scene.add.image(h - 6, -h + 6, 'icon-skull'));
+    if (spell.spoiled) c.add([scene.add.rectangle(0, 0, 36, 36, 0x08040c, 0.72), scene.add.line(0, 0, -14, -12, 12, 14, 0x9a2030).setOrigin(0, 0).setLineWidth(1.5), scene.add.line(0, 0, 4, -14, -6, 12, 0x9a2030).setOrigin(0, 0).setLineWidth(1)]);
+    if (spell.penalty || spell.spoiled) c.add(scene.add.image(h - 6, -h + 6, 'icon-skull'));
   }
   const num: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text)[] = [];
   let shown = true;

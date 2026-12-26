@@ -15,7 +15,7 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
   const at = (x, y) => page.evaluate(([x, y]) => { const v = window.__vp(); return [(v.originX + v.zoom * x) / v.dpr, (v.originY + v.zoom * y) / v.dpr]; }, [x, y]);
   const tapText = async (s, sc) => { const p = await page.evaluate(([s, sc]) => { let hit; const walk = (o) => { if (o.type === 'Text' && o.text === s && o.visible) { const b = o.getBounds(); hit = hit || [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; window.__game.scene.getScene(sc).children.list.forEach(walk); return hit; }, [s, sc]); ok(!!p, `есть «${s}»`); if (p) await page.touchscreen.tap(...await at(...p)); await sleep(900); };
   await page.goto(`http://localhost:${opt('port', '5231')}/?adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(900);
-  ok(await page.evaluate(() => window.__save.profile.open.length) === 40, 'на старте открыто 40');
+  ok(await page.evaluate(() => window.__save.profile.open.length) === 50, 'на старте открыто 50');
   await start('Walk', 'g.reset(); g.node=2; g.place=1; g.gold=26; save.saveRun("Walk");'); await page.evaluate(() => { const w = window.__game.scene.getScene('Walk'); w.walking = true; }); await sleep(700); ok(await page.evaluate(() => window.__game.scene.getScene('Plate').children.list.length) > 0, 'плашка на дороге'); await shot('one');
   ok(await page.evaluate(() => window.__save.profile.open.includes('hiredBlade')), '25 золота открывают Жадный клинок');
   await sleep(3200);
@@ -36,7 +36,7 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
   const cell = await page.evaluate(() => { let hit; const walk = (o) => { if (o.type === 'Container' && o.input && o.list.some((x) => x.type === 'Container' && x.list.some((y) => y.texture && y.texture.key === 'shade-crust'))) { const m = o.getWorldTransformMatrix(); hit = [m.tx, m.ty]; } (o.list || []).forEach(walk); }; window.__game.scene.getScene('Title').children.list.forEach(walk); return hit; });
   ok(!!cell, 'закрытый артефакт - тень'); if (cell) { await page.touchscreen.tap(...await at(...cell)); await sleep(400); await shot('locked'); }
   const cellOf = (key) => page.evaluate((key) => { let hit; const walk = (o) => { if (o.type === 'Container' && o.input) { const seek = (q) => (q.texture && q.texture.key === key) || (q.list || []).some(seek); if (seek(o)) { const m = o.getWorldTransformMatrix(); hit = hit || [m.tx, m.ty]; } } (o.list || []).forEach(walk); }; window.__game.scene.getScene('Title').children.list.forEach(walk); return hit; }, key);
-  for (const [n, k] of [['open', 'sicon-flintSpark'], ['deep', 'shade-boilerValve'], ['count', 'shade-oldFriend']]) for (let i = 0; i < 4; i++) { const c = await cellOf(k); if (c) { await page.touchscreen.tap(...await at(...c)); await sleep(400); await shot(n); ok(true, `глоссарий: ${n}`); break; } if (i === 3) { ok(false, `не нашел ${k}`); break; } await tapText('Далее', 'Title'); }
+  for (const [n, k] of [['open', 'sicon-flintSpark'], ['count', 'shade-oldFriend'], ['deep', 'shade-boilerValve']]) for (let i = 0; i < 6; i++) { const c = await cellOf(k); if (c) { await page.touchscreen.tap(...await at(...c)); await sleep(400); await shot(n); ok(true, `глоссарий: ${n}`); break; } if (i === 3) { ok(false, `не нашел ${k}`); break; } await tapText('Далее', 'Title'); }
   ok(await main() === 'Title', 'на главном экране');
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
 })();

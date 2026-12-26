@@ -37,6 +37,8 @@ type FoeFx = Record<'pure' | 'circle' | 'steam' | 'magma' | 'flare' | 'storm' | 
 export const ASGAL = asgalJson as unknown as {
   /** Артефакты про золото, лавку, таверну, кузницу и диковинки: в паки Асгала не попадают. */
   noUse: string[];
+  /** Во сколько раз чаще в самом Асгале попадаются его артефакты. */
+  woodWeight: number;
   moves: number;
   map: { start: { x: number; y: number; links: number[] }; throne: { x: number; y: number }; spots: { x: number; y: number; links: number[] }[]; fires: number; guests: number; years: number[] };
   /** Руны Света и Тьмы. */

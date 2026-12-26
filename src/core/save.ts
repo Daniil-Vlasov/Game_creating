@@ -3,7 +3,7 @@ import { game, type GameState } from './GameState';
 import type { Battle, BattleSnap, BEvent } from './battle';
 import { ASGAL, ENEMIES, LOCATIONS, PROGRESS, ROUTE_LAYERS, packById, SPELLS } from './data';
 import { bumpUid } from './deck';
-import { roadSum } from './spells';
+import { roadSum, spoil } from './spells';
 import { bump, newTally, type Counts, type Tally } from './tally';
 import { earnedRecords } from './dossier';
 import { pickSong, type SongDef, type SongMood } from './songs';
@@ -157,6 +157,7 @@ function loadProfile(): Profile {
     p.stats.far = oldRoad(p.stats.far, saved.route);
     p.runHistory = p.runHistory.map((r) => ({ ...r, node: oldRoad(r.node, saved.route) }));
   }
+  p.open = [...new Set([...p.open, ...START_ARTS])]; // новые артефакты, открытые сразу, получают и старые дневники
   return p;
 }
 
@@ -430,7 +431,7 @@ export function saveRun(where: RunScreen, battle?: Battle): void {
   const { spells, packs, offer, runTrackPlays, resume: _r, spare, ...rest } = { ...game } as GameState;
   const state = {
     ...rest, spare: spare?.id ?? null, spells: spells.map((s) => s.id), packs: packs.map((p) => p?.id ?? null), runTrackPlays: [...runTrackPlays],
-    offer: offer && { pack: offer.pack.id, found: offer.found, cards: offer.cards.map((c): SavedCard => (c.kind === 'spell' ? { kind: 'spell', id: c.spell.id } : c)) },
+    offer: offer && { pack: offer.pack.id, found: offer.found, nest: offer.nest, cards: offer.cards.map((c): SavedCard => (c.kind === 'spell' ? { kind: 'spell', id: c.spell.id } : c)) },
   };
   const data: RunSave = { plates: [...newArts], v: FORMAT, route: ROUTE_LAYERS.length, app: appVersion, at: Date.now(), screen: where, state, battle: battle?.snapshot() };
   storage.set(RUN_KEY, JSON.stringify(data));
@@ -482,7 +483,7 @@ export function loadRun(): RunScreen | null {
   if (!d) return null;
   try {
     const { spells, packs, offer, runTrackPlays, spare, ...rest } = d.state as unknown as Record<string, never> & {
-      spells: string[]; packs: (PackId | null)[]; offer: { pack: PackId; cards: SavedCard[]; found?: boolean } | null; runTrackPlays: [string, number][]; spare?: string | null;
+      spells: string[]; packs: (PackId | null)[]; offer: { pack: PackId; cards: SavedCard[]; found?: boolean; nest?: boolean } | null; runTrackPlays: [string, number][]; spare?: string | null;
     };
     const spell = (id: string): SpellDef => {
       const s = SPELLS.find((x) => x.id === id);
@@ -491,8 +492,8 @@ export function loadRun(): RunScreen | null {
     };
     const cards = offer?.cards.map((c): PackCard => (c.kind === 'spell' ? { kind: 'spell', spell: spell(c.id) } : c));
     const next = {
-      ...rest, spare: spare ? spell(spare) : null, spells: spells.map(spell), packs: packs.map((p): PackDef | null => (p ? packById(p) : null)), runTrackPlays: new Map(runTrackPlays),
-      offer: offer && cards ? { pack: packById(offer.pack), cards, found: offer.found } : null,
+      ...rest, spare: spare ? spell(spare) : null, spells: spells.map(spell).map((s) => ((rest as unknown as { spoiled?: string[] }).spoiled?.includes(s.id) ? spoil(s) : s)), packs: packs.map((p): PackDef | null => (p ? packById(p) : null)), runTrackPlays: new Map(runTrackPlays),
+      offer: offer && cards ? { pack: packById(offer.pack), cards, found: offer.found, nest: offer.nest } : null,
     };
     game.reset();
     Object.assign(game, next);

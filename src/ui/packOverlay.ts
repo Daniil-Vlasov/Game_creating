@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
+import { askVow } from './vow';
 import { Sound } from '../audio/SoundEngine';
-import { MASTERY, RARITIES, STR, elementById, nativePhase, packById } from '../core/data';
+import { MASTERY, RARITIES, SPELLS, STR, elementById, nativePhase, packById } from '../core/data';
 import { masteryCardInfo, trackTitle, type MasteryCardInfo } from '../core/economy';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
@@ -101,7 +102,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
   // затемнение до краёв экрана (Р-9): касание за краем 640 не доходит до кнопок сцены под окном
   const blocker = fullRect(scene, 0x000000, 0.7).setInteractive();
   root.add([blocker, panel(scene, W / 2, H / 2 + 6, 620, 360)]);
-  root.add(txt(scene, W / 2, 44, offer.found ? E.foundTitle : game.packName(offer.pack), FS.title, ui.text));
+  root.add(txt(scene, W / 2, 44, offer.found ? E.foundTitle : offer.nest ? SPELLS.find((s) => s.id === 'hatNest')!.name : game.packName(offer.pack), FS.title, ui.text));
   const hint = txt(scene, W / 2, 61, STR.tapToSpeedUp, FS.body, ui.textDim);
   root.add(hint);
   const fx = new SparkFx(scene, DEPTH + 5);
@@ -267,7 +268,7 @@ export function openPackOverlay(scene: Phaser.Scene, offer: PackOffer, onDone: (
     setSpeed(1);
     fx.emitter.destroy();
     root.destroy();
-    onDone();
+    void askVow(scene).then(onDone);
   };
 
   // под кнопками: что значат слова игры на выбранной карте
@@ -556,7 +557,7 @@ export function masteryStrip(scene: Phaser.Scene, track: string, a: number, b: n
   return root;
 }
 
-function announce(scene: Phaser.Scene, c: PackCard, quiet = false): void {
+export function announce(scene: Phaser.Scene, c: PackCard, quiet = false): void {
   let text = '';
   if (c.kind === 'spell') { text = fmt(E.packSpellGot, { name: c.spell.name }); Sound.cast(Math.max(0, game.spells.length - 1)); }
   else if (c.kind === 'mastery') { text = fmt(E.packMasteryGot, { name: trackTitle(c.track), n: c.to }); if (!quiet) Sound.cast(2); }

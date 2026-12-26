@@ -3,11 +3,13 @@ import { Sound } from '../audio/SoundEngine';
 import { RULES, SHOP, STR } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
-import { saveRun, touchRun } from '../core/save';
+import { noteSeen, saveRun, touchRun } from '../core/save';
 import type { PackOffer } from '../core/types';
 import { openDeckPicker } from '../ui/deckPicker';
 import { SpellRow } from '../ui/itemWindow';
-import { openPackOverlay, packIconKey, packKindOf, peeking } from '../ui/packOverlay';
+import { askVow } from '../ui/vow';
+import { openBag } from '../ui/bagOverlay';
+import { announce, openPackOverlay, packIconKey, packKindOf, peeking } from '../ui/packOverlay';
 import { tidyTextures } from '../visual/textureCare';
 import { PACK_GLOW } from '../visual/packArt';
 import { placeMini } from '../ui/placeView';
@@ -27,6 +29,7 @@ export class ShopScene extends Phaser.Scene {
   private leaveBtn!: ReturnType<typeof button>;
   private dim = 1;
   private spellRow!: SpellRow;
+  private swapBtn?: ReturnType<typeof button>;
 
   constructor() {
     super('Shop');
@@ -71,6 +74,7 @@ export class ShopScene extends Phaser.Scene {
       game.advance();
       fadeTo(this, 'Walk');
     }, uiPalette(game.darkness).good);
+    this.swapBtn = button(this, 88, 252, 148, 24, STR.trade.button, () => this.swapArt());
     this.events.off('spells-changed').on('spells-changed', () => this.renderAll());
     this.renderAll();
     const sold = game.spareSold;
@@ -94,6 +98,7 @@ export class ShopScene extends Phaser.Scene {
     [this.rerollBtn, this.leaveBtn].forEach((b) => b.setAlpha(this.dim));
     this.renderOffers();
     this.renderOwned();
+    this.swapBtn?.setVisible(game.canTrade);
     this.rerollBtn.setLabel(game.rerollCost ? fmt(STR.economy.packRerollV2, { c: game.rerollCost }) : STR.economy.packRerollFree);
     this.refreshBar();
     touchRun();
@@ -148,6 +153,20 @@ export class ShopScene extends Phaser.Scene {
     game.gold -= cost;
     Sound.coin();
     return true;
+  }
+
+  /** Обмен без слов: раз за лавку артефакт меняется на другой той же редкости. */
+  private swapArt(): void {
+    if (peeking(this) || !game.canTrade) return;
+    const bag = openBag(this, { swap: { name: STR.trade.button, hint: STR.trade.hint, label: STR.trade.do, noSpare: true, onPick: (i) => {
+      const got = game.tradeArt(i);
+      if (!got) return Sound.resistThud();
+      noteSeen([got.id]);
+      bag.close();
+      announce(this, { kind: 'spell', spell: got });
+      this.renderAll();
+      void askVow(this);
+    } } });
   }
 
   private buyPack(i: number): void {

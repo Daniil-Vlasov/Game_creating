@@ -5,8 +5,9 @@ import { ECONOMY, GATES_AT, MASTERY, PROGRESS, RARITIES, REACTIONS, ROUTE_CFG, S
 import { reactionDesc } from '../core/economy';
 import { CURIOS, curioText } from '../core/curios';
 import { fmt } from '../core/format';
+import { game } from '../core/GameState';
 import { profile, curioSeen, foeMet, foeTraits, knownFoes, savedDeeds, traitSeen } from '../core/save';
-import { isDeepUnlock, progressOf, unlockOf } from '../core/unlocks';
+import { isDeepUnlock, isWoodUnlock, progressOf, unlockOf } from '../core/unlocks';
 import { curiosOpen } from './curioView';
 import { enemyIcon } from './diary';
 import type { Phase, Rarity, ReactionDef, SpellDef } from '../core/types';
@@ -23,6 +24,8 @@ const REACT = REACTIONS.filter((r) => r.kind !== 'none');
 /** Открытый артефакт виден целиком, с правилом (владелец, 2026-12-25). Закрытый - тень и условие. */
 const artOpen = (s: SpellDef): boolean => profile.open.includes(s.id);
 /** Герой уже бывал у ворот: о Кхарадуне можно говорить. */
+/** Был ли герой в Асгале: до этого условия про него скрыты. */
+const woodKnown = (): boolean => !!game.wood || Object.keys(profile.deeds).some((k) => k.startsWith('w:'));
 const deepKnown = (): boolean => curiosOpen() || profile.stats.far >= GATES_AT;
 const ORDER = Object.keys(RARITIES) as Rarity[];
 /** Артефакты по редкости: так силуэты стоят рядом с похожими. */
@@ -221,7 +224,7 @@ export function openGlossary(scene: Phaser.Scene, onClose?: () => void): void {
     if (seen || shut) { const chip = add(rarityChip(scene, 0, y + 34, s.rarity)); chip.x = PAGE.rx + 54 + chip.width / 2; }
     y += 58;
     if (shut) { 
-      if (isDeepUnlock(shut) && !deepKnown()) { para(add, PAGE.rx, y, STR.unlock.later, INK.dim); return; }
+      if ((isDeepUnlock(shut) && !deepKnown()) || (isWoodUnlock(shut) && !woodKnown())) { para(add, PAGE.rx, y, STR.unlock.later, INK.dim); return; }
       y = para(add, PAGE.rx, y, STR.unlock.how, INK.red);
       y = para(add, PAGE.rx, y, shut.text) + 4;
       // за все забеги: сколько уже сделано

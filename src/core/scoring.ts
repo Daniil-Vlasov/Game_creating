@@ -1,7 +1,7 @@
 import { BURN_TURNS, MASTERY, REACTIONS, RESIST, STR, nativePhase, pairReaction, reactionById, runeByRank, statusById } from './data';
 import type { FoeRules } from './enemyAI';
 import { fmt } from './format';
-import { type BattleRules, type CondCtx, type ElemCtx, condOk, elemCtx, mulFactor, perValue, rulesFor, spellPopup } from './spells';
+import { type BattleRules, type CondCtx, type ElemCtx, condOk, type Past, elemCtx, mulFactor, perValue, rowOf, rulesFor, spellPopup } from './spells';
 import type { Card, ElementId, FxType, Phase, ReactionDef, SpellDef } from './types';
 
 /**
@@ -134,6 +134,7 @@ export interface ScoreCtx {
   foe: FoeRules;
   /** Реакция прошлой Атаки и стихия, с которой она началась. */
   lastAtk: { reaction: string | null; element: ElementId | null };
+  past: Past;
   /** Копится весь забег: id заклинания → count. */
   memory: Record<string, number>;
 }
@@ -152,7 +153,8 @@ export function affinityRatio(mastery: Record<string, number>, el: ElementId): n
 }
 
 /** Доля Силы руны в фазе (1 — родная фаза или affinityAll). */
-export function runeRatio(c: Card, phase: Phase, mastery: Record<string, number>, affinityAll = false): number {
+export function runeRatio(c: Card, phase: Phase, mastery: Record<string, number>, affinityAll = false, waterAtk = 0): number {
+  if (waterAtk && phase === 'atk' && c.element === 'water') return waterAtk;
   return affinityAll || nativePhase(c.element) === phase ? 1 : affinityRatio(mastery, c.element);
 }
 
@@ -236,8 +238,12 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   const elem = elemCtx(els);
   const physical = live.length;
   const sameReaction = reaction.kind !== 'none' && reaction.id === ctx.lastReaction;
+  // Шаг в сторону: в Защите реакция с Водой дает еще и Туман
+  const wet = reaction.kind === 'all' || (reaction.kind === 'pure' && els[0] === 'water') || !!reaction.pair?.includes('water');
+  const aside = phase === 'def' && rules.sideStep && wet && ![reaction.id, hit.second?.reaction.id].includes('steam') ? rules.sideStep : null;
   const cond: CondCtx = {
-    reactions: hit.second ? [reaction.id, hit.second.reaction.id] : [reaction.id],
+    phase, past: ctx.past, row0: els,
+    reactions: [reaction.id, ...(hit.second ? [hit.second.reaction.id] : []), ...(aside ? ['steam'] : [])],
     runes: physical, enemy: ctx.enemy, sameReaction, heroHpRatio: ctx.heroHpRatio, ...elem,
     prevReaction: ctx.lastReaction, prevElems: ctx.prevElems, hurt: ctx.hurt, gold: ctx.gold, enemyHpRatio: ctx.enemyHpRatio,
     heroFull: ctx.missingHp <= 0, foeCalm: ctx.foeCalm, foeShield: ctx.foeShield, foeStrong: ctx.foeStrong,
@@ -257,7 +263,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
       }
     }
   }
-  const levelOf = (id: string) => Math.min(MASTERY.maxLevel, Math.max(1, ctx.mastery[id] ?? 1) + levelBonus);
+  const levelOf = (id: string) => Math.max(1, Math.min(MASTERY.maxLevel, Math.max(1, ctx.mastery[id] ?? 1) + levelBonus));
   const level = levelOf(reaction.id);
   const stat = reaction.levels[level - 1] ?? reaction.levels[0];
   const base: [number, number] = live.length ? stat : [0, stat[1]];
@@ -273,6 +279,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   // Око бури: реакция прошлой фазы даёт свой эффект этой фазы ещё раз
   const echoed = rules.echo && reaction.kind !== 'none' && ctx.lastReaction ? phaseFx(reactionById(ctx.lastReaction), phase, levelOf(ctx.lastReaction), [], rules) : null;
   if (echoed) fx.push(echoed);
+  if (aside) fx.push(phaseFx(reactionById('steam'), phase, levelOf('steam'), [], rules));
 
   const track: Track = { power: base[0], mult: base[1] };
   const steps: ScoreStep[] = [];
@@ -290,7 +297,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   const runes: RuneScore[] = [];
   const own = played.map((c) => {
     const cursed = ctx.cursed(c);
-    const ratio = runeRatio(c, phase, ctx.mastery, rules.affinityAll);
+    const ratio = runeRatio(c, phase, ctx.mastery, rules.affinityAll, rules.waterAtk);
     const resisted = !cursed && c.element === ctx.resist && !rules.resistFlip;
     const contrib = cursed ? Math.floor(c.power * rules.cursedPowerRatio) : Math.floor(c.power * ratio);
     return { cursed, ratio, resisted, contrib: resisted ? Math.floor(contrib * RESIST.powerMult) : contrib };
@@ -332,6 +339,8 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
     push({ kind: 'spell', slot: rules.echo.slot, spell: rules.echo.spell, text: echoed.reaction.name, popup: spellPopup(rules.echo.spell), repeat: false });
   }
 
+  if (aside) push({ kind: 'spell', slot: aside.slot, spell: aside.spell, text: reactionById('steam').name, popup: spellPopup(aside.spell), repeat: false });
+
   // Заклинания onScore слева направо (repeatLeft повторяет левее)
   const clearStored: string[] = [];
   const refs = rulesFor(ctx.spells, 'onScore', phase);
@@ -346,6 +355,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
       enemy: ctx.enemy, cursedInHand: ctx.cursedInHand, stored: ctx.stored[ref.spell.id] ?? 0,
       elems: elem.elems, spellCount: ctx.spells.length, stacks: ctx.stacks[ref.spell.id] ?? 0,
       handLeft: ctx.handLeft, plays: ctx.plays, seen, turn: ctx.turn, missingHp: ctx.missingHp, healed: ctx.healed, curios: ctx.curios, tempered: live.filter((c) => (c.tempered ?? 0) > 0).length, memory: ctx.memory[ref.spell.id] ?? 0,
+      sameRow: rowOf(ctx.past, physical), carry: ctx.past.carry, since: ctx.past.since,
     };
     for (const a of ref.rule.do) {
       let text = '';
@@ -372,6 +382,9 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
       } else if (a.type === 'repeatTempered') {
         const v = runes.reduce((n, r) => n + ((r.card.tempered ?? 0) > 0 ? r.contrib : 0), 0) * (a.count ?? 1);
         if (v > 0) { track.power += v; text = fmt(STR.v2.fxPower, { v }); }
+      } else if (a.type === 'repeatAll') {
+        const v = Math.floor(runes.reduce((n, r) => n + r.contrib, 0) * (a.count ?? 1) + 1e-6);
+        if (v !== 0) { track.power += v; text = fmt(STR.v2.fxPower, { v }).replace('+-', '-'); }
       } else if (a.type === 'repeatPrev' && !repeat) {
         const prev = ctx.spells[ref.slot - 1];
         if (prev && (prev.rarity === 'common' || prev.rarity === 'uncommon')) for (const r2 of refs) if (r2.slot === ref.slot - 1) run(r2, true);
@@ -417,7 +430,7 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   if (foe.damp) foeCut(foe.damp.name, foe.damp.v);
   if (foe.evade && ctx.turn % foe.evade.v === 0) foeCut(foe.evade.name, 100);
   if (foe.repeatAtk && reaction.kind !== 'none' && reaction.id === ctx.lastAtk.reaction) foeCut(foe.repeatAtk.name, foe.repeatAtk.v);
-  for (const f of fx) f.n = fxAmount(f, phase, total, rules.healBonus?.value ?? 0, ctx.foe.healMult?.v ?? 1);
+  for (const f of fx) f.n = fxAmount(f, phase, total, rules.healBonus?.value ?? 0, (ctx.foe.healMult?.v ?? 1) * rules.healTimes);
 
   return {
     phase, reaction, name: reaction.name, level, levelBonus, silenced: ctx.silenced,

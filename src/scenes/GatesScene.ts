@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { guardVow } from '../ui/vow';
 import { HERO_F } from '../visual/heroLift';
 import { Sound } from '../audio/SoundEngine';
 import { HALT, ROUTE_CFG, STR } from '../core/data';
@@ -146,6 +147,10 @@ export class GatesScene extends Phaser.Scene {
   private rest(): void {
     if (game.eventDone) return this.say(G.restedLong);
     if (game.hp >= game.maxHp) return this.say(G.full);
+    guardVow(this, 'rest', () => this.sleep());
+  }
+
+  private sleep(): void {
     const n = game.restAtGates();
     saveRun('Gates');
     Sound.lanternLit();

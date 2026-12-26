@@ -7,10 +7,10 @@ import { createDeck, nextUid } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
 import { dealTableOpponents, mulberry32, type Visit } from './holdem';
-import { growArts, handSizeOf, roadSum } from './spells';
+import { growArts, handSizeOf, roadSum, spoil } from './spells';
 import { bump, newTally, type Tally } from './tally';
-import { DOR, glade, leaveGlade, newWood, woodFoe, type Ask, type WoodState } from './wood';
-import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, GlowId, PackDef, PackId, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
+import { DOR, enterGlade, glade, leaveGlade, newWood, quiet, stepCost, woodFoe, woodMap, type Ask, type WoodState } from './wood';
+import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, GlowId, PackDef, PackId, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult, Vow } from './types';
 
 /** Покер в сохранении. brawl — место того, кто полез в драку (кубик еще не брошен); paid — золото уже выдано, left — неоткрытые трофеи. */
 export interface PokerSave {
@@ -115,6 +115,11 @@ export class GameState {
   adTempers = { node: -1, n: 0 };
   /** Руны Света и Тьмы этого забега. */
   glows: GlowId[] = [];
+  /** Артефакты, слово о которых герой нарушил (id), и стихия, от которой отказался ради Молчания о стихии. */
+  spoiled: string[] = [];
+  vowEl: ElementId | null = null;
+  /** Лавка, где артефакт уже обменяли (Обмен без слов). */
+  tradedNode = -1;
   /** Асгал: забег по карте полян (null - герой еще на тракте или в Кхарадуне). */
   wood: WoodState | null = null;
 
@@ -195,8 +200,18 @@ export class GameState {
 
   /** Что откроется на развилке после этой точки (для лавки): те же места, забег не меняется. */
   get ahead(): RouteNode[] {
+    return this.aheadOf(this.choice);
+  }
+
+  /** Есть ли среди артефактов пассивка такого вида. */
+  hasArt(type: string): boolean {
+    return roadSum(this.spells, type) > 0;
+  }
+
+  /** Что ждет дальше, если выбрать точку choice (Чужой календарь). */
+  aheadOf(choice: number): RouteNode[] {
     if (this.isLastNode) return [];
-    const next = Object.assign(new GameState(), this, { visitedEvents: [...this.visitedEvents], met: [...this.met] });
+    const next = Object.assign(new GameState(), this, { choice, spells: [], visitedEvents: [...this.visitedEvents], met: [...this.met], tally: structuredClone(this.tally), memory: { ...this.memory } });
     next.advance();
     return next.options.map((i) => next.optionNode(i));
   }
@@ -249,6 +264,7 @@ export class GameState {
   /** Отдых прошел: растут артефакты, что греются у костра. */
   rested(): void {
     growArts(this.spells, this.memory, 'rest');
+    this.breakVow('rest');
   }
   /** Отдых полезен и здоровому: он растит артефакт. */
   get restGrows(): boolean {
@@ -258,6 +274,34 @@ export class GameState {
   /** Сколько Силы дает закалка (костер, кузница) с прибавкой артефактов. */
   temperPower(base: number): number {
     return base + roadSum(this.spells, 'temperBonus');
+  }
+
+  /** Герой нарушил слово: вещи с таким обещанием чернеют до конца забега. Возвращает их места в ряду. */
+  breakVow(v: Vow): number[] {
+    const out: number[] = [];
+    this.spells.forEach((s, i) => {
+      if (s.vow !== v || s.spoiled) return;
+      this.spoiled.push(s.id);
+      this.spells[i] = spoil(s);
+      out.push(i);
+    });
+    return out;
+  }
+  /** Держит ли герой слово такого вида. */
+  keeps(v: Vow): boolean {
+    return this.spells.some((s) => s.vow === v && !s.spoiled);
+  }
+
+  /** Войти на поляну и записать это в дела забега. */
+  enterGlade(i: number): boolean {
+    const w = this.wood!, cost = stepCost(w, i), seen = quiet(w, i), g = woodMap(w.seed)[i], ahead = enterGlade(w, i), d = this.tally.deeds;
+    if (seen) this.deed('w:back');
+    else {
+      this.deed(`w:art:${g.art}`);
+      this.deed('w:glades');
+      if (cost > 1) { this.deed('w:year'); d['w:lived'] = (d['w:lived'] ?? 0) + cost * 10; }
+    }
+    return ahead;
   }
 
   /** Герой вошел в Асгал: золото превратилось в листья. */
@@ -333,6 +377,7 @@ export class GameState {
   }
 
   advance(): void {
+    if (this.wood && glade(this.wood)?.kind === 'fire') this.deed('w:peace');
     if (this.wood) { leaveGlade(this.wood, this.wonHere); this.wonHere = this.eventDone = false; return; }
     const cur = this.current;
     if (cur.type === 'event' && !this.visitedEvents.includes(cur.id)) this.visitedEvents.push(cur.id);
@@ -354,6 +399,17 @@ export class GameState {
     this.packsNode = -1;
     this.offer = null;
     this.eventDone = false;
+    this.nest();
+  }
+
+  /** Гнездо в шапке: каждые несколько точек дороги в нем лежит пак артефактов. */
+  private nest(): void {
+    const every = roadSum(this.spells, 'nest');
+    if (!every) return;
+    this.memory.hatNest = (this.memory.hatNest ?? 0) + 1;
+    if (this.memory.hatNest % every) return;
+    const pack = packById('spell'), cards = openPackCards(this, pack, Math.random);
+    if (cards.length) this.offer = { pack, cards, nest: true };
   }
 
   /** Дело сделано: по этим счетчикам открываются артефакты. */
@@ -362,9 +418,10 @@ export class GameState {
   heal(n: number): number {
     const before = this.hp;
     if (n > 0 && before >= this.maxHp) this.deed('overheal');
-    this.hp = Math.max(0, Math.min(this.maxHp, this.hp + n));
+    this.hp = Math.max(0, Math.min(Math.max(before, this.maxHp + roadSum(this.spells, 'overMax')), this.hp + n));
     if (this.hp >= this.maxHp * PROGRESS.lantern.muteBelow) this.rescued = false;
     if (this.hp > before) this.tally.healed += this.hp - before;
+    if (this.wood && this.hp > before) this.tally.deeds['w:healed'] = (this.tally.deeds['w:healed'] ?? 0) + this.hp - before;
     return this.hp - before;
   }
 
@@ -427,6 +484,7 @@ export class GameState {
     if (ask === 'blood') this.heal(-ASGAL.glow.blood);
     if (ask === 'spare') this.spare = null;
     this.glows.push(gives);
+    this.deed('w:trade'); this.deed(`w:trade:${who}`); this.deed(`w:pay:${ask}`); this.deed('w:peace');
     leaveGlade(w, true);
     return true;
   }
@@ -462,7 +520,7 @@ export class GameState {
 
   /** Выложить витрину при входе в лавку (если ещё не выложена на этом слое). */
   enterShop(rnd: () => number = Math.random): void {
-    if (this.spare) {
+    if (this.spare && !this.keeps('sell')) {
       this.spareSold = { name: this.spare.name, gold: this.sellPrice(this.spare) };
       this.gold += this.spareSold.gold;
       this.deed('sell');
@@ -515,6 +573,7 @@ export class GameState {
     this.gold -= this.packPrice(pack);
     this.packBought = true;
     this.packs[i] = null;
+    this.heal(roadSum(this.spells, 'buyHeal'));
     this.offer = { pack, cards };
     return this.offer;
   }
@@ -535,12 +594,14 @@ export class GameState {
       if (this.spells.length < RULES.maxSpellSlots) this.spells.push(c.spell);
       else {
         if (replaceSlot === undefined || replaceSlot < 0 || replaceSlot >= this.spells.length) return false;
+        if (this.spells[replaceSlot].spoiled) return false;
         const old = this.spells[replaceSlot], seat = this.seat().indexOf(old);
         const sold = toSpare ? this.spare : old;
-        if (sold) { this.gold += this.sellPrice(sold); this.deed('sell'); }
+        if (sold) this.soldArt(sold);
         if (toSpare) this.spare = old;
         this.spells[replaceSlot] = c.spell;
         this.seats[seat] = c.spell.id;
+        if (sold) this.breakVow('sell');
       }
     } else if (c.kind === 'mastery') {
       this.mastery[c.track] = c.to;
@@ -558,6 +619,37 @@ export class GameState {
     this.place = this.prevPlace = placeAfter(ROUTE_PLACES.max[Math.min(n, ROUTE_PLACES.max.length - 1)] ?? 0, n, false);
     const fights = ROUTE_LAYERS.slice(0, n).filter((l) => l.some((x) => x.type === 'enemy')).length;
     this.gold = ECONOMY.startGold + ECONOMY.qa.goldPerFight * fights;
+  }
+
+  private soldArt(s: SpellDef): void {
+    this.gold += this.sellPrice(s);
+    this.deed('sell');
+    if (s.vow === 'element') this.vowEl = null;
+  }
+
+  /** Продать артефакт из ряда. Возвращает места вещей, слово о которых этим нарушено; null - продать нельзя. */
+  sellArt(i: number): number[] | null {
+    const s = this.spells[i];
+    if (!s || s.spoiled) return null;
+    this.soldArt(s);
+    this.spells.splice(i, 1);
+    return this.breakVow('sell');
+  }
+
+  /** Обмен без слов: можно ли сейчас и сам обмен на другой той же редкости. */
+  get canTrade(): boolean {
+    return this.hasArt('swapArt') && this.tradedNode !== this.node;
+  }
+  tradeArt(i: number, rnd: () => number = Math.random): SpellDef | null {
+    const old = this.spells[i], owned = new Set(this.spells.map((s) => s.id));
+    if (!old || old.spoiled || !this.canTrade) return null;
+    const got = this.weightedPick(SPELLS.filter((s) => s.rarity === old.rarity && !owned.has(s.id) && s.id !== this.spare?.id && (this.isDeep || !s.where) && canDrop(s)), rnd);
+    if (!got) return null;
+    const seat = this.seat().indexOf(old);
+    this.spells[i] = got;
+    this.seats[seat] = got.id;
+    this.tradedNode = this.node;
+    return got;
   }
 
   sellPrice(s: SpellDef): number {
@@ -601,7 +693,7 @@ export class GameState {
   /** Запас и слот меняются местами: артефакт уходит в запас, запасной встает на его место (владелец 2026-12-26). Любая сторона может быть пустой. */
   swapSpare(seat: number): boolean {
     const row = this.seat(), was = row[seat] ?? null;
-    if (seat < 0 || seat >= row.length || (!was && !this.spare)) return false;
+    if (seat < 0 || seat >= row.length || (!was && !this.spare) || was?.spoiled) return false;
     row[seat] = this.spare;
     this.spare = was;
     this.seats = row.map((x) => x?.id ?? null);

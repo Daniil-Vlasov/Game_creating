@@ -51,6 +51,22 @@ export interface BattleRules {
   pierce: ModSrc | null;
   /** directBoost: Горение, Шипы и отраженные удары сильнее во столько раз (Белый жар). */
   direct: { mult: number; src: ModSrc } | null;
+  /** rageLater: Ярость врага приходит на N ходов позже. */
+  rageLater: number;
+  /** overMax: лечение поднимает HP выше полного, до +N. */
+  overMax: number;
+  /** seed: столько неистраченной энергии Защиты переходит в Атаку. */
+  seed: number;
+  /** waterAtk: руны Воды дают в Атаке Силу ×N. */
+  waterAtk: number;
+  /** healTimes: любое лечение в бою ×N. */
+  healTimes: number;
+  /** hold: состояния на враге не проходят. */
+  hold: boolean;
+  /** laterPain: урон сквозь Щит приходит на ход позже. */
+  laterPain: ModSrc | null;
+  /** sideStep: в Защите реакция с Водой дает еще и Туман. */
+  sideStep: ModSrc | null;
   /** Усиления эффектов реакций, слева направо. Шанс Тумана (dodge) они не меняют — решение владельца. */
   pairMods: PairMod[];
 }
@@ -59,6 +75,7 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
   const r: BattleRules = {
     statusBonus: {}, burnTurns: 0, burnForever: false, thornsBurn: false, cursedPowerRatio: 0, handSizeDelta: 0,
     thirdPair: null, maxRunesDelta: 0, affinityAll: false, energyCarry: false, burnGrow: 1, overheal: null, healStrike: null, healBonus: null, echo: null, resistFlip: null, pierce: null, direct: null, pairMods: [],
+    rageLater: 0, overMax: 0, seed: 0, waterAtk: 0, healTimes: 1, hold: false, laterPain: null, sideStep: null,
   };
   for (const ref of rulesFor(spells, 'passive')) {
     const src: ModSrc = { slot: ref.slot, spell: ref.spell };
@@ -104,6 +121,14 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
         case 'directBoost':
           r.direct = { mult: a.value ?? 1, src };
           break;
+        case 'rageLater': r.rageLater += a.value ?? 0; break;
+        case 'overMax': r.overMax += a.value ?? 0; break;
+        case 'seed': r.seed = Math.max(r.seed, a.value ?? 0); break;
+        case 'waterAtk': r.waterAtk = Math.max(r.waterAtk, a.value ?? 1); break;
+        case 'healTimes': r.healTimes *= a.value ?? 1; break;
+        case 'statusHold': r.hold = true; break;
+        case 'laterPain': r.laterPain ??= src; break;
+        case 'sideStep': r.sideStep ??= src; break;
         case 'thornsBurn':
           r.thornsBurn = true;
           break;
@@ -127,6 +152,9 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
   }
   return r;
 }
+
+/** Слово нарушено: от вещи остается только вред, снять ее нельзя. */
+export const spoil = (s: SpellDef): SpellDef => ({ ...s, effect: s.broken ?? [], penalty: [], full: s.brokenText ?? s.full, spoiled: true });
 
 /** Артефакты, что растут от дел на дороге (growOn): отдых у костра, закалка. */
 export function growArts(spells: readonly SpellDef[], memory: Record<string, number>, on: 'rest' | 'temper'): void {
@@ -189,8 +217,33 @@ export function rulesFor(spells: readonly SpellDef[], hook: SpellHook, phase?: P
   return out;
 }
 
+/** Что было в бою до этой фазы: счет рун, лечение, порядок стихий (артефакты Асгала). */
+export interface Past {
+  healNow: boolean; healPrev: boolean;
+  /** Рун в прошлой фазе (0 - пропущена) и сколько фаз подряд их число не менялось. */
+  runes: number; row: number;
+  /** Стихия последней руны прошлой фазы; стихии прошлой Атаки по порядку. */
+  last: string | null; atk: readonly string[];
+  /** Прошлый ход без реакций. */
+  quiet: boolean;
+  /** Сила последней руны прошлой фазы; вылечено после прошлой Атаки. */
+  carry: number; since: number;
+  /** Рун за этот ход и за прошлый; прошлая Защита попала в счет. */
+  turnRunes: number; turnPrev: number; danced: boolean;
+}
+export const newPast = (): Past => ({ healNow: false, healPrev: false, runes: 0, row: 0, last: null, atk: [], quiet: false, carry: 0, since: 0, turnRunes: 0, turnPrev: 0, danced: false });
+/** Сколько фаз подряд число рун повторилось, считая эту. */
+export const rowOf = (p: Past, runes: number): number => (runes > 0 && runes === p.runes ? p.row + 1 : 0);
+/** Хоровод: эта Защита сравнивает рун за ход с прошлым ходом, следующая Атака помнит ответ. */
+export const roundOf = (p: Past, runes: number, phase?: Phase): boolean => (phase === 'atk' ? p.danced : runes > 0 && p.turnPrev > 0 && p.turnRunes + runes === p.turnPrev);
+
 /** Контекст условий. enemy — статусы врага (снимок или текущие — решает вызывающий). */
 export interface CondCtx {
+  past?: Past;
+  phase?: Phase;
+  /** Стихии рун фазы по порядку. */
+  row0?: readonly string[];
+  through?: boolean;
   /** id реакций фазы: главная, затем вторая пара от Призмы. */
   reactions?: readonly string[];
   runes?: number;
@@ -279,8 +332,20 @@ export function condOk(c: SpellCond | undefined, ctx: CondCtx): boolean {
     if (p.length < c.rising || p.some((v, i) => i > 0 && v <= p[i - 1])) return false;
   }
   if (c.energyAll && (ctx.energyLeft ?? 1) > 0) return false;
+  const p = ctx.past, n0 = ctx.runes ?? 0;
+  if (c.healedNow && !p?.healNow) return false;
+  if (c.healedPrev && !p?.healPrev) return false;
+  if (c.sameCount && !(p && rowOf(p, n0) > 0)) return false;
+  if (c.countStep !== undefined && !(p && p.runes > 0 && n0 === p.runes + c.countStep)) return false;
+  if (c.prevRunes !== undefined && p?.runes !== c.prevRunes) return false;
+  if (c.follows && !(p?.last && ctx.firstElem === p.last)) return false;
+  if (c.quiet && !p?.quiet) return false;
+  if (c.chant && !(p && p.atk.length > 0 && ctx.row0?.join() === p.atk.join())) return false;
+  if (c.round && !(p && roundOf(p, n0, ctx.phase))) return false;
+  if (c.through && !ctx.through) return false;
   if (c.turn) {
     const t = ctx.turn ?? 1;
+    if (c.turn.min !== undefined && t < c.turn.min) return false;
     if (c.turn.max !== undefined && t > c.turn.max) return false;
     if (c.turn.every !== undefined && t % c.turn.every !== 0) return false;
     if (c.turn.odd !== undefined && (t % 2 === 1) !== c.turn.odd) return false;
@@ -346,6 +411,10 @@ export interface PerCtx {
   /** Артефактов рядом (0-2) и сумма их цен. */
   neighbors?: number;
   neighborPrice?: number;
+  /** Асгал: повторов числа рун подряд, Сила последней руны прошлой фазы, вылечено после прошлой Атаки. */
+  sameRow?: number;
+  carry?: number;
+  since?: number;
 }
 
 /** Сырой счётчик per (без div/value/max). */
@@ -366,6 +435,9 @@ export function perCount(per: string, ctx: PerCtx): number {
   if (per === 'healed') return ctx.healed ?? 0;
   if (per === 'memory') return ctx.memory ?? 0;
   if (per.startsWith('plays.')) return ctx.plays?.get(per.slice(6)) ?? 0;
+  if (per === 'sameRow') return ctx.sameRow ?? 0;
+  if (per === 'carry') return ctx.carry ?? 0;
+  if (per === 'since') return ctx.since ?? 0;
   if (per === 'pairs') return ctx.pairs ?? 0;
   if (per === 'neighbors') return ctx.neighbors ?? 0;
   if (per === 'neighborPrice') return ctx.neighborPrice ?? 0;
@@ -401,7 +473,7 @@ export function perValue(a: SpellAction, ctx: PerCtx): number {
 }
 
 /** Счётчики, которые копятся: их показываем числом на иконке. */
-const GROWING = ['stacks', 'battlePairs', 'seen', 'memory', 'stored', 'turn', 'missingHp', 'healed'];
+const GROWING = ['stacks', 'battlePairs', 'seen', 'memory', 'stored', 'turn', 'missingHp', 'healed', 'sameRow', 'since'];
 
 /** Накопленное джокером для подписи на иконке: «+6», «×1.6»; пусто — копить нечего или ещё ничего нет. */
 export function counterText(spell: SpellDef, ctx: PerCtx): string {

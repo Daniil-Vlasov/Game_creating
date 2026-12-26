@@ -140,6 +140,9 @@ export class EnemyState {
   /** Руна Тьмы: во сколько раз сильнее следующий удар. Своя руна Света или Тьмы уже сыграна. */
   gloom = 1;
   glowed = false;
+  /** Артефакты героя: Ярость позже на столько ходов; состояния не проходят. */
+  rageDelay = 0;
+  hold = false;
   /** Реакция его Защиты до следующего его хода: шанс промаха героя, ожог напавшему, слабее Атака героя, доля Щита на потом (%). */
   guard = { veil: 0, sear: 0, damp: 0, keep: 0 };
   intent!: EnemyAction;
@@ -462,7 +465,7 @@ export class EnemyState {
   }
 
   get rageFrom(): number {
-    return this.rageDef.from;
+    return this.rageDef.from + this.rageDelay;
   }
 
   get rageStep(): number {
@@ -471,7 +474,7 @@ export class EnemyState {
 
   /** Ярость в момент следующего действия. */
   get projectedRage(): number {
-    const grows = this.turn + 1 >= this.rageDef.from;
+    const grows = this.turn + 1 >= this.rageFrom;
     return this.rage + (grows ? this.rageDef.step : 0);
   }
 
@@ -494,7 +497,7 @@ export class EnemyState {
 
   /** Сила готовящегося удара к его ходу: с Яростью, которая до него нарастет, и без Слабости (она спадет). */
   private crushAt(a: EnemyAction): number {
-    const n = a.turns ?? 1, grown = Array.from({ length: n + 1 }, (_, i) => this.turn + 1 + i).filter((t) => t >= this.rageDef.from).length;
+    const n = a.turns ?? 1, grown = Array.from({ length: n + 1 }, (_, i) => this.turn + 1 + i).filter((t) => t >= this.rageFrom).length;
     return this.perHit({ ...a, type: 'crush' }, this.rage + grown * this.rageDef.step, 0, 0, 0);
   }
 
@@ -578,7 +581,7 @@ export class EnemyState {
     if (this.shield > kept) events.push({ kind: 'shieldExpired', amount: this.shield - kept });
     this.shield = this.stale = kept;
     this.guard = { veil: 0, sear: 0, damp: 0, keep: 0 };
-    if (this.turn >= this.rageDef.from && this.rageDef.step > 0) {
+    if (this.turn >= this.rageFrom && this.rageDef.step > 0) {
       this.rage += this.rageDef.step;
       events.push({ kind: 'rage', added: this.rageDef.step, total: this.rage });
     }
@@ -592,7 +595,7 @@ export class EnemyState {
 
   /** Шаг 4.5: ударивший враг стряхивает Слабость (промах и Щит/лечение её не тратят). */
   endAct(struck: boolean): void {
-    if (struck) { this.setSt('weak', 0); this.grudge = 0; this.stoke = 0; }
+    if (struck) { if (!this.hold) this.setSt('weak', 0); this.grudge = 0; this.stoke = 0; }
     this.cut = 0;
     this.fresh = Math.max(0, this.shield - this.stale);
   }

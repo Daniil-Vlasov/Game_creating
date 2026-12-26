@@ -6,7 +6,8 @@ import { game } from '../core/GameState';
 import { roadVoice } from '../core/story';
 import { dorVoice } from '../ui/dorScene';
 import { saveRun } from '../core/save';
-import { canGo, enterGlade, movesLeft, quiet, roadToDor, stepCost, woodMap, type Glade } from '../core/wood';
+import { askVow } from '../ui/vow';
+import { canGo, movesLeft, quiet, roadToDor, stepCost, woodMap, type Glade } from '../core/wood';
 import { drawAsgalMap } from '../visual/asgalMap';
 import { canvasTexture } from '../visual/pixelArt';
 import { tidyTextures } from '../visual/textureCare';
@@ -68,6 +69,7 @@ export class WoodScene extends Phaser.Scene {
     // голос из крон на входе в Асгал
     const voice = w.spent === 0 ? roadVoice(game, 'enter') : null;
     if (voice) { this.held = true; this.time.delayedCall(700, () => void dorVoice(this, voice).then(() => { this.held = false; saveRun('Wood'); })); }
+    if (!game.offer) void askVow(this);
     if (game.offer) {
       this.held = true;
       openPackOverlay(this, game.offer, () => { game.offer = null; this.held = false; saveRun('Wood'); refreshBar(); });
@@ -146,7 +148,7 @@ export class WoodScene extends Phaser.Scene {
     const w = game.wood!;
     this.leaving = true;
     const again = quiet(w, g.i);
-    enterGlade(w, g.i);
+    game.enterGlade(g.i);
     // у костра отдых один раз, закалка - сколько хватит трофеев
     game.eventDone = again && g.kind === 'fire';
     saveRun('Glade');

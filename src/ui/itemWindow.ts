@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { RARITIES, RULES, STR } from '../core/data';
+import { RARITIES, RULES, STR, elementById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import type { SpellDef } from '../core/types';
@@ -10,6 +10,7 @@ import { SLOT } from '../visual/textures';
 import { ruleText, splitRule, termLines } from './spellText';
 import { spellView, type SpellView } from './views';
 import { fullRect } from './viewport';
+import { guardVow } from './vow';
 import { FS, H, W, button, panel, rarityChip, txt } from './widgets';
 
 /** shop — лавка, bag — сумка на прогулке (продажи нет, есть запас), battle — бой (продажи нет), swap — кто уступит место новому. */
@@ -48,6 +49,8 @@ export interface ItemWindowOpts {
   /** Артефакт из запаса: места в ряду у него нет. */
   item?: SpellDef;
   onSell?: () => void;
+  /** Подпись кнопки в режиме swap. */
+  swapLabel?: string;
   onClose?: () => void;
 }
 
@@ -95,6 +98,7 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
   // Описание: эффект, затем проклятие
   box.add(scene.add.rectangle(cx, top + 76, WIN_W - 28, 1, light ? 0x8a5a2b : 0x7a4a9a, 0.6));
   const { effect, curse } = splitRule(spell.full);
+  const chosen = spell.vow === 'element' && !spell.spoiled && !opts.item && game.vowEl ? fmt(STR.vow.chosen, { name: elementById(game.vowEl).name }) : '';
   const rule = ruleText(scene, left, top + 86, effect, { w: WIN_W - 32, ink: ui.text, accent: light ? '#8a3c08' : '#ffc860' });
   box.add(rule.items);
   let y = rule.bottom + 8;
@@ -104,7 +108,7 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
     box.add(ct);
     y = ct.y + ct.height + 8;
   }
-  for (const [line, ink] of termLines(spell).map((l) => [l, ui.textDim] as const)) {
+  for (const [line, ink] of [...(chosen ? [chosen] : []), ...termLines(spell)].map((l) => [l, ui.textDim] as const)) {
     const t = txt(scene, left, y, line, FS.body, ink, [0, 0]).setWordWrapWidth(WIN_W - 32).setAlign('left');
     box.add(t);
     y = t.y + t.height + 4;
@@ -121,12 +125,13 @@ export function openItemWindow(scene: Phaser.Scene, index: number, opts: ItemWin
   // Кнопки
   const by = orderY + 28;
   const winH = by + 26;
-  const sellLabel = swap ? STR.itemSwap : canSell(opts.mode) ? fmt(STR.itemSell, { g: game.sellPrice(spell) }) : STR.itemSellShopOnly;
+  const sellLabel = swap ? opts.swapLabel ?? STR.itemSwap : canSell(opts.mode) ? fmt(STR.itemSell, { g: game.sellPrice(spell) }) : STR.itemSellShopOnly;
   const sell = button(scene, cx - 101, by, 158, 28, sellLabel, () => {
     close();
     opts.onSell?.();
   });
-  if (!(swap || canSell(opts.mode)) || !opts.onSell) sell.setEnabled(false);
+  if (!(swap || canSell(opts.mode)) || !opts.onSell || spell.spoiled) sell.setEnabled(false);
+  if (spell.spoiled) sell.setLabel(STR.vow.cannotSell);
   if (opts.mode === 'look') sell.setVisible(false);
   const closeBtn = button(scene, opts.mode === 'look' ? cx : cx + 101, by, 158, 28, STR.itemClose, close);
   box.add([sell, closeBtn]);
@@ -153,6 +158,7 @@ export interface SpellRowOpts {
   canInteract?: () => boolean;
   /** Режим swap: игрок решил, какой артефакт уступит место. */
   onSwap?: (i: number) => void;
+  swapLabel?: string;
   /** Порядок или состав заклинаний изменился (перестановка/продажа). */
   onChanged?: () => void;
 }
@@ -254,7 +260,7 @@ export class SpellRow {
     Sound.click();
     const mode = this.opts.mode;
     openItemWindow(this.scene, i, {
-      mode,
+      mode, swapLabel: this.opts.swapLabel,
       onSell: mode === 'swap' ? () => this.opts.onSwap?.(i) : canSell(mode) ? () => this.sell(i) : undefined,
     });
   }
@@ -262,11 +268,15 @@ export class SpellRow {
   private sell(i: number): void {
     const s = game.spells[i];
     if (!s) return;
-    game.gold += game.sellPrice(s);
-    game.deed('sell');
-    game.spells.splice(i, 1);
-    Sound.coin();
-    this.changed();
+    const go = (): void => {
+      const broken = game.sellArt(game.spells.indexOf(s));
+      if (!broken) return;
+      Sound.coin();
+      if (broken.length) Sound.curseRune();
+      this.changed();
+    };
+    // продать саму вещь с обещанием можно: слово кончается вместе с ней
+    if (s.vow === 'sell') go(); else guardVow(this.scene, 'sell', go);
   }
 
   private changed(): void {
