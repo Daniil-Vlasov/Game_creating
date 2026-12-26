@@ -33,7 +33,7 @@ export class LoreTaps {
     spots.filter((s) => LORE[world][s.kind]).forEach((s, i) => {
       const bottom = s.bottom ?? 302, h = Math.max(TAP, bottom - s.top);
       const zone = scene.add.zone(0, bottom - h / 2, Math.max(TAP, s.w ?? 0), h).setScrollFactor(0).setDepth(-1).setInteractive({ useHandCursor: true });
-      const spark = scene.add.image(0, s.top + 7, 'px').setScrollFactor(0).setTint(0xfff0c0).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+      const spark = scene.add.image(0, s.top + 7, 'px').setScrollFactor(0).setTint(0xffc428).setAlpha(0);
       let down = false;
       zone.on('pointerdown', () => { down = true; });
       zone.on('pointerout', () => { down = false; });
@@ -78,9 +78,9 @@ export class LoreTaps {
       const x = it.s.x(), on = x > v.left + 8 && x < v.right - 8 && !this.covered(x); // за местом события касание забирает оно, и блеск не зовет
       it.zone.setX(x);
       it.spark.setX(x);
-      // слабый отблеск раз в несколько секунд
-      const k = ((time + it.at * 3) % 5200) / 620;
-      it.spark.setAlpha(on && k < 1 ? Math.sin(k * Math.PI) * 0.8 : 0).setScale(k < 1 ? 1 + Math.sin(k * Math.PI) * 2 : 1).setAngle(45);
+      // теплый желтый огонек раз в несколько секунд (владелец: белый блик не читается как «нажми»)
+      const k = ((time + it.at * 3) % 4200) / 1100;
+      it.spark.setAlpha(on && k < 1 ? Math.min(1, Math.sin(k * Math.PI) * 1.5) : 0).setScale(k < 1 ? 1.5 + Math.sin(k * Math.PI) * 3 : 1.5).setAngle(45);
     }
     this.follow();
   }

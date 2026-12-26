@@ -330,6 +330,14 @@ export class Battle {
     return Math.max(3, PHASES.handSize + this.rules.handSizeDelta);
   }
 
+  /** Почему рун в фазе меньше, чем обещают артефакты: пассивка врага или артефакт, который молчит. */
+  get runeCapWhy(): { foe?: string; mute?: string } {
+    const muted = this.hero.spells.find((s) => s.id === this.mutedId);
+    if (muted && maxRunesOf(buildRules([muted])) > maxRunesOf(buildRules([]))) return { mute: muted.name };
+    const r = this.enemy.rules.maxRunes;
+    return r && r.v < 0 ? { foe: r.name } : {};
+  }
+
   /** Предел рун в фазе (4 + maxRunes). */
   get maxRunes(): number {
     return Math.max(2, maxRunesOf(this.rules) + (this.enemy.rules.maxRunes?.v ?? 0));

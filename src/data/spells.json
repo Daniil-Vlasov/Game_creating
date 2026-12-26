@@ -1526,7 +1526,7 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "snow",
-      "full": "За каждые 10 HP, которых не хватает: +1 Множ.",
+      "full": "За каждые 10 HP, которых тебе не хватает: +1 Множ.",
       "effect": [
         {
           "trigger": "onScore",
@@ -1549,7 +1549,7 @@
       "rarity": "rare",
       "price": 8,
       "icon": "breath",
-      "full": "Меньше трети HP: Атака втрое сильнее. После спасения фонарем не работает, пока HP не поднимется до трети",
+      "full": "У тебя меньше трети HP: Атака втрое сильнее. После спасения фонарем не работает, пока твое HP не поднимется до трети",
       "effect": [
         {
           "trigger": "onScore",
@@ -2198,7 +2198,7 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "fullBelly",
-      "full": "Полное HP: +7 Множ.",
+      "full": "У тебя полное HP: +7 Множ.",
       "effect": [
         {
           "trigger": "onScore",
@@ -2861,7 +2861,7 @@
       "rarity": "common",
       "price": 4,
       "icon": "crust",
-      "full": "В начале боя HP меньше половины: +18 HP",
+      "full": "В начале боя у тебя меньше половины HP: +18 HP",
       "effect": [
         {
           "trigger": "onBattleStart",

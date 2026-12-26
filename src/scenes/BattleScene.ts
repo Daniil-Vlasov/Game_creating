@@ -1019,7 +1019,8 @@ export class BattleScene extends Phaser.Scene {
     } else {
       const reforge = this.mode === 'reforge';
       if (this.selected.size >= (reforge ? REFORGE.maxRunes : this.b.maxRunes)) {
-        this.texts.float(W / 2, HAND_Y - 70, fmt(STR.v2.maxRunes, { n: reforge ? REFORGE.maxRunes : this.b.maxRunes }), '#ff8a8a', 8);
+        const n = reforge ? REFORGE.maxRunes : this.b.maxRunes, why = reforge ? {} : this.b.runeCapWhy;
+        this.texts.float(W / 2, HAND_Y - 70, fmt(why.mute ? STR.v2.maxRunesMute : why.foe ? STR.v2.maxRunesFoe : STR.v2.maxRunes, { n, why: why.mute ?? why.foe ?? '' }), '#ff8a8a', 8);
         return;
       }
       if (!reforge && this.b.canAdd(this.selectedCards(), v.card) === 'energy') {

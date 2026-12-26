@@ -89,7 +89,7 @@ export class WalkScene extends Phaser.Scene {
   private surprise: ReturnType<typeof surpriseNow> = null;
   private surpriseX = 0;
   private guest: Phaser.GameObjects.Image | null = null;
-  private stone: Phaser.GameObjects.Image | null = null;
+  private standing: Phaser.GameObjects.Image | null = null;
   private refreshBar!: () => void;
   /** Открытое окно верхней полосы (сумка, колода или реакции). */
   private overlay: BagHandle | null = null;
@@ -131,7 +131,7 @@ export class WalkScene extends Phaser.Scene {
     // после таверны гость догоняет сразу, на тропе - на полдороге
     this.surpriseX = afterTavern(game) ? 120 : 60 + (this.stopX - 60) * 0.42;
     const worldW = this.poiX + AFTER_PLACE;
-    this.stone = this.surprise?.def.where === 'deep' ? this.stoneGuest(this.surprise.def.id) : null;
+    this.standing = this.surprise ? this.standGuest(this.surprise.def.id) : null;
 
     const groundY = 300;
     this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: this.place, from: (this.from = walkedHere(this.place, game.node)) });
@@ -465,48 +465,19 @@ export class WalkScene extends Phaser.Scene {
     this.arrive(); // выбор сделан — место загружается сразу
   }
 
-  /** Окаменевший гном: стоит у дороги с самого начала, герой доходит до него сам и идет дальше, а он остается. */
-  private stoneGuest(id: string): Phaser.GameObjects.Image {
+  /** Гость (человек дороги или окаменевший гном): стоит на месте, пока герой не уйдет. */
+  private standGuest(id: string): Phaser.GameObjects.Image {
     return this.add.image(this.surpriseX + 84, 353, guestTexture(this, id)).setOrigin(0.5, 1).setScale(0.8).setDepth(24).setTint(ambientTint(this.tEnd * 0.4));
   }
 
-  /** Неожиданное событие: герой замирает, человек выходит из-за края и встает перед ним, открывается окно. */
+  /** Неожиданное событие: гость стоит у дороги с самого начала, герой доходит до него, открывается окно, потом идет дальше. */
   private burstIn(): void {
     const now = this.surprise!;
     this.surprise = null;
     this.walking = false;
     this.overlay?.close();
-    if (now.def.where === 'deep') {
-      this.guest = this.stone;
-      this.time.delayedCall(350, () => openSurprise(this, now, () => this.refreshBar(), () => { this.guest = null; this.walking = true; }));
-      return;
-    }
-    const s = 0.8, x1 = this.hero.x + 84, x0 = this.cameras.main.scrollX + vp().right + 80, ground = 353;
-    const g = this.guest = this.add.image(x0, ground, guestTexture(this, now.def.id)).setOrigin(0.5, 1).setScale(s).setDepth(30).setTint(ambientTint(this.tEnd * 0.4));
-    const bang = txt(this, this.hero.x + 2, this.hero.y - 73, '!', FS.huge, '#ffd040').setStroke('#5a0a10', 6).setDepth(31).setScale(0);
-    this.tweens.add({ targets: bang, scale: 1, duration: 160, ease: 'Back.easeOut', hold: 620, yoyo: true, onComplete: () => bang.destroy() });
-    Sound.enemyIntent('heavy');
-    const hop = (from: number, to: number, ms: number, delay: number, done: () => void): void => {
-      const o = { t: 0 };
-      let step = 0;
-      this.tweens.add({
-        targets: o, t: 1, duration: ms, delay, ease: 'Linear', onComplete: done,
-        onUpdate: () => {
-          const k = o.t * 5;
-          g.setPosition(from + (to - from) * o.t, ground - Math.abs(Math.sin(k * Math.PI)) * 5);
-          g.setAngle(Math.sin(k * Math.PI * 2) * 2);
-          if (Math.floor(k) !== step) { step = Math.floor(k); Sound.footstep(); }
-        },
-      });
-    };
-    hop(x0, x1, 1000, 180, () => {
-      g.setAngle(0);
-      this.time.delayedCall(260, () => openSurprise(this, now, () => this.refreshBar(), () => {
-        g.setFlipX(true);
-        hop(x1, x0 + 40, 1100, 0, () => { g.destroy(); this.guest = null; });
-        this.walking = true;
-      }));
-    });
+    this.guest = this.standing;
+    this.time.delayedCall(350, () => openSurprise(this, now, () => this.refreshBar(), () => { this.guest = null; this.walking = true; }));
   }
 
   private arrive(): void {
