@@ -36,6 +36,9 @@
  *   --tier N            с начала забега N случайных закрепленных артефактов: замер для тир-листа (с --dump)
  *   --sets F            артефакты с начала забега по списку сборок из файла (закреплены)
  *   --dump F            все бои и забеги в JSON (сводка по слоям - scripts/dev/balance-sum.py)
+ *   --wood true         после Шимелла забег идет дальше: Асгал и Дор, победа - Дор (0.15.23)
+ *   --start wood        вместе с --gates F: начинать с опушки Асгала (снимки делает --wood-out F)
+ *   --flute P           доля песен, которые герой играет хорошо (0 - дудочку не берет); --words false - обещаний не дает, --trade false - рун Света и Тьмы не берет
  *   --brief             короткий вывод (одна строка на политику)
  */
 import cardsJson from '../src/data/cards.json';
@@ -46,7 +49,10 @@ import reactionsJson from '../src/data/reactions.json';
 import routeJson from '../src/data/route.json';
 import spellsJson from '../src/data/spells.json';
 import statusesJson from '../src/data/statuses.json';
+import asgalJson from '../src/data/asgal.json';
 import economyJson from '../src/data/economy.json';
+import { ASGAL } from '../src/core/data';
+import { canGo, glade, pathsFrom, roadToDor, woodMap } from '../src/core/wood';
 import { STONES, foeMove, fold, nextRound, reroll, sitDown, stoneFoe } from '../src/core/stones';
 import { curioById } from '../src/core/curios';
 import { Battle } from '../src/core/battle';
@@ -64,7 +70,7 @@ import { giftChoices, givePack, giveArtifact } from '../src/core/gifts';
 import { START_ARTS, freshArts, keepDeeds, setPool } from '../src/core/unlocks';
 import type { Counts } from '../src/core/tally';
 import { resolveSurprise, surpriseNow } from '../src/core/surprise';
-import type { Card, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
+import type { Card, ElementId, EventDef, EventOption, EventOutcome, GoldLineKey, PackCard, PackId, PackOffer, RouteNode, SpellDef } from '../src/core/types';
 
 declare const process: { argv: string[]; exit(code: number): never };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -107,7 +113,7 @@ function noteUnlocks(st: GameState): void {
   const fresh = freshArts(OPENED, st, DEEDS);
   if (fresh.length) { OPENED.push(...fresh); setPool(OPENED); }
 }
-interface RunRec { deeds: Counts; open: number; earned: number; packs: number; profile: number; run: number; lich: 0 | 1 | 2; won: boolean; death: string | null; gold: number; spells: string[]; forced: string[]; temper: number; saved: boolean; battles: BattleRec[] }
+interface RunRec { deeds: Counts; open: number; earned: number; packs: number; profile: number; run: number; lich: 0 | 1 | 2; king: boolean; wood: WoodRec | null; won: boolean; death: string | null; gold: number; spells: string[]; forced: string[]; temper: number; saved: boolean; battles: BattleRec[] }
 const DUMP: RunRec[] = [];
 /** --lantern: заряд между забегами одной политики. */
 const LAMP = { on: opt.lantern === 'true', points: 0, charged: false, used: 0, wins: 0 };
@@ -132,7 +138,7 @@ const POLICY_NAMES = policyArg === 'all' ? ['random', 'greedy', 'smart'] : polic
 
 const DATA: Record<string, unknown> = {
   cards: cardsJson, enemies: enemiesJson, events: eventsJson, route: routeJson, spells: spellsJson,
-  reactions: reactionsJson, statuses: statusesJson, mastery: masteryJson, economy: economyJson, progress: PROGRESS as unknown,
+  reactions: reactionsJson, statuses: statusesJson, mastery: masteryJson, economy: economyJson, progress: PROGRESS as unknown, asgal: asgalJson,
 };
 
 function stepInto(cur: unknown, seg: string): unknown {
@@ -184,6 +190,14 @@ sets.forEach(applySet);
       Object.values(o).forEach(scale);
     }
   };
+  // --asg HP,удар,ярость с хода - враги полян; --dor HP1,HP2,удар,ярость,щит и лечение
+  const A = opt.asg?.split(',').map(Number), D = opt.dor?.split(',').map(Number);
+  type F = { id: string; hp: number; rage: { from: number }; actions?: { list: { type: string; value: number }[] }; phases?: { hp?: number; actions: { list: { type: string; value: number }[] } }[] };
+  const mul = (l: { type: string; value: number }[], hit: number, block: number): void => l.forEach((a) => { if (a.value) a.value = Math.round(a.value * (['block', 'heal'].includes(a.type) ? block : hit)); });
+  for (const f of asgalJson.foes as unknown as F[]) {
+    if (f.id !== 'dor') { if (A) { f.hp = Math.round(f.hp * A[0]); mul(f.actions!.list, A[1], A[0]); f.rage.from = A[2]; } }
+    else if (D) { f.hp = D[0]; f.phases![1].hp = D[1]; f.rage.from = D[3]; f.phases!.forEach((x) => mul(x.actions.list, D[2], D[4])); }
+  }
   const only = opt.foe && opt.foe !== 'true' ? opt.foe.split(',') : null;
   for (const e of (enemiesJson.enemies as { id: string; hp: number }[]).filter((x) => !only || only.includes(x.id))) { e.hp = Math.round(e.hp * kHp); scale(e); }
 }
@@ -369,6 +383,7 @@ function smartPick(st: GameState, o: PackOffer, S: Stats): void {
     cards.forEach((c, i) => { if (sp(c) > sp(cards[bi])) bi = i; });
     if (sp(cards[bi]) < 3) return;
     if (st.needsReplace(o, bi)) {
+      if (st.keeps('sell')) return; // Слово лавочнику: обмен - это продажа
       let wi = 0;
       st.spells.forEach((x, i) => { if (prio(x, st) < prio(st.spells[wi], st)) wi = i; });
       if (LOCK_FORCED && FORCE_SPELLS.length) {
@@ -650,6 +665,7 @@ function fxValue(b: Battle, st: GameState, p: Preview): number {
   return v;
 }
 
+const FOG = ['politeFog', 'lostWay', 'foreignShade', 'tideBell', 'poisonFog', 'palmFog', 'lakelessDrop', 'waitingFog'];
 /** Что фаза даёт джокерам с отложенной пользой: Горение, Яд, Шипы, лечение-урон, энергия промаха. */
 function jokerValue(b: Battle, st: GameState, p: NonNullable<ReturnType<Battle['preview']>>, cards: Card[]): number {
   let v = 0;
@@ -658,7 +674,12 @@ function jokerValue(b: Battle, st: GameState, p: NonNullable<ReturnType<Battle['
   if (has('livingWater')) v += AGGR * 6 * p.heal;
   if (has('thunderclap') && p.score.phase === 'atk' && b.lastAttack > 0 && p.score.total > b.lastAttack) v += 0.5 * hit;
   if (has('rainBarrel') && cards.some((c) => c.element === 'water')) v += AGGR * 150;
+  // подготовка следующей фазы под свои вещи: живой игрок делает это сам
+  if (has('longBreath') && p.score.physical === 1) v += AGGR * 0.5 * Math.max(200, b.lastAttack);
+  if (has('madTorch')) for (const f of p.score.fx) if (f.type === 'burn') v += AGGR * 3 * Math.min(f.n, b.enemy.hp / 6);
+  if (has('mustard') && p.score.reaction.id === 'pure' && isDamaging(b.enemy.intent)) v += 0.25 * hit;
   if (p.score.phase === 'atk') return v;
+  if (p.score.reaction.id === 'steam') v += 0.12 * hit * FOG.filter(has).length + (has('boilerValve') || has('waitingFog') ? AGGR * 0.6 * Math.max(200, b.lastAttack) : 0);
   if (has('thornHedge') && cards.some((c) => c.element === 'earth')) v += AGGR * 3 * 0.15 * p.score.total;
   if (p.score.reaction.id === 'steam') {
     if (has('poisonFog') && b.enemy.st('poison') < 40) v += 0.05 * hit * 3;
@@ -668,36 +689,46 @@ function jokerValue(b: Battle, st: GameState, p: NonNullable<ReturnType<Battle['
   return v;
 }
 
-interface Move { uids: number[]; val: number; lethal: boolean; skip: boolean }
+interface Move { uids: number[]; val: number; lethal: boolean; skip: boolean; light?: boolean; total?: number }
 
 /** Лучший ход фазы: перебор всех наборов рун по живому превью ядра (то же, что видит игрок) + «Пропустить». */
 function bestMove(b: Battle, st: GameState, smart = false, eye = EYE): Move {
-  const phase = b.phase === 'def' ? 'def' : 'atk';
+  const phase = b.phase === 'def' ? 'def' : 'atk', en = b.enemy, noEl = st.keeps('element') ? st.vowEl : null, hold = st.keeps('skip');
   // спрятанные темнотой руны бот не видит и вслепую не играет, пока есть другие
-  const seen = b.hand.filter((c) => !b.dark.includes(c.uid)), hand = seen.length ? seen : b.hand;
+  const seen = b.hand.filter((c) => !b.dark.includes(c.uid)), hand = (seen.length ? seen : b.hand).filter((c) => !b.held.includes(c.uid) && c.element !== noEl);
   let best: Move = {
     uids: [], skip: true, lethal: false,
     val: phase === 'def' ? -b.projectIncoming() : 0,
   };
   if (phase === 'def' && b.projectIncoming() >= st.hp) best.val -= 1e6;
+  if (hold) best.val -= 5e3;
+  const foeFull = en.hand.length ? Math.max(1, en.perHit()) : 1;
+  const LIGHT = phase === 'def' && b.glowHand.includes('light');
   const erupt = rulesFor(b.spells, 'onPhaseEnd', phase).filter((r) => r.rule.do.some((a) => a.type === 'damageEnemy' && a.from === 'result'));
   for (const idx of subsets(hand.length, b.maxRunes)) {
     if (eye < 1 && rng() > eye) continue; // этот набор игрок не заметил
     const set = idx.map((i) => hand[i]);
     if (b.cost(set) > b.energy) continue;
-    for (const cards of orders(set, !!b.rules.thirdPair)) {
+    const rows = orders(set, !!b.rules.thirdPair);
+    if (phase === 'atk' && en.steps.length) { const x = rows[0], a = x.find((c) => c.element === en.steps[0]), z = x.find((c) => c !== a && c.element === en.steps[1]); if (a && z) rows.push([a, z, ...x.filter((c) => c !== a && c !== z)]); }
+    if (en.rules.reverse) rows.push(...rows.map((r) => [...r].reverse()));
+    for (const cards of rows) {
       const uids = cards.map((c) => c.uid);
-      const p = b.preview(uids);
+      for (const light of LIGHT ? [false, true] : [false]) {
+      const p = b.preview(uids, light);
       if (!p || !p.affordable || p.selfLethal) continue;
+      if (light && !p.score.fx.some((f) => f.type === 'dodge' || f.type === 'burnGuard' || f.type === 'carry')) continue;
       const sc = p.score;
       let val: number;
       if (phase === 'atk') {
         if (p.lethal) val = 1e7 - p.hpLoss * 10;
         else {
           const eff = Math.min(Math.max(0, sc.total - b.enemy.shield), b.enemy.hp, b.enemy.hitCap);
-          const en = b.enemy, snap = en.windNeed > 0 && en.winding && eff >= en.windLeft ? 0.8 * (en.intent.value ?? 0) * SNAP : 0;
+          const snap = en.windNeed > 0 && en.winding && eff >= en.windLeft ? 0.8 * (en.intent.value ?? 0) * SNAP : 0;
           // energyCarry: несыгранная энергия Атаки уходит в Защиту — цена рун Атаки выше
           val = AGGR * eff + snap - p.hpLoss - (b.rules.energyCarry ? 1.2 : 0.6) * p.cost;
+          // выбитые руны врага Асгала: его ход слабее
+          if (smart && p.foeAfter !== null) val += en.intent.type === 'block' ? 8 * (1 - p.foeAfter / Math.max(1, en.instantValue())) : 30 * (1 - p.foeAfter / foeFull);
         }
       } else {
         val = -p.willTake + p.heal - p.hpLoss - 0.6 * p.cost;
@@ -716,7 +747,9 @@ function bestMove(b: Battle, st: GameState, smart = false, eye = EYE): Move {
         if (LEAN.includes(sc.reaction.id) && !(phase === 'def' && p.willTake >= st.hp && p.dodge === 0)) val += AGGR * 0.35 * sc.total;
         if (FAVOR && smart && sc.reaction.id === FAVOR && !(phase === 'def' && p.willTake >= st.hp && p.dodge === 0)) val += 1e5;
       }
-      if (val > best.val) best = { uids, val, lethal: phase === 'atk' && p.lethal, skip: false };
+      if (light) val -= 6; // Свет один на бой: бережем для дела
+      if (val > best.val) best = { uids, val, lethal: phase === 'atk' && p.lethal, skip: false, light, total: sc.total };
+      }
     }
   }
   // удар смертелен, а спасения не видно - игрок перебирает руку внимательно
@@ -750,11 +783,13 @@ function maybeReforge(b: Battle, S: Stats): void {
   S.reforgesUsed++;
 }
 
+const DARK = { n: 0, light: 0 };
+let KINGS = 0;
 interface BattleOut { won: boolean; turns: number; heroDmg: number; maxHit: number; b: Battle }
 
 /** Фонарь у Лича: герой встает, бой идет дальше. */
 function lampRevive(st: GameState, b: Battle): boolean {
-  if (!b.lost || !LAMP.charged || !st.atBoss) return false;
+  if (!b.lost || !LAMP.charged || !(st.atBoss || st.wood?.road) || b.lampOut) return false;
   LAMP.charged = false; LAMP.used++;
   st.rescue(); b.revive();
   return !b.over;
@@ -764,7 +799,7 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
   const src = (evs: BEvent[]) => { for (const e of evs) { if (e.k === 'strike') inc(S.dmgSrc, 'strike', e.damage); else if (e.k === 'enemyDamage') inc(S.dmgSrc, e.source, e.amount); } };
   const b = new Battle(st, st.enemy, () => rng());
   b.start();
-  let maxHit = 0;
+  let maxHit = 0, primed = false;
   for (let guard = 0; guard < 400 && (!b.over || lampRevive(st, b)); guard++) {
     if (b.phase === 'atk' || b.phase === 'def') {
       if (b.phase === 'atk' && p.battle !== 'random') maybeReforge(b, S);
@@ -776,12 +811,22 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
       if (b.over) continue;
       const mv = p.battle === 'random' ? randomMove(b) : bestMove(b, st, p.battle === 'smart');
       const phase = b.phase;
+      // Тьма: удар втрое дороже пропущенного, если враг не падает за пару ходов; второй пропуск - когда врагу еще далеко
+      if (phase === 'atk' && p.battle === 'smart' && !mv.lethal && !st.keeps('skip')) {
+        const hit = Math.max(1, (mv.total ?? 0) / b.darkMult), left = b.enemy.hp / hit;
+        if (b.canDark && left > 2) { S.skips++; DARK.n++; src(b.skip(true)); continue; }
+        if (b.gloom === 1 && left > 4 && st.hp > 60) { S.skips++; src(b.skip()); continue; }
+      }
+      // Затаенный удар: пропустить и ударить впятеро
+      if (phase === 'atk' && p.battle === 'smart' && !mv.lethal && !primed && !st.keeps('skip') && b.spells.some((x) => x.id === 'ambush') && b.enemy.hp > 2.2 * (mv.total ?? 0) && b.darkMult === 1) { primed = true; S.skips++; src(b.skip()); continue; }
+      if (phase === 'atk') primed = false;
       if (mv.skip) {
         S.skips++;
         src(b.skip());
       } else {
-        const pv = b.preview(mv.uids);
-        const { score, events } = b.commit(mv.uids);
+        const pv = b.preview(mv.uids, mv.light);
+        const { score, events } = b.commit(mv.uids, mv.light);
+        if (mv.light) DARK.light++;
         src(events);
         if (pv && score) {
           S.previewChecks++;
@@ -824,6 +869,76 @@ function battle(st: GameState, p: Policy, S: Stats): BattleOut {
 
 const spellPacks = (S: Stats): number => (S.buys.get('spell') ?? 0) + (S.buys.get('spellRare') ?? 0);
 
+// ---------------------------------------------------------------- Асгал и Дор (0.15.23)
+
+const WOOD = opt.wood === 'true', FLUTE = Number(opt.flute ?? 0), WORDS = opt.words !== 'false', TRADE = opt.trade !== 'false';
+interface WoodRec { fights: number; death: string | null; dor: 0 | 1 | 2; half: number; dorTurns: number; dorHp: number; trophies: number; sung: number; glows: string[]; guests: string[]; words: string[]; broken: number; hpAtDor: number; spells: string[] }
+const snap = (st: GameState): unknown => JSON.parse(JSON.stringify({ ...st, spells: st.spells.map((s) => s.id), spare: null, packs: [], offer: null, resume: null, runTrackPlays: [...st.runTrackPlays] })); // копия: дальше герой меняется
+/** Трофеи - в слабые руны Атаки, реклама - как у костра на дороге. */
+function woodTemper(st: GameState): void {
+  for (let k = 0; k < 12; k++) {
+    const ar = attackRunes(st).filter((x) => st.temperable(x)), low = ar.length ? ar.reduce((a, b) => (b.power < a.power ? b : a)).uid : 0;
+    if (!low) return;
+    if (st.wood!.trophies > 0) { if (!st.campTemper(low)) return; } else if (opt.ads === 'true' && st.temperAds > 0) { if (!st.campTemper(low, true)) return; } else return;
+  }
+}
+/** Стихия, от которой герой откажется: слабейшая в колоде. */
+const weakest = (st: GameState): ElementId => (['fire', 'air', 'earth', 'water'] as ElementId[]).map((e) => ({ e, v: st.deck.filter((c) => c.element === e).reduce((a, c) => a + c.power, 0) })).sort((a, b) => a.v - b.v)[0].e;
+function woodLeg(st: GameState, p: Policy, S: Stats): WoodRec {
+  const smart = p.name.startsWith('smart'), R: WoodRec = { fights: 0, death: null, dor: 0, half: 0, dorTurns: 0, dorHp: 0, trophies: 0, sung: 0, glows: [], guests: [], words: [], broken: 0, hpAtDor: 0, spells: [] };
+  st.enterWood(rint(1e9));
+  const w = st.wood!, map = woodMap(w.seed);
+  const open = (): void => { if (st.offer) { if (smart) smartPick(st, st.offer, S); else if (!st.needsReplace(st.offer, 0)) takeCard(st, st.offer, 0, S); st.offer = null; } if (st.keeps('element') && !st.vowEl) st.vowEl = weakest(st); };
+  const fight = (): boolean => {
+    const id = st.enemy.id, hp = st.hp, out = battle(st, p, S);
+    R.fights++;
+    S.battles.push({ enemy: id, layer: 24 + w.spent, turns: out.turns, heroDmg: out.heroDmg, won: out.won, hpBefore: hp, spells: st.spells.length, maxHit: out.maxHit, oneShotKill: out.won && out.turns === 1 });
+    if (id === 'dor') { R.dor = out.won ? 2 : 1; R.half = out.b.enemy.phase; R.dorTurns = out.turns; R.dorHp = Math.max(0, out.b.enemy.hp); }
+    if (!out.won) { if (LAMP.charged && !w.road) { LAMP.charged = false; LAMP.used++; st.rescue(); st.advance(); return true; } R.death = `${24 + w.spent}:${id}`; S.battleDeaths++; return false; }
+    const b = out.b;
+    st.applyVictory({ turns: b.turn, damageTaken: b.damageTaken, rage: b.enemy.rage, overkill: b.overkill, enemyMaxHp: b.enemy.maxHp, distinctReactions: b.reactionsPlayed.size, trackPlays: b.trackPlays, trackLast: b.trackLast });
+    if (LAMP.on && !LAMP.charged) { LAMP.points += PROGRESS.lantern.mob; if (LAMP.points >= PROGRESS.lantern.need) { LAMP.points = 0; LAMP.charged = true; st.deed('lit'); } }
+    return true;
+  };
+  open();
+  for (let guard = 0; guard < 40 && !roadToDor(w, st.keeps('back')); guard++) {
+    const way = pathsFrom(w).filter((i) => canGo(w, i)), fresh = way.filter((i) => !w.done[i]), list = fresh.length ? fresh : way;
+    if (!list.length) break;
+    // раненый ищет костер, здоровый - бои и жителей; умный бережет переходы
+    const val = (i: number): number => { const g = map[i]; return (g.kind === 'fire' ? (st.hp < st.maxHp * 0.6 ? 12 : -2) : g.kind === 'guest' ? 5 : st.hp < 35 ? -4 : 4) - (g.cost - 1) * 0.5 + rng(); };
+    const i = smart ? list.reduce((a, x) => (val(x) > val(a) ? x : a), list[0]) : list[rint(list.length)];
+    if (!st.enterGlade(i)) continue;
+    const g = map[i];
+    if (g.kind === 'fire') {
+      if (!st.keeps('rest') || st.hp < 40) { const n = st.restHp(ROUTE_CFG.campfire.healPercent); st.rested(); st.heal(n); }
+      woodTemper(st); st.advance(); noteUnlocks(st); continue;
+    }
+    if (g.kind === 'guest') {
+      const sing = FLUTE > 0 && g.who === 'singer' && !w.flute, word = WORDS && smart ? st.guestWord : null;
+      if (w.flute && rng() < FLUTE) { st.played(9, 10, false, rng() < 0.3, false); R.sung++; }
+      // сильный артефакт за слово - если он лучше того, что надето
+      if (word && (st.spells.length < RULES.maxSpellSlots || prio(word.spell, st) > Math.min(...st.spells.map((s) => prio(s, st))) + 2) && word.vow !== 'element') { if (st.giveWord()) { R.words.push(word.vow); open(); noteUnlocks(st); continue; } }
+      const low = [...st.deck].sort((a, b) => a.power - b.power)[0].uid, ask = st.guestFree ? null : st.guestAsk;
+      if (TRADE && !(ask === 'blood' && st.hp < 45) && st.guestTrade(low, sing)) R.guests.push(sing ? 'flute' : g.who!);
+      else st.advance();
+      noteUnlocks(st); continue;
+    }
+    if (w.flute && w.sung?.[w.at] === undefined) {
+      const hard = rng() < 0.3;
+      if (rng() < FLUTE) { st.played(9, 10, rng() < 0.15, hard, rng() < 0.33); R.sung++; open(); noteUnlocks(st); continue; }
+      st.played(1, 10, false, hard, false);
+    }
+    if (!fight()) break;
+    if (st.wonHere) { open(); st.advance(); }
+    noteUnlocks(st);
+  }
+  R.trophies = w.trophies; R.broken = st.spells.filter((s) => s.spoiled).length;
+  R.glows = [...st.glows];
+  if (!R.death) { w.road = true; R.hpAtDor = st.hp; R.spells = st.spells.map((s) => s.id); fight(); }
+  void glade; void ASGAL;
+  return R;
+}
+
 let PROFILE = 0, RUN_NO = 0;
 function runOnce(p: Policy, S: Stats): void {
   const packs0 = spellPacks(S), b0 = S.battles.length, lich0 = [S.lichFights, S.lichWins];
@@ -847,7 +962,7 @@ function runOnce(p: Policy, S: Stats): void {
     if (FORCE_SPELL && !st.spells.includes(FORCE_SPELL)) { if (st.spells.length >= RULES.maxSpellSlots) st.spells.pop(); st.spells.push(FORCE_SPELL); }
     st.runTrackPlays = new Map(g.runTrackPlays); st.runSeed = rint(1e9);
     LAMP.charged = opt.lantern === 'true'; LAMP.points = 0;
-    first = st.node;
+    first = opt.start === 'wood' ? st.routeLength : st.node;
   }
   const everSpells = new Set<string>();
   let fights = 0;
@@ -969,11 +1084,15 @@ function runOnce(p: Policy, S: Stats): void {
     noteUnlocks(st);
   }
 
+  const king = deathAt === null;
+  let wood: WoodRec | null = null;
+  if (king) KINGS++;
+  if (king && WOOD) { if (opt['wood-out']) SNAPS.push(snap(st)); wood = woodLeg(st, p, S); fights += wood.fights; deathAt = wood.death; }
   noteUnlocks(st);
   if (opt.unlock) keepDeeds(DEEDS, st.tally.deeds);
   S.runs++;
   const won = deathAt === null;
-  if (opt.dump) DUMP.push({ deeds: { ...st.tally.deeds }, open: OPENED?.length ?? 0, earned: st.tally.gold, packs: spellPacks(S) - packs0, profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), forced: FORCE_SPELLS.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
+  if (opt.dump) DUMP.push({ deeds: { ...st.tally.deeds }, open: OPENED?.length ?? 0, earned: st.tally.gold, packs: spellPacks(S) - packs0, profile: PROFILE, run: RUN_NO, lich: S.lichWins > lich0[1] ? 2 : S.lichFights > lich0[0] ? 1 : 0, king, wood, won, death: deathAt, gold: st.gold, spells: st.spells.map((s) => s.id), forced: FORCE_SPELLS.map((s) => s.id), temper: st.tally.camp.temper, saved, battles: S.battles.slice(b0) });
   if (OPENED && !opt.unlock) for (const id of everSpells) if (!OPENED.includes(id)) OPENED.push(id);
   if (won && saved) LAMP.wins++;
   if (won) { S.wins++; S.winFights.push(fights); S.winPacks.push(spellPacks(S) - packs0); } else inc(S.deathLayer, deathAt!);
@@ -1241,13 +1360,13 @@ if (opt.series) {
     Object.assign(LAMP, { points: 0, charged: false });
     OPENED = [...START_ARTS]; DEEDS = {}; if (opt.unlock) setPool(OPENED);
     let far = 0; const beaten = new Set<string>();
-    let lichAt = 0, endAt = 0; const marks: string[] = [];
+    let lichAt = 0, endAt = 0, kingAt = 0; const marks: string[] = [];
     for (RUN_NO = 1; RUN_NO <= upto && (!endAt || opt.on === 'true'); RUN_NO++) {
       rng = mulberry32((SEED * 1_000_003 + PROFILE * 7919 + RUN_NO * 104729) | 0);
       EYE = eyeAt(RUN_NO - 1);
       const seen0 = S.battles.length;
       if (opt.lock || opt.plan) SPELLS.splice(0, SPELLS.length, ...full.filter((s) => OPENED!.includes(s.id)));
-      const w = [S.lichWins, S.wins];
+      const w = [S.lichWins, S.wins, KINGS];
       runOnce(POLICIES[policyArg === 'all' ? 'smart' : policyArg], S);
       if ([1, 3, 5, 10, 15, 20, 25, 30].includes(RUN_NO)) marks.push(`${RUN_NO}:${OPENED.length}`);
       if (opt.lock) for (let k = 0; k < Number(opt.lock); k++) { const shut = full.filter((s) => !OPENED!.includes(s.id)); if (shut.length) OPENED.push(shut[rint(shut.length)].id); }
@@ -1262,10 +1381,12 @@ if (opt.series) {
         if (RUN_NO % 3 === 0) pool(PLAN.feats);
       }
       if (!lichAt && S.lichWins > w[0]) lichAt = RUN_NO;
+      if (!kingAt && KINGS > w[2]) kingAt = RUN_NO;
       if (S.wins > w[1]) endAt = RUN_NO;
     }
-    console.log(`игрок ${PROFILE + 1}: Лич ${lichAt || '-'} Шимелл ${endAt || '-'} открыто ${OPENED.length}${opt.unlock ? ` после ${marks.join(' ')} | закрыты ${full.filter((s) => !OPENED!.includes(s.id)).map((s) => s.id).join(',')}` : ''}`);
+    console.log(`игрок ${PROFILE + 1}: Лич ${lichAt || '-'} Шимелл ${kingAt || '-'}${WOOD ? ` Дор ${endAt || '-'}` : ''} открыто ${OPENED.length}${opt.unlock ? ` после ${marks.join(' ')} | закрыты ${full.filter((s) => !OPENED!.includes(s.id)).map((s) => s.id).join(',')}` : ''}`);
   }
+  if (opt['wood-out']) fs.writeFileSync(opt['wood-out'], JSON.stringify(SNAPS));
   if (opt.dump) fs.writeFileSync(opt.dump, JSON.stringify(DUMP));
   process.exit(0);
 }
@@ -1291,7 +1412,7 @@ for (const pn of POLICY_NAMES) {
   results.push(S);
 }
 if (opt.dump) fs.writeFileSync(opt.dump, JSON.stringify(DUMP));
-if (opt['gates-out']) fs.writeFileSync(opt['gates-out'], JSON.stringify(SNAPS));
+if (opt['gates-out'] || opt['wood-out']) fs.writeFileSync(opt['gates-out'] ?? opt['wood-out'], JSON.stringify(SNAPS));
 if (GATES) {
   for (const S of results) {
     console.log(`${S.name}: от ворот до конца ${pct(S.wins, S.runs)} из ${S.runs} (колод ${GATES.length}), фонарь спас ${LAMP.used}`);

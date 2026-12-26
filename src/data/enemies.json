@@ -193,10 +193,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "curse", "count": 2, "value": 730},
-              {"type": "attack", "value": 1200},
-              {"type": "silence", "value": 630},
-              {"type": "block", "value": 2932}
+              {"type": "curse", "count": 2, "value": 820},
+              {"type": "attack", "value": 1340},
+              {"type": "silence", "value": 710},
+              {"type": "block", "value": 4400}
             ]
           }
         },
@@ -206,10 +206,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "attack", "value": 1200},
-              {"type": "heavy", "value": 2030},
-              {"type": "curse", "count": 2, "value": 810},
-              {"type": "heavy", "value": 2410}
+              {"type": "attack", "value": 1340},
+              {"type": "heavy", "value": 2270},
+              {"type": "curse", "count": 2, "value": 910},
+              {"type": "heavy", "value": 2700}
             ]
           }
         },
@@ -220,10 +220,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "multi", "hits": 3, "value": 600},
-              {"type": "heavy", "value": 2380},
-              {"type": "drain", "value": 510, "energy": 1},
-              {"type": "heal", "value": 2666}
+              {"type": "multi", "hits": 3, "value": 670},
+              {"type": "heavy", "value": 2670},
+              {"type": "drain", "value": 570, "energy": 1},
+              {"type": "heal", "value": 4000}
             ]
           }
         }
@@ -436,10 +436,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "attack", "value": 875},
-              {"type": "charge", "value": 1850, "turns": 1, "break": 18},
-              {"type": "block", "value": 2830},
-              {"type": "multi", "hits": 2, "value": 562}
+              {"type": "attack", "value": 980},
+              {"type": "charge", "value": 2070, "turns": 1, "break": 18},
+              {"type": "block", "value": 3250},
+              {"type": "multi", "hits": 2, "value": 630}
             ]
           }
         },
@@ -450,10 +450,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "heavy", "value": 1412},
-              {"type": "multi", "hits": 3, "value": 388},
-              {"type": "attack", "value": 1038},
-              {"type": "charge", "value": 2062, "turns": 1, "break": 18}
+              {"type": "heavy", "value": 1580},
+              {"type": "multi", "hits": 3, "value": 430},
+              {"type": "attack", "value": 1160},
+              {"type": "charge", "value": 2310, "turns": 1, "break": 18}
             ]
           }
         },
@@ -464,10 +464,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "multi", "hits": 3, "value": 438},
-              {"type": "heavy", "value": 1700},
-              {"type": "drain", "value": 588, "energy": 1},
-              {"type": "charge", "value": 2362, "turns": 1, "break": 14}
+              {"type": "multi", "hits": 3, "value": 490},
+              {"type": "heavy", "value": 1900},
+              {"type": "drain", "value": 660, "energy": 1},
+              {"type": "charge", "value": 2650, "turns": 1, "break": 14}
             ]
           }
         }
@@ -507,8 +507,8 @@
       "king": [19500, 545],
       "brood": [19500, 545]
     },
-    "hp": [1900, 1900, 4800, 7400, 9600, 11900, 13200, 14000, 17000, 19300, 20700, 20700, 18400, 17600, 20400, 23000, 23800, 26100, 28200, 30500, 30500, 32700, 34800, 34800],
-    "hit": [200, 200, 285, 350, 410, 465, 495, 510, 525, 570, 595, 595, 580, 620, 640, 665, 665, 690, 710, 730, 730, 755, 775, 775]
+    "hp": [1900, 1900, 5000, 7800, 10100, 12500, 13900, 14700, 17800, 20300, 21700, 21700, 19000, 18100, 21000, 23700, 24500, 26900, 29000, 31400, 31400, 33700, 35800, 35800],
+    "hit": [200, 200, 300, 370, 430, 490, 520, 535, 550, 600, 625, 625, 685, 730, 755, 785, 785, 815, 840, 860, 860, 890, 915, 915]
   },
   "danger": { "_doc": "v0.14: черепа на развилке, только у знакомых врагов: 1 всем, +1 тем, кто в hard (гибнут чаще других своего места, docs/balance/0.14.0.md), +1 элите; у боссов 3.", "hard": ["toad", "robber", "wraith", "ringer", "furnace", "shade"] },
   "elite": {

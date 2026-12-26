@@ -108,9 +108,9 @@
       "rarity": "cursed",
       "price": 7,
       "icon": "torch",
-      "full": "Горение каждый ход растет вдвое. Проклятие: пока враг горит, −4 HP в ход",
+      "full": "Горение каждый ход растет вдвое. Проклятие: пока враг горит, −2 HP в ход",
       "effect": [{"trigger": "passive", "do": [{"type": "burnGrow", "value": 2}]}],
-      "penalty": [{"trigger": "onTurnStart", "if": {"enemyAny": ["burn"]}, "do": [{"type": "loseHp", "value": 4}]}],
+      "penalty": [{"trigger": "onTurnStart", "if": {"enemyAny": ["burn"]}, "do": [{"type": "loseHp", "value": 2}]}],
       "popup": "Жарче"
     },
     {
@@ -132,13 +132,13 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "moon",
-      "full": "Каждый Туман в бою дает следующим +6 Множ., до +48",
+      "full": "Каждый Туман в бою дает следующим +9 Множ., до +54",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "both",
           "if": {"reaction": ["steam"]},
-          "do": [{"type": "addMult", "value": 6, "per": "plays.steam", "max": 48}]
+          "do": [{"type": "addMult", "value": 9, "per": "plays.steam", "max": 54}]
         }
       ],
       "element": "water",
@@ -150,13 +150,13 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "poison",
-      "full": "Туман в Защите: враг до конца боя бьет на 15 % слабее, до 60 %",
+      "full": "Туман в Защите: враг до конца боя бьет на 20 % слабее, до 60 %",
       "effect": [
         {
           "trigger": "onPhaseEnd",
           "phase": "def",
           "if": {"reaction": ["steam"]},
-          "do": [{"type": "applyStatus", "status": "poison", "amount": 15}]
+          "do": [{"type": "applyStatus", "status": "poison", "amount": 20}]
         }
       ],
       "popup": "Яд",
@@ -168,13 +168,13 @@
       "rarity": "rare",
       "price": 8,
       "icon": "steam",
-      "full": "Туман в Защите, потом в Атаке: удар вчетверо сильнее",
+      "full": "Туман в Защите, потом в Атаке: удар впятеро сильнее",
       "effect": [
         {
           "trigger": "onScore",
           "phase": "atk",
           "if": {"reaction": ["steam"], "prev": ["steam"]},
-          "do": [{"type": "mulMult", "value": 4}]
+          "do": [{"type": "mulMult", "value": 5}]
         }
       ],
       "element": "fire",
@@ -437,10 +437,10 @@
       "rarity": "epic",
       "price": 10,
       "icon": "dice",
-      "full": "Неистраченная энергия Атаки переходит в Защиту, и Защита сильнее в 1,7 раза",
+      "full": "Неистраченная энергия Атаки переходит в Защиту, и Защита сильнее в 1,5 раза",
       "effect": [
         {"trigger": "passive", "do": [{"type": "energyCarry", "from": "atk", "to": "def"}]},
-        {"trigger": "onScore", "phase": "def", "do": [{"type": "mulMult", "value": 1.7}]}
+        {"trigger": "onScore", "phase": "def", "do": [{"type": "mulMult", "value": 1.5}]}
       ],
       "kind": "rule",
       "popup": "+Энерг",
@@ -566,8 +566,8 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "bell",
-      "full": "Буря стихий вдвое сильнее",
-      "effect": [{"trigger": "onScore", "phase": "both", "if": {"reaction": ["circle"]}, "do": [{"type": "mulMult", "value": 2}]}],
+      "full": "Буря стихий в 2,5 раза сильнее",
+      "effect": [{"trigger": "onScore", "phase": "both", "if": {"reaction": ["circle"]}, "do": [{"type": "mulMult", "value": 2.5}]}],
       "popup": "×2",
       "kind": "mult",
       "iconNew": "deepbell"
@@ -588,8 +588,8 @@
       "rarity": "rare",
       "price": 8,
       "icon": "jar",
-      "full": "После Бури стихий следующая фаза сильнее втрое",
-      "effect": [{"trigger": "onScore", "phase": "both", "if": {"prev": ["circle"]}, "do": [{"type": "mulMult", "value": 3}]}],
+      "full": "После Бури стихий следующая фаза сильнее в 4 раза",
+      "effect": [{"trigger": "onScore", "phase": "both", "if": {"prev": ["circle"]}, "do": [{"type": "mulMult", "value": 4}]}],
       "popup": "×3",
       "kind": "mult"
     },
@@ -623,10 +623,10 @@
       "rarity": "epic",
       "price": 10,
       "icon": "glove",
-      "full": "За фазу можно сыграть 5 рун, а не 4. Фаза из 5 рун сильнее втрое",
+      "full": "За фазу можно сыграть 5 рун, а не 4. Фаза из 5 рун сильнее в 4 раза",
       "effect": [
         {"trigger": "passive", "do": [{"type": "maxRunes", "delta": 1}]},
-        {"trigger": "onScore", "if": {"runes": {"min": 5}}, "do": [{"type": "mulMult", "value": 3}]}
+        {"trigger": "onScore", "if": {"runes": {"min": 5}}, "do": [{"type": "mulMult", "value": 4}]}
       ],
       "kind": "rule",
       "popup": "5 рун",
@@ -638,10 +638,10 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "maw",
-      "full": "Проклятые руны работают как обычные: дают Силу, стихию и реакцию. И +7 Множ.",
+      "full": "Проклятые руны работают как обычные: дают Силу, стихию и реакцию. И +4 Множ.",
       "effect": [
         {"trigger": "passive", "do": [{"type": "cursedPowerRatio", "value": 1}]},
-        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 7}]}
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 4}]}
       ],
       "kind": "rule",
       "popup": "Порча!"
@@ -670,11 +670,11 @@
       "rarity": "rare",
       "price": 8,
       "icon": "shade",
-      "full": "Каждая победа: +2 Множ. до конца забега, с проклятой руной в руке +4. До +20",
+      "full": "Каждая победа: +2 Множ. до конца забега, с проклятой руной в руке +4. До +12",
       "effect": [
         {"trigger": "onVictory", "do": [{"type": "addMemory", "count": 1}]},
         {"trigger": "onVictory", "if": {"cursedHand": 1}, "do": [{"type": "addMemory", "count": 1}]},
-        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 2, "per": "memory", "max": 20}]}
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 2, "per": "memory", "max": 12}]}
       ],
       "popup": "Сыта"
     },
@@ -699,9 +699,9 @@
       "price": 7,
       "icon": "skull",
       "slotHint": "Правее всех «+Множ.»: умножает уже набранное",
-      "full": "Атака сильнее в 2,2 раза. Проклятие: каждая Атака стоит 7 HP",
+      "full": "Атака сильнее в 2,2 раза. Проклятие: каждая Атака стоит 5 HP",
       "effect": [{"trigger": "onScore", "phase": "atk", "do": [{"type": "mulMult", "value": 2.2}]}],
-      "penalty": [{"trigger": "onEnergySpent", "phase": "atk", "do": [{"type": "loseHp", "value": 7}]}],
+      "penalty": [{"trigger": "onEnergySpent", "phase": "atk", "do": [{"type": "loseHp", "value": 5}]}],
       "kind": "mult",
       "popup": "×2.2"
     },
@@ -751,8 +751,8 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "cup",
-      "full": "Лишнее лечение - в Щит: 40 Щита за каждый HP",
-      "effect": [{"trigger": "passive", "do": [{"type": "overheal", "ratio": 40}]}],
+      "full": "Лишнее лечение - в Щит: 60 Щита за каждый HP",
+      "effect": [{"trigger": "passive", "do": [{"type": "overheal", "ratio": 60}]}],
       "popup": "+Щит"
     },
     {
@@ -761,8 +761,8 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "snow",
-      "full": "За каждые 5 HP, которых тебе не хватает: +1 Множ.",
-      "effect": [{"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 1, "per": "missingHp", "div": 5}]}],
+      "full": "За каждые 7 HP, которых тебе не хватает: +1 Множ.",
+      "effect": [{"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 1, "per": "missingHp", "div": 7}]}],
       "popup": "+Множ"
     },
     {
@@ -836,8 +836,8 @@
       "rarity": "rare",
       "price": 8,
       "icon": "hired",
-      "full": "Каждая монета в цене соседних артефактов: +1 Множ.",
-      "effect": [{"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 1, "per": "neighborPrice"}]}],
+      "full": "Каждая монета в цене соседних артефактов: +1 Множ., до +10",
+      "effect": [{"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 1, "per": "neighborPrice", "max": 10}]}],
       "popup": "+Множ"
     },
     {
@@ -856,10 +856,10 @@
       "rarity": "cursed",
       "price": 7,
       "icon": "purse",
-      "full": "В руке на 2 руны больше и +10 Множ. Проклятие: победа берет 5 золота, а нет их - 15 HP",
+      "full": "В руке на 2 руны больше и +5 Множ. Проклятие: победа берет 5 золота, а нет их - 15 HP",
       "effect": [
         {"trigger": "passive", "do": [{"type": "handSize", "delta": 2}]},
-        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 10}]}
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 5}]}
       ],
       "penalty": [
         {"trigger": "onBattleEnd", "if": {"win": true}, "do": [{"type": "gold", "value": -5}]},
@@ -890,13 +890,13 @@
       "rarity": "common",
       "price": 4,
       "icon": "buckler",
-      "full": "Каждая Защита: +20 Силы. Каждая победа добавляет еще 2 до конца забега, всего до +50",
+      "full": "Каждая Защита: +16 Силы. Каждая победа добавляет еще 1 до конца забега, всего до +30",
       "effect": [
         {"trigger": "onVictory", "do": [{"type": "addMemory", "count": 1}]},
         {
           "trigger": "onScore",
           "phase": "def",
-          "do": [{"type": "addPower", "value": 20}, {"type": "addPower", "value": 2, "per": "memory", "max": 30}]
+          "do": [{"type": "addPower", "value": 16}, {"type": "addPower", "value": 1, "per": "memory", "max": 14}]
         }
       ],
       "popup": "+Сила"
@@ -920,10 +920,10 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "boots",
-      "full": "В руке на 1 руну больше и +5 Множ.",
+      "full": "В руке на 1 руну больше и +3 Множ.",
       "effect": [
         {"trigger": "passive", "do": [{"type": "handSize", "delta": 1}]},
-        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 5}]}
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 3}]}
       ],
       "popup": "+рука"
     },
@@ -1013,8 +1013,8 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "chainLinks",
-      "full": "Каждый соседний артефакт, слева и справа: +6 Множ.",
-      "effect": [{"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 6, "per": "neighbors"}]}],
+      "full": "Каждый соседний артефакт, слева и справа: +4 Множ.",
+      "effect": [{"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 4, "per": "neighbors"}]}],
       "popup": "+Множ"
     },
     {
@@ -1054,8 +1054,8 @@
       "rarity": "rare",
       "price": 8,
       "icon": "longKnife",
-      "full": "На враге Слабость или Яд: Атака сильнее в 2,5 раза",
-      "effect": [{"trigger": "onScore", "phase": "atk", "if": {"enemyAny": ["weak", "poison"]}, "do": [{"type": "mulMult", "value": 2.5}]}],
+      "full": "На враге Слабость или Яд: Атака сильнее втрое",
+      "effect": [{"trigger": "onScore", "phase": "atk", "if": {"enemyAny": ["weak", "poison"]}, "do": [{"type": "mulMult", "value": 3}]}],
       "popup": "×2.5"
     },
     {
@@ -1074,8 +1074,8 @@
       "rarity": "cursed",
       "price": 7,
       "icon": "shackles",
-      "full": "Щит в 2,5 раза больше. Проклятие: Атака слабее на 35 %",
-      "effect": [{"trigger": "onScore", "phase": "def", "do": [{"type": "mulMult", "value": 2.5}]}],
+      "full": "Щит вдвое больше. Проклятие: Атака слабее на 35 %",
+      "effect": [{"trigger": "onScore", "phase": "def", "do": [{"type": "mulMult", "value": 2}]}],
       "penalty": [{"trigger": "onScore", "phase": "atk", "do": [{"type": "mulMult", "value": 0.65}]}],
       "popup": "×N"
     },
@@ -1141,10 +1141,10 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "smithApron",
-      "full": "Закалка руны: еще +3 Силы ей, а тебе +3 Множ. до конца забега, всего до +24",
+      "full": "Закалка руны: еще +3 Силы ей, а тебе +3 Множ. до конца забега, всего до +18",
       "effect": [
         {"trigger": "passive", "do": [{"type": "temperBonus", "value": 3}, {"type": "growOn", "from": "temper", "count": 1}]},
-        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 3, "per": "memory", "max": 24}]}
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 3, "per": "memory", "max": 18}]}
       ],
       "popup": "+Множ"
     },
@@ -1164,8 +1164,8 @@
       "rarity": "common",
       "price": 4,
       "icon": "honestScales",
-      "full": "Продажа любого артефакта: еще +4 золота",
-      "effect": [{"trigger": "passive", "do": [{"type": "sellBonus", "value": 4}]}],
+      "full": "Продажа любого артефакта: еще +5 золота",
+      "effect": [{"trigger": "passive", "do": [{"type": "sellBonus", "value": 5}]}],
       "popup": "+зол."
     },
     {
@@ -1174,8 +1174,8 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "roadBook",
-      "full": "Каждое событие, кроме таверн, и каждый неожиданный гость: +5 золота",
-      "effect": [{"trigger": "passive", "do": [{"type": "meetGold", "value": 5}]}],
+      "full": "Каждое событие, кроме таверн, и каждый неожиданный гость: +7 золота",
+      "effect": [{"trigger": "passive", "do": [{"type": "meetGold", "value": 7}]}],
       "popup": "+зол."
     },
     {
@@ -1184,9 +1184,9 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "curioBelt",
-      "full": "Каждая диковинка при тебе: +6 Множ.",
+      "full": "Каждая диковинка при тебе: +8 Множ.",
       "where": "deep",
-      "effect": [{"trigger": "onScore", "do": [{"type": "addMult", "value": 6, "per": "curios"}]}],
+      "effect": [{"trigger": "onScore", "do": [{"type": "addMult", "value": 8, "per": "curios"}]}],
       "popup": "+Множ"
     },
     {
@@ -1220,9 +1220,9 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "pickaxe",
-      "full": "У врага есть Щит: Атака сильнее в 2,5 раза",
+      "full": "У врага есть Щит: Атака сильнее втрое",
       "where": "deep",
-      "effect": [{"trigger": "onScore", "phase": "atk", "if": {"foeShield": true}, "do": [{"type": "mulMult", "value": 2.5}]}],
+      "effect": [{"trigger": "onScore", "phase": "atk", "if": {"foeShield": true}, "do": [{"type": "mulMult", "value": 3}]}],
       "popup": "×2.5"
     },
     {
@@ -1264,8 +1264,8 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "motley",
-      "full": "В фазе от 2 рун, и стихии не повторяются: +10 Множ.",
-      "effect": [{"trigger": "onScore", "if": {"elemUnique": true}, "do": [{"type": "addMult", "value": 10}]}],
+      "full": "В фазе от 2 рун, и стихии не повторяются: +8 Множ.",
+      "effect": [{"trigger": "onScore", "if": {"elemUnique": true}, "do": [{"type": "addMult", "value": 8}]}],
       "popup": "+Множ"
     },
     {
@@ -1338,10 +1338,10 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "slagLadle",
-      "full": "Первая переплавка в каждом бою: +2 Множ. до конца забега, всего до +24",
+      "full": "Первая переплавка в каждом бою: +2 Множ. до конца забега, всего до +10",
       "effect": [
         {"trigger": "onReforge", "limit": {"perBattle": 1}, "do": [{"type": "addMemory", "count": 1}]},
-        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 2, "per": "memory", "max": 24}]}
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 2, "per": "memory", "max": 10}]}
       ],
       "popup": "+Множ"
     },
@@ -1570,9 +1570,9 @@
       "rarity": "common",
       "price": 4,
       "icon": "lakelessDrop",
-      "full": "Каждый Туман в Защите лечит 12 HP",
+      "full": "Каждый Туман в Защите лечит 18 HP",
       "effect": [
-        {"trigger": "onPhaseEnd", "phase": "def", "if": {"reaction": ["steam"]}, "do": [{"type": "heal", "value": 12}]}
+        {"trigger": "onPhaseEnd", "phase": "def", "if": {"reaction": ["steam"]}, "do": [{"type": "heal", "value": 18}]}
       ],
       "wood": true,
       "popup": "+HP",
@@ -1663,9 +1663,9 @@
       "rarity": "common",
       "price": 4,
       "icon": "palmFog",
-      "full": "Каждый промах врага лечит 15 HP",
+      "full": "Каждый промах врага лечит 20 HP",
       "effect": [
-        {"trigger": "onEnemyMiss", "do": [{"type": "heal", "value": 15}]}
+        {"trigger": "onEnemyMiss", "do": [{"type": "heal", "value": 20}]}
       ],
       "wood": true,
       "popup": "+HP"
@@ -1676,9 +1676,9 @@
       "rarity": "common",
       "price": 4,
       "icon": "leafCoin",
-      "full": "Каждая покупка в лавке лечит 10 HP",
+      "full": "Каждая покупка в лавке лечит 15 HP",
       "effect": [
-        {"trigger": "passive", "do": [{"type": "buyHeal", "value": 10}]}
+        {"trigger": "passive", "do": [{"type": "buyHeal", "value": 15}]}
       ],
       "wood": true
     },
@@ -1688,9 +1688,9 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "heldSnow",
-      "full": "Каждая Атака ход спустя бьет еще раз, на 60 % прежнего урона",
+      "full": "Каждая Атака ход спустя бьет еще раз, на 80 % прежнего урона",
       "effect": [
-        {"trigger": "onPhaseEnd", "phase": "atk", "do": [{"type": "lateStrike", "ratio": 0.6}]}
+        {"trigger": "onPhaseEnd", "phase": "atk", "do": [{"type": "lateStrike", "ratio": 0.8}]}
       ],
       "wood": true,
       "popup": "Снег!"
@@ -1727,9 +1727,9 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "longBreath",
-      "full": "Сыграл в фазе одну руну: следующей фазе +24 Множ.",
+      "full": "Сыграл в фазе одну руну: следующей фазе +30 Множ.",
       "effect": [
-        {"trigger": "onScore", "phase": "both", "if": {"prevRunes": 1}, "do": [{"type": "addMult", "value": 24}]}
+        {"trigger": "onScore", "phase": "both", "if": {"prevRunes": 1}, "do": [{"type": "addMult", "value": 30}]}
       ],
       "wood": true,
       "popup": "+Множ",
@@ -1741,9 +1741,9 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "dryWater",
-      "full": "Руны Воды дают в Атаке двойную Силу",
+      "full": "Руны Воды дают в Атаке тройную Силу",
       "effect": [
-        {"trigger": "passive", "do": [{"type": "waterAtk", "value": 2}]}
+        {"trigger": "passive", "do": [{"type": "waterAtk", "value": 3}]}
       ],
       "wood": true,
       "popup": "×2",
@@ -1769,10 +1769,10 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "foreignShade",
-      "full": "Каждый промах врага: +4 Множ. до конца боя, до +32",
+      "full": "Каждый промах врага: +7 Множ. до конца боя, до +42",
       "effect": [
         {"trigger": "onEnemyMiss", "do": [{"type": "addStack", "count": 1}]},
-        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 4, "per": "stacks", "max": 32}]}
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "addMult", "value": 7, "per": "stacks", "max": 42}]}
       ],
       "wood": true,
       "popup": "+Множ"
@@ -1796,9 +1796,9 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "preDawn",
-      "full": "Ярость врага приходит на 3 хода позже",
+      "full": "Ярость врага приходит на 5 ходов позже",
       "effect": [
-        {"trigger": "passive", "do": [{"type": "rageLater", "value": 3}]}
+        {"trigger": "passive", "do": [{"type": "rageLater", "value": 5}]}
       ],
       "wood": true
     },
@@ -1808,9 +1808,9 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "waterName",
-      "full": "Лечение поднимает HP выше полного, до +50",
+      "full": "Лечение поднимает HP выше полного, до +80",
       "effect": [
-        {"trigger": "passive", "do": [{"type": "overMax", "value": 50}]}
+        {"trigger": "passive", "do": [{"type": "overMax", "value": 80}]}
       ],
       "wood": true,
       "element": "water"
@@ -1884,9 +1884,9 @@
       "rarity": "rare",
       "price": 8,
       "icon": "refrain",
-      "full": "Те же стихии в том же порядке, что в прошлой Атаке: Атака втрое сильнее",
+      "full": "Те же стихии в том же порядке, что в прошлой Атаке: Атака вчетверо сильнее",
       "effect": [
-        {"trigger": "onScore", "phase": "atk", "if": {"chant": true}, "do": [{"type": "mulMult", "value": 3}]}
+        {"trigger": "onScore", "phase": "atk", "if": {"chant": true}, "do": [{"type": "mulMult", "value": 4}]}
       ],
       "wood": true,
       "popup": "×3"
@@ -1911,9 +1911,9 @@
       "rarity": "rare",
       "price": 8,
       "icon": "politeFog",
-      "full": "Враг промахнулся: его следующая атака слабее на 70 %",
+      "full": "Враг промахнулся: его следующая атака слабее на 90 %",
       "effect": [
-        {"trigger": "onEnemyMiss", "do": [{"type": "weakNext", "value": 70}]}
+        {"trigger": "onEnemyMiss", "do": [{"type": "weakNext", "value": 90}]}
       ],
       "wood": true,
       "popup": "Прошу"
