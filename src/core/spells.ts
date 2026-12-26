@@ -128,6 +128,11 @@ export function buildRules(spells: readonly SpellDef[]): BattleRules {
   return r;
 }
 
+/** Артефакты, что растут от дел на дороге (growOn): отдых у костра, закалка. */
+export function growArts(spells: readonly SpellDef[], memory: Record<string, number>, on: 'rest' | 'temper'): void {
+  for (const r of rulesFor(spells, 'passive')) for (const a of r.rule.do) if (a.type === 'growOn' && a.from === on) memory[r.spell.id] = (memory[r.spell.id] ?? 0) + (a.count ?? 1);
+}
+
 /** Сумма пассивных чисел вида type - для правил тропы: лавка, костер, кузница, встречи (GameState). */
 export function roadSum(spells: readonly SpellDef[], type: string): number {
   return rulesFor(spells, 'passive').reduce((n, r) => n + r.rule.do.reduce((m, a) => m + (a.type === type ? a.value ?? 1 : 0), 0), 0);
@@ -219,6 +224,9 @@ export interface CondCtx {
   blocked?: number;
   win?: boolean;
   heroHpRatio?: number;
+  /** Артефакты в ряду и место этого: условия о соседях. */
+  row?: readonly SpellDef[];
+  slot?: number;
   /** Стихийный контекст фазы (elem / elemMin / first / last). */
   elems?: Record<string, number>;
   firstElem?: string;
@@ -286,6 +294,12 @@ export function condOk(c: SpellCond | undefined, ctx: CondCtx): boolean {
   if (c.action !== undefined && ctx.action !== c.action) return false;
   if (c.status !== undefined && ctx.status !== c.status) return false;
   if (c.blocked && (ctx.blocked ?? 0) < c.blocked.min) return false;
+  if (c.flanked || c.alike || c.balanced) {
+    const row = ctx.row ?? [], at = ctx.slot ?? 0, left = row[at - 1], right = row[at + 1];
+    if (!left || !right) return false;
+    if (c.alike && left.rarity !== right.rarity) return false;
+    if (c.balanced && at !== row.length - 1 - at) return false;
+  }
   if (c.win !== undefined && ctx.win !== c.win) return false;
   if (c.heroHpBelow !== undefined && (ctx.heroHpRatio ?? 1) >= c.heroHpBelow) return false;
   return true;
@@ -329,6 +343,9 @@ export interface PerCtx {
   curios?: number;
   /** Рун фазы, закаленных у костра. */
   tempered?: number;
+  /** Артефактов рядом (0-2) и сумма их цен. */
+  neighbors?: number;
+  neighborPrice?: number;
 }
 
 /** Сырой счётчик per (без div/value/max). */
@@ -350,6 +367,8 @@ export function perCount(per: string, ctx: PerCtx): number {
   if (per === 'memory') return ctx.memory ?? 0;
   if (per.startsWith('plays.')) return ctx.plays?.get(per.slice(6)) ?? 0;
   if (per === 'pairs') return ctx.pairs ?? 0;
+  if (per === 'neighbors') return ctx.neighbors ?? 0;
+  if (per === 'neighborPrice') return ctx.neighborPrice ?? 0;
   if (per === 'tempered') return ctx.tempered ?? 0;
   if (per === 'curios') return ctx.curios ?? 0;
   if (per === 'battlePairs') return ctx.battlePairs ?? 0;

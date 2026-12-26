@@ -337,8 +337,10 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
   const refs = rulesFor(ctx.spells, 'onScore', phase);
   const seen = new Set([...ctx.plays.keys(), ...fx.map((f) => f.reaction.id)]).size;
   const run = (ref: (typeof refs)[number], repeat: boolean): void => {
-    if (!condOk(ref.rule.if, cond)) return;
+    if (!condOk(ref.rule.if, { ...cond, row: ctx.spells, slot: ref.slot })) return;
+    const near = [ctx.spells[ref.slot - 1], ctx.spells[ref.slot + 1]].filter(Boolean);
     const per = {
+      neighbors: near.length, neighborPrice: near.reduce((n, s) => n + s.price, 0),
       pairs: pairFx.length, battlePairs: ctx.battlePairs + pairFx.length,
       runesPlayed: physical, energyLeft: ctx.energyLeft, spellsRight: Math.max(0, ctx.spells.length - 1 - ref.slot),
       enemy: ctx.enemy, cursedInHand: ctx.cursedInHand, stored: ctx.stored[ref.spell.id] ?? 0,
@@ -361,12 +363,18 @@ export function scorePhase(played: Card[], ctx: ScoreCtx): PhaseScore {
           text = fmt(STR.v2.fxMulMult, { v: Math.round(n * 100) / 100 });
         }
       } else if (a.type === 'repeatSlot') {
-        const r = runes[a.slot ?? 0];
+        const r = runes.at(a.slot ?? 0);
         if (r && r.contrib > 0) {
           const add = r.contrib * (a.count ?? 1);
           track.power += add;
           text = fmt(STR.v2.fxPower, { v: add });
         }
+      } else if (a.type === 'repeatTempered') {
+        const v = runes.reduce((n, r) => n + ((r.card.tempered ?? 0) > 0 ? r.contrib : 0), 0) * (a.count ?? 1);
+        if (v > 0) { track.power += v; text = fmt(STR.v2.fxPower, { v }); }
+      } else if (a.type === 'repeatPrev' && !repeat) {
+        const prev = ctx.spells[ref.slot - 1];
+        if (prev && (prev.rarity === 'common' || prev.rarity === 'uncommon')) for (const r2 of refs) if (r2.slot === ref.slot - 1) run(r2, true);
       } else if (a.type === 'strongestTwice') {
         const v = Math.max(0, ...runes.map((r) => r.contrib)) * (a.count ?? 1);
         if (v > 0) { track.power += v; text = fmt(STR.v2.fxPower, { v }); }

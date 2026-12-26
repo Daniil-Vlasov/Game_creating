@@ -546,7 +546,7 @@ export class EncounterScene extends Phaser.Scene {
   private campMenu(note = game.wood ? STR.asgal.campText : STR.campfireText): void {
     this.layer.removeAll(true);
     const heal = game.restHp(ROUTE_CFG.campfire.healPercent);
-    const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount), healthy = game.hp >= game.maxHp;
+    const amt = game.temperPower(ROUTE_CFG.campfire.upgradeAmount), healthy = game.hp >= game.maxHp && !game.restGrows;
     this.layer.add(txt(this, W / 2, 58, game.canTemper ? note : temperFull(), FS.body, game.wood ? '#fff8e0' : '#f4dcb0').setWordWrapWidth(560).setStroke(game.wood ? '#0a2030' : '#120a08', game.wood ? 4 : 2));
     const rest = button(this, W / 2 - 200, CAMP_BTN_Y, 190, 30, game.eventDone ? STR.campRested : healthy ? STR.healthy : `${STR.rest} (+${Math.min(heal, game.maxHp - game.hp)} HP)`, () => this.campRest(heal));
     if (healthy || game.eventDone) rest.setEnabled(false).setAlpha(0.7);
@@ -559,6 +559,7 @@ export class EncounterScene extends Phaser.Scene {
 
   private campRest(heal: number): void {
     const d = game.heal(heal);
+    game.rested();
     game.tally.camp.rest++;
     this.settled();
     Sound.campfireUpgrade();

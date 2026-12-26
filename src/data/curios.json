@@ -3,9 +3,9 @@
   "slots": 3,
   "drop": { "foe": 30, "elite": 100, "fullGold": 5 },
   "list": [
-    { "id": "barrel", "name": "Бочонок пороха", "price": 10, "where": "fight", "do": "blast", "value": 12, "text": "Враг теряет {v} % полного HP. Щит врага не мешает." },
-    { "id": "whetstone", "name": "Гномий оселок", "price": 8, "where": "fight", "do": "charge", "value": 60, "text": "Ближайшая Атака сильнее на {v} %." },
-    { "id": "slab", "name": "Складной щит", "price": 8, "where": "fight", "do": "shield", "value": 450, "text": "Щит +{v} до конца хода." },
+    { "id": "barrel", "name": "Бочонок пороха", "price": 10, "where": "fight", "do": "blast", "value": 18, "text": "Враг теряет {v} % полного HP. Щит врага не мешает." },
+    { "id": "whetstone", "name": "Гномий оселок", "price": 8, "where": "fight", "do": "charge", "value": 100, "text": "Ближайшая Атака сильнее на {v} %." },
+    { "id": "slab", "name": "Складной щит", "price": 8, "where": "fight", "do": "shield", "value": 800, "text": "Щит +{v} до конца хода." },
     { "id": "bandage", "name": "Чистые бинты", "price": 7, "where": "any", "do": "heal", "value": 40, "text": "HP +{v}." },
     { "id": "wedge", "name": "Железный клин", "price": 12, "where": "fight", "do": "skip", "value": 1, "text": "Враг пропускает этот ход. Удар, который он готовит, срывается." },
     { "id": "frost", "name": "Ледяная соль", "price": 7, "where": "fight", "do": "calm", "value": 0, "text": "Враг теряет накопленную Ярость и прибавку к ударам." },

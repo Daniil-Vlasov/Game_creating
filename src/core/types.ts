@@ -229,6 +229,12 @@ export interface SpellCond {
   action?: string;
   status?: string;
   blocked?: { min: number };
+  /** Артефакты есть и слева, и справа. */
+  flanked?: boolean;
+  /** Соседи слева и справа одной редкости. */
+  alike?: boolean;
+  /** Слева и справа поровну артефактов, и не ноль. */
+  balanced?: boolean;
   win?: boolean;
   heroHpBelow?: number;
   /** v0.7 (jokers-v0.7.md): в фазе есть руна стихии (массив — все перечисленные). */

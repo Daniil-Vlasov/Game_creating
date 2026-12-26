@@ -181,7 +181,7 @@
       "id": "lich",
       "name": "Лич Пепельной башни",
       "traits": [],
-      "hp": 32000,
+      "hp": 22000,
       "reward": 20,
       "sprite": "lich",
       "boss": true,
@@ -193,9 +193,9 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "curse", "count": 2, "value": 606},
-              {"type": "attack", "value": 1000},
-              {"type": "silence", "value": 522},
+              {"type": "curse", "count": 2, "value": 730},
+              {"type": "attack", "value": 1200},
+              {"type": "silence", "value": 630},
               {"type": "block", "value": 2932}
             ]
           }
@@ -206,10 +206,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "attack", "value": 1000},
-              {"type": "heavy", "value": 1692},
-              {"type": "curse", "count": 2, "value": 678},
-              {"type": "heavy", "value": 2010}
+              {"type": "attack", "value": 1200},
+              {"type": "heavy", "value": 2030},
+              {"type": "curse", "count": 2, "value": 810},
+              {"type": "heavy", "value": 2410}
             ]
           }
         },
@@ -220,9 +220,9 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "multi", "hits": 3, "value": 502},
-              {"type": "heavy", "value": 1983},
-              {"type": "drain", "value": 423, "energy": 1},
+              {"type": "multi", "hits": 3, "value": 600},
+              {"type": "heavy", "value": 2380},
+              {"type": "drain", "value": 510, "energy": 1},
               {"type": "heal", "value": 2666}
             ]
           }
@@ -421,7 +421,7 @@
       "id": "snuffer",
       "name": "Павший король: Шимелл 3",
       "traits": [],
-      "hp": 26000,
+      "hp": 33000,
       "reward": 30,
       "sprite": "snuffer",
       "boss": true,
@@ -506,8 +506,8 @@
       "king": [19500, 545],
       "brood": [19500, 545]
     },
-    "hp": [1900, 1900, 4800, 5700, 7500, 9200, 10300, 10900, 13200, 15000, 16100, 16100, 15400, 14300, 16000, 17600, 17600, 19300, 20900, 22600, 22600, 24200, 25800, 25800],
-    "hit": [200, 200, 285, 320, 370, 425, 450, 460, 475, 520, 540, 540, 525, 565, 580, 605, 605, 625, 645, 665, 665, 685, 705, 705]
+    "hp": [1900, 1900, 4800, 7400, 9600, 11900, 13200, 14000, 17000, 19300, 20700, 20700, 18400, 17600, 20400, 23000, 23800, 26100, 28200, 30500, 30500, 32700, 34800, 34800],
+    "hit": [200, 200, 285, 350, 410, 465, 495, 510, 525, 570, 595, 595, 580, 620, 640, 665, 665, 690, 710, 730, 730, 755, 775, 775]
   },
   "danger": { "_doc": "v0.14: черепа на развилке, только у знакомых врагов: 1 всем, +1 тем, кто в hard (гибнут чаще других своего места, docs/balance/0.14.0.md), +1 элите; у боссов 3.", "hard": ["toad", "robber", "wraith", "ringer", "furnace", "shade"] },
   "elite": {

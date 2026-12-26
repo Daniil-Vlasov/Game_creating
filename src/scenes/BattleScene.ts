@@ -185,7 +185,7 @@ export class BattleScene extends Phaser.Scene {
   private zoneDown: { zone: Phaser.GameObjects.Rectangle; pointer: number } | null = null;
   /** Касание руны: короткое — выбор, со сдвигом — перестановка (drag). dx — где палец взял карту. */
   private press: { view: CardView; pointer: number; x0: number; y0: number; dx: number; drag: boolean } | null = null;
-  /** Удача Вспышки: следующий удар героя показать двумя росчерками. */
+  /** Удача Вспышки: следующий удар героя показать двойным. */
   private doubleHit = false;
   /** Кровавые имена идут по одному: очередь и то, что уже показано в этой фазе. */
   private blood: Promise<void> = Promise.resolve();
@@ -1396,7 +1396,7 @@ export class BattleScene extends Phaser.Scene {
   private async animateScore(s: PhaseScore, views: CardView[]): Promise<void> {
     const steps = s.steps;
     const total = steps.length;
-    const weight = (k: string) => (k === 'spell' ? 1.4 : k === 'reaction' ? 1.2 : k === 'pair' ? 2.4 : 1);
+    const weight = (k: string) => (k === 'spell' ? 2 : k === 'reaction' ? 1.2 : k === 'pair' ? 2.4 : 1);
     const sumW = steps.reduce((acc, st) => acc + weight(st.kind), 0);
     const unit = Phaser.Math.Clamp(SCORE_STEPS_MS / Math.max(1, sumW), 60, 150);
     const zero: Track = { power: 0, mult: 0 };
@@ -1408,7 +1408,16 @@ export class BattleScene extends Phaser.Scene {
     this.spellsLabel.setAlpha(0);
     this.setReaction(this.reactionTitle(s));
     row.set(zero);
-    row.total.setText('...');
+    let shown = 0;
+    /** Удар растет на глазах: итог пересчитан после каждой руны и каждого артефакта. */
+    const grow = (track: Track): void => {
+      const v = Math.round(track.power * track.mult);
+      if (v === shown) return;
+      shown = v;
+      row.total.setText(String(v));
+      row.total.setScale(Math.min(1, row.fitScale(row.total.width)));
+    };
+    row.total.setText('');
     let prev: Track = zero;
     let spellStep = 0;
     this.bled.clear();
@@ -1456,15 +1465,18 @@ export class BattleScene extends Phaser.Scene {
         const rc = Phaser.Display.Color.HexStringToColor(RARITIES[step.spell.rarity].color).color;
         if (slot) {
           this.slotFlash(slot, rc);
-          this.spellPopup(slot, step.popup, dt);
-          this.slotNote(slot, step.text, dt);
+          // одна подпись: точная прибавка на самом артефакте, она же летит в счет
+          const gain = step.text.replace(`${STR.v2.spellRepeat} `, '');
+          this.spellPopup(slot, changed.length ? gain : step.popup, dt);
           const isMul = /^[x×]/.test(step.popup) || /^[x×]/.test(step.text);
           Sound.spellTrigger(isMul ? 'mult' : 'add', spellStep++);
           if (step.spell.element) this.elementFlash(slot, step.spell.element);
           if (changed.length === 0) this.burst(slot.x, slot.y, rc, 8);
           for (const c of changed) this.sparks({ x: slot.x, y: slot.y }, c.plaque.anchor, rc, 8, travel);
+          if (changed.length) this.flyNumber(slot, gain.split(' ')[0], changed[0].plaque.anchor, travel);
         }
-        this.time.delayedCall(travel, () => changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5, rc)));
+        const { track } = step;
+        this.time.delayedCall(travel, () => { changed.forEach((c) => c.plaque.tickTo(c.value, dt * 0.5, rc)); grow(track); });
       } else if (step.kind === 'pair') {
         for (const v of views) if (step.fx.uids.includes(v.card.uid)) this.tweens.add({ targets: v, y: v.y - 14, duration: 110, yoyo: true });
         this.pairFx(step.fx, s.phase, views, travel, s.fx.indexOf(step.fx));
@@ -1477,6 +1489,7 @@ export class BattleScene extends Phaser.Scene {
         row.total.setText(String(step.total));
         row.power.bump(rowColor, false);
       }
+      if (step.kind !== 'mult' && step.kind !== 'spell') grow(step.track);
       await this.wait(dt);
     }
 
@@ -1595,6 +1608,12 @@ export class BattleScene extends Phaser.Scene {
         onComplete: () => this.texts.release(t),
       });
     });
+  }
+
+  /** Прибавка артефакта летит от него к Силе или Множ.: видно, кто сколько дал. */
+  private flyNumber(slot: SpellView, text: string, to: { x: number; y: number }, ms: number): void {
+    const t = this.texts.get(slot.x, slot.y + 24, text, FS.body, /^[x×]/.test(text) ? '#ffb060' : '#ffe070', 2, 90);
+    this.tweens.add({ targets: t, x: to.x, y: to.y, duration: Math.max(170, ms * 2), ease: 'Cubic.easeIn', onComplete: () => this.texts.release(t) });
   }
 
   private spellPopup(slot: SpellView, text: string, ms: number): void {
@@ -2010,7 +2029,7 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Удар героя (П91-4 «экран стоит»): выпад героя, росчерк, вспышка на враге, хит-стоп, отшатывание врага и число урона. */
+  /** Удар героя (П91-4 «экран стоит»): выпад героя, вспышка на враге, хит-стоп, отшатывание врага и число урона. */
   private async heroStrike(r: { attack: number; absorbed: number; damage: number; broke: boolean; hp: number }): Promise<void> {
     const attack = r.attack;
     const tier = scoreTier(attack);
@@ -2018,12 +2037,11 @@ export class BattleScene extends Phaser.Scene {
     // Выпад «вглубь»: герой уходит к врагу — выше к горизонту и мельче
     // (UI-3: выпад короче — герой не уходит за панель подсчёта)
     await this.tweenP({ targets: this.heroPose, x: HERO_X + 50, y: HERO_Y - 16, s: HERO_SCALE * 0.86, duration: 150, ease: 'Cubic.easeIn' });
-    this.slash(tier);
     if (this.doubleHit) {
       this.doubleHit = false;
       this.texts.float(this.enemy.x, this.enemy.y - 104, STR.v2.multDouble, '#ffe070', 16);
+      this.burst(this.enemy.x, this.enemy.y - 40, 0xffe070, 10, 34);
       await this.wait(130);
-      this.slash(tier, 32);
     }
     if (r.absorbed > 0 && !r.broke) this.texts.float(this.enemy.x + 40, this.enemy.y - 88, `${STR.shield} -${r.absorbed}`, DEF_COLOR, 16);
     if (r.broke) {
@@ -2047,15 +2065,6 @@ export class BattleScene extends Phaser.Scene {
     this.updateEnemyUi(r.hp);
     if (this.b.enemy.grudge) this.updateIntent(true); // Костяное зеркало: часть урона вернется ударом
     await this.tweenP({ targets: this.heroPose, x: HERO_X, y: HERO_Y, s: HERO_SCALE, duration: 220, ease: 'Cubic.easeOut' });
-  }
-
-  /** Росчерк клинка по врагу: светлая косая полоса, толще на больших ударах. */
-  private slash(tier: 0 | 1 | 2, angle = -32): void {
-    const cx = this.enemy.x, cy = this.enemy.y - this.enemy.displayHeight * 0.5;
-    const s = this.add.image(cx, cy, 'px').setBlendMode(Phaser.BlendModes.ADD).setTint(tier === 2 ? 0xffe070 : 0xfff4e0)
-      .setAngle(angle).setDepth(70).setScale(2, 1 + tier).setAlpha(1);
-    this.tweens.add({ targets: s, scaleX: 70 + tier * 12, duration: 90, ease: 'Cubic.easeOut' });
-    this.tweens.add({ targets: s, alpha: 0, scaleY: 0.5, delay: 90, duration: 160, onComplete: () => s.destroy() });
   }
 
   /**

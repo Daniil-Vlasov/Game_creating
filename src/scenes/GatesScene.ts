@@ -104,7 +104,7 @@ export class GatesScene extends Phaser.Scene {
   private renderUi(): void {
     this.ui.removeAll(true);
     const free = (fn: () => void) => () => { if (!this.busy && !dialogOpen()) fn(); };
-    const rest = game.eventDone || game.hp >= game.maxHp;
+    const rest = game.eventDone || (game.hp >= game.maxHp && !game.restGrows);
     const b = menuButton(this, 0, BTN_Y, 150, 34, game.eventDone ? G.rested : fmt(G.restFor, { n: game.restHp(HALT.healPercent) }), free(() => this.rest()), { locked: rest });
     pin(this, b, 'left', 80);
     const temper = menuButton(this, 0, BTN_Y, 152, game.temperCost > game.gold ? 32 : 34, temperLabel(G.temper, G.temperFree, G.temperAd), free(() => this.pickTemper()), { locked: !canPayTemper() });

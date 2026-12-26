@@ -1494,7 +1494,7 @@ export class Battle {
       this.won = true;
       // оба пали от одного удара: победа, герой устоял с 1 HP (владелец, 2026-12-25)
       if (this.hero.hp <= 0) ev.push({ k: 'heroHp', delta: this.hero.heal(1 - this.hero.hp), hp: this.hero.hp });
-      this.fire('onVictory', ev, { cond: { gold: this.hero.gold, cursedHand: this.hand.filter((c) => this.isCursed(c.uid)).length } });
+      this.fire('onVictory', ev, { cond: { gold: this.hero.gold, heroHpRatio: this.hpRatio, cursedHand: this.hand.filter((c) => this.isCursed(c.uid)).length } });
       this.phase = 'over';
       this.noteWin();
       ev.push({ k: 'victory' });
@@ -1518,7 +1518,7 @@ export class Battle {
   }): void {
     for (const ref of rulesFor(this.spells, hook, o.phase)) {
       if (this.firing.has(ref.key)) continue; // защита от рекурсии onStatusApplied
-      if (!condOk(ref.rule.if, o.cond ?? {})) continue;
+      if (!condOk(ref.rule.if, { ...o.cond, row: this.spells, slot: ref.slot })) continue;
       const lim = ref.rule.limit;
       if (lim?.perTurn !== undefined && (this.turnCount.get(ref.key) ?? 0) >= lim.perTurn) continue;
       if (lim?.perBattle !== undefined && (this.battleCount.get(ref.key) ?? 0) >= lim.perBattle) continue;

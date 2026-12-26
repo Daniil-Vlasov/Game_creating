@@ -7,7 +7,7 @@ import { createDeck, nextUid } from './deck';
 import { masteryLevel, openPackCards, packAvailable, practiceTrack, randomMasteryTrack, rerollCostOf, rerollShopPacks, rollShopPacks, trackTitle, victoryGoldLines } from './economy';
 import { fmt } from './format';
 import { dealTableOpponents, mulberry32, type Visit } from './holdem';
-import { handSizeOf, roadSum } from './spells';
+import { growArts, handSizeOf, roadSum } from './spells';
 import { bump, newTally, type Tally } from './tally';
 import { DOR, glade, leaveGlade, newWood, woodFoe, type WoodState } from './wood';
 import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, PackDef, PackId, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
@@ -232,12 +232,23 @@ export class GameState {
   restAtGates(): number {
     if (this.eventDone) return 0;
     this.eventDone = true;
-    return this.heal(this.restHp(HALT.healPercent));
+    const hp = this.restHp(HALT.healPercent);
+    this.rested();
+    return this.heal(hp);
   }
 
   /** Сколько HP дает отдых у костра: доля от полных и прибавка артефактов. */
   restHp(percent: number): number {
     return Math.round((this.maxHp * percent * (roadSum(this.spells, 'restHalf') ? 0.5 : 1)) / 100) + roadSum(this.spells, 'restBonus');
+  }
+
+  /** Отдых прошел: растут артефакты, что греются у костра. */
+  rested(): void {
+    growArts(this.spells, this.memory, 'rest');
+  }
+  /** Отдых полезен и здоровому: он растит артефакт. */
+  get restGrows(): boolean {
+    return this.spells.some((s) => s.effect.some((r) => r.do.some((a) => a.type === 'growOn' && a.from === 'rest')));
   }
 
   /** Сколько Силы дает закалка (костер, кузница) с прибавкой артефактов. */
@@ -625,7 +636,7 @@ export class GameState {
     if (this.gold < cost || (ad && this.temperAds <= 0)) return 0;
     const level = this.temperCard(uid, this.temperPower(ROUTE_CFG.campfire.upgradeAmount));
     if (level && w && free < 0) w.trophies--;
-    if (level) { this.gold -= cost; this.tally.camp.temper++; this.deed('temper'); if (ad) this.spendAd(); if (free >= 0) this.curios.splice(free, 1); }
+    if (level) { this.gold -= cost; this.tally.camp.temper++; this.deed('temper'); growArts(this.spells, this.memory, 'temper'); if (ad) this.spendAd(); if (free >= 0) this.curios.splice(free, 1); }
     return level;
   }
 
@@ -703,6 +714,7 @@ export class GameState {
     if (!c || !this.temperable(c) || (ad ? this.temperAds <= 0 : !this.payForge('temper'))) return false;
     if (ad) this.spendAd();
     this.temperCard(uid, this.temperPower(FORGE.temper.amount));
+    growArts(this.spells, this.memory, 'temper');
     return true;
   }
 

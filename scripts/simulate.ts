@@ -957,7 +957,9 @@ function runOnce(p: Policy, S: Stats): void {
       noteSpells();
       if (st.hp <= 0) { deathAt = `${layer}:event:${ev.id}`; S.eventDeaths++; break; }
     } else {
-      st.heal(st.restHp(ROUTE_CFG.campfire.healPercent));
+      const hp = st.restHp(ROUTE_CFG.campfire.healPercent);
+      st.rested();
+      st.heal(hp);
       campTemper(st);
     }
     noteUnlocks(st);
