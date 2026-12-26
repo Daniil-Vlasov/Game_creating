@@ -154,6 +154,7 @@ export function openGlossary(scene: Phaser.Scene, onClose?: () => void): void {
     if (!met) { para(add, PAGE.rx, y, G.unknownFoe, INK.dim); return; }
     add(txt(scene, cx, y + 6, fmt(G.foeCount, { k: profile.stats.kills[e.id] ?? 0, d: profile.stats.deaths[e.id] ?? 0 }), FS.body, INK.dim));
     y += 20;
+    if (e.about) y = para(add, PAGE.rx, y, e.about) + 6;
     for (const id of foeTraits(e)) {
       const t = traitById(id)!, known = !e.boss || profile.seen.includes(traitSeen(id));
       if (!known) continue; // способности боссов открываются по одной, в бою

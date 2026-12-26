@@ -366,6 +366,8 @@ export interface EnemyDef {
   unique?: boolean;
   id: string;
   name: string;
+  /** Кто это и почему нападает: строка в карточке врага и в глоссарии. */
+  about?: string;
   trait?: string;
   traits?: string[];
   hp: number;

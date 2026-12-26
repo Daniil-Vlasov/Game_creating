@@ -769,7 +769,7 @@ export class BattleScene extends Phaser.Scene {
   /** Портрет врага для окна состояния: вид места, имя, HP и Щит, ход боя. */
   private enemyPortrait(): StatePortrait {
     const f = this.b.enemy, e = f.def;
-    return { h: 212, draw: (add, x, y) => {
+    return { h: e.about ? 264 : 212, draw: (add, x, y) => {
       const w = PORTRAIT_W, cx = x + w / 2;
       add(placeFrame(this, cx, y + 62, w - 8, 118, e.looks || e.sprite === DOR_SPRITE ? packTexture(this.b.enemy, 1) : `enemy-${e.sprite}`, { elite: e.elite, seed: 2, back: game.wood ? gladeTexture(this, artOf(game.wood), TABLE_TOP + 1) : undefined }));
       // «Титул: Имя» - титул мелкой строкой, имя крупно
@@ -788,6 +788,7 @@ export class BattleScene extends Phaser.Scene {
       if (f.shield > 0) bar((by += 19), f.shield / f.maxHp, 0x3a6ab0, `${STR.shield} ${f.shield}`);
       const sub = [`${STR.turn} ${this.b.turn}`, f.phaseTitle ?? ''].filter(Boolean).join(' · ');
       add2(txt(this, cx, by + 20, sub, FS.body, GLOW.dim).setWordWrapWidth(w));
+      if (e.about) add2(txt(this, cx, by + 32, e.about, FS.body, GLOW.main).setOrigin(0.5, 0).setWordWrapWidth(w + 8));
       function add2<T extends Phaser.GameObjects.GameObject>(o: T): T { add(o); return o; }
     } };
   }
