@@ -1466,6 +1466,37 @@ class SoundEngineImpl {
     [88, 91, 95].forEach((m, i) => this.voice(NOTE(m), 1.8, 'sine', 0.018, { when: 0.5 + i * 0.05, attack: 0.02 }));
   }
 
+  /** Камень портала трескается светом: сухой щелчок, искра. k 0..1. */
+  portalCrack(k: number): void {
+    if (!this.ctx || !this.gate('portalCrack', 0.03)) return;
+    this.noise(0.05, 0.13 + k * 0.05, 2600 + k * 1800, 0, 'highpass', 5200, 0.001, 1);
+    this.noise(0.16, 0.12, 700, 0.01, 'bandpass', 240, 0.002, 1.4);
+    this.voice(170 - k * 40, 0.12, 'square', 0.05, { slideTo: 60, filter: 900, attack: 0.001 });
+    this.voice(1500 + k * 900, 0.09, 'sawtooth', 0.018, { slideTo: 380, attack: 0.001, when: 0.02 });
+  }
+
+  /** Проем наливается: гул поднимается снизу, вязкие всплески, в конце чистый аккорд. */
+  portalFill(sec: number): void {
+    if (!this.ctx || !this.gate('portalFill', 2)) return;
+    this.voice(NOTE(26), sec + 2, 'sawtooth', 0.09, { filter: 220, attack: sec * 0.7, slideTo: NOTE(33) });
+    this.noise(sec + 1, 0.09, 180, 0, 'bandpass', 900, sec * 0.6, 1.2);
+    for (let i = 0; i < 9; i++) this.voice(130 + (i % 4) * 34, 0.26, 'sine', 0.07, { when: 0.15 + (i * sec) / 9, slideTo: 260 + i * 26, attack: 0.03 });
+    [50, 57, 62, 66, 69].forEach((m, i) => this.voice(NOTE(m), 4.2, i > 2 ? 'sine' : 'triangle', 0.05 - i * 0.005, { when: sec * 0.75 + i * 0.12, attack: 0.9 }));
+  }
+
+  /** Герой вошел: вязкая волна и тишина. */
+  portalEnter(): void {
+    if (!this.ctx || !this.gate('portalEnter', 1)) return;
+    this.noise(1.1, 0.14, 300, 0, 'bandpass', 2400, 0.5, 0.9);
+    this.voice(110, 1.2, 'sine', 0.2, { slideTo: 440, attack: 0.3 }); [62, 69, 74].forEach((m, i) => this.voice(NOTE(m), 2, 'sine', 0.045, { when: 0.35 + i * 0.07, attack: 0.3 }));
+  }
+
+  /** Капля в пещере, с эхом. */
+  caveDrip(): void {
+    if (!this.ctx || !this.gate('caveDrip', 0.3)) return;
+    const f = 900 + Math.random() * 500; [0, 0.22, 0.44].forEach((w, i) => this.voice(f, 0.12, 'sine', 0.05 / (1 + i * 1.6), { when: w, slideTo: f * 1.5, attack: 0.002 }));
+  }
+
   glyph(k: number): void {
     if (!this.ctx || !this.gate('glyph', 0.05)) return;
     // без удара и звона: низкий голос всплывает из тишины и гаснет, рядом проходит шепот; вместе знаки складываются в хор

@@ -2758,8 +2758,9 @@ export class BattleScene extends Phaser.Scene {
     this.add.image(Math.round(lamp.x - lamp.width / 2 - 12), ny - 16, lanternIcon()).setScale(1.5).setDepth(D + 1);
     if (r.lit) Sound.lanternLit();
     this.endPlay();
-    const go = r.record ? () => fadeTo(this, 'Result', { record: r.record }) : () => fadeTo(this, last ? 'Wood' : e.boss ? 'Walk' : 'Shop');
-    menuButton(this, W / 2, top + PH - 34, 176, 34, r.record ? STR.ok : last ? STR.asgal.toPortal : e.boss ? STR.toGates : STR.toShop, go, { hot: true }).setDepth(D + 1);
+    const king = last || this.b.enemy.def.id === 'snuffer'; // за троном - пещерный переход и портал
+    const go = king ? () => fadeTo(this, 'Portal', { record: r.record }) : r.record ? () => fadeTo(this, 'Result', { record: r.record }) : () => fadeTo(this, e.boss ? 'Walk' : 'Shop');
+    menuButton(this, W / 2, top + PH - 34, 176, 34, king ? STR.asgal.toPortal : r.record ? STR.ok : e.boss ? STR.toGates : STR.toShop, go, { hot: true }).setDepth(D + 1);
   }
 
   /** Кисточка уносит руны героя: они улетают к ней, под ней написано какие. */

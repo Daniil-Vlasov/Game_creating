@@ -100,16 +100,6 @@ export function lastKing(look = 1, bare = false): Raster {
   return r;
 }
 
-/** Корона на полу: лежит на боку. */
-export function crownRaster(): Raster {
-  const r = new Raster(26, 17);
-  r.ellipse(13, 11, 11, 4.6, GOLD, { bias: -0.16 }); r.ellipse(13, 10, 8, 2.6, 0x1a0c08);
-  for (const [x, y, dx, h] of [[3, 9, -2, 6], [8, 7, -1, 6], [13, 6, 0, 6], [18, 7, 1, 5], [23, 9, 1, 2]]) r.poly([[x - 2, y + 2], [x + dx, y - h], [x + 2, y + 2]] as Pt[], GOLD, { bias: x < 13 ? 0.12 : -0.06 });
-  for (let x = 3; x < 24; x++) r.set(x, 12 + Math.round(Math.sqrt(Math.max(0, 1 - ((x - 13) / 11) ** 2)) * 2), GOLD[4]);
-  for (const x of [7, 13, 19]) r.rect(x - 1, 13, 2, 2, 0x8a1a2c);
-  return r.outlined();
-}
-
 /** Латная рука короля, тянется справа налево: пальцы раскрыты или сжаты на фонаре. */
 export function handRaster(fist = false): Raster {
   const r = new Raster(74, 40), M = MAIL;

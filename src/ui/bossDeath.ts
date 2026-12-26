@@ -4,7 +4,8 @@ import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
 import { lichOnce, soulSprite } from '../visual/ashLich';
 import { DEATH_PAD, DEATH_Q, Death2D, SOULS, deathMs } from '../visual/deaths';
-import { crownRaster, handRaster, lastKing, stoneGuest } from '../visual/lastKing';
+import { sleepingKing } from '../visual/portalArt';
+import { handRaster, lastKing, stoneGuest } from '../visual/lastKing';
 import { lampTextures } from './hallLights';
 import { SCARLET, sayText, typeOut } from './speech';
 import { fullRect } from './viewport';
@@ -133,7 +134,7 @@ export function remark(scene: Phaser.Scene, y: number, line: string, color = '#a
   return txt(scene, W / 2, y, `*${line}*`, FS.body, color).setStroke('#050308', 3).setWordWrapWidth(540);
 }
 
-/** Король сам задувает последнюю лампу. Шаги уходят, на полу корона, горит только фонарь героя. */
+/** Король сам задувает последнюю лампу и ложится спать; рядом горит только фонарь героя (владелец 2026-12-26: «гасит свет и просто лежит и спит»). */
 export async function kingLeaves(scene: Phaser.Scene, img: Phaser.GameObjects.Image, look: number, lit: boolean): Promise<void> {
   const s = stage(scene, 3), X = W / 2, G = 330;
   lampTextures(scene);
@@ -164,19 +165,23 @@ export async function kingLeaves(scene: Phaser.Scene, img: Phaser.GameObjects.Im
   await s.wait(620);
   await s.tw({ targets: eyes, scaleY: 0, duration: 340 });
   await s.wait(500);
-  // у героя остался свой фонарь; шаги уходят, корона падает и катится
+  // в темноте он опускается на пол: латы глухо звякнули раз, другой; потом слышно, как он дышит
+  Sound.kingStep(5, false); await s.wait(620); Sound.kingStep(3, true); await s.wait(700);
   const l = lone(scene, s, lit);
-  void s.tw({ targets: l.hero, alpha: 0.55, duration: 900 }); void s.tw({ targets: l.glow, alpha: lit ? 0.6 : 0.4, duration: 900 });
-  for (let i = 0; i < 5; i++) { Sound.kingStep(5 - i, true); await s.wait(500 + i * 50); }
-  Sound.bossDeath('crown');
-  const crown = s.add(scene.add.image(X + 74, G + 4, posterTex(scene, 'king-crown', crownRaster)).setOrigin(0.5, 1).setScale(3).setAlpha(0).setDepth(D + 19));
-  void s.tw({ targets: l.hero, alpha: 1, duration: 1400 });
-  await s.tw({ targets: l.glow, alpha: lit ? 0.85 : 0.6, duration: 1400 });
+  const bed = { x: X + 66, y: G + 8 }, sleeper = s.add(scene.add.image(bed.x, bed.y, posterTex(scene, 'king-asleep', sleepingKing)).setOrigin(0.5, 1).setScale(0.68).setTint(0xc8b4a8).setAlpha(0).setDepth(D + 19)), near2 = s.add(scene.add.image(bed.x - 34, bed.y - 18, 'glow').setBlendMode(ADD).setTint(0xc07028).setScale(2.6, 1.3).setAlpha(0).setDepth(D + 20));
+  const pool = s.add(scene.add.image(X + 20, G - 4, 'glow').setBlendMode(ADD).setTint(0xb06020).setScale(9, 1.8).setAlpha(0).setDepth(D + 2));
+  void s.tw({ targets: l.hero, alpha: 1, duration: 1300 });
+  await s.tw({ targets: l.glow, alpha: lit ? 0.85 : 0.6, duration: 1300 });
   breathe(scene, l, lit ? 0.85 : 0.6);
-  void s.tw({ targets: crown, alpha: 1, duration: 1200 });
-  const pool = s.add(scene.add.image(X, G - 4, 'glow').setBlendMode(ADD).setTint(0xb06020).setScale(8, 1.6).setAlpha(0).setDepth(D + 2));
-  await s.tw({ targets: pool, alpha: 0.4, duration: 1200 });
-  await s.wait(1500);
+  void s.tw({ targets: pool, alpha: 0.42, duration: 1300 });
+  void s.tw({ targets: near2, alpha: 0.4, duration: 1500 });
+  await s.tw({ targets: sleeper, alpha: 1, duration: 1500 });
+  // спит: грудь поднимается и опускается
+  for (let i = 0; i < 2; i++) {
+    Sound.bossDeath('breath');
+    await s.tw({ targets: sleeper, scaleY: 0.71, duration: 1250, ease: 'Sine.easeInOut' });
+    await s.tw({ targets: sleeper, scaleY: 0.68, duration: 1350, ease: 'Sine.easeInOut' });
+  }
   await s.end(700);
 }
 

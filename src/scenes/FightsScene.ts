@@ -50,6 +50,7 @@ export class FightsScene extends Phaser.Scene {
       if (t.after) list.push([S.after, t.story, true]);
       txt(this, 16, y, enemyById(boss).name.split(': ').pop()!.split(' ')[0], FS.body, '#ff8a70', [0, 0.5]);
       list.forEach(([label, n, after], i) => button(this, 118 + i * 95, y, 91, 28, label, () => { setTalk(boss, n, after); go(boss); }, 0x6a2430));
+      if (boss === 'snuffer') button(this, 118 + list.length * 95, y, 91, 28, S.portal, () => { if (!gone) { gone = true; fadeTo(this, 'Portal', { demo: true }); } }, 0x145a60);
       y += 30;
     }
     // конструктор героя: любые артефакты, мастерство, руны и диковинки
