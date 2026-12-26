@@ -223,7 +223,8 @@ export class WalkScene extends Phaser.Scene {
   private layYard(spots: LoreSpot[]): void {
     const n = game.current;
     if (this.forkOpen || n.type !== 'event' || n.id !== 'tavern_crypt') return;
-    for (const [dx, flip] of [[-330, false], [-215, true]] as const) {
+    const crowd = !!this.standing && this.standing.x > 250; // место занял гость: ограда только с одной стороны от него
+    for (const [dx, flip] of crowd ? [[-385, true]] as const : [[-330, false], [-215, true]] as const) {
       const x = this.poiX + dx;
       this.add.image(x, 336, fallenKey(this, 'yard')).setOrigin(0.5, 1).setScale(1.6).setFlipX(flip).setTint(ambientTint(this.tEnd * 0.5));
       if (flip) spots.push({ kind: 'yard', x: () => x - this.cameras.main.scrollX, top: 290, bottom: 336, w: 100 });
@@ -235,7 +236,8 @@ export class WalkScene extends Phaser.Scene {
     const war = this.place < 6 ? warNow(game) : null;
     if (!war) return;
     const tint = ambientTint(this.tEnd * 0.6), put = (id: WarArt, x: number, s: number, flip = false): Phaser.GameObjects.Image => this.add.image(x, 334, fallenKey(this, id)).setOrigin(0.5, 1).setScale(s).setFlipX(flip).setTint(tint);
-    const x = 300;
+    // гость стоит на полдороге: вещи войны тогда ближе к началу, друг на друга не лезут
+    const x = this.standing && this.standing.x > 250 ? 165 : 300;
     if (!war.decree && war.kind !== 'notice') spots.push({ kind: war.kind, x: () => x - this.cameras.main.scrollX, top: 334 - 78, bottom: 334, w: 80 });
     if (war.kind === 'soldier') {
       (['soldier', 'veteran'] as const).forEach((id, i) => {
