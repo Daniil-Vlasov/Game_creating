@@ -23,7 +23,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   // обычная игра: прогресс, который бета не должна тронуть
   const base = opt('base', 'http://localhost:5231/');
   await page.goto(`${base}?adapt=0`); await scene('Title'); await sleep(400);
-  const keys = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => !k.startsWith('rune-trail.test')).sort()));
+  const keys = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('rune-trail') && !k.startsWith('rune-trail.test')).sort()));
   const before = await keys();
   await page.goto(`${base}?test=gates&adapt=0&insets=${w < 1000 ? '44,0,44,0' : '0,0,0,0'}`); await scene('Title'); await sleep(900); await shot('title');
   await press('Новый забег'); await scene('Beta'); await sleep(500);

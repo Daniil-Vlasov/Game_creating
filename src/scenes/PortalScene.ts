@@ -180,6 +180,6 @@ export class PortalScene extends Phaser.Scene {
     if (this.left) return;
     this.left = true;
     const { record, demo } = this.data0;
-    fadeTo(this, demo ? 'Fights' : record ? 'Result' : 'Wood', record ? { record } : undefined);
+    if (demo || record) fadeTo(this, demo ? 'Fights' : 'Result', record ? { record } : undefined); else fadeTo(this, 'Vista', { kind: 'wood', to: 'Wood' });
   }
 }

@@ -8,6 +8,7 @@ import { ForgeScene } from './scenes/ForgeScene';
 import { StonesScene } from './scenes/StonesScene';
 import { BetaScene } from './scenes/BetaScene';
 import { FightsScene } from './scenes/FightsScene';
+import { VistaScene } from './scenes/VistaScene';
 import { PortalScene } from './scenes/PortalScene';
 import { WoodScene } from './scenes/WoodScene';
 import { GladeScene } from './scenes/GladeScene';
@@ -69,7 +70,7 @@ void loadFonts().then(() => {
     roundPixels: true,
     scale: { mode: Phaser.Scale.NONE },
     input: { activePointers: 3, mouse: { preventDefaultWheel: false } },
-    scene: [BootScene, SplashScene, TitleScene, PrepareScene, WalkScene, GatesScene, ForgeScene, StonesScene, BetaScene, FightsScene, PortalScene, WoodScene, GladeScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene, PlateScene],
+    scene: [BootScene, SplashScene, TitleScene, PrepareScene, WalkScene, GatesScene, ForgeScene, StonesScene, BetaScene, FightsScene, PortalScene, VistaScene, WoodScene, GladeScene, BattleScene, ShopScene, EncounterScene, PokerScene, ResultScene, PlateScene],
   });
   g.events.once(Phaser.Core.Events.READY, () => installViewport(g));
   installFallLog(__APP_VERSION__, () => `${g.scene.getScenes(true).map((s) => s.scene.key).filter((k) => k !== 'Plate').join('+')} ${runState.node + 1}`,

@@ -262,6 +262,6 @@ export class PrepareScene extends Phaser.Scene {
 
   private leave(): void {
     this.busy = true;
-    fadeTo(this, 'Walk');
+    fadeTo(this, 'Vista', { kind: 'road', to: 'Walk' });
   }
 }

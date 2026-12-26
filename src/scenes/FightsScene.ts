@@ -58,6 +58,10 @@ export class FightsScene extends Phaser.Scene {
       if (boss === 'snuffer') button(this, 118 + list.length * 95, y, 91, 28, S.portal, () => { if (!gone) { gone = true; fadeTo(this, 'Portal', { demo: true }); } }, 0x145a60);
       y += 30;
     }
+    // отъезды камеры (0.15.19)
+    const views = this.wood ? (['wood'] as const) : (['road', 'deep', 'wood'] as const);
+    txt(this, 16, 324, S.views, FS.body, '#a0f0d8', [0, 0.5]);
+    views.forEach((kind, i) => button(this, 165 + i * 190, 324, 186, 28, S.view[kind], () => { if (!gone) { gone = true; fadeTo(this, 'Vista', { kind, to: 'Fights' }); } }, 0x145a60));
     button(this, 556, 17, 150, 26, this.wood ? S.toRoad : S.toWood, () => { if (!gone) this.scene.restart({ wood: !this.wood }); }, 0x1e6a5a);
     // конструктор героя: любые артефакты, мастерство, руны и диковинки
     const build = (): void => {

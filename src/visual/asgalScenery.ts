@@ -24,12 +24,12 @@ export function noise(x: number, y: number): number {
   return (h2(X, Y) * (1 - u) + h2(X + 1, Y) * u) * (1 - v) + (h2(X, Y + 1) * (1 - u) + h2(X + 1, Y + 1) * u) * v;
 }
 /** Тон из набора: t 0..1, на границах шахматка. */
-function tone(t: Tones, k: number, x: number, y: number): number {
+export function tone(t: Tones, k: number, x: number, y: number): number {
   const v = Math.max(0, Math.min(0.999, k)) * t.length, i = Math.floor(v), f = v - i;
   return t[Math.min(t.length - 1, i + (f > 0.7 && Pix.bayer(x, y) < (f - 0.7) / 0.6 ? 1 : 0))];
 }
 /** Дымка расстояния. */
-const far = (t: Tones, k: number, to: number = C.mist): number[] => t.map((c) => lerpColor(c, to, k));
+export const far = (t: Tones, k: number, to: number = C.mist): number[] => t.map((c) => lerpColor(c, to, k));
 
 function sky(p: Pix, sun: readonly [number, number]): void {
   const stops: [number, number][] = [[0, C.zenith], [0.38, C.sky], [0.72, C.blush], [1, C.dawn]];
@@ -60,7 +60,7 @@ export function leaves(p: Pix, cx: number, cy: number, rx: number, ry: number, t
 }
 
 /** Ствол-великан: ребра коры, корни-контрфорсы, мох, светящиеся прожилки. */
-function trunk(p: Pix, cx: number, base: number, top: number, w: number, t: Tones, seed: number, o: { vein?: boolean; moss?: Tones; lean?: number } = {}): void {
+export function trunk(p: Pix, cx: number, base: number, top: number, w: number, t: Tones, seed: number, o: { vein?: boolean; moss?: Tones; lean?: number } = {}): void {
   for (let y = top; y <= base; y++) {
     const k = (base - y) / Math.max(1, base - top), root = Math.max(0, 1 - (base - y) / (w * 0.95)) ** 2.2, hw = w / 2 * (0.8 + 0.2 * (1 - k)) + root * w * 0.75, x0 = cx + (o.lean ?? 0) * k + Math.sin(y * 0.03 + seed) * w * 0.05;
     for (let x = Math.round(x0 - hw); x <= x0 + hw; x++) {
@@ -89,13 +89,13 @@ function field(p: Pix, bottom: number, seed: number, o: { t?: Tones; flowers?: n
 }
 
 /** Крупный цветок-колокол на переднем плане. */
-function bell(p: Pix, x: number, y: number, s: number, t: Tones, dir = 1): void {
+export function bell(p: Pix, x: number, y: number, s: number, t: Tones, dir = 1): void {
   for (let q = 0; q < 26 * s; q++) { const a = q / (26 * s); p.rect(x + dir * Math.sin(a * 1.5) * 10 * s, y - q * 1.0, 2, 1, tone(C.teal, 0.25 + a * 0.4, x, q)); }
   const hx = x + dir * 13 * s, hy = y - 25 * s;
   for (let j = 0; j < 12 * s; j++) { const w = (2 + (j / (12 * s)) ** 0.7 * 5.5) * s; for (let i = -w; i <= w; i++) { if (j > 10 * s && Math.sin(i / s * 1.6) > 0.3) continue; p.px(hx + i, hy + j, tone(t, 0.72 - i / w * 0.32 - j / (12 * s) * 0.25, Math.round(hx + i), Math.round(hy + j))); } }
   p.rect(hx - 1, hy + 11 * s, 2, 2, C.gold);
 }
-function fern(p: Pix, x: number, y: number, s: number, seed: number, t: Tones = C.teal): void {
+export function fern(p: Pix, x: number, y: number, s: number, seed: number, t: Tones = C.teal): void {
   const r = rng(seed); for (let f = 0; f < 7; f++) { const a = -2.75 + f * 0.4 + r() * 0.15, L = (16 + r() * 10) * s; for (let q = 0; q < L; q++) { const k = q / L, X = x + Math.cos(a) * q, Y = y + Math.sin(a) * q + k * k * L * 0.55, w = (1 - k) * 4.2 * s * (q % 3 ? 1 : 0.25); for (let j = -w; j <= w; j++) p.px(X + j * 0.35, Y + j * 0.75, tone(t, 0.62 - j / (w + 1) * 0.25 - k * 0.1, Math.round(X), Math.round(Y + j))); } }
 }
 /** Дальний лес: ряды стволов, уходящие в свет. */

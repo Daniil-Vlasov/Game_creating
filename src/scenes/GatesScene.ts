@@ -195,7 +195,7 @@ export class GatesScene extends Phaser.Scene {
     this.say(G.opening);
     const block = fullRect(this, 0, 0.001).setDepth(60).setInteractive();
     let left = false;
-    const done = (): void => { if (left) return; left = true; skip.off(); block.setDepth(90); game.advance(); fadeTo(this, 'Walk'); };
+    const done = (): void => { if (left) return; left = true; skip.off(); block.setDepth(90); game.advance(); fadeTo(this, 'Vista', { kind: 'deep', to: 'Walk' }); };
     const skip = sceneSkip(this, done);
     const raised = this.raise();
     const step = 95, from = raised + 120;

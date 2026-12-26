@@ -6,7 +6,9 @@ import { Raster, type Ramp } from './spriteKit';
  * Мелкая кисть (0.15): тот же размер на экране, что у спрайтов с масштабом 3, но пиксель втрое мельче, как у полян Асгала.
  * Координаты - в прежних единицах, внутри F пикселей на единицу. Формы круглятся сами, материал дает шерсть, кору, шелк, воду.
  */
-export const F = 3;
+export let F = 3;
+/** Нарисовать то же самое мельче: n мелких пикселей на единицу (крупный план). */
+export function finer<T>(n: number, make: () => T): T { const was = F; F = n; try { return make(); } finally { F = was; } }
 export type Stuff = 'skin' | 'fur' | 'bark' | 'silk' | 'leaf' | 'water';
 export interface Paint { r: Ramp; m: Stuff }
 type P2 = readonly [number, number];
@@ -81,6 +83,7 @@ export class Fine extends Raster {
 
   /** Тонкая линия, w в мелких пикселях; over - только поверх нарисованного. */
   hair(pts: readonly P2[], c: number, w = 1, a = 1, over = false): void {
+    w *= F / 3;
     for (const [x, y] of this.curve(pts, 26)) for (let j = 0; j < Math.ceil(w); j++) for (let i = 0; i < Math.ceil(w); i++) { const X = Math.round(x + i - w / 2), Y = Math.round(y + j - w / 2); if (!over || (X >= 0 && Y >= 0 && X < this.w && Y < this.h && this.c[Y * this.w + X] >= 0)) this.put(X, Y, c, a); }
   }
 
