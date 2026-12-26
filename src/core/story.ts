@@ -33,7 +33,7 @@ export function pieces(line: string): Piece[] {
 }
 
 const pick = <T>(list: readonly T[], rnd: () => number): T => list[Math.min(list.length - 1, Math.floor(rnd() * list.length))];
-/** Имя без титула: «Павший король: Шимелл 3» - «Шимелл 3». */
+/** Имя без титула: «Обезумевший король: Шимелл 3» - «Шимелл 3». */
 const shortName = (id: string): string => enemyById(id).name.split(': ').pop()!;
 
 /** Босс знает только о тех смертях, что были в его мире: Шимелл - внизу, Лич - на тракте. */
