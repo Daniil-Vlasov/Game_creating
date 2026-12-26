@@ -16,6 +16,7 @@ import { LIE, STAND, fallenKey, type WarArt } from '../visual/fallen';
 import { depthOf, placeDarkness } from '../visual/places';
 import { ambientTint } from '../visual/scenery';
 import { fullRect, vp } from '../ui/viewport';
+import { menuButton } from '../ui/menuButton';
 import type { BagHandle } from '../ui/bagOverlay';
 import { barButtons } from '../ui/barButtons';
 import { HERO_SCALE, gainRow, isElite, livePlace, placeFrame, placeId, riverTail, roadPlace } from '../ui/placeView';
@@ -136,6 +137,7 @@ export class WalkScene extends Phaser.Scene {
     const groundY = 300;
     this.layers = backdrop(this, this.dStart, groundY, { foreground: true, seed: 11 + game.node * 7, place: this.place, from: (this.from = walkedHere(this.place, game.node)) });
     this.oldLayers = null;
+    this.clearSpot(worldW - W);
     // из ворот выходят сразу под землю: улица за спиной осталась по ту сторону
     if (newPlace && !!depthOf(game.prevPlace) === !!depthOf(this.place)) {
       // Плавная смена места: прежнее место поверх нового растворяется в первые секунды пути
@@ -201,6 +203,25 @@ export class WalkScene extends Phaser.Scene {
     if (game.node === GATES_AT + 1 && !this.held) { this.held = true; this.time.delayedCall(700, () => void playHallVoice(this).then(() => { this.held = false; })); }
   }
 
+  /** В залах гость встает в просвет: в миг встречи за ним нет ни каменных гномов, ни столов, ни вагонеток. */
+  private clearSpot(camMax: number): void {
+    const man = this.standing, things = this.layers.spots.filter(([what]) => what !== 'lantern');
+    if (!man || !things.length) return;
+    const free = (at: number): number => {
+      const cam = Phaser.Math.Clamp(at - 240, 0, camMax), mid = at + 84 - cam;
+      return Math.min(...things.map(([, x]) => { const d = Math.abs((((x - (this.from + cam) * 0.55 - mid) % 640) + 640) % 640); return Math.min(d, 640 - d); }));
+    };
+    let best = this.surpriseX, room = Math.min(90, free(best));
+    for (let at = 110; at <= this.stopX - 150; at += 8) { const f = Math.min(90, free(at)); if (f > room + 4) { best = at; room = f; } }
+    this.surpriseX = best;
+    man.setX(best + 84);
+  }
+
+  /** Место занял гость дороги: рядом с ним ничего не ставим, событие на событие не лезет никогда (владелец 2026-12-26). */
+  private nearGuest(x: number, gap = 100): boolean {
+    return !!this.standing && Math.abs(x - this.standing.x) < gap;
+  }
+
   /** Павшие у Пепельной башни: на погосте чем ближе к Личу, тем гуще; за обочиной и у края дороги. */
   private layFallen(spots: LoreSpot[]): void {
     if (this.place !== 6) return;
@@ -208,7 +229,7 @@ export class WalkScene extends Phaser.Scene {
     for (let i = 0; i < n; i++) {
       const k = i + near * 3, back = i % 3 !== 2, x = 130 + ((i + 0.2 + ((k * 37) % 10) / 25) * 640) / n;
       // у самого места стоит враг или картинка: там чисто
-      if (Math.abs(x - this.poiX) < 95) continue;
+      if (Math.abs(x - this.poiX) < (this.fork || game.current?.type !== 'enemy' ? 140 : 95) || this.nearGuest(x)) continue;
       // у ближнего края - только лежачие: стоячее закрыло бы героя
       // одна фигура в сцене один раз: сзади те, кто стоит и сидит, спереди - кто лежит
       const id = back ? STAND[(i - Math.floor((i + 1) / 3) + near * 2) % STAND.length] : LIE[(Math.floor(i / 3) + near) % LIE.length];
@@ -237,7 +258,7 @@ export class WalkScene extends Phaser.Scene {
     if (!war) return;
     const tint = ambientTint(this.tEnd * 0.6), put = (id: WarArt, x: number, s: number, flip = false): Phaser.GameObjects.Image => this.add.image(x, 334, fallenKey(this, id)).setOrigin(0.5, 1).setScale(s).setFlipX(flip).setTint(tint);
     // гость стоит на полдороге: вещи войны тогда ближе к началу, друг на друга не лезут
-    const x = this.standing && this.standing.x > 250 ? 165 : 300;
+    const x = !this.standing ? 300 : this.standing.x > 250 ? 165 : 345;
     if (!war.decree && war.kind !== 'notice') spots.push({ kind: war.kind, x: () => x - this.cameras.main.scrollX, top: 334 - 78, bottom: 334, w: 80 });
     if (war.kind === 'soldier') {
       (['soldier', 'veteran'] as const).forEach((id, i) => {
@@ -312,7 +333,10 @@ export class WalkScene extends Phaser.Scene {
       this.add.ellipse(this.poiX, 352, 84, 12, 0x000000, 0.35);
     }
     const cross = node.type === 'event' ? CROSSINGS[node.id] : undefined;
-    if (cross) placeCrossing(this, this.poiX + 100, cross, ambientTint(this.tEnd * 0.5));
+    if (cross) {
+      const c = placeCrossing(this, this.poiX + 100, cross, ambientTint(this.tEnd * 0.5));
+      this.touchPlace(this.add.zone((c.left + c.right) / 2, 330, c.right - c.left + 80, 130)); // касаются самого моста, а не надписи над ним
+    }
     const base = cross ? 340 : roadPlace(this, this.poiX, 352, key, { scale, tint: key === 'enemy-snuffer' ? 0x34303c : ambientTint(this.tEnd * 0.5) });
     if (key === 'enemy-snuffer') for (const s of [-1, 1]) this.tweens.add({ targets: this.add.rectangle(this.poiX + s * 4, base - 34, 4, 1.5, 0xffa830).setAngle(s * -14), alpha: 0.45, duration: 1300, yoyo: true, repeat: -1 });
     // имя и польза на темной подложке: читается на любом небе
@@ -332,7 +356,12 @@ export class WalkScene extends Phaser.Scene {
     const y = Math.max(74, 352 - h - 14);
     this.mark = this.add.container(this.poiX, y, [this.add.triangle(0, 0, 0, 0, 16, 0, 8, 10, 0xffd860).setStrokeStyle(2, 0x1a0c10)]);
     this.tweens.add({ targets: this.mark, y: y + 6, duration: 480, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    const z = this.add.zone(this.poiX, 352 - (h + 40) / 2 + 10, 210, h + 80).setInteractive({ useHandCursor: true });
+    this.touchPlace(this.add.zone(this.poiX, 352 - (h + 40) / 2 + 10, 210, h + 80));
+  }
+
+  /** Касание самого места (или моста, который лежит на дороге дальше таблички): дойти, потом войти. */
+  private touchPlace(z: Phaser.GameObjects.Zone): void {
+    z.setInteractive({ useHandCursor: true });
     let down = false;
     z.on('pointerdown', () => { down = true; });
     z.on('pointerout', () => { down = false; });
@@ -454,7 +483,18 @@ export class WalkScene extends Phaser.Scene {
       card.setAlpha(0);
       this.tweens.add({ targets: card, alpha: 1, y: { from: y + 14, to: y }, duration: 240, delay: k * 90, ease: 'Cubic.easeOut' });
     });
+    // открыл раньше времени: можно закрыть, рассмотреть дорогу и коснуться указателя снова
+    const v = vp();
+    layer.add(menuButton(this, Math.min(v.right - 58, W / 2 + 258), 46, 96, 28, STR.bag.close, () => this.closeFork(layer)));
     layer.setScrollFactor(0, 0, true); // и детям — чтобы касания попадали при прокрученной камере
+  }
+
+  private closeFork(layer: Phaser.GameObjects.Container): void {
+    if (!this.forkOpen) return;
+    layer.destroy();
+    this.forkOpen = false;
+    for (const o of [this.hint, this.progressBg, this.progressFill]) o.setVisible(true);
+    this.mark.setVisible(true);
   }
 
   private pickFork(idx: number, layer: Phaser.GameObjects.Container): void {

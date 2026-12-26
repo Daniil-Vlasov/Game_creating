@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { takeComeback } from '../comeback';
 import { Sound } from '../audio/SoundEngine';
 import { STR, stepArgs } from '../core/data';
 import { seatFriends } from '../core/tavern';
@@ -54,6 +55,8 @@ export class TitleScene extends Phaser.Scene {
     this.menu = this.add.container(0, 0).setDepth(D);
     pin(this, this.menu, 'left', COL_X);
     this.renderMenu();
+    // страница сама открылась заново после черного экрана: сразу в забег, звук вернется с первым касанием
+    if (takeComeback() && savedNode() !== null) { window.addEventListener('pointerup', () => Sound.unlock(), { once: true }); this.time.delayedCall(50, () => this.resume()); }
 
     this.ui = [title, sub, this.menu];
     // фонарь у ног героя: касание — правило и счёт

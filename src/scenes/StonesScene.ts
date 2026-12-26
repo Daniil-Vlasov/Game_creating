@@ -207,7 +207,8 @@ export class StonesScene extends Phaser.Scene {
         d.price.setText(''); d.glow.setVisible(false); d.ring.setVisible(false).setY(0); d.img.setY(0);
         this.tweens.add({ targets: o, t: 1, delay: k * 45, duration: 620 + Math.random() * 160, ease: 'Cubic.easeOut', onUpdate: () => {
           const f = Math.floor(o.t * 12);
-          if (f !== last && o.t < 0.9) { last = f; d.img.setTexture(`stone-${1 + Math.floor(Math.random() * 6)}`); }
+          // последний подскок (с двух третей пути) кость летит уже той гранью, что выпала: на столе число не меняется
+          if (f !== last && last < 8) { last = f; const v = g.dice[side][i]; d.img.setTexture(`stone-${f < 8 ? 1 + ((v + Math.floor(Math.random() * 5)) % 6) : v}`); }
           d.setPosition(x + (1 - o.t) * (side ? 60 : -80), y + (1 - o.t) * from);
           d.img.setY(-Math.abs(Math.sin(o.t * Math.PI * 3)) * 26 * (1 - o.t)).setAngle(turn * (1 - o.t));
         }, onComplete: () => { d.setPosition(x, y); d.img.setAngle(0).setY(0).setTexture(`stone-${g.dice[side][i]}`); if (!--n) done(); } });

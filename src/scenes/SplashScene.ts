@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
+import { comingBack } from '../comeback';
 import { STR } from '../core/data';
 import { fullRect } from '../ui/viewport';
 import { FS, W, txt } from '../ui/widgets';
@@ -16,7 +17,7 @@ export class SplashScene extends Phaser.Scene {
 
   create(): void {
     // QA: сценарии с ?adapt попадают сразу на главный экран
-    if (new URLSearchParams(window.location.search).has('adapt')) { this.scene.start('Title'); return; }
+    if (comingBack() || new URLSearchParams(window.location.search).has('adapt')) { this.scene.start('Title'); return; }
     registerMenuArt(this);
     const cx = W / 2, cy = 186, ADD = Phaser.BlendModes.ADD;
     this.cameras.main.fadeIn(900, 0, 0, 0);

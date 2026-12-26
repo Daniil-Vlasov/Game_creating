@@ -320,7 +320,14 @@ export class PokerScene extends Phaser.Scene {
     let x = W / 2 - (widths.reduce((a, b) => a + b, 0) + gap * (list.length - 1)) / 2;
     list.forEach((b, i) => {
       const btn = button(this, x + widths[i] / 2, ROW_Y, widths[i], ROW_H, b.label, b.on).setDepth(20) as Button;
-      if (b.enabled === false) btn.setEnabled(false);
+      // плюс и минус рисуем жирными полосами: знак шрифта на дереве тусклый и тонкий (владелец 2026-12-26)
+      if (b.label === '+' || b.label === '-') {
+        btn.setLabel('');
+        const bars = b.label === '+' ? [[14, 4], [4, 14]] : [[14, 4]];
+        for (const [bw, bh] of bars) btn.add(this.add.rectangle(0, 0, bw + 4, bh + 4, 0x1a0c10));
+        for (const [bw, bh] of bars) btn.add(this.add.rectangle(0, 0, bw, bh, 0xffe9a8));
+      }
+      if (b.enabled === false) { btn.setEnabled(false); if (btn.list.length > 3) btn.setAlpha(0.7); }
       this.row.push(btn);
       x += widths[i] + gap;
     });
@@ -840,7 +847,8 @@ export class PokerScene extends Phaser.Scene {
       targets: p, t: 1, duration: 760, ease: 'Cubic.easeOut',
       onUpdate: () => {
         die.setPosition(Math.round(x - 90 * (1 - p.t)), Math.round(y + 70 * (1 - p.t) - 260 * p.t * (1 - p.t))).setAngle(90 * (Math.floor(p.t * 9) % 4));
-        die.setTexture(`die-${1 + (Math.floor(p.t * 11) % 6)}`);
+        // со второй половины полета грань уже та, что выпала: на столе число не меняется
+        die.setTexture(`die-${p.t < 0.6 ? 1 + ((n + Math.floor(p.t * 11) % 5) % 6) : n}`);
       },
       onComplete: () => {
         die.setPosition(x, y).setAngle(0).setTexture(`die-${n}`);

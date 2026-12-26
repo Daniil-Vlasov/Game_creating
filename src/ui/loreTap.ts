@@ -24,7 +24,7 @@ export interface LoreSpot { kind: string; x: () => number; top: number; bottom?:
 
 /** Места касания. x - живая экранная координата детали (слой едет с параллаксом). busy - сейчас не до них. */
 export class LoreTaps {
-  private items: { s: LoreSpot; zone: Phaser.GameObjects.Zone; spark: Phaser.GameObjects.Image; at: number }[] = [];
+  private items: { s: LoreSpot; zone: Phaser.GameObjects.Zone; spark: Phaser.GameObjects.Arc; at: number }[] = [];
   private plate: { box: Phaser.GameObjects.Container; w: number; h: number; y: number; s: LoreSpot } | null = null;
   private hide?: Phaser.Time.TimerEvent;
 
@@ -33,7 +33,7 @@ export class LoreTaps {
     spots.filter((s) => LORE[world][s.kind]).forEach((s, i) => {
       const bottom = s.bottom ?? 302, h = Math.max(TAP, bottom - s.top);
       const zone = scene.add.zone(0, bottom - h / 2, Math.max(TAP, s.w ?? 0), h).setScrollFactor(0).setDepth(-1).setInteractive({ useHandCursor: true });
-      const spark = scene.add.image(0, s.top + 7, 'px').setScrollFactor(0).setTint(0xffc428).setAlpha(0);
+      const spark = scene.add.circle(0, s.top + 7, 4, 0xe8332a).setStrokeStyle(1.5, 0x2a0608).setScrollFactor(0).setAlpha(0);
       let down = false;
       zone.on('pointerdown', () => { down = true; });
       zone.on('pointerout', () => { down = false; });
@@ -78,9 +78,9 @@ export class LoreTaps {
       const x = it.s.x(), on = x > v.left + 8 && x < v.right - 8 && !this.covered(x); // за местом события касание забирает оно, и блеск не зовет
       it.zone.setX(x);
       it.spark.setX(x);
-      // теплый желтый огонек раз в несколько секунд (владелец: белый блик не читается как «нажми»)
-      const k = ((time + it.at * 3) % 4200) / 1100;
-      it.spark.setAlpha(on && k < 1 ? Math.min(1, Math.sin(k * Math.PI) * 1.5) : 0).setScale(k < 1 ? 1.5 + Math.sin(k * Math.PI) * 3 : 1.5).setAngle(45);
+      // красный кружок: виден всегда, раз в три секунды мягко мигает и не гаснет совсем (владелец 2026-12-26)
+      const k = ((time + it.at) % 3000) / 700, dip = k < 1 ? Math.sin(k * Math.PI) : 0;
+      it.spark.setAlpha(on ? 1 - dip * 0.5 : 0).setScale(1 + dip * 0.45);
     }
     this.follow();
   }

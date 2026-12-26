@@ -25,6 +25,7 @@ import { STR } from './core/data';
 import './assets/fonts/fonts.css';
 import { installAutoFullscreen, installBackGuard } from './pwa';
 import { installFallLog } from './fallLog';
+import { installComeback } from './comeback';
 
 /**
  * Шрифт игры — Kurale (кириллица + латиница) и Trail Symbols (→ ≥ ≤ ★), файлы лежат в сборке — работает офлайн
@@ -72,6 +73,7 @@ void loadFonts().then(() => {
   g.events.once(Phaser.Core.Events.READY, () => installViewport(g));
   installFallLog(__APP_VERSION__, () => `${g.scene.getScenes(true).map((s) => s.scene.key).filter((k) => k !== 'Plate').join('+')} ${runState.node + 1}`,
     () => Math.round(Object.values(g.textures.list as Record<string, Phaser.Textures.Texture>).reduce((n, t) => n + t.source.reduce((a, s) => a + s.width * s.height * 4, 0), 0) / 1e6));
+  installComeback(g);
   // время забега - по часам: шаг движка сглажен и на медленном устройстве отстает
   let last = performance.now();
   g.events.on(Phaser.Core.Events.STEP, () => { const now = performance.now(); save.tickRun(now - last); last = now; });

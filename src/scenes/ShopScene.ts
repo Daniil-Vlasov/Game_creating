@@ -35,8 +35,9 @@ export class ShopScene extends Phaser.Scene {
   create(): void {
     tidyTextures(this);
     this.cameras.main.fadeIn(300);
-    Sound.playTheme('tavern', Math.max(0, game.darkness - 0.25)); // в лавке уютно, как в таверне
     const deep = game.noPeople;
+    // в лавке уютно, как в таверне; у гномьего автомата - та же песня гномов, что во всем Кхарадуне (владелец 2026-12-26)
+    if (deep) Sound.playTheme('deep', game.darkness); else Sound.playTheme('tavern', Math.max(0, game.darkness - 0.25));
     cardTable(this, game.darkness, 22, H, deep);
     this.refreshBar = topBar(this, deep ? STR.shopTitleDeep : STR.shopTitle);
     // внизу людей нет: товар выдает гномья машина

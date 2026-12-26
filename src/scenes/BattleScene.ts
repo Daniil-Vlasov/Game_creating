@@ -495,6 +495,9 @@ export class BattleScene extends Phaser.Scene {
     this.resistIcon = this.add.image(0, 0, 'icon-flame').setScale(2);
     this.resistBox.add([this.resistIcon, this.add.rectangle(0, 0, 22, 2, 0xe0e0e0, 0.9).setAngle(-45)]);
     this.addTapZone(RESIST_X, INTENT_Y, 28, 28, () => this.openEnemyState());
+    // карточка врага открывается касанием самого врага (владелец 2026-12-26); мелкие зоны над ним лежат выше
+    const body = Phaser.Math.Clamp(this.enemy.displayHeight, 80, 150);
+    this.addTapZone(ENEMY_X, ENEMY_Y - body / 2, Phaser.Math.Clamp(this.enemy.displayWidth, 90, 150), body, () => this.openEnemyState()).setDepth(39);
   }
 
   /**

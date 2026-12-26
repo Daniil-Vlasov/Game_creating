@@ -78,6 +78,9 @@ const isTavern = (n: RouteNode): boolean => n.type === 'event' && eventById(n.id
  * До выбора видны только подписи и цена золотом; исход тайный. Опция с кубиком: choose → rolling (грань случайная,
  * касание ускоряет) → result; без кубика: choose → result.
  */
+/** Мелькающая грань: любая, кроме той, что выпадет. */
+const otherFace = (n: number): number => 1 + ((n + Math.floor(Math.random() * 5)) % 6);
+
 export class EncounterScene extends Phaser.Scene {
   private layer!: Phaser.GameObjects.Container;
   private refreshBar!: () => void;
@@ -352,7 +355,8 @@ export class EncounterScene extends Phaser.Scene {
           }
         }
         const flip = Math.floor(t / 70);
-        if (flip !== lastFlip && t < AIR + B[0]) { lastFlip = flip; die.setTexture(`die-${1 + Math.floor(Math.random() * 6)}`); }
+        // за 140 мс до стола грань уже та, что выпала: на столе число не меняется
+        if (flip !== lastFlip) { lastFlip = flip; die.setTexture(`die-${t < AIR - 140 ? otherFace(r.roll ?? 6) : r.roll}`); }
         die.setPosition(even(x), even(y)).setAngle(ang);
         shadow.setX(even(x)).setAlpha(0.2 * Phaser.Math.Clamp(1 - (ry - y) / 90, 0.2, 1));
       },
