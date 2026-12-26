@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { STR, enemyById } from '../core/data';
+import { SPELLS, STR, enemyById } from '../core/data';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { profile } from '../core/save';
 import { lastChance, setTalk, talkInfo } from '../core/story';
-import { FIGHTS, fightSet, startFight } from '../core/testRun';
+import { FIGHTS, beta, fightSet, saveBeta, startFight } from '../core/testRun';
+import { ART_PAGES, setupPages } from '../ui/setupPages';
+import { openSpread } from '../ui/spread';
 import { fullRect, pinCorner } from '../ui/viewport';
 import { FS, H, W, button, fadeTo, txt } from '../ui/widgets';
 import { buildLabel } from '../visual/pixelFont';
@@ -23,7 +25,7 @@ export class FightsScene extends Phaser.Scene {
     pinCorner(this, buildLabel(this, W, H), 'right', 2, 'bottom', 2, { l: 200, r: 0, t: 10, b: 0 }).setDepth(930);
     this.cameras.main.fadeIn(200);
     txt(this, W / 2, 20, S.title, FS.title, '#ffd040');
-    txt(this, W / 2, 40, S.hint, FS.body, '#a89cc0');
+    txt(this, W / 2, 40, fightSet.own ? fmt(S.mineHint, { list: beta.spells.map((id) => SPELLS.find((s) => s.id === id)!.name).join(', ') || S.empty }) : S.hint, FS.body, '#a89cc0');
     let gone = false;
     const go = (id: string, elite = false): void => {
       if (gone) return;
@@ -50,9 +52,15 @@ export class FightsScene extends Phaser.Scene {
       list.forEach(([label, n, after], i) => button(this, 118 + i * 95, y, 91, 28, label, () => { setTalk(boss, n, after); go(boss); }, 0x6a2430));
       y += 30;
     }
-    const flip = (x: number, key: 'oneHit' | 'elite'): void => {
-      const b = button(this, x, 378, 176, 26, fmt(S[key], { v: fightSet[key] ? S.on : S.off }), () => { fightSet[key] = !fightSet[key]; b.destroy(); flip(x, key); }, fightSet[key] ? 0x2a7a3a : undefined);
+    // конструктор героя: любые артефакты, мастерство, руны и диковинки
+    const build = (): void => {
+      const { pages } = setupPages(this);
+      openSpread(this, S.build, S.tabs.map((label, i) => ({ label, pages: () => (i ? 1 : ART_PAGES), render: pages[i] })), () => { saveBeta(); fightSet.own = true; this.scene.restart(); }, S.ready);
     };
-    flip(110, 'oneHit'); flip(296, 'elite');
+    button(this, 80, 378, 136, 26, S.build, () => { if (!gone) build(); }, 0x2a4a8a);
+    const flip = (x: number, key: 'oneHit' | 'elite' | 'immortal' | 'own'): void => {
+      const b = button(this, x, 378, 112, 26, fmt(S[key], { v: key === 'own' ? (fightSet.own ? S.mine : S.auto) : fightSet[key] ? S.on : S.off }), () => { fightSet[key] = !fightSet[key]; b.destroy(); flip(x, key); }, fightSet[key] ? 0x2a7a3a : undefined);
+    };
+    flip(212, 'own'); flip(330, 'oneHit'); flip(448, 'elite'); flip(566, 'immortal');
   }
 }

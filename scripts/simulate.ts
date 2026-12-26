@@ -34,6 +34,7 @@
  *   --plan true         открытия по плану владельца (scripts/unlock-plan.json); без --series - паки на 10-м забеге: старт и тракт
  *   --lock0 true        в паках и находках только стартовые артефакты
  *   --tier N            с начала забега N случайных закрепленных артефактов: замер для тир-листа (с --dump)
+ *   --sets F            артефакты с начала забега по списку сборок из файла (закреплены)
  *   --dump F            все бои и забеги в JSON (сводка по слоям - scripts/dev/balance-sum.py)
  *   --brief             короткий вывод (одна строка на политику)
  */
@@ -286,6 +287,7 @@ const newStats = (name: string): Stats => ({
 const SUR = new Map<string, number>();
 let FORCE_SPELL: SpellDef | null = null;
 let FORCE_SPELLS: SpellDef[] = [];
+let SETS: string[][] | null = null, SETN = 0;
 /** Стартовые джокеры закреплены: бот не меняет их на покупки (замер сборок). */
 let LOCK_FORCED = false;
 const inc = <K>(m: Map<K, number>, k: K, d = 1) => m.set(k, (m.get(k) ?? 0) + d);
@@ -1279,6 +1281,8 @@ for (const pn of POLICY_NAMES) {
   for (let i = 0; i < RUNS; i++) {
     rng = mulberry32(SEED * 1_000_003 + i * 7919); RUN_NO = i + 1;
     // --tier N: N случайных артефактов с начала забега (закреплены), сила каждого - регрессией, scripts/dev/tier-list.py
+    // --sets F: список сборок [[id,...],...], забег i играет сборкой i % длина - проверка и поиск лучших наборов (scripts/dev/best-builds.py)
+    if (opt.sets) { LOCK_FORCED = true; const L = (SETS ??= JSON.parse(fs.readFileSync(opt.sets, 'utf8')) as string[][]); FORCE_SPELLS = L[SETN++ % L.length].map((id) => SPELLS.find((q) => q.id === id)!); }
     if (opt.tier) { LOCK_FORCED = true; FORCE_SPELLS = []; while (FORCE_SPELLS.length < Number(opt.tier)) { const c = SPELLS[rint(SPELLS.length)]; if (!FORCE_SPELLS.includes(c)) FORCE_SPELLS.push(c); } }
     // --begin a,b: первый артефакт забега - случайный из списка (или из набора --farm)
     if (opt.begin) { const ids = opt.begin === 'farm' ? FARM!.filter((x) => !SPELLS.find((q) => q.id === x)?.where) : opt.begin === 'fight' ? SPELLS.filter((q) => !q.where && groupOf(q) !== 'road').map((q) => q.id) : opt.begin.split(','); const id = ids[rint(ids.length)]; FORCE_SPELLS = SPELLS.filter((q) => q.id === id); }

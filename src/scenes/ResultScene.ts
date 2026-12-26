@@ -4,6 +4,7 @@ import { ASGAL, ROUTE_PLACES, SPELLS, STR, reached, stepArgs } from '../core/dat
 import { seatFriends } from '../core/tavern';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
+import { testMode } from '../core/testRun';
 import { unlockOf } from '../core/unlocks';
 import type { SpellDef } from '../core/types';
 import type { RunRecord } from '../core/save';
@@ -27,6 +28,7 @@ export class ResultScene extends Phaser.Scene {
   }
 
   create(data: { record: RunRecord }): void {
+    if (testMode() === 'fights') { this.scene.start('Fights'); return; } // список боев: после гибели сразу к нему
     const r = data.record;
     this.cameras.main.fadeIn(500);
     Sound.stopMusic();
