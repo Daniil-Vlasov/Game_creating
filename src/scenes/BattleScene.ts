@@ -3,7 +3,7 @@ import { FoeHand } from '../ui/foeHand';
 import { artOf } from '../core/wood';
 import { DOR_SPRITE, dorKey, gladeBackdrop, gladeTexture, isWoodFoe, sleeper, trophyTexture, woodFoeTexture } from '../ui/woodArt';
 import { HERO_F, STAND_LAMP } from '../visual/heroLift';
-import { betaOneHit } from '../core/testRun';
+import { betaOneHit, testMode } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
 import { GATES_AT, gladeRule, reactionById, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
@@ -356,6 +356,7 @@ export class BattleScene extends Phaser.Scene {
       } catch { /* снимок не читается — бой с начала */ }
     }
     this.b.oneHit = betaOneHit();
+    if (testMode() === 'fights') { const back = button(this, 0, 82, 72, 26, STR.fights.back, () => fadeTo(this, 'Fights')).setDepth(60); pin(this, back, 'left', 47); }
 
     // v0.8: фон боя — текущее место прогулки (тот же кэш текстур, что и при предзагрузке в WalkScene)
     this.scenery = game.wood ? gladeBackdrop(this, artOf(game.wood), TABLE_TOP + 1) : backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
@@ -2657,7 +2658,7 @@ export class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: [this.enemyShadow, this.enemyAura], alpha: 0, duration: 1400 });
       return playDeath(this, this.enemy, sprite, sunk, !!this.b.enemy.def.elite);
     });
-    const show = (): void => { this.endPlay(); Sound.victory(); void this.goldPanel(reward); };
+    const show = (): void => { this.endPlay(); Sound.victory(); if (testMode() === 'fights') { this.time.delayedCall(700, () => fadeTo(this, 'Fights')); return; } void this.goldPanel(reward); };
     if (reward.record) return void dying.then(show);
     // после Лича лавки нет: путь идет в подвал башни, привал у ворот впереди
     if (game.wood) { game.advance(); saveRun('Wood'); }

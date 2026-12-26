@@ -1,7 +1,7 @@
 import testJson from '../data/testRuns.json';
 import type { GameState } from './GameState';
 import { CURIOS, CURIO_SLOTS } from './curios';
-import { ELEMENTS, MASTERY, ROUTE_LAYERS, RULES, SPELLS } from './data';
+import { ELEMENTS, ENEMY_POOLS, MASTERY, ROUTE_LAYERS, RULES, SPELLS } from './data';
 import { nextUid } from './deck';
 import { masteryMax } from './economy';
 import type { Card, ElementId } from './types';
@@ -30,9 +30,17 @@ export interface BetaSetup {
 
 const KEY = 'rune-trail.test.setup';
 export const BETA = testJson.limits;
-export const betaMode = (): boolean => {
-  try { return new URLSearchParams(globalThis.location?.search ?? '').get('test') === 'gates'; } catch { return false; }
+/**
+ * Ссылки разраба: gates - сборка забега у ворот; world (/world/) - обычный забег с начала, любая руна в Атаке убивает врага, герой не гибнет,
+ * после Шимелла конец; fights (/fights/) - список: каждый моб и каждый разговор боссов по кнопке. У каждой свои сохранения.
+ */
+export type TestMode = 'gates' | 'world' | 'fights' | null;
+export const testMode = (): TestMode => {
+  try { const t = new URLSearchParams(globalThis.location?.search ?? '').get('test'); return t === 'gates' || t === 'world' || t === 'fights' ? t : null; } catch { return null; }
 };
+export const betaMode = (): boolean => testMode() === 'gates';
+/** Переключатели списка боев: до закрытия страницы. */
+export const fightSet = { oneHit: false, elite: false };
 const gatesNode = ROUTE_LAYERS.findIndex((l) => l[0].type === 'gates');
 /** Точки, с которых можно начать: названия - strings.json → beta.places, в том же порядке. */
 const at = (type: string): number => ROUTE_LAYERS.findIndex((l) => l[0].type === type);
@@ -55,9 +63,9 @@ export function saveBeta(): void {
   try { globalThis.localStorage?.setItem(KEY, JSON.stringify(beta)); } catch { /* хранилища нет - живет до закрытия */ }
 }
 /** Убивать с одного удара - только по ссылке беты. */
-export const betaOneHit = (): boolean => betaMode() && beta.oneHit;
+export const betaOneHit = (): boolean => testMode() === 'world' || (testMode() === 'fights' && fightSet.oneHit) || (betaMode() && beta.oneHit);
 /** Бессмертие работает только по ссылке беты. */
-export const betaImmortal = (): boolean => betaMode() && beta.immortal;
+export const betaImmortal = (): boolean => testMode() === 'world' || testMode() === 'fights' || (betaMode() && beta.immortal);
 
 /** Готовый набор: артефакты, мастерство и стихии одного из забегов, победивших Лича. */
 export function randomSetup(rnd: () => number = Math.random): void {
@@ -89,4 +97,23 @@ export function startBeta(st: GameState): void {
   // последние места в списке - портал Асгала (золото там сразу становится листьями) и дерево Дора
   if (beta.node >= ROUTE_LAYERS.length) st.enterWood();
   if (beta.node > ROUTE_LAYERS.length) st.wood!.road = true;
+}
+
+/** Все враги двух первых локаций по порядку встречи; в Кхарадуне в конце две особые элиты. */
+export const FIGHTS: { road: string[]; deep: string[] } = (() => {
+  const all = (deep: boolean): string[] => [...new Set([...ENEMY_POOLS.filter((p) => (p.from > gatesNode) === deep).flatMap((p) => p.ids), ...ENEMY_POOLS.filter((p) => (p.from > gatesNode) === deep).flatMap((p) => p.elites ?? [])])];
+  return { road: all(false), deep: all(true) };
+})();
+
+/** Один бой по кнопке: враг на первом слое, где он бывает; чем дальше слой, тем сильнее готовый набор героя. */
+export function startFight(st: GameState, id: string, elite = false): void {
+  const boss = ROUTE_LAYERS.findIndex((l) => l[0].type === 'enemy' && l[0].id === id && l.length === 1 && !ENEMY_POOLS.some((p) => p.ids.includes(id)));
+  const pool = ENEMY_POOLS.find((p) => p.ids.includes(id) || p.elites?.includes(id));
+  let node = boss;
+  if (node < 0) { node = pool!.from; while (!ROUTE_LAYERS[node].some((n) => n.type === 'enemy')) node++; }
+  const list = testJson.gates as unknown as TestRun[], t = list[Math.floor(Math.random() * list.length)], keep = beta;
+  if (node > 3) { beta = { ...freshSetup(), node, power: node < gatesNode ? 0 : 2, spells: t.spells.slice(0, node < 8 ? 2 : 5), mastery: node < 8 ? {} : { ...t.mastery } }; startBeta(st); beta = keep; }
+  else { st.reset(); st.qaStartAt(node); }
+  st.choice = ROUTE_LAYERS[node].findIndex((n) => n.type === 'enemy');
+  st.qaFoe = { id, elite: elite || !!pool?.elites?.includes(id) };
 }

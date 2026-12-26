@@ -1,3 +1,4 @@
+import { betaImmortal } from '../core/testRun';
 import { glade } from '../core/wood';
 import { gladeBackdrop } from '../ui/woodArt';
 import Phaser from 'phaser';
@@ -653,6 +654,7 @@ export class EncounterScene extends Phaser.Scene {
 
   private done(title: string, text: string, log: string[], roll?: number, res?: EventOutcome, g?: Gains): void {
     const ui = uiPalette(game.darkness);
+    if (betaImmortal() && game.hp <= 0) game.hp = 1;
     const dead = game.hp <= 0;
     this.layer.removeAll(true);
     const steps: Reveal[] = [];

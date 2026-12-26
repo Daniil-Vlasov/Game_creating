@@ -147,6 +147,7 @@ export class GameState {
    * Таверны (kind: tavern) в подмене не участвуют: вторая таверна не возникнет вместо другого события.
    */
   resolve(n: RouteNode, slot: number): RouteNode {
+    if (this.qaFoe && n.type === 'enemy') return { ...n, ...this.qaFoe };
     if (n.type === 'enemy') { const id = this.rolledFoes[slot]; return id ? { ...n, id } : n; }
     if (n.type !== 'event') return n;
     // у точки может быть несколько мест на выбор: какое выпадет, решает сид забега
@@ -513,6 +514,8 @@ export class GameState {
   }
 
   /** QA ?node=N: старт со слоя N с золотом startGold + goldPerFight × (слоёв с боем до N). */
+  /** Враг из списка боев разраба вместо выпавшего. */
+  qaFoe: { id: string; elite: boolean } | null = null;
   qaStartAt(n: number): void {
     this.node = n;
     this.place = this.prevPlace = placeAfter(ROUTE_PLACES.max[Math.min(n, ROUTE_PLACES.max.length - 1)] ?? 0, n, false);

@@ -5,7 +5,7 @@ import { seatFriends } from '../core/tavern';
 import { fmt } from '../core/format';
 import { game } from '../core/GameState';
 import { dossierNews, endRun, leaveRun, loadRun, openRecords, profile, resetProgress, savedNode, settings } from '../core/save';
-import { betaMode } from '../core/testRun';
+import { betaMode, testMode } from '../core/testRun';
 import { canPromptInstall, isIOS, isStandalone, needsHomeScreenHint, onInstallStateChange, promptInstall } from '../pwa';
 import { openDialog } from '../ui/dialog';
 import { openDiary } from '../ui/diary';
@@ -38,6 +38,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    if (testMode() === 'fights') { this.scene.start('Fights'); return; }
     tidyTextures(this);
     this.leaving = false;
     this.toast = undefined;

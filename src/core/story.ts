@@ -87,6 +87,17 @@ export function bossMet(heard = true): void {
   saveProfile();
 }
 
+/** Список боев разраба: поставить босса на n-й разговор с нуля (0 - первая встреча). После монологов - уколы, after - уже побежден. */
+export function setTalk(id: string, n: number, after = false): void {
+  const len = TALKS[id].story.length, m = profile.bosses[id];
+  profile.stats.kills[id] = after ? 1 : 0;
+  if (!n) { delete profile.bosses[id]; return saveProfile(); }
+  // после монологов каждое нажатие - следующая строка
+  profile.bosses[id] = n >= len && m && (m.told ?? 0) >= len ? { ...m, end: 'lost' } : { met: n, told: n, end: 'lost', run: profile.stats.runs, last: -1 };
+  saveProfile();
+}
+export const talkInfo = (id: string): { story: number; after: boolean } => ({ story: TALKS[id].story.length, after: !!TALKS[id].after });
+
 /** Чем кончилась встреча: босс это запомнит. */
 export function bossEnd(id: string, end: 'lost' | 'beaten'): void {
   const m = profile.bosses[id];

@@ -1,4 +1,4 @@
-import { betaImmortal, betaMode } from './testRun';
+import { betaImmortal, testMode } from './testRun';
 import { game, type GameState } from './GameState';
 import type { Battle, BattleSnap, BEvent } from './battle';
 import { ASGAL, ENEMIES, LOCATIONS, PROGRESS, ROUTE_LAYERS, packById, SPELLS } from './data';
@@ -20,7 +20,7 @@ import type { Card, PackCard, PackDef, PackId, SpellDef, VictoryResult } from '.
  * Хранилище — localStorage; где его нет или оно запрещено (Node, приватный режим), всё живёт в памяти до закрытия.
  */
 /** «Бета-тест для разраба» (?test=gates) живет в своих ящиках: настоящий прогресс не трогает. */
-const BOX = betaMode() ? 'rune-trail.test' : 'rune-trail';
+const BOX = { gates: 'rune-trail.test', world: 'rune-trail.world', fights: 'rune-trail.fights', '': 'rune-trail' }[testMode() ?? ''];
 const PROFILE_KEY = `${BOX}.profile`;
 const RUN_KEY = `${BOX}.run`;
 const FORMAT = 1;
@@ -353,7 +353,7 @@ export function winBattle(b: Battle, st: GameState = game): WonBattle {
   });
   const lit = chargeLantern(boss);
   checkArts(st);
-  return { ...r, lit, record: st.isFinal ? endRun('win', st) : undefined };
+  return { ...r, lit, record: st.isFinal || (testMode() === 'world' && b.enemy.def.boss && st.isLastNode) ? endRun('win', st) : undefined };
 }
 
 /** Герой пал в бою с боссом, фонарь горит: встает и дерется дальше. Возвращает события продолжения; null - фонарь пуст или враг не босс. */
