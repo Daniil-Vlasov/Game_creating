@@ -31,7 +31,7 @@ import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 /** Крупные карточки развилки (правка владельца): ширина по числу путей, почти вся карточка - картинка места. */
 const FORK = { w2: 272, w3: 201, h: 310, y: 233, pic: 196, gap: 8 } as const;
 /** Масштаб картинки места и фигуры врага на тропе. */
-const PLACE_SCALE = 2.6, ENEMY_SCALE = 2, BOSS_SCALE = 2.3;
+const PLACE_SCALE = 2.6, ENEMY_SCALE = 2, BOSS_SCALE = 0.87;
 /** Таверны стоят за обочиной и в рост героя: дверь выше него. */
 const INNS = ['place-tavern', 'place-tavern_lantern', 'place-tavern_crypt'], INN_SCALE = 3.4;
 /** Сколько пикселей пути уже пройдено по этому месту до точки node: точки одного места идут одна за другой. */

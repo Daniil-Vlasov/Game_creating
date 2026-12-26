@@ -72,8 +72,8 @@ const LANTERN_DY = STAND_LAMP.y * HERO_SCALE;
 const ENEMY_X = 540;
 const ENEMY_Y = TABLE_TOP - 6;
 const ENEMY_SCALE = 3;
-/** Кто шире обычного кадра: король с троном занял бы весь экран и спрятал лицо за строкой HP. */
-const BIG: Record<string, number> = { snuffer: 2, lich: 2 };
+/** Кто шире обычного кадра: король с троном занял бы весь экран и спрятал лицо за строкой HP; Лич - рослый человек, в 1,3 раза выше героя. */
+const BIG: Record<string, number> = { snuffer: 2, lich: 1.3 };
 /** Колонка врага (П91-5): центр и ширина строк, верх подсказки удара, ряд намерения и резист справа от него. */
 const COL_X = ENEMY_X + 2;
 const COL_W = 188;
@@ -99,8 +99,6 @@ const WOOD_TOP = 112;
 const EYES_TOP = 90;
 /** Удар, о котором все сказано в самой строке: второй раз теми же словами не повторяем. */
 const PLAIN_HIT = new Set(['attack', 'multi']);
-/** Великан стоит за краем стола глубже прочих: лицо ниже подписей. */
-const SINK: Record<string, number> = { lich: 90 };
 /** Темнота боя с Гасителем по фазам. */
 const GLOOM = [0.3, 0.48, 0.76];
 interface Pose { x: number; y: number; s: number }
@@ -298,6 +296,7 @@ export class BattleScene extends Phaser.Scene {
   private posesLocked = false;
   private enemyLift = 0;
   private foeScale = ENEMY_SCALE;
+  private lichSunk = 0;
   /** П91-4: время последней вспышки фигуры (game.loop.time, реальные мс) — не чаще FIG.flashGapMs. */
   private lastFlash = { hero: -1e9, enemy: -1e9 };
   /** Номер сборки сцены: отложенные кадры create() прежнего запуска не трогают новый. */
@@ -377,7 +376,8 @@ export class BattleScene extends Phaser.Scene {
     const enemyKey = e.sprite === DOR_SPRITE ? packTexture(this.b.enemy, 1) : `enemy-${e.sprite}`;
     // рослые стоят ближе к столу, ноги за его краем: иначе подписи закрывают голову
     // враги Асгала: макушка на WOOD_TOP, ноги за столом - лицо остается под рукой рун и подписями
-    this.enemyLift = isWoodFoe(e.sprite) ? this.woodLift(enemyKey) : FLOATING.has(e.sprite) ? 8 : -(SINK[e.sprite] ?? 0) || -Phaser.Math.Clamp((this.textures.get(enemyKey).getSourceImage().height - 35) * 3, 0, 16);
+    this.enemyLift = isWoodFoe(e.sprite) ? this.woodLift(enemyKey) : FLOATING.has(e.sprite) ? 8 : -Phaser.Math.Clamp((this.textures.get(enemyKey).getSourceImage().height - 35) * 3, 0, 16);
+    this.lichSunk = 0;
     this.gloom = this.crack = null;
     this.gloomPhase = -1;
     this.darkMarks.clear();
@@ -534,6 +534,14 @@ export class BattleScene extends Phaser.Scene {
     const top = hpC - (HP_H + 4) / 2;
     const bottom = this.enemyStatusText.text ? y + this.enemyStatusText.height : y;
     this.enemyColBottom = bottom;
+    // Лич ростом с человека: подписей прибавилось - он опускается глубже за стол, лицо остается на виду (назад не встает, чтобы не прыгал)
+    if (this.b.enemy.def.sprite === 'lich') {
+      const deep = Phaser.Math.Clamp(bottom + 5 - (ENEMY_Y - this.enemy.height * this.foeScale), 16, 60);
+      if (deep > this.lichSunk + 2) {
+        this.lichSunk = deep;
+        this.tweens.add({ targets: this, enemyLift: -deep, duration: 420, ease: 'Sine.easeInOut' });
+      }
+    }
     const figureTop = ENEMY_Y - this.enemy.height * this.foeScale;
     const over = [this.phaseText, this.enemyStatusText].filter((t) => t.text && t.y + t.height > figureTop + 4);
     this.fitPlate(this.enemyPlate, over);
