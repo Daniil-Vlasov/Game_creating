@@ -278,5 +278,125 @@
 "mirrorAegis",
 "stoppedClock"
 ]
+],
+[
+"Танец на поляне",
+[
+"roundSong",
+"footTap",
+"roundDance",
+"noteLadder",
+"twoVoices"
+]
+],
+[
+"Удар из прошлого",
+[
+"savedHour",
+"heldSnow",
+"afterSound",
+"refrain",
+"stayLeaf"
+]
+],
+[
+"Вежливый лес",
+[
+"foreignShade",
+"politeFog",
+"palmFog",
+"lakelessDrop",
+"sideStep"
+]
+],
+[
+"Полное озеро",
+[
+"waterName",
+"bucketLake",
+"oldDew",
+"dreamRest",
+"quietBrook"
+]
+],
+[
+"Дождь снизу вверх",
+[
+"yesterRain",
+"dryWater",
+"upRain",
+"windPact",
+"rainBarrel"
+]
+],
+[
+"Долгое лето",
+[
+"preDawn",
+"pocketSummer",
+"yearEvening",
+"laterPain",
+"slowStep"
+]
+],
+[
+"Тише воды",
+[
+"longBreath",
+"silenceDebt",
+"halfWord",
+"coldHands",
+"morrowSeed"
+]
+],
+[
+"Лавка под листвой",
+[
+"leafCoin",
+"mutePact",
+"strangeCalendar",
+"hatNest",
+"keeperWord"
+]
+],
+[
+"Туман, который ждет",
+[
+"waitingFog",
+"tidalMirror",
+"lostWay",
+"sideStep",
+"boilerValve"
+]
+],
+[
+"Слово и звезды",
+[
+"crust",
+"nightLantern",
+"twinDaggers",
+"starMap",
+"keeperWord"
+]
+],
+[
+"Молчание и терпение",
+[
+"insideOut",
+"rainBarrel",
+"roundSong",
+"slowStep",
+"elementHush"
+]
+],
+[
+"С первого забега",
+[
+"nightLantern",
+"bloodSnow",
+"slowStep",
+"roadShield",
+"twinDaggers"
+]
 ]
 ]

@@ -20,7 +20,7 @@ const ORDER = Object.keys(RARITIES) as Rarity[];
 const ARTS = [...SPELLS].sort((a, b) => ORDER.indexOf(a.rarity) - ORDER.indexOf(b.rarity));
 const COLS = 6, CELL = 43, PER = COLS * 6;
 /** Каталог готовых сборок (0.15.13, владелец): из тир-листа 0.15.10, те, что берут обоих боссов чаще чем в половине забегов. Только на страницах разраба. */
-const BUILDS = buildsJson, TIERS: Record<string, number> = { S: 0xb03a1c, A: 0x2f7a46, B: 0x3c5f96 }, LIST = 8;
+const BUILDS = buildsJson, TIERS: Record<string, number> = { S: 0xb03a1c, A: 0x2f7a46, B: 0x3c5f96, C: 0x6a5a4a }, LIST = 8;
 /** Вместо сетки артефактов открыт каталог сборок. */
 let shelf = false;
 export const artPages = (): number => (shelf ? Math.ceil(BUILDS.length / LIST) : Math.ceil(ARTS.length / PER));
@@ -57,7 +57,7 @@ export function setupPages(scene: Phaser.Scene): { pages: [Page, Page, Page, Pag
     });
     const b = BUILDS[chosen];
     let y = pageHead(scene, add, PAGE.rx, PAGE.y, b.name);
-    add(txt(scene, PAGE.rx, y + 4, fmt(B.buildRates, { l: b.lich, k: b.king }), FS.body, INK.main, [0, 0.5]));
+    add(txt(scene, PAGE.rx, y + 4, fmt(B.buildRates, { l: b.lich, k: b.king, d: b.dor }), FS.body, INK.main, [0, 0.5]));
     b.ids.forEach((id, i) => add(spellView(scene, PAGE.rx + 30 + i * 50, y + 37, SPELLS.find((s) => s.id === id)!)));
     y += 62;
     // длинные описания - чуть мельче, чтобы уместиться на странице

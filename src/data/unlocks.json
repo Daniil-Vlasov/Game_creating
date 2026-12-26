@@ -1,6 +1,6 @@
 {
   "_doc": "v0.14: открытие артефактов (одобрено владельцем, docs/design/открытия-0.14.md). start - открыты сразу; list - условие словами (text) и дело для счета (core/unlocks.ts).",
-  "start": ["flintSpark", "rainBarrel", "galeHorn", "lightningRod", "thornHedge", "nightLantern", "chimeBell", "dewLeaf", "pilgrimJug", "pilgrimPurse", "whetstone", "mossyStone", "warmStew", "twinDaggers", "oldTrail", "firstStrike", "roadBook", "oakShield", "bloodSnow", "runeHammer", "wolfFang", "lastBreath", "thunderStaff", "firewood", "tinder", "cornerstone", "fuse", "featherCharm", "doorBolt", "loneBoot", "copybook", "goldVein", "honestScales", "deepBell", "fullBelly", "mustard", "travelBag", "rootSnare", "poisonFog", "dryBoots", "yesterRain", "lakelessDrop", "stayLeaf", "footTap", "halfWord", "quietBrook", "morrowSeed", "afterSound", "palmFog", "leafCoin"],
+  "start": ["flintSpark", "rainBarrel", "galeHorn", "lightningRod", "thornHedge", "nightLantern", "chimeBell", "dewLeaf", "pilgrimJug", "pilgrimPurse", "whetstone", "roadShield", "warmStew", "twinDaggers", "oldTrail", "firstStrike", "slowStep", "oakShield", "bloodSnow", "runeHammer", "wolfFang", "lastBreath", "thunderStaff", "firewood", "tinder", "cornerstone", "fuse", "featherCharm", "doorBolt", "loneBoot", "copybook", "goldVein", "honestScales", "deepBell", "fullBelly", "mustard", "travelBag", "rootSnare", "poisonFog", "dryBoots", "yesterRain", "lakelessDrop", "stayLeaf", "footTap", "halfWord", "quietBrook", "morrowSeed", "afterSound", "palmFog", "leafCoin"],
   "list": [
     {"id": "bogLight", "group": "road", "text": "Враг промахнулся по тебе восемь раз, за все забеги", "deed": "miss", "n": 8, "all": true},
     {"id": "crust", "group": "road", "text": "Победи, когда у тебя осталось меньше 10 HP", "deed": "thinWin"},
@@ -8,7 +8,7 @@
     {"id": "sleeveAce", "group": "road", "text": "Уйди из-за стола в таверне с выигрышем", "deed": "tableWin"},
     {"id": "ashUrn", "group": "road", "text": "Поджигай врага пять ходов подряд", "deed": "burnRow", "n": 5},
     {"id": "tideBell", "group": "road", "text": "Сыграй Туман четыре раза за один бой", "deed": "fight:steam", "n": 4},
-    {"id": "roadShield", "group": "road", "text": "Сыграй Пыль в Защите 30 раз, за все забеги", "deed": "def:sandwall", "n": 30, "all": true},
+    {"id": "mossyStone", "group": "road", "text": "Сыграй Пыль в Защите 30 раз, за все забеги", "deed": "def:sandwall", "n": 30, "all": true},
     {"id": "mentor", "group": "road", "text": "Сыграй одну и ту же реакцию десять раз за один бой", "deed": "fight:same", "n": 10},
     {"id": "motley", "group": "road", "text": "Сыграй Бурю стихий два раза за один бой", "deed": "fight:circle", "n": 2},
     {"id": "blightEater", "group": "road", "text": "Победи шестерых врагов, которые прокляли твои руны, за все забеги", "deed": "curseWin", "n": 6, "all": true},
@@ -19,7 +19,7 @@
     {"id": "insideOut", "group": "road", "text": "За один ход сыграй Воду в Атаке и Огонь в Защите, 50 раз за все забеги", "deed": "swap", "n": 50, "all": true},
     {"id": "smithApron", "group": "road", "text": "Закали восемь рун, за все забеги", "deed": "temper", "n": 8, "all": true},
     {"id": "oldFriend", "group": "road", "text": "Обнови паки в лавке два раза, за все забеги", "deed": "reroll", "n": 2, "all": true},
-    {"id": "slowStep", "group": "road", "text": "Побывай в десяти разных событиях или встречах, за все забеги", "deed": "ev:*", "n": 10, "all": true},
+    {"id": "roadBook", "group": "road", "text": "Побывай в десяти разных событиях или встречах, за все забеги", "deed": "ev:*", "n": 10, "all": true},
     {"id": "holedPocket", "group": "road", "text": "Выйди из лавки без единой монеты 12 раз, за все забеги", "deed": "broke", "n": 12, "all": true},
     {"id": "measure", "group": "road", "text": "Потрать всю энергию пять фаз подряд в одном бою", "deed": "energyRow", "n": 5},
     {"id": "slagLadle", "group": "road", "text": "Победи элиту, ни разу не переплавив руны", "deed": "elitePlain"},

@@ -1264,8 +1264,8 @@
       "rarity": "uncommon",
       "price": 6,
       "icon": "motley",
-      "full": "В фазе от 2 рун, и стихии не повторяются: +8 Множ.",
-      "effect": [{"trigger": "onScore", "if": {"elemUnique": true}, "do": [{"type": "addMult", "value": 8}]}],
+      "full": "В фазе от 2 рун, и стихии не повторяются: +10 Множ.",
+      "effect": [{"trigger": "onScore", "if": {"elemUnique": true}, "do": [{"type": "addMult", "value": 10}]}],
       "popup": "+Множ"
     },
     {
@@ -2031,9 +2031,9 @@
       "rarity": "epic",
       "price": 10,
       "icon": "keeperWord",
-      "full": "Атака и Защита сильнее в 2,5 раза. Обещание: ничего не продавать",
+      "full": "Атака и Защита сильнее в 1,8 раза. Обещание: ничего не продавать",
       "effect": [
-        {"trigger": "onScore", "phase": "both", "do": [{"type": "mulMult", "value": 2.5}]}
+        {"trigger": "onScore", "phase": "both", "do": [{"type": "mulMult", "value": 1.8}]}
       ],
       "wood": true,
       "popup": "×2,5",

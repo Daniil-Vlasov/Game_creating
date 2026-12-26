@@ -43,8 +43,8 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
     await page.evaluate(() => void window.__game.scene.getScene('Battle').onConfirm());
     await page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy || s.outcome; }, null, { timeout: 25000 }); await sleep(300); await shot(`${foe}-after`);
     await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 1; s.b.enemy.shield = 0; s.b.oneHit = true; s.b.enemy.hand.forEach((r) => { r.out = true; }); if (s.b.phase === 'def') void s.onSkip(); });
-    await page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return !s.busy && s.b.phase === 'atk'; }, null, { timeout: 25000 });
-    await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 1; s.b.enemy.shield = 0; Object.defineProperty(s.b.enemy, 'rules', { value: {} }); s.selected.clear(); s.selected.add(s.b.hand[0].uid); s.updatePreview(); void s.onConfirm(); });
+    await page.waitForFunction(() => { const s = window.__game.scene.getScene('Battle'); return s.outcome === 'win' || (!s.busy && s.b.phase === 'atk'); }, null, { timeout: 25000 }); // враг с 1 HP мог уснуть уже от горения или шипов
+    await page.evaluate(() => { const s = window.__game.scene.getScene('Battle'); if (s.outcome === 'win') return; s.b.enemy.hp = 1; s.b.enemy.shield = 0; Object.defineProperty(s.b.enemy, 'rules', { value: {} }); s.selected.clear(); s.selected.add(s.b.hand[0].uid); s.updatePreview(); void s.onConfirm(); });
     await page.waitForFunction(() => window.__game.textures.exists('wood-sleep'), null, { timeout: 25000 }); await sleep(3300); await shot(`${foe}-sleep`);
     await sleep(3200); await shot(`${foe}-won`);
     ok(await page.evaluate(() => window.__run.wood.trophies === 1 && !!window.__run.offer && !window.__run.wood.inside), `${foe}: трофей и пак`);

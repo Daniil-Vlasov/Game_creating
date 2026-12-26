@@ -55,21 +55,21 @@
   ],
   "foes": [
     { "id": "warden", "name": "Долгий", "sprite": "warden", "traits": ["stance"], "hp": 38000, "reward": 0, "boss": false, "runes": ["earth", "earth", "air", "water", "fire"], "rage": { "from": 9, "step": 40 },
-      "actions": { "mode": "cycle", "list": [{ "type": "block", "value": 5680 }, { "type": "heavy", "value": 1500 }] } },
+      "actions": { "mode": "cycle", "list": [{ "type": "block", "value": 5680 }, { "type": "heavy", "value": 1880 }] } },
     { "id": "stag", "name": "Лунный рогач", "sprite": "stag", "traits": ["elusive"], "hp": 36000, "reward": 0, "boss": false, "strong": true, "glow": "dark", "runes": ["air", "air", "earth", "water"], "rage": { "from": 9, "step": 40 },
-      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 880 }, { "type": "heavy", "value": 1080 }, { "type": "attack", "value": 880 }] } },
+      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1100 }, { "type": "heavy", "value": 1360 }, { "type": "attack", "value": 1100 }] } },
     { "id": "lynx", "name": "Кисточка", "sprite": "lynx", "traits": ["snatch"], "hp": 39000, "reward": 0, "boss": false, "runes": ["fire", "air", "air", "earth"], "rage": { "from": 9, "step": 40 },
-      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 880 }, { "type": "attack", "value": 880 }, { "type": "heavy", "value": 1080 }] } },
+      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1100 }, { "type": "attack", "value": 1100 }, { "type": "heavy", "value": 1360 }] } },
     { "id": "nymph", "name": "Тихая вода", "sprite": "nymph", "traits": ["tide"], "hp": 33000, "reward": 0, "boss": false, "strong": true, "glow": "light", "runes": ["water", "water", "earth", "air"], "rage": { "from": 9, "step": 40 },
-      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 860 }, { "type": "attack", "value": 860 }, { "type": "heavy", "value": 1060 }] } },
+      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1080 }, { "type": "attack", "value": 1080 }, { "type": "heavy", "value": 1320 }] } },
     { "id": "dancer", "name": "Плясунья", "sprite": "dancer", "traits": ["dance"], "hp": 38500, "reward": 0, "boss": false, "runes": ["fire", "water", "earth", "air"], "rage": { "from": 9, "step": 40 },
-      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1040 }] } },
-    { "id": "dor", "name": "Дор", "sprite": "dor", "traits": [], "hp": 20000, "reward": 0, "boss": true, "rage": { "from": 16, "step": 20 },
+      "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1300 }] } },
+    { "id": "dor", "name": "Дор", "sprite": "dor", "traits": [], "hp": 24000, "reward": 0, "boss": true, "rage": { "from": 16, "step": 20 },
       "phases": [
-        { "from": 1, "title": "Глаза в кроне", "traits": ["roots", "gaze"], "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1000 }, { "type": "words", "energy": 2 }, { "type": "heavy", "value": 1420 }] } },
-        { "from": 0, "hp": 70000, "yield": 10, "title": "Король Асгала", "traits": ["pride", "noLamp"], "actions": { "mode": "cycle", "list": [
-          { "type": "heavy", "value": 1760, "name": "Корни из земли" }, { "type": "block", "value": 8000, "name": "Лес укрывает" }, { "type": "petals", "value": 280, "hp": 12, "name": "Вихрь лепестков" },
-          { "type": "heavy", "value": 1760, "name": "Корни из земли" }, { "type": "heal", "value": 4000, "name": "Лес лечит" }, { "type": "petals", "value": 280, "hp": 12, "name": "Вихрь лепестков" }, { "type": "block", "value": 8000, "name": "Лес укрывает" }] } }
+        { "from": 1, "title": "Глаза в кроне", "traits": ["roots", "gaze"], "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1160 }, { "type": "words", "energy": 2 }, { "type": "heavy", "value": 1640 }] } },
+        { "from": 0, "hp": 88000, "yield": 10, "title": "Король Асгала", "traits": ["pride", "noLamp"], "actions": { "mode": "cycle", "list": [
+          { "type": "heavy", "value": 2020, "name": "Корни из земли" }, { "type": "block", "value": 8000, "name": "Лес укрывает" }, { "type": "petals", "value": 320, "hp": 12, "name": "Вихрь лепестков" },
+          { "type": "heavy", "value": 2020, "name": "Корни из земли" }, { "type": "heal", "value": 4000, "name": "Лес лечит" }, { "type": "petals", "value": 320, "hp": 12, "name": "Вихрь лепестков" }, { "type": "block", "value": 8000, "name": "Лес укрывает" }] } }
       ] }
   ],
   "traits": [

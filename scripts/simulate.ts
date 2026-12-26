@@ -39,6 +39,7 @@
  *   --wood true         после Шимелла забег идет дальше: Асгал и Дор, победа - Дор (0.15.23)
  *   --start wood        вместе с --gates F: начинать с опушки Асгала (снимки делает --wood-out F)
  *   --flute P           доля песен, которые герой играет хорошо (0 - дудочку не берет); --words false - обещаний не дает, --trade false - рун Света и Тьмы не берет
+ *   --know N[,K]        за N забегов игрок учится брать артефакты по силе (scripts/dev/tier.json), а не по редкости (K - какую долю этого знания он набирает)
  *   --brief             короткий вывод (одна строка на политику)
  */
 import cardsJson from '../src/data/cards.json';
@@ -59,6 +60,7 @@ import { Battle } from '../src/core/battle';
 import type { BEvent, Preview } from '../src/core/battle';
 import { isDamaging } from '../src/core/enemyAI';
 import PLAN from './unlock-plan.json';
+import TIER from './dev/tier.json';
 import GROUPS_JSON from './joker-groups.json';
 import { condOk, roadSum, rulesFor } from '../src/core/spells';
 import { GameState } from '../src/core/GameState';
@@ -354,7 +356,9 @@ const prio = (s: SpellDef, st: GameState): number => {
   if (FARM?.includes(s.id)) return st.node < FARM_CUT || (st.isDeep && opt.farm === 'curio') ? 9 : FARM_KEEP.includes(s.id) ? 6 : 0;
   if (groupOf(s) === 'road') return 2; // не про бой: бот берет, когда лучше нечего
   const mates = matesOf(s, st.spells).length;
-  return (RARITY_PRIO[s.rarity] ?? 2) + Math.min(3, mates) * 1.5;
+  // --know N: за N забегов игрок привыкает брать вещи по силе, а не по редкости
+  const [kn, kmax = 1] = (opt.know ?? '0').split(',').map(Number), k = kn ? kmax * Math.min(1, (RUN_NO - 1) / kn) : 0;
+  return (RARITY_PRIO[s.rarity] ?? 2) * (1 - k) + (5 + ((TIER as Record<string, number>)[s.id] ?? 0)) * k + Math.min(3, mates) * 1.5;
 };
 
 function attackRunes(st: GameState): Card[] {
@@ -772,13 +776,15 @@ function randomMove(b: Battle): Move {
 
 /** Переплавка (до Атаки): проклятые и самые слабые руны — только пока она бесплатна или рука совсем слабая. */
 function maybeReforge(b: Battle, S: Stats): void {
-  if (!b.canReforge || b.reforgeCost > 0) return;
+  const dead = b.hero.spells.some((x) => x.vow === 'element' && !x.spoiled) ? b.hand.filter((c) => c.element === b.hero.vowEl).length : 0;
+  if (!b.canReforge || (b.reforgeCost > 0 && dead < 3)) return; // за энергию - только когда рука забита мертвыми рунами
+  const ban = b.hero.spells.some((x) => x.vow === 'element' && !x.spoiled) ? b.hero.vowEl : null; // руны обещанной стихии в руке мертвы
   const bad = b.hand
-    .map((c) => ({ c, w: b.dark.includes(c.uid) ? 2 : (b.isCursed(c.uid) ? -10 : 0) + c.power }))
+    .map((c) => ({ c, w: b.dark.includes(c.uid) ? 2 : (b.isCursed(c.uid) || c.element === ban ? -10 : 0) + c.power }))
     .filter((x) => x.w <= 2)
     .sort((x, y) => x.w - y.w)
     .slice(0, 3);
-  if (bad.length < 2 && !bad.some((x) => b.isCursed(x.c.uid))) return;
+  if (bad.length < 2 && !bad.some((x) => b.isCursed(x.c.uid) || x.c.element === ban)) return;
   b.reforge(bad.map((x) => x.c.uid));
   S.reforgesUsed++;
 }
@@ -944,7 +950,7 @@ function runOnce(p: Policy, S: Stats): void {
   const packs0 = spellPacks(S), b0 = S.battles.length, lich0 = [S.lichFights, S.lichWins];
   const st = new GameState();
   if (!GATES && FORCE_SPELL) st.spells.push(FORCE_SPELL);
-  st.spells.push(...FORCE_SPELLS);
+  st.spells.push(...FORCE_SPELLS); if (st.keeps('element')) st.vowEl = weakest(st);
   if (opt.gifts === 'pack' || opt.gifts === 'both') { const o = givePack(st); if (o) { if (p.name.startsWith('smart')) smartPick(st, o, S); else takeCard(st, o, 0, S); } st.offer = null; }
   if (opt.gifts === 'art' || opt.gifts === 'both') {
     const open = opt.arts === 'all' ? SPELLS.map((s) => s.id) : OPENED ?? [...START_ARTS];

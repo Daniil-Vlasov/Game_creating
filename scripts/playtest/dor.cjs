@@ -50,7 +50,7 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
     await quiet(); await sleep(400);
     if (parts.includes('two')) {
       await shot('two'); await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.bestHit = 10; s.b.hero.hp = 1e5; if (s.b.phase === 'def') void s.onSkip(); }); await quiet(); await play(pick); await sleep(300); await shot('record');
- ok(await play(() => window.__game.scene.getScene('Battle').b.enemy.maxHp === 30000), 'вторая полоса 30 000');
+ ok(await play(() => window.__game.scene.getScene('Battle').b.enemy.maxHp === 88000), 'вторая полоса 88 000');
       await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.hero.hp = 1e5; void s.onSkip(); }); for (let i = 0; i < 5; i++) { await sleep(330); await shot(`two-roots${i}`); } await quiet(); await sleep(300); await shot('two-turn2');
       for (let k = 0; k < 4; k++) { const at = await play(() => window.__game.scene.getScene('Battle').b.enemy.intent.type); await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.hero.hp = 1e5; if (s.b.phase === 'atk') void s.onSkip(); }); await quiet(); await play(() => { const s = window.__game.scene.getScene('Battle'); if (s.b.phase === 'def') void s.onSkip(); }); if (at === 'petals') for (let i = 0; i < 6; i++) { await sleep(260); await shot(`petals${i}`); } await quiet(); }
       ok(await play(() => window.__game.scene.getScene('Battle').b.enemy.intent !== undefined), 'бой идет');
