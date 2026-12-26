@@ -83,6 +83,7 @@ for (const bot of ['smart', 'plain'] as Bot[]) {
       const list = fresh.length ? fresh : way, i = list[Math.floor(rng() * list.length)];
       if (!enterGlade(w, i)) continue;
       moves++;
+      if (map[i].kind === 'guest') { st.guestTrade([...st.deck].sort((a, b) => a.power - b.power)[0].uid); continue; } // сами руны Света и Тьмы бот пока не играет
       if (map[i].kind === 'fire') { st.heal(50); st.advance(); continue; }
       const def = st.enemy, b = new Battle(st, def, rng), hp0 = st.hp;
       const note = (ev: BEvent[]): void => { for (const e of ev) if (e.k === 'disarmed') inc(idle, String(def.hand)); };

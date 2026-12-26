@@ -18,7 +18,7 @@
       { "x": 446, "y": 116, "links": [5, 6, 9] },
       { "x": 536, "y": 214, "links": [6, 7, 8] }
     ],
-    "fires": 2,
+    "fires": 2, "guests": 2,
     "years": [2, 2, 3]
   },
   "arts": {
@@ -30,12 +30,17 @@
   },
   "hand": { "_doc": "Рун в руке врага: сколько переходов уже потрачено - сколько рун.", "by": [[0, 2], [3, 3], [6, 4]], "spread": 0.25 },
   "growth": { "_doc": "Рост врагов: % к HP и к удару за каждый потраченный переход.", "hp": 3, "hit": 2 },
+  "glow": {
+    "_doc": "Руны Света и Тьмы (анкеты владельца 2026-12-26). dark: сыграл Тьму и пропустил Атаку - следующая x3, второй пропуск подряд - x6. light: Туман - шанс промаха врага, Магма - во сколько раз сильнее, Пыль - Щит остается весь. max - сколько рун за забег. foeTurn - на каком ходу сильный враг играет свою. blood - цена кровью, HP.",
+    "dark": [3, 6], "light": { "steam": 65, "magma": 2 }, "max": 5, "foeTurn": 3, "blood": 15
+  },
   "foeFx": {
     "_doc": "Реакции врага - те же, что у героя. steam: % к удару. magma: герой горит, HP за ход и ходов. flare: шанс ударить дважды. storm: % удара мимо Щита. sandwall: % удара в свой Щит. spring: % HP. В Защите: туман - шанс, что Атака героя пройдет мимо; вспышка - % к его удару; гроза - % от Атаки героя; пыль - % Щита на следующий ход.",
     "atk": { "pure": 25, "circle": 50, "steam": 20, "magma": 4, "flare": 25, "storm": 20, "sandwall": 50, "spring": 4 },
     "def": { "pure": 25, "circle": 50, "steam": 30, "magma": 4, "flare": 25, "storm": 35, "sandwall": 50, "spring": 4 },
     "burnTurns": 3
   },
+  "guests": [{ "id": "singer", "gives": "dark" }, { "id": "gardener", "gives": "light" }],
   "rules": [
     { "id": "sleepFire", "name": "Огонь спит", "desc": "Руны Огня у тебя и у врага дают половину Силы.", "rule": { "sleep": "fire" } },
     { "id": "sleepAir", "name": "Воздух спит", "desc": "Руны Воздуха у тебя и у врага дают половину Силы.", "rule": { "sleep": "air" } },
@@ -48,11 +53,11 @@
   "foes": [
     { "id": "warden", "name": "Долгий", "sprite": "warden", "traits": ["stance"], "hp": 28000, "reward": 0, "boss": false, "runes": ["earth", "earth", "air", "water", "fire"], "rage": { "from": 7, "step": 40 },
       "actions": { "mode": "cycle", "list": [{ "type": "block", "value": 4200 }, { "type": "heavy", "value": 1700 }] } },
-    { "id": "stag", "name": "Лунный рогач", "sprite": "stag", "traits": ["elusive"], "hp": 26500, "reward": 0, "boss": false, "strong": true, "runes": ["air", "air", "earth", "water"], "rage": { "from": 7, "step": 40 },
+    { "id": "stag", "name": "Лунный рогач", "sprite": "stag", "traits": ["elusive"], "hp": 26500, "reward": 0, "boss": false, "strong": true, "glow": "dark", "runes": ["air", "air", "earth", "water"], "rage": { "from": 7, "step": 40 },
       "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1000 }, { "type": "heavy", "value": 1220 }, { "type": "attack", "value": 1000 }] } },
     { "id": "lynx", "name": "Кисточка", "sprite": "lynx", "traits": ["snatch"], "hp": 29000, "reward": 0, "boss": false, "runes": ["fire", "air", "air", "earth"], "rage": { "from": 7, "step": 40 },
       "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1000 }, { "type": "attack", "value": 1000 }, { "type": "heavy", "value": 1220 }] } },
-    { "id": "nymph", "name": "Тихая вода", "sprite": "nymph", "traits": ["tide"], "hp": 24500, "reward": 0, "boss": false, "strong": true, "runes": ["water", "water", "earth", "air"], "rage": { "from": 7, "step": 40 },
+    { "id": "nymph", "name": "Тихая вода", "sprite": "nymph", "traits": ["tide"], "hp": 24500, "reward": 0, "boss": false, "strong": true, "glow": "light", "runes": ["water", "water", "earth", "air"], "rage": { "from": 7, "step": 40 },
       "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 980 }, { "type": "attack", "value": 980 }, { "type": "heavy", "value": 1200 }] } },
     { "id": "dancer", "name": "Плясунья", "sprite": "dancer", "traits": ["dance"], "hp": 28500, "reward": 0, "boss": false, "runes": ["fire", "water", "earth", "air"], "rage": { "from": 7, "step": 40 },
       "actions": { "mode": "cycle", "list": [{ "type": "attack", "value": 1180 }] } },

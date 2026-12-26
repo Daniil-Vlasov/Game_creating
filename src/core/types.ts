@@ -308,7 +308,9 @@ export interface SpellDef {
 
 // ---------------------------------------------------------------- враги
 
-export type EnemyActionType = 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi' | 'silence' | 'drain' | 'charge' | 'crush' | 'stagger' | 'words' | 'petals';
+export type EnemyActionType = 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi' | 'silence' | 'drain' | 'charge' | 'crush' | 'stagger' | 'words' | 'petals' | 'gloom' | 'aura';
+/** Руна Асгала: Тьма или Свет. Своей стихии и Силы у нее нет. */
+export type GlowId = 'dark' | 'light';
 
 /** Действие врага (схема — docs/balance.md). Поля зависят от type. */
 export interface EnemyAction {
@@ -392,6 +394,8 @@ export interface EnemyDef {
   hand?: number;
   glade?: string;
   strong?: boolean;
+  /** Своя руна Света или Тьмы: сыграет раз за бой (ход - asgal.json → glow.foeTurn). */
+  glow?: GlowId;
 }
 
 // ---------------------------------------------------------------- маршрут и события

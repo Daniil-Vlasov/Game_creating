@@ -6,7 +6,7 @@ import { HERO_F, STAND_LAMP } from '../visual/heroLift';
 import { betaOneHit, testMode, woodStart } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
-import { GATES_AT, gladeRule, reactionById, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
+import { ASGAL, GATES_AT, gladeRule, reactionById, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
 import type { EnemyEvent, EnemyState, PhaseEvent } from '../core/enemyAI';
 import { fmt, pluralRu } from '../core/format';
 import { game } from '../core/GameState';
@@ -17,7 +17,7 @@ import { lanternGlow, lanternIcon } from '../ui/lantern';
 import { isDamaging } from '../core/enemyAI';
 import { type PhaseFx, type PhaseScore, type Track, fxText, runeCost } from '../core/scoring';
 import { trackTitle } from '../core/economy';
-import type { Card, ElementId, EnemyActionType, GoldLine, ReactionDef, TraitDef } from '../core/types';
+import type { Card, ElementId, EnemyActionType, GlowId, GoldLine, ReactionDef, TraitDef } from '../core/types';
 import { PORTRAIT_W, type StatePortrait, type StateRow, type StateSection, openReactionsOverlay, openStateOverlay } from '../ui/reactionsOverlay';
 import { GLOW, bold, scorched, waxSeal } from '../ui/scorched';
 import { FALLEN, fallenKey } from '../visual/fallen';
@@ -37,6 +37,7 @@ import { tidyTextures } from '../visual/textureCare';
 import { CRACK_AT } from '../visual/lastKing';
 import { HallLights } from '../ui/hallLights';
 import { BATTLE_TABLE_TOP, backdrop, cardTable, cardView, decorateCard, setPairBadge, type CardView, type SpellView } from '../ui/views';
+import { type GlowView, glowAura, glowView } from '../ui/glowCards';
 import { SparkFx } from '../ui/sparkFx';
 import { TextPool } from '../ui/textPool';
 import { type Button, type PixText, FS, H, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
@@ -129,12 +130,12 @@ const FIG = {
 const ELEMENT_FLASH: Record<string, number> = { fire: 0xff7a3a, water: 0x4aa0ff, earth: 0xc0a050, air: 0xa8f0ff };
 const INTENT_COLOR: Record<EnemyActionType, string> = {
   attack: '#ffb0a0', heavy: '#ff4a3a', multi: '#ffb0a0', steal: '#ffd860', silence: CURSE_COLOR, drain: ENERGY_COLOR,
-  block: DEF_COLOR, curse: CURSE_COLOR, buff: '#ffb030', heal: '#70e080', charge: '#ff9a40', crush: '#ff3a2a', stagger: '#a8d0ff', words: ENERGY_COLOR, petals: '#f0c0ff',
+  block: DEF_COLOR, curse: CURSE_COLOR, buff: '#ffb030', heal: '#70e080', charge: '#ff9a40', crush: '#ff3a2a', stagger: '#a8d0ff', words: ENERGY_COLOR, petals: '#f0c0ff', gloom: '#c4b0ff', aura: '#ffe6a0',
 };
 /** Звук намерения: у новых действий нет своего звука — берём ближайший по смыслу. */
 const INTENT_SOUND: Record<EnemyActionType, 'attack' | 'heavy' | 'block' | 'curse' | 'buff' | 'heal' | 'steal' | 'multi'> = {
   attack: 'attack', heavy: 'heavy', multi: 'multi', steal: 'steal', block: 'block', curse: 'curse', buff: 'buff', heal: 'heal',
-  silence: 'curse', drain: 'steal', charge: 'buff', crush: 'heavy', stagger: 'steal', words: 'curse', petals: 'multi',
+  silence: 'curse', drain: 'steal', charge: 'buff', crush: 'heavy', stagger: 'steal', words: 'curse', petals: 'multi', gloom: 'curse', aura: 'heal',
 };
 const STATUS_COLOR: Record<string, string> = {
   burn: '#ff9a4a', weak: '#a8d0ff', vuln: '#ff7a7a',
@@ -286,6 +287,12 @@ export class BattleScene extends Phaser.Scene {
   private handSpan: [number, number] = [W / 2 + 20, 500];
   private readonly darkMarks = new Map<CardView, Phaser.GameObjects.GameObject[]>();
   /** Руны, которые держат корни Дора. */
+  /** Руны Света и Тьмы справа от руки, какая выбрана, и дымка или свет за рунами. */
+  private glowViews: GlowView[] = [];
+  private glowSel: GlowId | null = null;
+  private auras = new Map<CardView, { id: GlowId; im: Phaser.GameObjects.Image }>();
+  private underText!: Phaser.GameObjects.Text;
+  private foeGlow!: Phaser.GameObjects.Container;
   private readonly heldMarks = new Map<CardView, Phaser.GameObjects.GameObject[]>();
   /** Каким действием враг сейчас бьет. */
   private acting = '';
@@ -318,6 +325,9 @@ export class BattleScene extends Phaser.Scene {
     this.foeHand = undefined;
     if (hasTalk(e.id) && !game.resume) Sound.playTheme('hush', d); else this.battleMusic();
     this.hand = [];
+    this.glowViews = [];
+    this.glowSel = null;
+    this.auras.clear();
     this.slots = [];
     this.busy = true; // до конца вступительных событий
     this.stateOpen = false;
@@ -356,7 +366,7 @@ export class BattleScene extends Phaser.Scene {
       } catch { /* снимок не читается — бой с начала */ }
     }
     this.b.oneHit = betaOneHit();
-    if (testMode() === 'fights') { const back = button(this, 0, 82, 72, 26, STR.fights.back, () => fadeTo(this, 'Fights')).setDepth(60); pin(this, back, 'left', 47); }
+    if (testMode() === 'fights') { const back = button(this, 0, 46, 72, 26, STR.fights.back, () => fadeTo(this, 'Fights')).setDepth(60); pin(this, back, 'left', 84); }
 
     // v0.8: фон боя — текущее место прогулки (тот же кэш текстур, что и при предзагрузке в WalkScene)
     this.scenery = game.wood ? gladeBackdrop(this, artOf(game.wood), TABLE_TOP + 1) : backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
@@ -491,6 +501,9 @@ export class BattleScene extends Phaser.Scene {
     this.fogBox = this.add.container(COL_LEFT, INTENT_Y).setDepth(30).setVisible(false);
     this.fogText = txt(this, 0, 1, '', FS.title, FOG_COLOR, [1, 0.5]).setStroke('#000000', 2);
     this.fogBox.add([this.add.image(0, 0, 'icon-boomSteam').setScale(1.5).setOrigin(1, 0.5), this.fogText]);
+    // у сильных врагов Асгала тут их руна Света или Тьмы: видна заранее
+    this.foeGlow = this.add.container(RESIST_X, INTENT_Y).setDepth(30).setVisible(false);
+    this.foeGlow.add([this.add.rectangle(0, 0, 26, 26, 0x0a0e1a, 0.8).setStrokeStyle(1, 0x8a7a5a), this.add.image(0, 0, 'icon-intent-aura').setScale(2)]);
     this.resistBox = this.add.container(RESIST_X, INTENT_Y).setDepth(30).setVisible(false);
     this.resistBox.add(this.add.rectangle(0, 0, 26, 26, 0x0a0e1a, 0.8).setStrokeStyle(1, 0x8a7a5a));
     this.resistIcon = this.add.image(0, 0, 'icon-flame').setScale(2);
@@ -562,6 +575,7 @@ export class BattleScene extends Phaser.Scene {
     // П91-5/UI-2: строки панели в Kurale не касаются друг друга — панель выше (96…200), шаг строк по высоте Kurale
     panel(this, W / 2, 148, 252, 104, 0.9);
     const ui = uiPalette(d);
+    this.underText = txt(this, W / 2, 87, '', FS.title, '#ffffff').setStroke('#000000', 4).setDepth(70).setVisible(false);
     this.phaseLabel = txt(this, W / 2, 106, '', FS.body, ATK_COLOR).setStroke('#000000', 2);
     this.reactionText = txt(this, W / 2, 124, fmt(STR.v2.selectHintV2, { n: this.b.maxRunes }), FS.title, ui.text);
     this.scoreHeads = [
@@ -737,6 +751,9 @@ export class BattleScene extends Phaser.Scene {
     const r = this.b.enemy.resist;
     this.resistBox.setVisible(r !== null);
     if (r) this.resistIcon.setTexture(this.elIcon(r));
+    const en = this.b.enemy, g = en.def.glow;
+    this.foeGlow.setVisible(!!g && !en.glowed && !en.isDead);
+    if (g) (this.foeGlow.list[1] as Phaser.GameObjects.Image).setTexture(g === 'dark' ? 'icon-intent-gloom' : 'icon-intent-aura');
   }
 
   /** Окно «Состояние врага»: намерение (и Туман), черта, статусы, резист. Держится до закрытия. */
@@ -756,7 +773,9 @@ export class BattleScene extends Phaser.Scene {
     }
     const statuses: StateRow[] = ENEMY_STATUS_ORDER.filter((id) => en.st(id) > 0)
       .map((id) => ({ name: this.enemyStatusLabel(id), desc: statusDesc(id, en.st(id)) }));
-    for (const id of guardOf(en)) statuses.push({ icon: `icon-${reactionById(id).icon}`, name: reactionById(id).name, desc: STR.asgal.def[id] });
+    for (const id of guardOf(en)) statuses.push({ icon: `icon-${reactionById(id).icon}`, name: reactionById(id).name, desc: id === 'steam' ? STR.asgal.def.steam.replace('30', String(en.guard.veil)) : STR.asgal.def[id] });
+    if (en.gloom > 1) statuses.push({ icon: 'icon-intent-gloom', name: STR.glow.foeUnder, desc: STR.glow.foeUnderDesc });
+    const glow: StateRow[] = en.def.glow && !en.glowed && !en.isDead ? [{ icon: en.def.glow === 'dark' ? 'icon-intent-gloom' : 'icon-intent-aura', name: STR.glow.rune[en.def.glow], desc: fmt(STR.glow.foeWhen, { n: ASGAL.glow.foeTurn }) + (en.def.glow === 'dark' ? STR.glow.foeDark : STR.glow.foeLight) }] : [];
     const hand: StateRow[] = [], rule = en.def.glade ? gladeRule(en.def.glade) : undefined, now = en.handReaction;
     if (en.hand.length && !en.isDead) hand.push({ name: en.hand.map((x) => elementById(x.el).name + (x.out ? ` (${STR.asgal.knocked.toLowerCase()})` : '')).join(', '), desc: STR.asgal.handDesc });
     if (now && now.kind !== 'none') hand.push({ icon: `icon-${now.icon}`, name: now.name, desc: STR.asgal[en.handPhase][now.id as GuardId] });
@@ -767,6 +786,7 @@ export class BattleScene extends Phaser.Scene {
     const sections: StateSection[] = [
       { title: STR.v2.stateIntent, rows: intent },
       { title: STR.asgal.hand, rows: hand },
+      { title: STR.glow.foeTitle, rows: glow },
       { title: traits.length > 1 ? STR.foe.traits : STR.v2.traitLabel, rows: traits },
       { title: STR.asgal.ruleTitle, rows: rule ? [{ plate: true, name: rule.name, desc: rule.desc }] : [] },
       { title: STR.resist.label, rows: resist },
@@ -806,6 +826,7 @@ export class BattleScene extends Phaser.Scene {
   private openHeroState(): void {
     const shield: StateRow[] = this.shownShield > 0 ? [{ name: `${STR.shield} ${this.shownShield}`, desc: STR.v2.heroShieldDesc }] : [];
     const statuses: StateRow[] = this.heroStatuses();
+    for (const id of new Set(this.b.glowHand)) statuses.push({ icon: id === 'dark' ? 'icon-intent-gloom' : 'icon-intent-aura', name: STR.glow.rune[id], desc: STR.glow.desc[id] });
     this.openState(STR.v2.heroStateTitle, [
       { title: STR.shield, rows: shield },
       { title: STR.v2.statusesTitle, rows: statuses },
@@ -853,7 +874,83 @@ export class BattleScene extends Phaser.Scene {
     }
     this.syncDark();
     this.syncHeld();
+    this.syncGlow();
     this.layoutHand();
+  }
+
+  // ---------------- руны Света и Тьмы ----------------
+
+  /** Руны стоят справа от руки стопками: Тьма, потом Свет. */
+  private syncGlow(): void {
+    const have = this.b.glowHand;
+    for (const id of ['dark', 'light'] as const) {
+      const n = have.filter((g) => g === id).length, v = this.glowViews.find((g) => g.id === id);
+      if (v && !n) {
+        this.glowViews = this.glowViews.filter((g) => g !== v);
+        this.tweens.add({ targets: v, y: v.y - 60, alpha: 0, scale: 1.4, duration: 300, onComplete: () => v.destroy() });
+      } else if (v) v.many.setText(n > 1 ? String(n) : '');
+      else if (n) {
+        const c = glowView(this, this.deckX, HAND_Y, id, n).setDepth(30);
+        c.setInteractive();
+        let down = false;
+        c.on('pointerdown', () => { down = true; }).on('pointerout', () => { down = false; }).on('pointerup', () => { if (down) this.toggleGlow(c); down = false; });
+        this.glowViews = [...this.glowViews, c].sort((a, b) => a.id.localeCompare(b.id));
+        Sound.cardDeal(4);
+      }
+    }
+    if (this.glowSel && !have.includes(this.glowSel)) this.glowSel = null;
+  }
+
+  /** Почему руну сейчас не сыграть; null - можно. */
+  private glowWhy(id: GlowId): string | null {
+    const b = this.b, G = STR.glow;
+    if (id === 'dark') return b.phase !== 'atk' ? G.onlyAtk : b.gloom > 0 ? G.busy : null;
+    return b.phase !== 'def' ? G.onlyDef : b.canLight(this.selectedViews().map((v) => v.card.uid)) ? null : G.needs;
+  }
+
+  private toggleGlow(v: GlowView): void {
+    if (this.busy || this.b.over || this.mode === 'reforge') return;
+    const why = this.glowWhy(v.id);
+    if (why) {
+      this.texts.float(Math.min(v.x, W - 120), v.y - 50, why, '#ff8a8a', 8);
+      this.tweens.add({ targets: v, angle: { from: -3, to: 3 }, duration: 50, yoyo: true, repeat: 1, onComplete: () => v.setAngle(0) });
+      return;
+    }
+    this.glowSel = this.glowSel === v.id ? null : v.id;
+    // Тьма играется вместо удара: обычные руны возвращаются в ряд
+    if (this.glowSel === 'dark') { this.selected.clear(); this.hand.forEach((h) => h.glow.setVisible(false)); }
+    this.armedSelf = false;
+    Sound.cardSelect(!!this.glowSel);
+    this.layoutHand();
+    this.updatePreview();
+  }
+
+  /** Черный туман или теплый свет вокруг выбранных рун, надпись над панелью, погасшие руны. */
+  private syncUnder(): void {
+    const b = this.b, G = STR.glow, atk = b.phase === 'atk', dark = atk && b.gloom > 0, on: GlowId | null = dark ? 'dark' : this.glowSel === 'light' ? 'light' : null;
+    for (const v of this.hand) {
+      const want = on && this.selected.has(v.card.uid) ? on : null, has = this.auras.get(v);
+      if (has && has.id !== want) { has.im.destroy(); this.auras.delete(v); v.setDepth(10 + this.hand.indexOf(v)); }
+      if (want && !this.auras.has(v)) { const im = glowAura(this, want); v.add(im); v.setDepth(45); this.auras.set(v, { id: want, im }); }
+    }
+    for (const v of [...this.auras.keys()]) if (!v.active) this.auras.delete(v);
+    for (const v of this.glowViews) { v.glow.setVisible(this.glowSel === v.id); v.list.slice(1).forEach((o) => { if (o instanceof Phaser.GameObjects.Image) { if (this.glowWhy(v.id)) o.setTint(0x6a6478); else o.clearTint(); } }); }
+    const [first, last] = [ASGAL.glow.dark[0], b.darkMult], text = dark ? fmt(G.underDark, { v: last }) : this.glowSel === 'dark' ? fmt(G.underDark, { v: first }) : this.glowSel === 'light' ? G.underLight : '';
+    this.underText.setText(text).setColor(this.glowSel === 'light' ? '#ffe89a' : '#cdb8ff').setVisible(!!text);
+    this.spellsLabel.setVisible(!text);
+  }
+
+  private async onDark(): Promise<void> {
+    this.busy = true;
+    this.glowSel = null;
+    this.selected.clear();
+    this.startPlay(true);
+    const ev = this.b.skip(true);
+    this.syncGlow();
+    this.updatePreview();
+    this.settle();
+    await this.runEvents(ev);
+    await this.afterPhase();
   }
 
   /** Корни на рунах: держат один ход, потом отпускают сами. */
@@ -947,20 +1044,25 @@ export class BattleScene extends Phaser.Scene {
 
   /** Место руны i в ряду. */
   private handSpacing(): number {
-    return Math.min(CARD_W + 6, this.handSpan[1] / Math.max(1, this.hand.length - (this.handSpan[1] < 500 ? 1 : 0)));
+    return Math.min(CARD_W + 6, this.handSpan[1] / Math.max(1, this.hand.length + this.glowViews.length - (this.handSpan[1] < 500 ? 1 : 0)));
   }
 
   private handX(i: number): number {
-    return this.handSpan[0] + (i - (this.hand.length - 1) / 2) * this.handSpacing();
+    return this.handSpan[0] + (i - (this.hand.length + this.glowViews.length - 1) / 2) * this.handSpacing();
   }
 
   private layoutHand(): void {
     const held = this.press?.drag ? this.press.view : null;
     this.hand.forEach((v, i) => {
       if (v === held) return; // руна под пальцем
-      v.setDepth(10 + i);
+      v.setDepth(this.auras.has(v) ? 45 : 10 + i);
       this.stopMoveTweens(v);
       this.tweens.add({ targets: v, x: this.handX(i), y: this.handY(v), alpha: this.busy ? 0 : 1, duration: 180, ease: 'Back.easeOut' });
+    });
+    this.glowViews.forEach((v, i) => {
+      this.tweens.killTweensOf(v);
+      v.setAngle(0);
+      this.tweens.add({ targets: v, x: this.handX(this.hand.length + i), y: this.busy ? HAND_Y + 40 : HAND_Y - (this.glowSel === v.id ? 14 : 0), alpha: this.busy ? 0 : 1, duration: 180, ease: 'Back.easeOut' });
     });
     this.deckText.setText(String(this.b.deck.remaining));
   }
@@ -1044,6 +1146,7 @@ export class BattleScene extends Phaser.Scene {
       }
       this.selected.add(uid);
     }
+    if (this.glowSel === 'dark') this.glowSel = null;
     this.armedSelf = false;
     const up = this.selected.has(uid);
     v.glow.setVisible(up);
@@ -1143,10 +1246,12 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const cards = this.selectedCards();
+    if (this.glowSel === 'light' && this.glowWhy('light')) { this.glowSel = null; this.layoutHand(); }
+    this.syncUnder();
     this.hintText.setText('').setScale(1).setX(W / 2).setWordWrapWidth(380);
     this.warnText.setText('').setX(W / 2).setScale(1).setWordWrapWidth(380);
     this.outcomeLine.setText('');
-    const p = this.mode !== 'reforge' && cards.length > 0 ? b.preview(cards.map((c) => c.uid)) : null;
+    const p = this.mode !== 'reforge' && cards.length > 0 ? b.preview(cards.map((c) => c.uid), this.glowSel === 'light') : null;
     this.markPair(p && !p.blind ? p.score : null);
     this.foeHand?.preview(p?.knocks ?? []);
     this.updateFog(p && !p.blind ? p.dodge : isDamaging(b.enemy.intent) ? b.fog : 0);
@@ -1159,6 +1264,16 @@ export class BattleScene extends Phaser.Scene {
       this.updateEnergy();
       return;
     }
+    if (this.glowSel === 'dark') {
+      this.setRowsVisible(false);
+      this.setReaction(STR.glow.rune.dark);
+      this.costLine.setText(STR.glow.noHit);
+      this.outcomeLine.setText(fmt(STR.glow.next, { v: ASGAL.glow.dark[0] })).setColor('#cdb8ff');
+      this.confirmBtn.setLabel(STR.glow.play);
+      this.confirmBtn.setEnabled(true);
+      this.updateEnergy();
+      return;
+    }
     if (!p) {
       this.setRowsVisible(false);
       this.setReaction(b.hand.length > 0 ? fmt(STR.v2.selectHintV2, { n: this.b.maxRunes }) : STR.v2.noRunesLeft);
@@ -1166,6 +1281,7 @@ export class BattleScene extends Phaser.Scene {
       if (phase === 'def' && this.calm) this.outcomeLine.setText(STR.v2.noHit).setColor('#c8b8a8');
       // первый ход: подсказка о перестановке, пока руны не выбраны
       if (b.turn === 1 && b.hand.length > 1) this.hintText.setText(STR.v2.dragHint);
+      if (phase === 'atk' && b.gloom > 0) this.outcomeLine.setText(b.gloom < ASGAL.glow.dark.length ? fmt(STR.glow.waits, { v: b.darkMult, n: ASGAL.glow.dark[b.gloom] }) : fmt(STR.glow.waitsMax, { v: b.darkMult })).setColor('#cdb8ff');
       this.confirmBtn.setEnabled(false);
       this.updateEnergy();
       return;
@@ -1262,6 +1378,7 @@ export class BattleScene extends Phaser.Scene {
   // ---------------- кнопки ----------------
 
   private onReforgeButton(): void {
+    this.glowSel = null;
     if (this.busy || !this.b.canReforge) return;
     this.mode = 'reforge';
     this.selected.clear();
@@ -1282,6 +1399,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     this.busy = true;
+    this.glowSel = null;
     this.selected.clear();
     this.hand.forEach((v) => v.glow.setVisible(false));
     this.startPlay(true);
@@ -1293,6 +1411,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private async onConfirm(): Promise<void> {
+    if (!this.busy && !this.b.over && this.glowSel === 'dark' && this.b.canDark) return this.onDark();
     if (this.busy || this.b.over || this.selected.size === 0) return;
     if (this.mode === 'reforge') {
       const uids = this.selectedViews().map((v) => v.card.uid);
@@ -1308,7 +1427,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const views = this.selectedViews();
     const uids = views.map((v) => v.card.uid);
-    const p = this.b.preview(uids);
+    const p = this.b.preview(uids, this.glowSel === 'light');
     if (!p || !p.affordable) return;
     if (p.selfLethal && !this.armedSelf) {
       this.armedSelf = true;
@@ -1325,13 +1444,15 @@ export class BattleScene extends Phaser.Scene {
     this.endPress();
     this.armedSelf = false;
     this.startPlay();
-    const { score, events } = this.b.commit(uids);
+    const { score, events } = this.b.commit(uids, this.glowSel === 'light');
     if (!score) {
       this.busy = false;
       this.endPlay();
       this.updatePreview();
       return;
     }
+    this.glowSel = null;
+    this.syncGlow();
     notePlay(views.map((v) => v.card), score, events);
     this.settle();
     this.selected.clear();
@@ -1765,6 +1886,31 @@ export class BattleScene extends Phaser.Scene {
         this.updateHeroUi();
         this.updateIntent(ev.turn > 1);
         break;
+      case 'glow':
+        this.syncGlow();
+        this.layoutHand();
+        break;
+      case 'gloom': {
+        if (!ev.n) { this.burst(this.enemy.x, this.enemy.y - 60, 0x8a6ae0, 18, 56); this.underText.setVisible(false); this.spellsLabel.setVisible(true); break; }
+        // туман поднимается вокруг героя и ждет удара
+        Sound.enemyIntent('curse');
+        const fog = this.add.image(this.hero.x, this.hero.y - 40, 'glow').setTint(0x05030c).setScale(0.6).setAlpha(0).setDepth(6);
+        this.tweens.add({ targets: fog, scale: 3.4, alpha: 0.9, duration: 420, yoyo: true, hold: 260, ease: 'Sine.easeInOut', onComplete: () => fog.destroy() });
+        this.underText.setText(fmt(STR.glow.underDark, { v: b.darkMult })).setColor('#cdb8ff').setVisible(true);
+        this.spellsLabel.setVisible(false);
+        this.tweens.add({ targets: this.underText, scale: { from: 1.5, to: 1 }, duration: 260, ease: 'Back.easeOut' });
+        await this.wait(900);
+        break;
+      }
+      case 'aura': {
+        Sound.enemyIntent('heal');
+        const light = this.add.image(this.hero.x, this.hero.y - 40, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc850).setScale(0.6).setAlpha(0).setDepth(6);
+        this.tweens.add({ targets: light, scale: 3, alpha: 0.8, duration: 380, yoyo: true, hold: 260, ease: 'Sine.easeInOut', onComplete: () => light.destroy() });
+        await this.wait(500);
+        this.underText.setVisible(false);
+        this.spellsLabel.setVisible(true);
+        break;
+      }
       case 'energySpent':
         this.updateEnergy();
         break;
@@ -1912,6 +2058,14 @@ export class BattleScene extends Phaser.Scene {
         Sound.enemyIntent(INTENT_SOUND[ev.type]);
         this.bled.clear();
         ev.by.forEach((n) => this.bleed(n));
+        if (ev.type === 'gloom' || ev.type === 'aura') {
+          const dark = ev.type === 'gloom', im = this.add.image(this.enemy.x, this.enemy.y - 60, 'glow').setTint(dark ? 0x05030c : 0xffc850).setBlendMode(dark ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD).setScale(0.6).setAlpha(0).setDepth(this.enemy.depth + 1);
+          this.updateResist();
+          this.tweens.add({ targets: im, scale: 3.6, alpha: 0.85, duration: 460, yoyo: true, hold: 300, ease: 'Sine.easeInOut', onComplete: () => im.destroy() });
+          this.seriesCaption(STR.glow.rune[dark ? 'dark' : 'light'], INTENT_COLOR[ev.type]);
+          await this.wait(1200);
+          this.seriesCaption('');
+        }
         break;
       case 'rise':
         await this.playRise(ev.hp);
@@ -2426,6 +2580,7 @@ export class BattleScene extends Phaser.Scene {
       parts.push(this.enemyStatusLabel(id));
     }
     for (const id of guardOf(f)) parts.push(reactionById(id).name);
+    if (f.gloom > 1) parts.push(STR.glow.foeUnder);
     // строки собираем сами: разделитель «·» не остаётся висеть в конце строки
     const lines: string[] = [];
     for (const p of parts) {
@@ -2460,6 +2615,7 @@ export class BattleScene extends Phaser.Scene {
   private heroStatuses(): StateRow[] {
     const b = this.b;
     const out: StateRow[] = [];
+    if (b.gloom > 0) out.push({ icon: 'icon-intent-gloom', name: fmt(STR.glow.underDark, { v: b.darkMult }), desc: fmt(STR.glow.next, { v: b.darkMult }) });
     if (b.nextAtk > 0) out.push({ name: fmt(STR.v2.nextAtkStatus, { v: b.nextAtk }), desc: fmt(STR.v2.nextAtkDesc, { v: b.nextAtk }) });
     if (b.burnGuard > 0) out.push({ name: fmt(STR.v2.guardStatus, { v: b.burnGuard }), desc: fmt(STR.v2.guardDesc, { v: b.burnGuard }) });
     if (b.scald.left > 0) out.push({ name: fmt(STR.asgal.scald, { v: b.scald.hp, t: b.scald.left }), desc: fmt(STR.asgal.scaldDesc, { v: b.scald.hp, t: b.scald.left }) });
@@ -2492,7 +2648,7 @@ export class BattleScene extends Phaser.Scene {
   /** Артефакт, которому враг велел молчать: темный слот, цепь крестом и подпись под ним. */
   private updateMute(): void {
     const i = this.b.mutedSlot, slot = i >= 0 ? this.slots[i] : undefined;
-    this.spellsLabel.setVisible(!slot || Math.abs(i - 2) > 1); // подпись стоит под средним слотом, «Молчит» встает на ее место
+    this.spellsLabel.setVisible(!this.underText?.visible && (!slot || Math.abs(i - 2) > 1)); // подпись стоит под средним слотом, «Молчит» встает на ее место
     if (!slot) { this.muteMark?.destroy(); this.muteMark = undefined; return; }
     if (this.muteMark?.active && this.muteMark.x === slot.x) return;
     this.muteMark?.destroy();

@@ -1477,6 +1477,16 @@ class SoundEngineImpl {
     this.noise(1.1, 0.07, 1700, 0.45, 'bandpass', 3600, 0.3, 0.8);
   }
 
+  /** Певица Асгала тянет несколько тихих нот без слов. */
+  guestSong(): void {
+    if (!this.ctx || !this.gate('guestSong', 4)) return;
+    ([[0, 440, 1.1], [1, 523.25, 0.9], [1.8, 493.88, 0.8], [2.5, 440, 0.8], [3.2, 392, 1], [4.1, 440, 1.7]] as const).forEach(([when, f, d]) => {
+      this.voice(f, d, 'triangle', 0.05, { attack: 0.16, when, filter: 1500 });
+      this.voice(f * 2, d * 0.9, 'sine', 0.014, { attack: 0.22, when });
+      this.voice(f * 1.004, d, 'sine', 0.03, { attack: 0.2, when });
+    });
+  }
+
   /** Вихрь листьев: шорох поднимается и стихает. */
   dorLeaves(): void {
     if (!this.ctx || !this.gate('dorLeaves', 1)) return;

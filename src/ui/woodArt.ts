@@ -4,6 +4,7 @@ import { ASGAL_MOBS } from '../visual/asgalMobs';
 import { SLEEP_PAD, drawSleep } from '../visual/asgalSleep';
 import { X0, X1, drawGlade } from '../visual/asgalScenery';
 import { DOR_ART } from '../visual/dorArt';
+import { GUEST_ART, PALM } from '../visual/guestArt';
 import { canvasTexture } from '../visual/pixelArt';
 import type { Scenery } from '../visual/scenery';
 import type { Raster } from '../visual/spriteKit';
@@ -12,7 +13,7 @@ import type { Raster } from '../visual/spriteKit';
 export const DOR_SPRITE = 'dor';
 export const dorKey = (look: string): string => `enemy-dor-${look}`;
 /** Рост короля: в 1,3 раза выше героя. В бою виден с головы до ног, на поляне крупнее. */
-export const DOR_SCALE = { battle: 0.3, glade: 0.27 };
+export const DOR_SCALE = { battle: 0.3, glade: 0.27, guest: 0.31 };
 
 /** Картинки Асгала рисуются, когда понадобились: врагов и поляны других локаций они не тяжелят. */
 export const isWoodFoe = (sprite: string): boolean => sprite in ASGAL_MOBS || sprite === DOR_SPRITE;
@@ -33,6 +34,16 @@ export function woodFoeTexture(scene: Phaser.Scene, sprite: string): string {
     for (const k of [key, `poster-${sprite}`]) { const t = scene.textures.createCanvas(k, r.w, r.h)!; r.drawTo(t.getContext()); t.refresh(); }
   }
   return key;
+}
+
+/** Житель Асгала: певица или садовник. Рост - как у Дора на поляне. */
+export function guestImage(scene: Phaser.Scene, who: string, x: number, ground: number): { img: Phaser.GameObjects.Image; palm: (s: number) => { x: number; y: number } } {
+  const key = `wood-guest-${who}`;
+  if (!scene.textures.exists(key)) { const r = GUEST_ART[who](), t = scene.textures.createCanvas(key, r.w, r.h)!; r.drawTo(t.getContext()); t.refresh(); t.setFilter(Phaser.Textures.FilterMode.LINEAR); }
+  const img = scene.add.image(x, ground, key).setOrigin(0.5, 1).setScale(DOR_SCALE.guest);
+  // середина холста - середина фигуры, ладони - в единицах рисунка (кисть в полтора раза крупнее, сверху запас в две строки)
+  const u = (img.displayHeight / 140) * 1.5;
+  return { img, palm: (s) => ({ x: x + s * PALM.x * u, y: ground - img.displayHeight + (PALM.y + 2 / 1.5) * u }) };
 }
 
 /** Поляна: в бою до края стола, на прогулке - до низа экрана. Держим последние две прогулочные. */

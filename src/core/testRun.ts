@@ -4,9 +4,9 @@ import { CURIOS, CURIO_SLOTS } from './curios';
 import { ELEMENTS, ENEMY_POOLS, MASTERY, ROUTE_LAYERS, RULES, SPELLS } from './data';
 import { nextUid } from './deck';
 import { masteryMax } from './economy';
-import type { Card, ElementId } from './types';
+import type { Card, ElementId, GlowId } from './types';
 import { ASGAL } from './data';
-import { DOR, woodMap } from './wood';
+import { DOR, woodMap, type GuestId } from './wood';
 
 /**
  * «Бета-тест для разраба» (владелец 2026-12-23): отдельная ссылка /beta/. Игрок сам собирает забег у ворот и проходит вторую фазу.
@@ -23,6 +23,9 @@ export interface BetaSetup {
   node: number;
   gold: number;
   curios: string[];
+  /** Руны Света и Тьмы (Асгал). */
+  dark: number;
+  light: number;
   immortal: boolean;
   /** Любая Атака убивает врага: чтобы гулять по локации. */
   oneHit: boolean;
@@ -54,7 +57,7 @@ const LAKE = ROUTE_LAYERS.findIndex((l) => l.length === 1 && l[0].type === 'even
 const BRIDGE = -ROUTE_LAYERS.findIndex((l) => l.some((n) => n.type === 'event' && n.ids?.includes('bridge')));
 export const BETA_NODES = [gatesNode, gatesNode + 1, BRIDGE, at('forge'), at('forge') + 2, LAKE, LAKE + 1, ROUTE_LAYERS.length - 1, ROUTE_LAYERS.length, ROUTE_LAYERS.length + 1];
 
-export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], immortal: true, oneHit: true, route: ROUTE_LAYERS.length });
+export const freshSetup = (): BetaSetup => ({ spells: [], mastery: {}, runes: { fire: 10, air: 10, earth: 10, water: 10 }, power: 2, node: gatesNode, gold: 30, curios: [], dark: 1, light: 1, immortal: true, oneHit: true, route: ROUTE_LAYERS.length });
 
 function load(): BetaSetup {
   try {
@@ -99,6 +102,7 @@ export function startBeta(st: GameState): void {
   st.mastery = Object.fromEntries(Object.entries(beta.mastery).map(([k, v]) => [k, Math.min(masteryMax(k), v)]));
   st.gold = beta.gold;
   st.curios = [...beta.curios];
+  if (beta.node >= ROUTE_LAYERS.length) st.glows = [...Array<GlowId>(beta.dark).fill('dark'), ...Array<GlowId>(beta.light).fill('light')];
   // последние места в списке - портал Асгала (золото там сразу становится листьями) и дерево Дора
   if (beta.node >= ROUTE_LAYERS.length) st.enterWood();
   if (beta.node > ROUTE_LAYERS.length) st.wood!.road = true;
@@ -132,9 +136,16 @@ export const woodStart = { half: false };
 /** Собранный герой в Асгале: своя сборка или готовая с полным мастерством. */
 export function buildWood(st: GameState): void {
   const list = testJson.gates as unknown as TestRun[], t = list[Math.floor(Math.random() * list.length)], keep = beta, node = ROUTE_LAYERS.length;
-  beta = fightSet.own ? { ...beta, node, curios: [] } : { ...freshSetup(), node, power: 4, spells: [...t.spells], mastery: { ...t.mastery }, curios: [] };
+  beta = fightSet.own ? { ...beta, node, curios: [] } : { ...freshSetup(), dark: 2, node, power: 4, spells: [...t.spells], mastery: { ...t.mastery }, curios: [] };
   startBeta(st);
   beta = keep;
+}
+/** Поляна с жителем: у героя есть трофей, чтобы было чем платить. */
+export function startGuest(st: GameState, who: GuestId): void {
+  buildWood(st);
+  st.glows = [];
+  const seed = Math.floor(Math.random() * 1e9), at = woodMap(seed).findIndex((g) => g.who === who);
+  Object.assign(st.wood!, { seed, at, inside: true, spent: 4, trophies: 1 });
 }
 /** Бой Асгала: враг стоит на настоящей поляне карты, середина пути; Дор - под своим деревом. */
 function startWood(st: GameState, id: string): void {

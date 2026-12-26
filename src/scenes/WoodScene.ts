@@ -88,9 +88,11 @@ export class WoodScene extends Phaser.Scene {
       const halo = this.add.circle(g.x, g.y, 32).setStrokeStyle(2, 0xfff6c0, 0.95).setDepth(4);
       this.tweens.add({ targets: halo, scale: 1.12, alpha: 0.35, duration: 850, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     } else if (!here) this.add.circle(g.x, g.y, 31, 0x0a2030, been ? 0.42 : 0.28).setDepth(3);
-    const label = been ? '' : gladeRule(g.rule ?? '')?.name ?? '';
+    const label = g.who && !w.done[g.i]?.won ? STR.glow.guest[g.who] : been ? '' : gladeRule(g.rule ?? '')?.name ?? '';
     if (label) txt(this, g.x, g.y + 33, label, FS.body, can ? '#fff4c8' : '#d4e8e4').setStroke('#0a2030', 4).setDepth(6);
-    if (been && g.kind === 'fire') this.add.image(g.x, g.y - (here ? 30 : 0), 'icon-flame').setScale(2).setDepth(6);
+    // житель: темная нота у певицы, золотой цветок у садовника
+    if (g.who && !w.done[g.i]?.won) { if (!here) { this.add.circle(g.x, g.y, 15, 0x141030, 0.72).setStrokeStyle(1, g.who === 'singer' ? 0xb8a0f0 : 0xffd45c).setDepth(6); this.add.image(g.x, g.y, g.who === 'singer' ? 'icon-note-dark' : 'icon-flower-gold').setScale(2).setDepth(7); } }
+    else if (been && g.kind === 'fire') this.add.image(g.x, g.y - (here ? 30 : 0), 'icon-flame').setScale(2).setDepth(6);
     else if (been && !here) {
       // молодой месяц: здесь уже тихо
       const m = this.add.graphics().setDepth(6).setPosition(g.x, g.y);
@@ -136,6 +138,7 @@ export class WoodScene extends Phaser.Scene {
   private pick(g: Glade, can: boolean): void {
     const w = game.wood!, been = quiet(w, g.i), rule = been ? undefined : gladeRule(g.rule ?? ''), cost = stepCost(w, g.i);
     const price = cost > 1 ? fmt(A.years, { n: cost, w: pluralRu(cost, A.moveWords) }) : A.one;
+    if (g.who) return this.openPanel(g.x, g.y, 33, STR.glow.guest[g.who], w.done[g.i]?.won ? STR.glow.guestDone : STR.glow.guestText[g.who], price, can ? () => this.go(g) : null);
     this.openPanel(g.x, g.y, 33, been ? (g.kind === 'fire' ? A.fire : A.still) : rule?.name ?? A.noRule, been && g.kind === 'fire' ? A.fireText : rule?.desc ?? '', price, can ? () => this.go(g) : null);
   }
 

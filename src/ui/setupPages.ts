@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { falls } from '../fallLog';
 import { Sound } from '../audio/SoundEngine';
-import { ELEMENTS, RARITIES, RULES, SPELLS, STR } from '../core/data';
+import { ASGAL, ELEMENTS, RARITIES, RULES, SPELLS, STR } from '../core/data';
 import { CURIOS, CURIO_SLOTS, curioText } from '../core/curios';
 import { masteryLevel, masteryMax, trackTitle } from '../core/economy';
 import { fmt } from '../core/format';
@@ -145,7 +145,11 @@ export function setupPages(scene: Phaser.Scene): { pages: [Page, Page, Page, Pag
       step(add, PAGE.lx, y + 12 + i * 34, e.name, String(n), INK.main, n > 0 ? put(() => { beta.runes[e.id] -= 2; }) : null, n < BETA.maxRunes ? put(() => { beta.runes[e.id] += 2; }) : null);
     });
     y = para(add, PAGE.lx, y + 150, fmt(B.deck, { n: deckSize() }), INK.main) + 4;
-    if (deckSize() < BETA.minDeck) para(add, PAGE.lx, y, fmt(B.few, { n: BETA.minDeck }), INK.red);
+    if (deckSize() < BETA.minDeck) y = para(add, PAGE.lx, y, fmt(B.few, { n: BETA.minDeck }), INK.red);
+    // Свет и Тьма: сколько рун у героя в Асгале
+    y = pageHead(scene, add, PAGE.lx, y + 2, B.glows);
+    const all = (): boolean => beta.dark + beta.light < ASGAL.glow.max;
+    (['dark', 'light'] as const).forEach((k, i) => step(add, PAGE.lx, y + 12 + i * 30, STR.glow.name[k], String(beta[k]), INK.main, beta[k] > 0 ? put(() => { beta[k]--; }) : null, all() ? put(() => { beta[k]++; }) : null));
     y = pageHead(scene, add, PAGE.rx, PAGE.y, B.power);
     step(add, PAGE.rx, y + 12, B.power, `+${beta.power}`, INK.main, beta.power > 0 ? put(() => { beta.power--; }) : null, beta.power < BETA.maxPower ? put(() => { beta.power++; }) : null);
     y = para(add, PAGE.rx, y + 34, B.powerHint) + 12;

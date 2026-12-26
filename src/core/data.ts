@@ -38,7 +38,10 @@ export const ASGAL = asgalJson as unknown as {
   /** Артефакты про золото, лавку, таверну, кузницу и диковинки: в паки Асгала не попадают. */
   noUse: string[];
   moves: number;
-  map: { start: { x: number; y: number; links: number[] }; throne: { x: number; y: number }; spots: { x: number; y: number; links: number[] }[]; fires: number; years: number[] };
+  map: { start: { x: number; y: number; links: number[] }; throne: { x: number; y: number }; spots: { x: number; y: number; links: number[] }[]; fires: number; guests: number; years: number[] };
+  /** Руны Света и Тьмы. */
+  glow: { dark: number[]; light: { steam: number; magma: number }; max: number; foeTurn: number; blood: number };
+  guests: { id: string; gives: string }[];
   arts: Record<Exclude<GladeArt, 'throne'>, { name: string; foes: string[] }>;
   hand: { by: [number, number][]; spread: number };
   growth: { hp: number; hit: number };

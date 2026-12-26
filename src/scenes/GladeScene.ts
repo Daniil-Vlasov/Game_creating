@@ -1,10 +1,16 @@
 import Phaser from 'phaser';
 import { Sound } from '../audio/SoundEngine';
-import { STR } from '../core/data';
+import { ASGAL, STR } from '../core/data';
+import { fmt } from '../core/format';
+import { testMode } from '../core/testRun';
+import type { GlowId } from '../core/types';
+import { openDeckPicker } from '../ui/deckPicker';
+import { dialogOpen, openDialog } from '../ui/dialog';
+import { glowTexture } from '../ui/glowCards';
 import { game } from '../core/GameState';
 import { saveRun, type RunRecord } from '../core/save';
 import { bossLine, roadVoice } from '../core/story';
-import { DOR, artOf, glade } from '../core/wood';
+import { DOR, artOf, glade, leaveGlade, type GuestId } from '../core/wood';
 import { dorVoice, dorWhisper, rootGate } from '../ui/dorScene';
 import { battleSay } from '../ui/speech';
 import { tidyTextures } from '../visual/textureCare';
@@ -14,7 +20,7 @@ import { HERO_SCALE } from '../ui/placeView';
 import { fullRect, vp } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 import { addCampFire, registerCampArt } from '../visual/campArt';
-import { DOR_SCALE, dorKey, gladeBackdrop, gladeTexture, sleeper, woodFoeTexture } from '../ui/woodArt';
+import { DOR_SCALE, dorKey, gladeBackdrop, gladeTexture, guestImage, sleeper, trophyTexture, woodFoeTexture } from '../ui/woodArt';
 import { BATTLE_TABLE_TOP } from '../ui/views';
 
 const A = STR.asgal, GROUND = 366;
@@ -50,6 +56,7 @@ export class GladeScene extends Phaser.Scene {
     const hour = road ? null : HOURS[((w.done[w.at]?.visits ?? 1) - 1) % HOURS.length];
     if (hour) { back.img.setTint(hour.c); fullRect(this, hour.c, 0.08); }
     topBar(this, road ? A.road : A.title);
+    this.gone = false;
     this.fast = 1;
     this.time0 = 0;
     this.stopX = road ? 214 : 236;
@@ -61,6 +68,7 @@ export class GladeScene extends Phaser.Scene {
     if (won) return void this.yields(won, back.img);
     if (road) this.dorRoad();
     else if (w.inside && g?.kind === 'fire') this.fireAhead();
+    else if (w.inside && g?.who) this.guestAhead(g.who);
     else if (w.inside && g?.foe) this.foeAhead(g.foe, art);
     else void this.silence(g?.foe, hour?.c);
     this.walking = true;
@@ -91,6 +99,94 @@ export class GladeScene extends Phaser.Scene {
       const from = { x: this.hero.x + 17, y: this.hero.y - 20 }, spark = this.add.image(from.x, from.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(0.5).setDepth(12), p = { t: 0 };
       this.tweens.add({ targets: p, t: 1, duration: 520, ease: 'Sine.easeIn', onUpdate: () => spark.setPosition(from.x + (x - from.x) * p.t, from.y + (GROUND - 12 - from.y) * p.t - Math.sin(p.t * Math.PI) * 26), onComplete: () => { spark.destroy(); Sound.campfireUpgrade(); fire.ignite(); on(); } });
     };
+  }
+
+  /**
+   * Житель молча предлагает обмен (анкета владельца 2026-12-26): над одной ладонью то, что просит, над другой то, что дает.
+   * Касание - окно с правилом и кнопками.
+   */
+  private guestAhead(who: GuestId): void {
+    const x = 446, G = STR.glow, gives = ASGAL.guests.find((q) => q.id === who)!.gives as GlowId, ask = game.guestAsk;
+    saveRun('Glade');
+    this.shadow(x, 90);
+    const { img, palm } = guestImage(this, who, x, GROUND), layer: Phaser.GameObjects.GameObject[] = [];
+    img.setDepth(9);
+    this.tweens.add({ targets: img, scaleY: img.scaleY * 1.006, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const over = (s: number, make: (px: number, py: number) => Phaser.GameObjects.Image, tint: number): Phaser.GameObjects.Image => {
+      const q = palm(s), p = { x: q.x + s * 11, y: q.y }, halo = this.add.image(p.x, p.y - 26, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(tint).setScale(1).setAlpha(0.7).setDepth(10), it = make(p.x, p.y - 26).setDepth(12);
+      this.tweens.add({ targets: [it, halo], y: p.y - 31, duration: 1300 + s * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      layer.push(it, halo);
+      return it;
+    };
+    const askIcon = ask === 'trophy' ? trophyTexture(this) : ask === 'blood' ? 'icon-heart' : '';
+    const price = over(-1, (px, py) => ask === 'rune' ? this.add.image(px, py, 'card-back-deck').setScale(0.5) : ask === 'spare' ? this.spareIcon(px, py) : this.add.image(px, py, askIcon).setScale(2), 0x9ff0e4);
+    const gift = over(1, (px, py) => this.add.image(px, py, glowTexture(this, gives)).setScale(0.52), gives === 'dark' ? 0x8a6ae0 : 0xffd060);
+    if (who === 'gardener') this.blooms(palm(-1), palm(1));
+    else this.notes(x);
+    this.onStop = () => {
+      if (who === 'singer') Sound.guestSong();
+      const hint = this.add.container(0, 0).setDepth(21), t = txt(this, x, GROUND - img.displayHeight - 14, `${G.guest[who]}. ${G.tap}`, FS.title, '#f4fff8').setStroke('#0a2030', 4);
+      const quit = menuButton(this, 118, 100, 150, 34, G.leave, () => { if (this.gone || dialogOpen()) return; leaveGlade(game.wood!, false); this.toMap(); });
+      hint.add([t, quit]);
+      const askText = fmt(G.ask[ask], { n: ASGAL.glow.blood, name: game.spare?.name ?? '' });
+      const done = (): void => {
+        hint.destroy();
+        saveRun('Wood');
+        Sound.lanternLit();
+        const fly = (o: Phaser.GameObjects.Image, tx: number, ty: number): void => { this.tweens.killTweensOf(o); this.tweens.add({ targets: o, x: tx, y: ty, scale: 0.2, alpha: { from: 1, to: 0.2 }, duration: 700, ease: 'Sine.easeInOut', onComplete: () => o.setVisible(false) }); };
+        fly(gift, this.hero.x + 4, this.hero.y - 40);
+        // отданное уже у жителя: просто гаснет над ладонью
+        this.tweens.add({ targets: price, alpha: 0, duration: 500 });
+        this.time.delayedCall(800, () => { layer.forEach((o) => o.destroy()); this.caption([G.got[gives]], A.back, () => this.toMap()); });
+      };
+      const zone = this.add.zone(x, GROUND - img.displayHeight / 2, img.displayWidth * 0.8, img.displayHeight + 20).setInteractive({ useHandCursor: true });
+      let down = false;
+      zone.on('pointerdown', () => { down = true; }).on('pointerout', () => { down = false; }).on('pointerup', () => {
+        if (!down || this.gone || dialogOpen() || !hint.active) return;
+        down = false;
+        Sound.click();
+        openDialog(this, {
+          title: G.guest[who], icon: gives === 'dark' ? 'icon-note-dark' : 'icon-flower-gold',
+          lines: [fmt(G.asks, { v: askText }), fmt(G.gives, { v: G.runeOf[gives] }), G.desc[gives]],
+          buttons: [{ label: G.give, good: true, fn: () => {
+            if (ask === 'rune') openDeckPicker(this, G.pickRune, (c) => { if (game.guestTrade(c.uid)) done(); });
+            else if (game.guestTrade()) done();
+          } }, { label: STR.itemClose }],
+        });
+      });
+    };
+  }
+
+  private gone = false;
+  /** К карте; по ссылке разраба - обратно к списку боев. */
+  private toMap(): void {
+    if (this.gone) return;
+    this.gone = true;
+    saveRun('Wood');
+    if (testMode() === 'fights') fadeTo(this, 'Fights', { wood: true }); else fadeTo(this, 'Wood');
+  }
+
+  private spareIcon(x: number, y: number): Phaser.GameObjects.Image { const key = `sicon-${game.spare!.id}`, has = this.textures.exists(key); return this.add.image(x, y, has ? key : 'icon-bag').setScale(2); }
+
+  /** Из ладоней садовника поднимаются светящиеся цветы. */
+  private blooms(...at: { x: number; y: number }[]): void {
+    at.forEach((p, k) => [[-9, 8], [8, 7], [0, 12]].forEach(([dx, h], i) => {
+      const c = this.add.container(p.x + dx, p.y + 1).setDepth(11), g = this.add.graphics();
+      g.lineStyle(1, 0x6ad08a, 1).beginPath().moveTo(0, 0).lineTo(dx * 0.16, -h).strokePath();
+      c.add([g, this.add.image(dx * 0.16, -h, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd060).setScale(0.35), this.add.image(dx * 0.16, -h, 'icon-flower-gold').setScale(0.8)]);
+      c.setScale(0);
+      this.tweens.add({ targets: c, scale: 1, duration: 700, delay: 500 + i * 260 + k * 120, ease: 'Back.easeOut', onComplete: () => this.tweens.add({ targets: c, angle: 5, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }) });
+    }));
+  }
+
+  /** Певица поет: темные ноты уплывают вверх. */
+  private notes(x: number): void {
+    let i = 0;
+    this.time.addEvent({ delay: 900, loop: true, startAt: 600, callback: () => {
+      const s = i++ % 2 ? 1 : -1, n = this.add.image(x + s * 14, GROUND - 112, 'icon-note-dark').setScale(2).setDepth(11).setAlpha(0);
+      this.tweens.add({ targets: n, x: x + s * (44 + (i % 3) * 14), y: n.y - 66, duration: 2600, ease: 'Sine.easeOut' });
+      this.tweens.add({ targets: n, alpha: 0.95, duration: 500, yoyo: true, hold: 1400, onComplete: () => n.destroy() });
+    } });
   }
 
   /** Здесь уже были: враг спит, время другое, боя нет. */

@@ -45,11 +45,11 @@ function crown(): Raster {
 /** Дор в человеческом облике: юный и слишком красивый король, стройный, черные длинные волосы, белый камзол и плащ с серебром, тонкий обруч с лиловым камнем. */
 type Pose = 'stand' | 'cast' | 'low';
 const SILVER = P(0xb4bcd6, 'skin'), CLOTH = P(0xe8e8f4, 'skin'), HOSE = P(0xc6c4dc, 'skin'), CAPE = P(0xdedcee, 'silk'), LINING = P(0x6c5aa4, 'silk'), INK: Paint = { r: [0x080814, 0x10101f, 0x1a1b30, 0x2a2d4a, 0x4c527c], m: 'skin' }, BOOT = P(0x4c4a70, 'skin');
-const FACE: Paint = { r: [0x8a5c74, 0xc8989e, 0xeac6be, 0xfae2d6, 0xfff4ea], m: 'skin' };
+export const FACE: Paint = { r: [0x8a5c74, 0xc8989e, 0xeac6be, 0xfae2d6, 0xfff4ea], m: 'skin' };
 
 /** Та же кисть, но в K раз крупнее: лицу нужно больше точек. Все размеры - в единицах фигуры. */
 const K = 1.5;
-class Brush {
+export class Brush {
   /** Сжатие по высоте вокруг строки: голова рисуется в своих пропорциях, потом укорачивается. */
   squash: { y: number; k: number } | null = null;
   constructor(readonly f: Fine) {}

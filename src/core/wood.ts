@@ -25,7 +25,13 @@ export interface WoodState {
   road: boolean;
   /** Где в этом забеге герой уже слышал голос Дора. */
   voices?: string[];
+  /** Что попросил житель поляны. */
+  asks?: Record<number, Ask>;
 }
+
+/** Чем платят жителю: обычная руна, трофей, кровь, артефакт из запаса. */
+export type Ask = 'rune' | 'trophy' | 'blood' | 'spare';
+export type GuestId = 'singer' | 'gardener';
 
 export interface Glade {
   i: number;
@@ -33,8 +39,10 @@ export interface Glade {
   y: number;
   links: number[];
   art: GladeArt;
-  kind: 'foe' | 'fire';
+  kind: 'foe' | 'fire' | 'guest';
   foe?: string;
+  /** Житель: певица или садовник. */
+  who?: GuestId;
   rule?: string;
   /** Сколько переходов забирает вход: 1 или годы (2-3). */
   cost: number;
@@ -48,7 +56,7 @@ const maps = new Map<number, Glade[]>();
 export function woodMap(seed: number): Glade[] {
   const ready = maps.get(seed);
   if (ready) return ready;
-  const rnd = mulberry32(seed ^ 0xa56a1), { spots, fires, years } = ASGAL.map;
+  const rnd = mulberry32(seed ^ 0xa56a1), { spots, fires, years, guests } = ASGAL.map;
   const mix = <T>(xs: T[]): T[] => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const arts = Object.keys(ASGAL.arts) as (keyof typeof ASGAL.arts)[];
   // каждый вид полян встречается дважды, соседи по тропе по возможности разные
@@ -62,6 +70,8 @@ export function woodMap(seed: number): Glade[] {
   const fire: number[] = [];
   for (const i of inner) if (fire.length < fires && !fire.some((f) => spots[f].links.includes(i))) fire.push(i);
   const slow = mix(inner.filter((i) => !fire.includes(i))).slice(0, years.length);
+  // жители - на обычных полянах и не у самого входа, певица и садовник по одному
+  const hosts = mix(inner.filter((i) => !fire.includes(i) && !slow.includes(i))).slice(0, guests), who = mix(ASGAL.guests.map((g) => g.id as GuestId));
   // правила: стихия спит - одно из четырех, остальные три; по кругу, чтобы на карте были все
   const groups = [['sleepFire', 'sleepAir', 'sleepEarth', 'sleepWater'], ['backward'], ['echoFirst'], ['still']], order = mix(groups);
   let g = 0;
@@ -69,6 +79,7 @@ export function woodMap(seed: number): Glade[] {
   const map = spots.map((p, i): Glade => {
     const base = { i, x: p.x, y: p.y, links: p.links, art: row[i] };
     if (fire.includes(i)) return { ...base, kind: 'fire', cost: 1 };
+    if (hosts.includes(i)) return { ...base, kind: 'guest', who: who[hosts.indexOf(i) % who.length], cost: 1 };
     const own = mix(ASGAL.arts[row[i]].foes).sort((a, b) => (met.get(a) ?? 0) - (met.get(b) ?? 0)), foe = own[0];
     met.set(foe, (met.get(foe) ?? 0) + 1);
     let rules = order[g++ % order.length];
@@ -122,16 +133,18 @@ export const quiet = (w: WoodState, i: number): boolean => !!w.done[i];
 export function enterGlade(w: WoodState, i: number): boolean {
   w.spent += stepCost(w, i);
   w.at = i;
-  const was = w.done[i], fire = woodMap(w.seed)[i].kind === 'fire';
+  const was = w.done[i], kind = woodMap(w.seed)[i].kind;
   if (was) was.visits++;
-  w.inside = !was || fire;
+  // костер горит и во второй раз; житель ждет, пока с ним не сторговались
+  w.inside = !was || kind === 'fire' || (kind === 'guest' && !was.won);
   return w.inside;
 }
 
 /** С поляной покончено. won - враг уснул (иначе героя унес фонарь: враг ушел, трофея нет). */
 export function leaveGlade(w: WoodState, won: boolean): void {
   w.inside = false;
-  w.done[w.at] ??= { won, visits: 1, when: w.spent };
+  const d = (w.done[w.at] ??= { won, visits: 1, when: w.spent });
+  if (glade(w)?.kind === 'guest' && won) d.won = true;
 }
 
 /** Сколько рун в руке врага, когда потрачено столько переходов. Вход сам уже посчитан. */

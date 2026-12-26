@@ -1,6 +1,6 @@
 import type { BattleSnap } from './battle';
 import { canDrop } from './unlocks';
-import { ECONOMY, ELEMENT_ORDER, ELITE, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_CFG, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, eventById, locationOf, packById, traitById } from './data';
+import { ASGAL, ECONOMY, ELEMENT_ORDER, ELITE, ENEMY_POOLS, GROWTH, EVENTS, HALT, MASTERY, PROGRESS, RARITIES, ROUTE_CFG, ROUTE_LAYERS, ROUTE_PLACES, RULES, SHOP, STR, SPELLS, actOf, elementById, enemyById, eventById, locationOf, packById, traitById } from './data';
 import { CURIO_DROP, CURIO_SLOTS, FORGE, curioById, rollCurios, type ForgeWork } from './curios';
 import type { StoneGame } from './stones';
 import { createDeck, nextUid } from './deck';
@@ -9,8 +9,8 @@ import { fmt } from './format';
 import { dealTableOpponents, mulberry32, type Visit } from './holdem';
 import { growArts, handSizeOf, roadSum } from './spells';
 import { bump, newTally, type Tally } from './tally';
-import { DOR, glade, leaveGlade, newWood, woodFoe, type WoodState } from './wood';
-import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, PackDef, PackId, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
+import { DOR, glade, leaveGlade, newWood, woodFoe, type Ask, type WoodState } from './wood';
+import type { BattleStats, Card, ElementId, EnemyDef, EventOutcome, GlowId, PackDef, PackId, PackOffer, Rarity, RouteNode, SpellDef, VictoryResult } from './types';
 
 /** Покер в сохранении. brawl — место того, кто полез в драку (кубик еще не брошен); paid — золото уже выдано, left — неоткрытые трофеи. */
 export interface PokerSave {
@@ -113,6 +113,8 @@ export class GameState {
   forged: Record<ForgeWork, number> = { merge: 0, element: 0, temper: 0 };
   /** Закалки за рекламу на точке node. */
   adTempers = { node: -1, n: 0 };
+  /** Руны Света и Тьмы этого забега. */
+  glows: GlowId[] = [];
   /** Асгал: забег по карте полян (null - герой еще на тракте или в Кхарадуне). */
   wood: WoodState | null = null;
 
@@ -210,7 +212,7 @@ export class GameState {
 
   get current(): RouteNode {
     if (this.wood?.road) return { type: 'enemy', id: DOR, next: [] };
-    if (this.wood) return glade(this.wood)?.kind === 'fire' ? { type: 'campfire', next: [] } : { type: 'enemy', id: glade(this.wood)?.foe ?? 'warden', next: [] };
+    if (this.wood) return glade(this.wood) && glade(this.wood)!.kind !== 'foe' ? { type: 'campfire', next: [] } : { type: 'enemy', id: glade(this.wood)?.foe ?? 'warden', next: [] };
     const i = this.choice >= 0 ? this.choice : this.options[0];
     return this.optionNode(i);
   }
@@ -405,6 +407,28 @@ export class GameState {
     const practice = practiceTrack(this.mastery, s);
     if (practice) this.mastery[practice.track] = practice.level;
     return { lines, gold, practice, curio };
+  }
+
+  /** Что просит житель этой поляны: каждый раз разное, но всегда то, что у героя есть. */
+  get guestAsk(): Ask {
+    const w = this.wood!, asks = (w.asks ??= {}), can: Record<Ask, boolean> = { rune: this.deck.length > 12, trophy: w.trophies > 0, blood: this.hp > ASGAL.glow.blood, spare: !!this.spare };
+    if (asks[w.at] && can[asks[w.at]]) return asks[w.at];
+    const used = Object.values(asks), all = (Object.keys(can) as Ask[]).filter((a) => can[a]), fresh = all.filter((a) => !used.includes(a)), from = fresh.length ? fresh : all.length ? all : (['rune'] as Ask[]);
+    return asks[w.at] = from[hashStr(`ask:${w.seed}:${w.at}`) % from.length];
+  }
+
+  /** Обмен с жителем: герой отдает, что просят, и получает руну. uid - выбранная руна колоды. false - не вышло. */
+  guestTrade(uid?: number): boolean {
+    const w = this.wood, who = w && glade(w)?.who, gives = ASGAL.guests.find((g) => g.id === who)?.gives as GlowId | undefined;
+    if (!w || !gives || this.glows.length >= ASGAL.glow.max) return false;
+    const ask = this.guestAsk;
+    if (ask === 'rune') { if (!this.deck.some((c) => c.uid === uid)) return false; this.deck = this.deck.filter((c) => c.uid !== uid); }
+    if (ask === 'trophy') w.trophies--;
+    if (ask === 'blood') this.heal(-ASGAL.glow.blood);
+    if (ask === 'spare') this.spare = null;
+    this.glows.push(gives);
+    leaveGlade(w, true);
+    return true;
   }
 
   /** Победа на поляне: трофей уснувшего и пак, один из трех. Где идут годы - пак редких артефактов. Золота в Асгале нет. */

@@ -6,7 +6,7 @@ import { fmt } from './format';
 import { bump, type Counts } from './tally';
 import { type PhaseFx, type PhaseScore, type ScoreCtx, fxText, runeCost, scorePhase } from './scoring';
 import { type BattleRules, type CondCtx, type PerCtx, type RuleRef, buildRules, condOk, counterText, maxRunesOf, perCount, perValue, rulesFor, spellPopup } from './spells';
-import type { Card, ElementId, EnemyAction, EnemyActionType, EnemyDef, Phase, SpellAction, SpellDef, SpellHook, SpellRule } from './types';
+import type { Card, ElementId, EnemyAction, GlowId, EnemyActionType, EnemyDef, Phase, SpellAction, SpellDef, SpellHook, SpellRule } from './types';
 
 /**
  * Бой v2 (docs/design/cards-v2-spec.md, раздел 2; docs/systems/spells-v2.md): энергия, две фазы хода,
@@ -33,6 +33,8 @@ export interface HeroLike {
   rescued?: boolean;
   /** Диковинки в слотах. */
   curios?: string[];
+  /** Руны Света и Тьмы, собранные за забег: каждая играется раз за бой. */
+  glows?: GlowId[];
   heal(n: number): number;
   /** Счетчики дел забега (core/unlocks.ts). */
   tally?: { deeds: Counts; cleanRow?: number };
@@ -86,6 +88,8 @@ export type BEvent =
   | { k: 'hand' } | { k: 'steps'; els: ElementId[] } | { k: 'danced'; right: boolean } | { k: 'disarmed' }
   /** Герой загорелся от Магмы врага (hp за ход, turns ходов) или горит. */
   | { k: 'scald'; hp: number; turns: number }
+  /** Из колоды пришли руны Света и Тьмы; герой сыграл Тьму или ждал под ней (n - пропусков подряд, 0 - туман ушел в удар); сыгран Свет. */
+  | { k: 'glow'; got: GlowId[] } | { k: 'gloom'; n: number } | { k: 'aura' }
   | { k: 'resist'; element: ElementId | null; prev: ElementId | null }
   | { k: 'victory' }
   | { k: 'defeat' };
@@ -183,6 +187,12 @@ export class Battle {
   drainNow = 0;
   /** energyNext: прибавка к запасу в конце хода сверх carryMax. */
   energyNextBonus = 0;
+  /** Руны Света и Тьмы: еще в колоде (на какой по счету руне придут) и уже на руках. Место в руке не занимают. */
+  glowPile: { id: GlowId; at: number }[] = [];
+  glowHand: GlowId[] = [];
+  private drawn = 0;
+  /** Тьма: сколько Атак подряд герой под ней пропустил (0 - тумана нет). */
+  gloom = 0;
   heroShield = 0;
   frozen = 0;
   /** Стоячая вода: сколько Щита пришло с прошлого хода (в конце этого он гаснет) и сколько поставлено сейчас. */
@@ -272,6 +282,7 @@ export class Battle {
     this.rnd = rnd;
     this.enemy = new EnemyState(def, rnd);
     this.deck = new BattleDeck(hero.deck, rnd);
+    this.glowPile = (hero.glows ?? []).map((id) => ({ id, at: Math.floor(rnd() * hero.deck.length * 0.75) }));
     this.rules = buildRules(hero.spells);
     this.refreshRules();
     this.syncBoost();
@@ -758,8 +769,45 @@ export class Battle {
       attackNo: score.phase === 'atk' ? this.attacks : 0, stronger: score.phase === 'atk' && prevAttack > 0 && score.total > prevAttack };
   }
 
+  // ---------------------------------------------------------------- Свет и Тьма
+
+  /** Можно ли сыграть Тьму: только в Атаке, вместо удара, и пока прежний туман не ушел. */
+  get canDark(): boolean {
+    return this.phase === 'atk' && this.gloom === 0 && this.glowHand.includes('dark');
+  }
+
+  /** Во сколько раз Тьма усилит ближайшую Атаку (1 - тумана нет). */
+  get darkMult(): number {
+    return this.gloom ? ASGAL.glow.dark[Math.min(this.gloom, ASGAL.glow.dark.length) - 1] : 1;
+  }
+
+  /** Подходит ли Свет к выбранным рунам: в Защите к Туману, Магме и Пыли. */
+  canLight(uids: number[]): boolean {
+    if (this.phase !== 'def' || !this.glowHand.includes('light')) return false;
+    return !!this.preview(uids)?.score.fx.some((f) => f.type === 'dodge' || f.type === 'burnGuard' || f.type === 'carry');
+  }
+
+  /** Свет делает эффект защитной реакции сильнее. */
+  private shine(score: PhaseScore): void {
+    const L = ASGAL.glow.light;
+    for (const f of score.fx) {
+      if (f.type === 'dodge') f.value = f.n = Math.max(f.n, L.steam);
+      else if (f.type === 'burnGuard') { f.n *= L.magma; f.value = f.n; }
+      else if (f.type === 'carry') { f.value = 100; f.n = this.heroShield + score.total; }
+    }
+  }
+
+  /** Тьма умножает готовый итог Атаки. */
+  private shroud(score: PhaseScore): void {
+    const m = this.darkMult;
+    if (m === 1 || score.phase !== 'atk' || score.total <= 0) return;
+    const from = score.total;
+    score.total = from * m;
+    score.steps.push({ kind: 'mult', text: fmt(STR.glow.mult, { v: m }), from, total: score.total });
+  }
+
   /** Живое превью фазы для выбранных рун (ничего не меняет). */
-  preview(uids: number[]): Preview | null {
+  preview(uids: number[], light = false): Preview | null {
     if (this.phase !== 'atk' && this.phase !== 'def') return null;
     const phase = this.phase;
     const played = this.order(uids.map((u) => this.hand.find((c) => c.uid === u)).filter((c): c is Card => !!c));
@@ -767,6 +815,8 @@ export class Battle {
     const cost = this.cost(played);
     const energyLeft = this.energy - cost;
     const score = scorePhase(played, this.scoreCtx(phase, played, energyLeft));
+    this.shroud(score);
+    if (light) this.shine(score);
     let hpLoss = 0;
     for (const ref of rulesFor(this.spells, 'onEnergySpent', phase)) {
       if (!condOk(ref.rule.if, { enemy: this.enemy.status })) continue;
@@ -810,7 +860,7 @@ export class Battle {
         this.boostAt(Math.min(this.hero.maxHp, this.hero.hp - hpLoss + sum('heal') + extra), this.hero.gold));
     }
     // удар смертелен, но отражение или Шипы добьют врага: прогноз честно проигрывает ход на копии боя
-    const standing = phase === 'def' && energyLeft >= 0 && dodge === 0 && willTake >= this.hero.hp && /damageEnemy|thorns/i.test(JSON.stringify(this.spells.map((s) => s.effect))) && this.outlives(uids);
+    const standing = phase === 'def' && energyLeft >= 0 && dodge === 0 && willTake >= this.hero.hp && /damageEnemy|thorns/i.test(JSON.stringify(this.spells.map((s) => s.effect))) && this.outlives(uids, light);
     const heal = Math.min(sum('heal', 'leech'), this.hero.maxHp - this.hero.hp);
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
@@ -852,7 +902,7 @@ export class Battle {
   }
 
   /** Чем кончится ход, если сыграть эти руны: на копии боя, сам бой не меняется. */
-  private outlives(uids: number[]): boolean {
+  private outlives(uids: number[], light: boolean): boolean {
     const h = this.hero;
     const hero: HeroLike = {
       hp: h.hp, maxHp: h.maxHp, gold: h.gold, node: h.node, deck: structuredClone([...new Set([...h.deck, ...this.hand])]), spells: h.spells, mastery: { ...h.mastery },
@@ -860,7 +910,7 @@ export class Battle {
       heal(n: number): number { const was = this.hp; this.hp = Math.max(0, Math.min(this.maxHp, was + n)); return this.hp - was; },
     };
     const b = Battle.restore(hero, this.enemy.def, this.snapshot());
-    b.commit(uids);
+    b.commit(uids, light);
     if (b.phase === 'enemy') b.finishTurn();
     return b.won;
   }
@@ -890,7 +940,7 @@ export class Battle {
   // ---------------------------------------------------------------- розыгрыш фазы
 
   /** Подтвердить фазу: 1–maxRunes рун в рамках энергии. Возвращает подсчёт (для анимации) и события. */
-  commit(uids: number[]): { score: PhaseScore | null; events: BEvent[] } {
+  commit(uids: number[], light = false): { score: PhaseScore | null; events: BEvent[] } {
     const ev: BEvent[] = [];
     if (this.phase !== 'atk' && this.phase !== 'def') return { score: null, events: ev };
     const phase = this.phase;
@@ -899,12 +949,15 @@ export class Battle {
     if (played.some((c) => this.held.includes(c.uid))) return { score: null, events: ev };
     if (played.length < PHASES.minRunes || played.length > this.maxRunes || cost > this.energy) return { score: null, events: ev };
 
+    light &&= this.canLight(uids);
     // Оплата: энергия, onEnergySpent
     this.energy -= cost;
     ev.push({ k: 'energySpent', amount: cost, left: this.energy });
     const vuln = this.enemy.st('vuln');
     const ctx = this.scoreCtx(phase, played, this.energy);
     const score = scorePhase(played, ctx);
+    this.shroud(score);
+    if (light) { this.shine(score); this.glowHand.splice(this.glowHand.indexOf('light'), 1); ev.push({ k: 'aura' }); }
     const prevAttack = this.lastAttack;
     this.fullRow = this.energy === 0 ? this.fullRow + 1 : 0;
     this.peak('energyRow', this.fullRow);
@@ -923,6 +976,7 @@ export class Battle {
       const veiled = this.enemy.guard.veil > 0 && this.rnd() * 100 < this.enemy.guard.veil;
       if (veiled) this.blankAttack(score, ev);
       this.rollDouble(score, ev);
+      if (score.total > 0 && this.gloom) { this.gloom = 0; ev.push({ k: 'gloom', n: 0 }); }
       if (score.total > 0) this.nextAtk = 0; // заряд не сгорает на ударе, который не достал врага
       const hpBefore = this.enemy.hp;
       const pride = this.enemy.rules.pride;
@@ -1104,11 +1158,16 @@ export class Battle {
     return t ? Math.floor((this.enemy.maxHp * t.v * Math.max(0, energy)) / 100) : 0;
   }
 
-  /** Пропустить фазу: ничего не тратится, onPhaseEnd с runes = 0. */
-  skip(): BEvent[] {
+  /** Пропустить фазу: ничего не тратится, onPhaseEnd с runes = 0. dark - вместо Атаки сыграна руна Тьмы. */
+  skip(dark = false): BEvent[] {
     const ev: BEvent[] = [];
     if (this.phase !== 'atk' && this.phase !== 'def') return ev;
     const phase = this.phase;
+    if (phase === 'atk') {
+      const fresh = dark && this.canDark;
+      if (fresh) this.glowHand.splice(this.glowHand.indexOf('dark'), 1);
+      if (fresh || (this.gloom > 0 && this.gloom < ASGAL.glow.dark.length)) ev.push({ k: 'gloom', n: ++this.gloom });
+    }
     if (phase === 'atk') { this.lastAtk = { reaction: null, element: null }; this.waited = true; this.knockOut([], ev); }
     this.fullRow = 0;
     this.lastReaction = null;
@@ -1231,6 +1290,9 @@ export class Battle {
     const cards = this.deck.draw(n);
     for (const c of cards) this.curses.delete(c.uid);
     this.hand.push(...cards);
+    this.drawn += cards.length;
+    const got = this.glowPile.filter((g) => g.at < this.drawn).map((g) => g.id);
+    if (got.length) { this.glowPile = this.glowPile.filter((g) => g.at >= this.drawn); this.glowHand.push(...got); ev.push({ k: 'glow', got }); }
     if (announce && cards.length > 0) ev.push({ k: 'draw', count: cards.length });
     return cards;
   }
@@ -1344,6 +1406,7 @@ export class Battle {
         ev.push({ k: 'drain', energy: a.energy ?? 0 });
       }
       if (landed) this.foeAttackFx(fxNow, dealt, ev);
+      en.gloom = 1;
       en.endAct(landed);
     } else {
       if (a.type === 'words') { this.drained = a.energy ?? 0; ev.push({ k: 'words', energy: this.drained }); }

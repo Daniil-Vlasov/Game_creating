@@ -137,6 +137,9 @@ export class EnemyState {
   fresh = 0;
   stale = 0;
   danced = 100;
+  /** Руна Тьмы: во сколько раз сильнее следующий удар. Своя руна Света или Тьмы уже сыграна. */
+  gloom = 1;
+  glowed = false;
   /** Реакция его Защиты до следующего его хода: шанс промаха героя, ожог напавшему, слабее Атака героя, доля Щита на потом (%). */
   guard = { veil: 0, sear: 0, damp: 0, keep: 0 };
   intent!: EnemyAction;
@@ -211,6 +214,8 @@ export class EnemyState {
   dealHand(): void {
     const { runes, hand } = this.def;
     if (!runes || !hand) return;
+    // ход на Свет или Тьму: обычных рун в руке нет
+    if (this.intent.type === 'gloom' || this.intent.type === 'aura') return void (this.hand = []);
     const raw = Array.from({ length: hand }, () => ({ el: runes[Math.floor(this.rnd() * runes.length)], w: 1 + (this.rnd() * 2 - 1) * ASGAL.hand.spread }));
     const sum = raw.reduce((s, r) => s + r.w, 0);
     this.hand = raw.map((r) => ({ el: r.el, w: r.w / sum, out: false }));
@@ -321,7 +326,7 @@ export class EnemyState {
   /** Множитель злости стаи и жара печи. */
   private get temper(): number {
     const p = this.rules.pack?.v;
-    return (p?.angry ? 1 + ((p.n - this.packLeft) * p.angry) / 100 : 1) * (1 + this.stoke / 100) * (1 + this.proud / 100);
+    return (p?.angry ? 1 + ((p.n - this.packLeft) * p.angry) / 100 : 1) * (1 + this.stoke / 100) * (1 + this.proud / 100) * this.gloom;
   }
 
   /** Больше этого за одну Атаку не снять (Каменное сердце). */
@@ -516,6 +521,10 @@ export class EnemyState {
           return String(this.crushAt(a));
         case 'stagger':
           return '';
+        case 'gloom':
+          return `x${ASGAL.glow.dark[0]}`;
+        case 'aura':
+          return `${ASGAL.glow.light.steam} %`;
         case 'petals':
           return `${this.bypass(a)} HP`;
         case 'words':
@@ -609,6 +618,12 @@ export class EnemyState {
         }
         return out;
       }
+      case 'gloom':
+        this.gloom = ASGAL.glow.dark[0];
+        return [];
+      case 'aura':
+        this.guard.veil = ASGAL.glow.light.steam;
+        return [];
       default:
         return [];
     }
@@ -620,6 +635,7 @@ export class EnemyState {
     this.resistTurn++;
     const a = this.intent;
     if (!ev && a.type === 'charge') this.intent = (a.turns ?? 1) > 1 ? { ...a, turns: (a.turns ?? 1) - 1 } : { type: 'crush', value: a.value };
+    else if (this.def.glow && !this.glowed && this.turn + 1 >= ASGAL.glow.foeTurn) { this.glowed = true; this.intent = { type: this.def.glow === 'dark' ? 'gloom' : 'aura' }; }
     else this.pickNext();
     this.dealHand();
     return ev;
