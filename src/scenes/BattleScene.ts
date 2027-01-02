@@ -985,15 +985,13 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Спрятанные руны: в Атаке их освещает выбранная руна Огня, без нее (и в Защите) снова темно. */
+  /** Спрятанные руны: открываются, когда сыграны сами или когда удар с Огнем осветил руку. */
   private syncDark(): void {
     if (!this.darkShown.size && !this.darkMarks.size) return;
-    const lit = !this.busy && this.b.lamplit([...this.selected]), was = this.darkMarks.size;
     for (const v of this.hand) {
-      const dark = !lit && this.darkShown.has(v.card.uid);
+      const dark = this.darkShown.has(v.card.uid);
       if (dark !== this.darkMarks.has(v)) this.markDark(v, dark);
     }
-    if (lit && was) Sound.lightUp();
   }
 
   /** Порядок видов = порядок руки ядра (он же порядок розыгрыша). */
@@ -2062,7 +2060,10 @@ export class BattleScene extends Phaser.Scene {
       case 'dark': {
         this.darkShown = new Set(ev.uids);
         this.syncHand();
-        if (ev.uids.length) {
+        if (!ev.uids.length) {
+          Sound.lightUp();
+          this.texts.float(W / 2, HAND_Y - 60, STR.foe.lit, '#ffc060', 16);
+        } else {
           Sound.snuffOut();
           this.texts.float(W / 2, HAND_Y - 60, fmt(STR.foe.dark, { name: ev.by, n: ev.uids.length }), '#b8b0d0', 16);
         }

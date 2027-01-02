@@ -119,6 +119,28 @@ export class Fine extends Raster {
     this.put(Math.round(X - 1), Math.round(Y - H * 0.4), 0xffffff); this.put(Math.round(X), Math.round(Y - H * 0.4), 0xffffff);
   }
 
+  /** Глаз на женском лице, по пикселю: веко с ресницей к виску, белок, радужка цвета c с бликом. Слева направо - от носа к виску. */
+  faceEye(x: number, y: number, s: number, c: number): void {
+    const X = Math.round(x * F), Y = Math.round((y + this.top) * F), dark = lerpColor(c, 0x10203a, 0.45), look: Record<string, number> = { l: 0x1c1030, w: 0xf2f8ff, i: c, d: dark, p: 0x140c26, h: 0xffffff, s: 0xb4b2d4 };
+    ['.......ll', '..llllll.', '.lwdddwl.', 'lwwhpiww.', '.swdiiws.', '...sss...'].forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') this.put(X + (i - 4) * s, Y + j - 3, look[ch]); }));
+  }
+
+  /** Большой влажный глаз: темный, с мягким отсветом снизу, двумя бликами и ресницами к внешнему краю. c - отсвет. */
+  wetEye(x: number, y: number, s: number, w: number, h: number, c: number): void {
+    const X = Math.round(x * F), Y = Math.round((y + this.top) * F), W = w * F, H = h * F;
+    for (let j = -Math.ceil(H); j <= H; j++) for (let i = -Math.ceil(W); i <= W; i++) {
+      const u = i / W, v = (j - u * s * -0.7) / H, e = u * u + v * v;
+      if (e > 1) continue;
+      this.put(X + i, Y + j, e > 0.78 ? 0x2a1830 : v > 0.25 ? lerpColor(0x1c1230, c, Math.min(0.75, (v - 0.2) * 0.95)) : 0x140c24);
+    }
+    // верхнее веко и ресницы
+    for (let i = -Math.ceil(W); i <= W + 2; i++) { const u = i / W; this.put(X + i * s, Math.round(Y - H * Math.sqrt(Math.max(0, 1 - u * u)) - u * 0.7), 0x1a0f22); }
+    for (const [k, d] of [[1, 1], [2, 2], [3, 2]] as const) this.put(Math.round(X + s * (W + k - 1)), Math.round(Y - H * 0.35 - d), 0x1a0f22);
+    // блики: большой сверху, малый снизу
+    for (const [i, j] of [[-2, -2], [-1, -2], [-2, -1], [-1, -1]] as const) this.put(X + i, Y + j, 0xffffff);
+    this.put(X + 1, Y + 2, 0xdff6ff);
+  }
+
   /** Теплый свет на правом краю: от строки y0 до y1 (в единицах), внутрь на deep мелких пикселей. */
   rim(y0: number, y1: number, c: number, k: number, minX = 0, deep = 7): void {
     let last = -1, age = 99; // край прыгнул с рукава на плащ: свет нарастает заново

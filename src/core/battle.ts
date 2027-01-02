@@ -650,12 +650,6 @@ export class Battle {
     if (this.dark.length) ev.push({ k: 'dark', uids: [...this.dark], by: d.name });
   }
 
-  /** Темнота: пока в Атаке выбрана видимая руна Огня, спрятанные руны видны. В Защите света нет (владелец, 0.13.34). */
-  lamplit(uids: readonly number[]): boolean {
-    const d = this.enemy.rules.dark;
-    return !!d && this.phase === 'atk' && this.hand.some((c) => uids.includes(c.uid) && c.element === d.v.light && !this.dark.includes(c.uid) && !this.curses.has(c.uid));
-  }
-
   // ---------------------------------------------------------------- Переплавка
 
   reforge(uids: number[]): BEvent[] {
@@ -896,7 +890,7 @@ export class Battle {
     const heal = Math.min(sum('heal', 'leech'), Math.max(0, this.hpCap - this.hero.hp));
     return {
       score, cost, energyLeft, affordable: energyLeft >= 0 && played.length <= this.maxRunes,
-      lethal, willTake: standing ? this.hero.hp - 1 : willTake, standing, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes, blind: played.some((c) => this.dark.includes(c.uid)) && !this.lamplit(uids),
+      lethal, willTake: standing ? this.hero.hp - 1 : willTake, standing, dodge, heal, hpLoss, selfLethal: hpLoss >= this.hero.hp, notes, blind: played.some((c) => this.dark.includes(c.uid)),
       knocks, foeAfter: phase === 'atk' ? this.foeAfter(played) : null,
     };
   }
@@ -1058,6 +1052,12 @@ export class Battle {
       this.loseHp(hot, ev);
     }
     this.dark = this.dark.filter((u) => !played.some((c) => c.uid === u));
+    // Темнота (владелец, 2027-01-02): выбор руны ничего не открывает, удар с Огнем освещает спрятанное до конца хода
+    const lamp = this.enemy.rules.dark?.v.light;
+    if (phase === 'atk' && this.dark.length && played.some((c) => c.element === lamp && !this.curses.has(c.uid))) {
+      this.dark = [];
+      ev.push({ k: 'dark', uids: [], by: '' });
+    }
     const slots = this.chainOf(played, ctx, score, ev);
     if (slots.length > 1) ev.push({ k: 'chain', slots });
     this.lastReaction = score.reaction.kind === 'none' ? null : score.reaction.id;

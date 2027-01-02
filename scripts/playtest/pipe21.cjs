@@ -14,8 +14,9 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? 'ok  ' : '
     const shot = (n) => p.screenshot({ path: path.join(OUT, `${id}-21-${n}.png`) }), run = (e) => p.evaluate(`(() => { const g = window.__run, w = g.wood; return ${e}; })()`);
     // miss - сколько нот из десяти пропустить; половина песни играется, остальное засчитано сразу
     const play = async (miss, name) => {
-      await p.waitForFunction(() => { const s = window.__game.scene.getScene('Glade'); return s.pipe && s.pipe.now() > -3; });
-      await p.evaluate((miss) => { const s = window.__game.scene.getScene('Glade'), q = s.pipe; let i = 0; window.__auto = setInterval(() => { for (const n of q.state) if (!n.done && !n.seen && q.now() >= n.at - 0.02) { n.seen = 1; if (i++ % 10 >= miss) q.press(n.lane); } }, 10); }, miss);
+      await p.waitForFunction(() => { const s = window.__game.scene.getScene('Glade'); return s.pipe; }); if (name === 'foe-play') { await sleep(1900); await shot('learn'); }
+      await p.evaluate(() => { const q = window.__game.scene.getScene('Glade').pipe; window.__learn = setInterval(() => { const i = q.learning(); if (i < 0) clearInterval(window.__learn); else q.press(i); }, 200); }); await p.waitForFunction(() => window.__game.scene.getScene('Glade').pipe.learning() < 0 && window.__game.scene.getScene('Glade').pipe.now() > -3);
+      await p.evaluate((miss) => { const s = window.__game.scene.getScene('Glade'), q = s.pipe; let i = 0; window.__auto = setInterval(() => { for (const n of q.state) if (!n.done && !n.seen && q.now() >= n.at - 0.02) { n.seen = 1; if (i++ % 10 >= miss) { q.press(n.lane); if (n.hold) setTimeout(() => q.release(n.lane), n.hold * 1000 + 120); } } }, 10); }, miss);
       await sleep(4500); await shot(name);
       const t = await p.evaluate(() => { const s = window.__game.scene.getScene('Glade'); return [s.pipe.state.length, Math.round(s.pipe.state[s.pipe.state.length - 1].at)]; }); console.log(`     ${name}: нот ${t[0]}, последняя на ${t[1]} с`);
       await p.waitForFunction(() => { const s = window.__game.scene.getScene('Glade'); return s.hero.visible; }, null, { timeout: 60000 }); await p.evaluate(() => { clearInterval(window.__auto); window.__game.scene.getScene('Glade').pipe = null; }); await sleep(500);

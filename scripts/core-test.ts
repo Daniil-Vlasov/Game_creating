@@ -991,7 +991,7 @@ for (let i = 0; i < 6000; i++) {
   eq(Battle.restore(game, boss, JSON.parse(JSON.stringify(b.snapshot()))).dark.join(), b.dark.join(), 'снимок помнит спрятанное');
   const put = (el: string): number => { const c = b.hand.find((x) => !b.dark.includes(x.uid))!; (c as { element: string }).element = el; return c.uid; };
   b.commit([put('water')]); eq(b.dark.length, 2, 'Вода темноту не открывает');
-  b = mk(); const lamp = put('fire'), hid = b.dark[0]; ok(b.lamplit([lamp]) && !b.lamplit([hid]) && !b.preview([lamp, hid])?.blind, 'Огонь в Атаке освещает руны'); b.commit([lamp]); eq(b.dark.length, 2, 'в Защите руны снова спрятаны'); ok(!b.lamplit([put('fire')]), 'в Защите Огонь не светит');
+  b = mk(); const lamp = put('fire'), hid = b.dark[0]; ok(b.preview([lamp, hid])!.blind, 'выбранный Огонь спрятанное не открывает'); game.hp = 1000; b.commit([lamp]); eq(b.dark.length, 0, 'удар с Огнем открыл руны до конца хода'); b.skip(); b.finishTurn(); eq(b.dark.length, 2, 'новый ход снова прячет');
   b = mk(); const gone = [...b.dark]; b.reforge(gone); eq(b.dark.length, 0, 'Переплавка меняет спрятанные'); eq(b.hand.length, b.handSize, 'рука полна');
   b = mk(); b.enemy.hp = Math.floor(b.enemy.maxHp * 0.6); b.skip(); b.skip(); game.hp = 1000; b.finishTurn();
   eq(b.enemy.phase, 1, 'вторая фаза'); eq(b.enemy.traits.join(), 'dusk,gloom,crust', 'пассивки второй фазы'); eq(b.dark.length, 2, 'все еще две');

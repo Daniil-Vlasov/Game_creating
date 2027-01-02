@@ -40,7 +40,7 @@ const S: Record<string, Sleep> = {
   },
   stag: {
     tall: (u) => (u > 0.72 ? 0.18 : u > 0.5 ? 0.72 : 1), wide: (u) => (u > 0.45 ? 1 + Math.sin(((u - 0.45) / 0.55) * Math.PI * 0.5) * 0.5 : 1),
-    eyes: [[85, 72, 5, 5], [103, 72, 5, 5]], lid: '#efe8f2', lash: '#4a3a62',
+    eyes: [[83, 70, 5, 6], [103, 70, 5, 6]], lid: '#efe8f2', lash: '#4a3a62',
     extra(g, k, at, _w, ground, time) {
       // светлячки садятся на рога
       for (let i = 0; i < 9; i++) { const on = seg(k, 0.4 + i * 0.05, 0.7 + i * 0.03); if (on <= 0) continue; const [X, Y] = at(24 + i * 17, 22 + (i * 37) % 28), f = 0.55 + 0.45 * Math.sin(time * 0.002 + i * 1.7); g.globalAlpha = on * f; g.fillStyle = '#fff0b0'; g.fillRect(X, Y - (1 - on) * 26, 2, 2); g.globalAlpha = on * f * 0.3; g.fillRect(X - 1, Y - 1 - (1 - on) * 26, 4, 4); g.globalAlpha = 1; }

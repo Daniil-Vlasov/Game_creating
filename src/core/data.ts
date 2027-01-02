@@ -47,7 +47,7 @@ export const ASGAL = asgalJson as unknown as {
   guests: { id: string; gives: string }[];
   /** Обещания жителям: какие, чем вредит нарушенное, сколько держать сразу. */
   words: { max: number; rarity: Rarity[] } & Record<Word, { text: string; effect: SpellRule[]; broken: string }>;
-  flute: { good: number; from: number } & Record<'easy' | 'hard', { min: number; fly: number; hit: number }>;
+  flute: { good: number; from: number } & Record<'easy' | 'hard', { min: number; fly: number; hit: number; near: number; lanes: number; hold: number }>;
   arts: Record<Exclude<GladeArt, 'throne'>, { name: string; foes: string[] }>;
   hand: { by: [number, number][]; spread: number };
   growth: { hp: number; hit: number };

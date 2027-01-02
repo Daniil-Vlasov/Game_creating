@@ -81,12 +81,15 @@ export class GladeScene extends Phaser.Scene {
     if (voice) this.said = new Promise((ok) => { const go = this.onStop; let said = false, came = false; this.onStop = () => { came = true; if (said) go(); }; void dorVoice(this, voice).then(() => { said = true; ok(); if (came) go(); }); });
   }
 
-  private shadow(x: number, wide: number): void { this.add.ellipse(x, GROUND, wide, 12, 0x0a2030, 0.35).setDepth(8); }
+  private shadow(x: number, wide: number): Phaser.GameObjects.Ellipse { return this.add.ellipse(x, GROUND, wide, 12, 0x0a2030, 0.35).setDepth(8); }
+  /** Кто слушает дудочку: на время песни отходит к правому краю. */
+  private ear: (Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse)[] = [];
 
   private foeAhead(id: string, art: Parameters<typeof gladeTexture>[1]): void {
     const x = 448;
-    this.shadow(x, 130);
+    const shade = this.shadow(x, 130);
     const foe = this.add.image(x, GROUND, woodFoeTexture(this, id)).setOrigin(0.5, 1).setDepth(9);
+    this.ear = [foe, shade];
     // кадры движения рисуются по одному, пока герой идет; готовы - враг задышал
     if (moves(id)) { let ready = false; const step = (): void => { if (this.lulled) return; if (!ready) ready = !motionStep(this, id); else foe.setTexture(`foemove-${id}`, idleFrame(this.time.now)); }; this.time.addEvent({ delay: 40, loop: true, callback: step }); }
     else this.tweens.add({ targets: foe, scaleY: 1.012, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -112,7 +115,7 @@ export class GladeScene extends Phaser.Scene {
   /** Каталог дудочки на /fights/: сыграть, увидеть счет, повторить или вернуться к списку. */
   private async tryOut(song: SongDef): Promise<void> {
     this.hero.setVisible(false); this.lamp.setVisible(false);
-    const r = await playPipe(this, song, pipeTry.hard);
+    const r = await playPipe(this, song, pipeTry.hard, this.ear);
     this.hero.setVisible(true); this.lamp.setVisible(true);
     openDialog(this, { title: song.name, lines: [r.hits ? fmt(STR.fights.score, { n: r.hits, total: r.total }) : STR.pipe.foeBad.split('. ')[0]], buttons: [{ label: STR.fights.again, good: true, fn: () => void this.tryOut(song) }, { label: STR.fights.back, fn: () => { if (this.gone) return; this.gone = true; pipeTry.song = null; fadeTo(this, 'Fights', { songs: true }); } }] });
   }
@@ -126,7 +129,7 @@ export class GladeScene extends Phaser.Scene {
   /** Герой садится и играет. Возвращает, как вышло. */
   private async play(song: SongDef, hard: boolean): Promise<number> {
     this.hero.setVisible(false); this.lamp.setVisible(false);
-    const r = await playPipe(this, song, hard), level = game.played(r.hits, r.total, r.clean, hard, song.mood === 'sad');
+    const r = await playPipe(this, song, hard, this.ear), level = game.played(r.hits, r.total, r.clean, hard, song.mood === 'sad');
     this.hero.setVisible(true); this.lamp.setVisible(true);
     saveRun(level >= 0 && !game.wood!.inside ? 'Wood' : 'Glade');
     return level;
@@ -161,9 +164,10 @@ export class GladeScene extends Phaser.Scene {
   private guestAhead(who: GuestId): void {
     const x = 446, G = STR.glow, gives = ASGAL.guests.find((q) => q.id === who)!.gives as GlowId, ask = game.guestAsk;
     saveRun('Glade');
-    this.shadow(x, 90);
+    const shade = this.shadow(x, 90);
     const { img, palm } = guestImage(this, who, x, GROUND), layer: Phaser.GameObjects.GameObject[] = [];
     img.setDepth(9);
+    this.ear = [img, shade];
     this.tweens.add({ targets: img, scaleY: img.scaleY * 1.006, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const over = (s: number, make: (px: number, py: number) => Phaser.GameObjects.Image, tint: number): Phaser.GameObjects.Image => {
       const q = palm(s), p = { x: q.x + s * 11, y: q.y }, halo = this.add.image(p.x, p.y - 26, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(tint).setScale(1).setAlpha(0.7).setDepth(10), it = make(p.x, p.y - 26).setDepth(12);

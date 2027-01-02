@@ -1487,6 +1487,33 @@ class SoundEngineImpl {
     this.noise(0.1, 0.05, f * 2, 0, 'bandpass', f * 2.4, 0.012, 1.6);
     if (d > 0.5) this.noise(d * 0.8, 0.012, f * 2, 0.06, 'bandpass', f * 2, 0.1, 2);
   }
+  /** Длинная нота: звучит ровно, пока держат палец. Возвращает, чем ее оборвать. */
+  pipeHold(midi: number, sec: number): () => void {
+    const ctx = this.ctx;
+    if (!ctx || this.paused) return () => undefined;
+    const f = 440 * 2 ** ((midi - 69) / 12), t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter(), shake = ctx.createOscillator(), deep = ctx.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = f * 3.2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.17, t + 0.05); g.gain.setValueAtTime(0.17, t + Math.max(0.06, sec - 0.08)); g.gain.exponentialRampToValueAtTime(0.0001, t + sec + 0.12);
+    shake.frequency.value = 5; deep.gain.setValueAtTime(0, t); deep.gain.linearRampToValueAtTime(f * 0.006, t + 0.45); shake.connect(deep);
+    const all: OscillatorNode[] = [shake];
+    for (const [k, type] of [[1, 'triangle'], [2, 'sine']] as const) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = type; o.frequency.value = f * k; v.gain.value = k === 1 ? 1 : 0.2; deep.connect(o.frequency); o.connect(v).connect(lp); all.push(o); }
+    lp.connect(g).connect(this.sfxBus);
+    all.forEach((o) => { o.start(t); o.stop(t + sec + 0.15); });
+    all[0].onended = () => { [lp, g, deep, ...all].forEach((n) => n.disconnect()); };
+    return () => { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, 0.03); };
+  }
+  /** Серия без ошибок: к дудочке подходит лютня, потом тихий голос леса. */
+  pipeBand(midi: number, level: number, beat: number): void {
+    if (!this.ctx || level < 1) return;
+    const f = 440 * 2 ** ((midi + 12 - 69) / 12);
+    [1, 1.5, 2, 1.5].forEach((k, i) => this.voice(f * k, 0.9, 'triangle', 0.05, { when: i * beat * 0.5, attack: 0.005, filter: 2200 }));
+    if (level > 1) [1, 1.5, 2].forEach((k, i) => this.voice(f * k, beat * 3.2, 'sine', 0.032 - i * 0.006, { attack: beat * 0.7 }));
+  }
+  /** Счет перед песней. */
+  pipeCount(last: boolean): void {
+    if (!this.ctx) return;
+    this.voice(last ? 660 : 440, 0.22, 'triangle', 0.13, { attack: 0.004, filter: 1800 });
+  }
   /** Мимо ноты: один выдох без тона. */
   pipeMiss(): void {
     if (!this.ctx || !this.gate('pipeMiss', 0.08)) return;
