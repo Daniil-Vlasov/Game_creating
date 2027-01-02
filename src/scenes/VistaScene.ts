@@ -6,7 +6,8 @@ import { VIEW_MAX, vp } from '../ui/viewport';
 import { fadeTo, pinBuildLabel } from '../ui/widgets';
 import { addCampFire, registerCampArt } from '../visual/campArt';
 import { STAND_LAMP } from '../visual/heroLift';
-import { FOCUS, LENS, ROAD_FIRE, ROAD_INN, VH, VW, type Board, type VistaKind, vistaArt } from '../visual/vistaArt';
+import { groundSheet, placeGround, smoothReady, smoothScene } from '../ui/smooth';
+import { FLOORS, FOCUS, LENS, ROAD_FIRE, ROAD_INN, VH, VW, type Board, type VistaKind, camAt, vistaArt } from '../visual/vistaArt';
 import { tidyTextures } from '../visual/textureCare';
 
 const ADD = Phaser.BlendModes.ADD;
@@ -36,18 +37,13 @@ export class VistaScene extends Phaser.Scene {
     this.add.image(L, T, 'vista-sky').setOrigin(0).setDepth(0);
     // дальние планы: чем ближе, тем заметнее отходят
     const plans = ([['far', kind === 'road' ? 260 : 60, 1], ['mid', 62, 2]] as const).filter(([k]) => this.textures.exists(`vista-${k}`)).map(([k, z, d]) => ({ z, img: this.add.image(0, 0, `vista-${k}`).setOrigin((320 - L) / VW, (lens.hy[1] - T) / VH).setDepth(d) }));
-    // пол полосками: каждая на своей глубине
-    const strips: { img: Phaser.GameObjects.Image; y0: number; y1: number }[] = [], rings: Phaser.GameObjects.Image[] = [];
-    const y0 = Math.ceil(lens.hy[1] + (lens.cam[1] * FOCUS) / (lens.deep + 1 + lens.back)), H = VIEW_MAX.bottom;
-    for (const k of ['floor', 'ring']) {
-      if (!this.textures.exists(`vista-${k}`)) continue;
-      const tex = this.textures.get(`vista-${k}`);
-      for (let y = y0; y < H;) {
-        const h = Math.min(H - y, kind === 'road' || y > y0 + 24 ? 2 : 1); tex.add(`s${y}`, 0, 0, y - T, VW, h);
-        const img = this.add.image(320, 0, `vista-${k}`, `s${y}`).setOrigin((320 - L) / VW, 0).setDepth(k === 'ring' ? 21 : 20);
-        if (k === 'ring') { img.setBlendMode(ADD); rings.push(img); }
-        strips.push({ img, y0: y, y1: y + h }); y += h;
-      }
+    // пол: листы для четырех мест камеры, ближний поверх дальнего и тает, когда камера уходит
+    const fine = smoothReady(this), sheets: { img: Phaser.GameObjects.Image; i: number; k: number }[] = [];
+    for (const [name, k] of [['floor', 1], ['ring', 0.95]] as const) for (let i = FLOORS.length - 1; i >= 0; i--) {
+      if (!this.textures.exists(`vista-${name}${i}`) || (!fine && i < FLOORS.length - 1)) continue;
+      const img = this.add.image(L, T, `vista-${name}${i}`).setOrigin(0).setDepth((name === 'ring' ? 21 : 20) - i * 0.1); if (name === 'ring') img.setBlendMode(ADD);
+      if (fine) groundSheet(img, camAt(kind, FLOORS[i]), i === FLOORS.length - 1 ? 0 : 60);
+      sheets.push({ img, i, k });
     }
     const man = this.add.image(0, 0, 'vista-hero').setOrigin(0.5, 1).setDepth(1000), shadow = this.add.ellipse(0, 0, 100, 16, 0x000000, 0.4).setDepth(30);
     const lampK = this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(lit ? 0xffb050 : 0xc04018).setDepth(1001).setAlpha(lit ? 0.7 : 0.25), pool = this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(0xff9a40).setDepth(31).setAlpha(lit ? 0.42 : 0.12);
@@ -58,10 +54,11 @@ export class VistaScene extends Phaser.Scene {
     const inn = kind === 'road' ? this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(0xff9a30).setDepth(3).setAlpha(0.4) : null;
     const fogs = kind === 'deep' ? [5.5, 12, 22, 35, 52, 80].map((z, i) => ({ z, img: this.add.image(0, 0, 'vista-fog').setTint(0x6c8aa2).setAlpha([0.1, 0.14, 0.2, 0.28, 0.36, 0.42][i]).setDepth(1000 - z) })) : [];
 
-    const levelOf = (scale: number, n: number): number => { let k = 0; while (k < n && scale < 0.72) { scale *= 2; k++; } return k; };
+    const levelOf = (scale: number, n: number): number => { let k = 0; while (k < n && scale < (fine ? 0.42 : 0.72)) { scale *= 2; k++; } return k; };
+    let glow = 0.95;
     const put = (t: number): void => {
       // камера отходит ровно на глаз: каждый миг герой меньше в одно и то же число раз
-      const c = (1 + lens.back) ** t, hy = lens.hy[0] + (lens.hy[1] - lens.hy[0]) * t, cam = lens.cam[0] + (lens.cam[1] - lens.cam[0]) * t ** 1.4, end = 1 + lens.back, eye = vp();
+      const { c, hy, cam } = camAt(kind, t), end = 1 + lens.back, eye = vp();
       for (const b of boards) {
         const d = b.z + c; b.img.setVisible(d > 0.55); if (d <= 0.55) continue;
         const s = FOCUS / d, sc = s / b.ppu, k = levelOf(sc, b.levels), key = k ? `${b.base}~${k}` : b.base;
@@ -71,10 +68,8 @@ export class VistaScene extends Phaser.Scene {
         if (d < 1.4 && b.z < 0) b.img.setAlpha(Phaser.Math.Clamp((d - 0.55) / 0.85, 0, 1)); else if (!b.alpha) b.img.setAlpha(1);
       }
       for (const p of plans) { const k = (p.z + end) / (p.z + c); p.img.setScale(k).setPosition(320, hy + (cam - lens.cam[1]) * (FOCUS / (p.z + c))); }
-      for (const r of strips) {
-        const z0 = (lens.cam[1] * FOCUS) / (r.y0 - lens.hy[1]) - end + c, z1 = (lens.cam[1] * FOCUS) / (r.y1 - lens.hy[1]) - end + c, on = z1 > 0.4; r.img.setVisible(on); if (!on) continue;
-        const a = hy + (cam * FOCUS) / z0, b = hy + (cam * FOCUS) / z1, zm = (z0 + z1) / 2; r.img.setY(a).setScale((zm + end - c) / zm, (b - a) / (r.y1 - r.y0) + 0.3); if (a > VIEW_MAX.bottom) r.img.setVisible(false);
-      }
+      const now = { hy, cam, c };
+      for (const q of sheets) { const a = FLOORS[q.i - 1] ?? 0, z = FLOORS[q.i + 1], up = z === undefined ? 1 : 1 - Phaser.Math.Clamp(((t - FLOORS[q.i]) / (z - FLOORS[q.i]) - 0.4) / 0.2, 0, 1), on = fine ? t >= a - 0.001 && up > 0 : true; q.img.setVisible(on); if (!on) continue; if (fine) placeGround(q.img, now); q.img.setAlpha(up * (q.k === 1 ? 1 : glow)); }
       const s = FOCUS / c, fx = 320, fy = hy + cam * s, k = levelOf(s / 342, 2), key = k ? `vista-hero~${k}` : 'vista-hero';
       if (man.texture.key !== key) man.setTexture(key);
       const m = (s * (72 / 57)) / man.height, unit = s / 57; man.setScale(m).setPosition(fx, fy + unit * 0.6); shadow.setPosition(fx, fy).setScale((s * 0.62) / 100);
@@ -83,10 +78,10 @@ export class VistaScene extends Phaser.Scene {
       if (inn) { const p = plans[1], q = p.img.scaleX; inn.setPosition(320 + (ROAD_INN.x - 320) * q, p.img.y + (ROAD_INN.y - 8 - lens.hy[1]) * q).setScale(2.2 * q, 1.2 * q); }
       for (const f of fogs) { const q = FOCUS / (f.z + c); f.img.setPosition(320, hy - q * 1.2).setScale(Math.max(4.6, q / 9), Math.max(3.2, q / 8)); }
     };
+    smoothScene(this);
     put(0);
     const mote = kind === 'wood' ? { tint: [0xf0c0ff, 0xffffff, 0x9ffff0], n: 90 } : kind === 'deep' ? { tint: [0xc8dcec, 0x9ab0c0], n: 130 } : { tint: [0xffb060], n: 520 };
     this.add.particles(0, 0, 'px', { x: { min: vp().left, max: vp().right }, y: { min: 20, max: 360 }, lifespan: 6000, speedX: { min: -9, max: 5 }, speedY: { min: -4, max: 8 }, scale: { min: 0.5, max: 1.2 }, alpha: { start: 0, end: 0.7, ease: (v: number) => Math.sin(v * Math.PI) }, tint: mote.tint, frequency: mote.n, advance: 5000 }).setDepth(1100);
-    for (const r of rings) this.tweens.add({ targets: r, alpha: { from: 0.95, to: 0.5 }, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     pinBuildLabel(this).setDepth(1960);
 
     let gone = false;
@@ -94,7 +89,7 @@ export class VistaScene extends Phaser.Scene {
     const skip = sceneSkip(this, leave);
     // миг у самого затылка, отъезд, миг тишины на открывшемся виде
     const HOLD = 700, STAY = 1500; this.ms = 0; this.still = false;
-    this.frame = (dt) => { const ms = (this.ms += dt); const u = Phaser.Math.Clamp((ms - HOLD) / lens.ms, 0, 1); put(u * u * (3 - 2 * u) * 0.35 + (1 - (1 - u) ** 2.2) * 0.65); lampK.alpha = (lit ? 0.62 : 0.2) + Math.sin(ms / 90) * 0.04 + Math.sin(ms / 37) * 0.03; if (dome) dome.alpha = 0.26 + Math.sin(ms / 110) * 0.04; if (ms > HOLD + lens.ms + STAY) leave(); };
+    this.frame = (dt) => { const ms = (this.ms += dt); glow = 0.72 + Math.cos(ms / 480) * 0.22; const u = Phaser.Math.Clamp((ms - HOLD) / lens.ms, 0, 1); put(u * u * (3 - 2 * u) * 0.35 + (1 - (1 - u) ** 2.2) * 0.65); lampK.alpha = (lit ? 0.62 : 0.2) + Math.sin(ms / 90) * 0.04 + Math.sin(ms / 37) * 0.03; if (dome) dome.alpha = 0.26 + Math.sin(ms / 110) * 0.04; if (ms > HOLD + lens.ms + STAY) leave(); };
     this.cameras.main.fadeIn(600);
 
     Sound.stopMusic();

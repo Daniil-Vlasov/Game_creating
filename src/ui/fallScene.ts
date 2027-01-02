@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { smoothScene } from './smooth';
 import { sceneSkip } from './sceneSkip';
 import { Sound } from '../audio/SoundEngine';
 import { STR } from '../core/data';
@@ -52,7 +53,7 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
   const dark = add(fullRect(scene, 0x07040a, 0)).setDepth(D).setInteractive();
   const speed = (v: number): void => { T.timeScale = v; scene.tweens.timeScale = v; };
   speed(1);
-  const skip = sceneSkip(scene);
+  const skip = sceneSkip(scene), plain = smoothScene(scene);
 
   // пол и круг на нем
   const floor = add(scene.add.image(X, G - 2, 'glow').setBlendMode(ADD).setTint(0x6a5a40).setScale(7, 1.7).setAlpha(0).setDepth(D + 1));
@@ -148,7 +149,7 @@ export function playFall(scene: Phaser.Scene, o: { from: { x: number; y: number 
     skip.off();
     speed(1);
     // у Лича бой продолжается в этой же сцене: убираем за собой
-    if (o.rise) { scene.tweens.add({ targets: all.filter((g) => g !== dark), alpha: 0, duration: 380 }); await tw({ targets: dark, fillAlpha: 0, duration: 450 }); all.forEach((g) => g.destroy()); }
+    if (o.rise) { scene.tweens.add({ targets: all.filter((g) => g !== dark), alpha: 0, duration: 380 }); await tw({ targets: dark, fillAlpha: 0, duration: 450 }); all.forEach((g) => g.destroy()); plain(); }
   });
 }
 

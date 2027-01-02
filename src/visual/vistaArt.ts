@@ -24,6 +24,11 @@ export const LENS: Record<VistaKind, Lens> = {
 };
 export const VW = BLEED.right - BLEED.left, VH = BLEED.bottom - BLEED.top;
 const L = BLEED.left, T = BLEED.top;
+/** Камера в миг t: горизонт, высота, расстояние до героя. Каждый миг герой меньше в одно и то же число раз. */
+export interface CamAt { hy: number; cam: number; c: number }
+export const camAt = (k: VistaKind, t: number): CamAt => { const l = LENS[k]; return { c: (1 + l.back) ** t, hy: l.hy[0] + (l.hy[1] - l.hy[0]) * t, cam: l.cam[0] + (l.cam[1] - l.cam[0]) * t ** 1.4 }; };
+/** Пол нарисован для нескольких мест камеры: вблизи он такой же мелкий, как вдали. */
+export const FLOORS = [0, 0.34, 0.67, 1] as const;
 /** Точка мира на последнем кадре. */
 export const ending = (k: VistaKind, x: number, z: number): [number, number, number] => { const l = LENS[k], s = FOCUS / (z + 1 + l.back); return [320 + x * s, l.hy[1] + l.cam[1] * s, s]; };
 
@@ -41,14 +46,22 @@ function mips(scene: Phaser.Scene, key: string, n: number): void {
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(src, 0, 0, w, h); t.refresh(); src = t.getSourceImage() as HTMLCanvasElement;
   }
 }
-/** Пол: цвет по месту в мире. Рисуется только то, что ниже горизонта и не дальше deep. */
-function floor(scene: Phaser.Scene, kind: VistaKind, key: string, color: (wx: number, z: number, x: number, y: number, s: number) => number, after?: (p: Pix) => void): void {
-  const l = LENS[kind], y0 = Math.ceil(ending(kind, 0, l.deep)[1]);
-  paint(scene, key, VW, VH, (p) => {
-    for (let y = y0; y < BLEED.bottom; y++) { const s = (y - l.hy[1]) / l.cam[1], z = FOCUS / s - 1 - l.back; for (let x = L; x < BLEED.right; x++) { const c = color((x - 320) / s, z, x, y, s); if (c >= 0) p.px(x - L, y - T, c); } }
-    after?.(p);
+/** Точка пола: место в мире, точка листа, масштаб на последнем кадре (se) и на этом листе (s), место на последнем кадре (xe, ye). */
+interface Spot { wx: number; z: number; x: number; y: number; se: number; s: number; xe: number; ye: number }
+type Look = (wx: number, z: number) => [number, number, number];
+/** Пол: цвет по месту в мире, по листу на каждое место камеры. Рисуется только то, что ниже горизонта и не дальше deep. */
+function floor(scene: Phaser.Scene, kind: VistaKind, key: string, color: ((o: Spot) => number) | null, after?: (p: Pix, at: Look) => void): void {
+  const l = LENS[kind];
+  FLOORS.forEach((t, i) => {
+    const v = camAt(kind, t), y0 = Math.ceil(v.hy + v.cam * FOCUS / (l.deep + v.c)), at: Look = (wx, z) => { const s = FOCUS / Math.max(0.05, z + v.c); return [320 + wx * s, v.hy + v.cam * s, s]; };
+    paint(scene, `${key}${i}`, VW, VH, (p) => {
+      if (color) for (let y = y0; y < BLEED.bottom; y++) { const s = (y - v.hy) / v.cam, z = FOCUS / s - v.c, se = FOCUS / (z + 1 + l.back), ye = l.hy[1] + l.cam[1] * se; for (let x = L; x < BLEED.right; x++) { const wx = (x - 320) / s, c = color({ wx, z, x, y, se, s, xe: 320 + wx * se, ye }); if (c >= 0) p.px(x - L, y - T, c); } }
+      after?.(p, at);
+    });
   });
 }
+/** Травинка: чем ближе лист, тем она выше и толще. */
+const blade = (p: Pix, x: number, y: number, h: number, v: number, c: (k: number) => number): void => { const w = Math.max(1, Math.round(h / 9)); if (x < L - 60 || x > BLEED.right + 60 || y - h > BLEED.bottom) return; for (let k = 0; k < h; k++) { const q = Math.max(1, Math.round(w * (1 - (k / h) * 0.7))); for (let i = 0; i < q; i++) p.px(x + v * k * (k / h) + i - q / 2, y - k, c(k / h)); } };
 const off = (to: Pix): Pix => { const p = Object.create(to) as Pix; p.px = (x, y, c, a) => to.px(Math.round(x) - L, Math.round(y) - T, c, a); return p; };
 
 function heroArt(scene: Phaser.Scene, lit: boolean): void {
@@ -127,23 +140,23 @@ const warm = [0x0d1526, 0x151f26, 0x292d22, 0x463a24, 0x6c4c28, 0x90622c];
 /** Холм: круг на вытоптанной траве, свет костра справа. */
 function roadFloor(scene: Phaser.Scene): void {
   const inRing = (x: number, z: number): number => Math.hypot(x / ROAD_RING.rx, (z - ROAD_RING.z) / ROAD_RING.rz), glow = (x: number, z: number): number => Math.max(0, 1 - Math.hypot(x - ROAD_FIRE.x, z - ROAD_FIRE.z) / 5.6), edge = (x: number): number => 4.5 + Math.sin(x * 0.7) * 0.35 + noise(x * 1.3, 4) * 0.6 - Math.abs(x) * 0.05;
-  floor(scene, 'road', 'floor', (wx, z, x, y, s) => {
+  floor(scene, 'road', 'floor', ({ wx, z, x, y, se: s }) => {
     if (z > edge(wx)) return -1;
     const n = noise(wx * 5, z * 5), g = glow(wx, z) ** 1.25 * 4.9 + (n - 0.5) * 1.1; let c = warm[Math.max(0, Math.min(5, Math.floor(g + Pix.bayer(x, y) * 0.9)))]; const d = inRing(wx, z);
     if (d < 1.08) c = lerpColor(c, 0x322a3e, (d < 1.02 ? 0.62 : 0.3) * (0.75 + n * 0.4)); if (z > edge(wx) - 0.3) c = lerpColor(c, 0x7a86c0, 0.22); if (s > 118) c = lerpColor(c, 0x05070e, Math.min(0.7, (s - 118) / 90)); return c;
-  }, (to) => {
+  }, (to, at) => {
     const p = off(to), r = rng(90);
-    for (let i = 0; i < 5200; i++) { const s = 60 + r() ** 0.8 * 110, z = FOCUS / s - 1 - LENS.road.back, x = L + r() * VW, wx = (x - 320) / s, y = LENS.road.hy[1] + LENS.road.cam[1] * s; if (z > edge(wx) + 0.05 || inRing(wx, z) < 1.1) continue; const l = glow(wx, z), c = lerpColor(lerpColor(0x1a2844, 0x2c3a26, Math.min(1, l * 3)), 0xd09844, l * 0.7), h = s * (0.03 + r() * 0.05), v = (r() - 0.5) * 0.6; for (let k = 0; k < h; k++) p.px(x + v * k * (k / h), y - k, k > h * 0.7 ? lerpColor(c, 0xa0a8c8, 0.12) : c); }
+    for (let i = 0; i < 5200; i++) { const s = 60 + r() ** 0.8 * 110, z = FOCUS / s - 1 - LENS.road.back, wx = (L + r() * VW - 320) / s; if (z > edge(wx) + 0.05 || inRing(wx, z) < 1.1) continue; const [x, y, sn] = at(wx, z); const l = glow(wx, z), c = lerpColor(lerpColor(0x1a2844, 0x2c3a26, Math.min(1, l * 3)), 0xd09844, l * 0.7), h = sn * (0.03 + r() * 0.05), v = (r() - 0.5) * 0.6; blade(p, x, y, h, v, (k) => (k > 0.7 ? lerpColor(c, 0xa0a8c8, 0.12) : c)); }
   });
   // линии круга светятся отдельно
-  paint(scene, 'ring', VW, VH, (to) => {
-    const p = off(to), dot = (u: number, v: number, c: number, a = 1): void => { const [x, y] = ending('road', u * ROAD_RING.rx, ROAD_RING.z + v * ROAD_RING.rz); p.px(x, y, c, a); }, B = 0xb8ccff;
-    const seg = (a: readonly [number, number], b: readonly [number, number], c = B): void => { for (let i = 0; i <= 260; i++) dot(a[0] + ((b[0] - a[0]) * i) / 260, a[1] + ((b[1] - a[1]) * i) / 260, c); };
-    for (const k of [1, 0.965, 0.8, 0.3]) for (let i = 0; i < 1600; i++) { const a = (i / 1600) * 6.2832; dot(Math.cos(a) * k, Math.sin(a) * k, B); }
+  floor(scene, 'road', 'ring', null, (to, at) => {
+    const p = off(to), dot = (u: number, v: number, c: number, a = 1): void => { const [x, y, s] = at(u * ROAD_RING.rx, ROAD_RING.z + v * ROAD_RING.rz), w = Math.max(1, Math.round(s * 0.016)), h = Math.max(1, Math.round(s * 0.007)); if (x < L - 9 || x > BLEED.right + 9 || y > BLEED.bottom + 9) return; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) p.px(x + i - w / 2, y + j - h / 2, c, a); }, B = 0xb8ccff;
+    const seg = (a: readonly [number, number], b: readonly [number, number], c = B): void => { for (let i = 0; i <= 900; i++) dot(a[0] + ((b[0] - a[0]) * i) / 900, a[1] + ((b[1] - a[1]) * i) / 900, c); };
+    for (const k of [1, 0.965, 0.8, 0.3]) for (let i = 0; i < 5200; i++) { const a = (i / 5200) * 6.2832; dot(Math.cos(a) * k, Math.sin(a) * k, B); }
     for (const o of [Math.PI / 4, 0]) for (let i = 0; i < 4; i++) { const v = (j: number): [number, number] => [Math.cos((j / 4) * 6.2832 + o) * 0.8, Math.sin((j / 4) * 6.2832 + o) * 0.8]; seg(v(i), v(i + 1)); }
     // знаки стихий у четырех углов
     [[-1, 0xff9050, 0], [-1, 0xe8f0ff, 1], [1, 0x60b8ff, 0], [1, 0xc8a060, 1]].forEach(([d, c, bar], i) => { const a = (i / 4) * 6.2832 + Math.PI / 4, u = Math.cos(a) * 0.55, v = Math.sin(a) * 0.55, q = (x: number, y: number): [number, number] => [u + x * 0.09, v + y * d * 0.15]; seg(q(-1, -1), q(0, 1), c); seg(q(0, 1), q(1, -1), c); seg(q(1, -1), q(-1, -1), c); if (bar) seg(q(-1.1, 0.1), q(1.1, 0.1), c); });
-    for (let i = 0; i < 34; i++) { const a = (i / 34) * 6.2832; for (let k = 0; k < 6; k++) dot(Math.cos(a) * (0.86 + k * 0.012), Math.sin(a) * (0.86 + k * 0.012), B); }
+    for (let i = 0; i < 34; i++) { const a = (i / 34) * 6.2832; for (let k = 0; k < 24; k++) dot(Math.cos(a) * (0.86 + k * 0.003), Math.sin(a) * (0.86 + k * 0.003), B); }
   });
 }
 function roadArt(scene: Phaser.Scene): Board[] {
@@ -188,7 +201,7 @@ function vault(p: Pix): void {
   }
 }
 function deepFloor(scene: Phaser.Scene): void {
-  floor(scene, 'deep', 'floor', (wx, z, x, y, s) => {
+  floor(scene, 'deep', 'floor', ({ wx, z, x, y, s }) => {
     const cell = 1.7, i = Math.floor(wx / cell + 0.5), j = Math.floor(z / cell + (i & 1) * 0.5), fx = Math.abs(wx / cell + 0.5 - i - 0.5), fz = Math.abs(z / cell + (i & 1) * 0.5 - j - 0.5), line = 0.5 - 1.1 / (s * cell), far01 = Math.min(1, Math.max(0, (z + 4) / 90)), ax = Math.abs(wx);
     let t = 0.4 + (hash(i, j) - 0.5) * 0.16 + (noise(wx * 3.2, z * 3.2) - 0.5) * 0.2 - Math.max(0, ax - 3) * 0.018; if (s > 22 && (fx > line || fz > line)) t -= 0.2; if (Math.abs(noise(wx * 0.9 + 5, z * 0.9) - 0.5) < 0.012 && s > 16) t -= 0.18;
     let c = tone(ROCK, t, x, y);
@@ -243,14 +256,14 @@ function woodFar(to: Pix): void {
 }
 function woodFloor(scene: Phaser.Scene): void {
   const path = (z: number): number => Math.sin(z * 0.16) * 1.9 - 0.15, shore = (x: number): number => 14.5 + Math.sin(x * 0.35) * 1.3 + noise(x * 0.5, 2) * 1.6 + Math.abs(x) * 0.13;
-  floor(scene, 'wood', 'floor', (wx, z, x, y, s) => {
+  floor(scene, 'wood', 'floor', ({ wx, z, x, y, se: s, xe, ye }) => {
     const q = shore(wx);
-    if (z > q) { const n = noise(wx * 0.5 + 3, z * 1.1), sun = Math.exp(-(((x - 372) / (26 + (y - 262) * 1.1)) ** 2)); let c = lerpColor(lerpColor(C.dawn, C.blush, Math.min(1, (34 - z) / 9)), C.teal[3], Math.min(0.62, Math.max(0, (30 - z) / 22))); if (n > 0.6 + (Pix.bayer(x, y) - 0.5) * 0.1) c = lerpColor(c, C.teal[4], 0.5); else if (n < 0.32) c = lerpColor(c, C.lilac[3], 0.45); if (sun > 0.25 && hash(x >> 1, y) < sun * 0.6) c = 0xfffdf0; return z < q + 0.5 ? lerpColor(c, 0xffffff, 0.45) : c; }
+    if (z > q) { const n = noise(wx * 0.5 + 3, z * 1.1), sun = Math.exp(-(((xe - 372) / (26 + (ye - 262) * 1.1)) ** 2)); let c = lerpColor(lerpColor(C.dawn, C.blush, Math.min(1, (34 - z) / 9)), C.teal[3], Math.min(0.62, Math.max(0, (30 - z) / 22))); if (n > 0.6 + (Pix.bayer(x, y) - 0.5) * 0.1) c = lerpColor(c, C.teal[4], 0.5); else if (n < 0.32) c = lerpColor(c, C.lilac[3], 0.45); if (sun > 0.25 && hash(x >> 1, y) < sun * 0.6) c = 0xfffdf0; return z < q + 0.5 ? lerpColor(c, 0xffffff, 0.45) : c; }
     const n = noise(wx * 2.2, z * 2.2) * 0.6 + noise(wx * 7, z * 7) * 0.4; let c = tone(C.grass, 0.4 + Math.max(0, z) * 0.026 + (n - 0.5) * 0.5 + (hash(x, y) - 0.5) * 0.08, x, y); const d = Math.abs(wx - path(z)) + (noise(wx * 5, z * 5) - 0.5) * 0.35; if (d < 0.72) c = tone([0x8a86a8, 0xb0a8c4, 0xd4cadc, 0xf0e6e8], 0.42 + n * 0.5 - (d > 0.6 ? 0.2 : 0), x, y); if (z > 8) c = lerpColor(c, C.dawn, (z - 8) * 0.045); if (s > 110) c = lerpColor(c, C.teal[0], Math.min(0.55, (s - 110) / 130)); return c;
-  }, (to) => {
+  }, (to, at) => {
     const p = off(to), r = rng(12), cols = [C.lilac[4], C.lilac[3], 0xffffff, C.gold, C.glow, 0xf4a8d8];
     const list = Array.from({ length: 9000 }, () => 40 + r() ** 0.75 * 130).sort((a, b) => a - b);
-    for (const s of list) { const z = FOCUS / s - 1 - LENS.wood.back, x = L + r() * VW, wx = (x - 320) / s, y = LENS.wood.hy[1] + LENS.wood.cam[1] * s; if (z > shore(wx) - 0.2 || Math.abs(wx - path(z)) < 0.8) continue; const h = s * (0.05 + r() * 0.08), v = (r() - 0.5) * 0.8, dens = noise(wx * 0.7, z * 0.7); for (let k = 0; k < h; k++) p.px(x + v * k * (k / h), y - k, tone(C.grass, 0.35 + (k / h) * 0.5, Math.round(x), Math.round(y - k))); if (dens > 0.46 && r() < 0.34) { const c = cols[Math.floor(noise(wx * 0.35 + 9, z * 0.35) * 3 + r() * 3.4) % 6], q = Math.max(1, Math.round(s * 0.022)); p.rect(x - q, y - h, q * 2 + 1, q, c); p.rect(x - q + 1, y - h - q, q * 2 - 1, q * 3, c); p.rect(x, y - h, Math.max(1, q - 1), Math.max(1, q - 1), 0xfffbe0); } }
+    for (const s of list) { const z = FOCUS / s - 1 - LENS.wood.back, wx = (L + r() * VW - 320) / s; if (z > shore(wx) - 0.2 || Math.abs(wx - path(z)) < 0.8) continue; const [x, y, sn] = at(wx, z), h = sn * (0.05 + r() * 0.08), v = (r() - 0.5) * 0.8, dens = noise(wx * 0.7, z * 0.7); blade(p, x, y, h, v, (k) => tone(C.grass, 0.35 + k * 0.5, Math.round(x), Math.round(y - k * h))); if (dens > 0.46 && r() < 0.34) { const c = cols[Math.floor(noise(wx * 0.35 + 9, z * 0.35) * 3 + r() * 3.4) % 6], q = Math.max(1, Math.round(sn * 0.022)); if (x < L - 60 || x > BLEED.right + 60 || y - h > BLEED.bottom + 20) continue; p.rect(x - q, y - h, q * 2 + 1, q, c); p.rect(x - q + 1, y - h - q, q * 2 - 1, q * 3, c); p.rect(x, y - h, Math.max(1, q - 1), Math.max(1, q - 1), 0xfffbe0); } }
   });
 }
 function woodArt(scene: Phaser.Scene): Board[] {

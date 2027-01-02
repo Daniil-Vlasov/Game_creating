@@ -5,6 +5,7 @@ import { profile, saveProfile, type RunRecord } from '../core/save';
 import story from '../data/story.json';
 import { rootGate } from '../ui/dorScene';
 import { lanternGlow } from '../ui/lantern';
+import { smoothScene } from '../ui/smooth';
 import { sceneSkip } from '../ui/sceneSkip';
 import { battleSay } from '../ui/speech';
 import { posterTex } from '../ui/vsPoster';
@@ -39,6 +40,7 @@ export class GraveScene extends Phaser.Scene {
   create(data: Data): void {
     this.args = data ?? {}; this.tick = null; this.onward = false;
     tidyTextures(this);
+    smoothScene(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.clean());
     const stage = this.args.stage ?? 'walk';
     if (stage === 'credits') this.credits(); else { Sound.playTheme('grave', 0); void (stage === 'walk' ? this.walk() : this.tomb()); }

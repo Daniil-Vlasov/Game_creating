@@ -16,6 +16,7 @@ import { mulberry32 } from '../core/holdem';
 import { playPipe } from '../ui/pipe';
 import { askVow } from '../ui/vow';
 import { DOR, artOf, glade, leaveGlade, type GuestId } from '../core/wood';
+import { smoothScene } from '../ui/smooth';
 import { dorVoice, dorWhisper, rootGate } from '../ui/dorScene';
 import { battleSay } from '../ui/speech';
 import { tidyTextures } from '../visual/textureCare';
@@ -55,6 +56,7 @@ export class GladeScene extends Phaser.Scene {
     if (!w) return void this.scene.start('Title');
     const won = data?.record;
     if (!won) saveRun('Glade');
+    smoothScene(this);
     this.cameras.main.fadeIn(300);
     Sound.playTheme('wood', 0);
     const g = glade(w), road = w.road, art = artOf(w);

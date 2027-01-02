@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { smoothScene } from '../ui/smooth';
 import { sceneSkip } from '../ui/sceneSkip';
 import { Sound } from '../audio/SoundEngine';
 import { ASGAL, STR } from '../core/data';
@@ -59,13 +60,14 @@ export class PortalScene extends Phaser.Scene {
       // большие картинки нужны только здесь
       for (const k of this.textures.getTextureKeys()) if (/^(passage|portal)-/.test(k)) this.textures.remove(k);
     });
+    smoothScene(this);
     Sound.stopMusic();
     this.time.addEvent({ delay: 2300, loop: true, callback: () => { if (Math.random() < 0.7) Sound.caveDrip(); } });
     if (met) this.front(); else this.passage();
   }
 
   update(time: number, delta: number): void {
-    this.stop?.(delta);
+    this.stop?.(Math.min(delta, 60));
     const q = this.pool;
     if (q && time > q.next) { q.next = time + 55; q.p.draw(time / 1000, q.level); q.tex.refresh(); }
   }

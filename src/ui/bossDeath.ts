@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { smoothScene } from './smooth';
 import { sceneSkip } from './sceneSkip';
 import { HERO_F, STAND_LAMP } from '../visual/heroLift';
 import { Sound } from '../audio/SoundEngine';
@@ -33,7 +34,7 @@ export function stage(scene: Phaser.Scene): Stage {
   const tw = (c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> => new Promise((ok) => scene.tweens.add({ ...c, onComplete: () => ok() }));
   const dark = add(fullRect(scene, 0x010002, 0)).setDepth(D).setInteractive();
   speed(1);
-  const skip = sceneSkip(scene);
+  const skip = sceneSkip(scene), plain = smoothScene(scene);
   return {
     dark, add, tw, wait: (ms) => new Promise((ok) => T.delayedCall(ms, () => ok())),
     end: async (ms) => {
@@ -44,6 +45,7 @@ export function stage(scene: Phaser.Scene): Stage {
       scene.tweens.killTweensOf(live);
       await tw({ targets: live, alpha: 0, duration: ms });
       live.forEach((g) => g.destroy());
+      plain();
     },
   };
 }
