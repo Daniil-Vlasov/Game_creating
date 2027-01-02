@@ -157,6 +157,15 @@ export function thoughts(at: 'gates' | 'tower' | 'road' | 'trade'): string[] {
   return at === 'gates' && !n ? list : [list[(at === 'gates' ? n - 1 : n) % list.length]];
 }
 
+/** Страж портала (0.15.25): первый раз вся речь, потом по строке. turn - после какой строки монеты становятся листьями. fresh - показать первую встречу. */
+export function keeperTalk(coins: number, fresh = false): { lines: string[]; turn: number; give: number } {
+  const K = storyJson.keeper, n = fresh ? 0 : profile.heard.keeper ?? 0, poor = coins < 1;
+  if (!fresh) { profile.heard.keeper = n + 1; saveProfile(); }
+  if (!n) { const lines = poor ? K.firstPoor : K.first; return { lines, turn: K.turn, give: lines.length - 1 }; }
+  const list = poor ? K.againPoor : K.again;
+  return { lines: [list[(n - 1) % list.length]], turn: 0, give: 1 };
+}
+
 /** Дор говорит с героем в пути (0.15.4): на входе, на поляне, где летят годы, и перед дорогой к трону. По одной фразе за раз, по кругу. */
 /** Герой нарушил слово: Дор говорит об этом один раз. null - говорить не о чем. */
 export function brokenVoice(st: GameState): string | null {

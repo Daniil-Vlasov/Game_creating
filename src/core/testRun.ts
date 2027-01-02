@@ -149,10 +149,9 @@ export function startGuest(st: GameState, who: GuestId): void {
 }
 /** Каталог дудочки на /fights/: какую песню сыграть сразу, без разговора. */
 export const pipeTry: { song: string | null; hard: boolean } = { song: null, hard: false };
-/** Дудочка уже у героя: перед врагом поляны или перед садовником. */
+/** Сыграть на дудочке: перед врагом поляны или перед садовником. */
 export function startPipe(st: GameState, foe: boolean): void {
   if (foe) startWood(st, FIGHTS.wood[Math.floor(Math.random() * FIGHTS.wood.length)]); else startGuest(st, 'gardener');
-  st.wood!.flute = true;
 }
 /** Бой Асгала: враг стоит на настоящей поляне карты, середина пути; Дор - под своим деревом. */
 function startWood(st: GameState, id: string): void {

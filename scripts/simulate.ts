@@ -38,7 +38,7 @@
  *   --dump F            все бои и забеги в JSON (сводка по слоям - scripts/dev/balance-sum.py)
  *   --wood true         после Шимелла забег идет дальше: Асгал и Дор, победа - Дор (0.15.23)
  *   --start wood        вместе с --gates F: начинать с опушки Асгала (снимки делает --wood-out F)
- *   --flute P           доля песен, которые герой играет хорошо (0 - дудочку не берет); --words false - обещаний не дает, --trade false - рун Света и Тьмы не берет
+ *   --flute P           доля песен, которые герой играет хорошо (0 - на дудочке не играет); --words false - обещаний не дает, --trade false - рун Света и Тьмы не берет
  *   --know N[,K]        за N забегов игрок учится брать артефакты по силе (scripts/dev/tier.json), а не по редкости (K - какую долю этого знания он набирает)
  *   --brief             короткий вывод (одна строка на политику)
  */
@@ -920,16 +920,16 @@ function woodLeg(st: GameState, p: Policy, S: Stats): WoodRec {
       woodTemper(st); st.advance(); noteUnlocks(st); continue;
     }
     if (g.kind === 'guest') {
-      const sing = FLUTE > 0 && g.who === 'singer' && !w.flute, word = WORDS && smart ? st.guestWord : null;
-      if (w.flute && rng() < FLUTE) { st.played(9, 10, false, rng() < 0.3, false); R.sung++; }
+      const word = WORDS && smart ? st.guestWord : null;
+      if (FLUTE > 0 && st.songsLeft > 1 && rng() < FLUTE) { st.played(9, 10, false, rng() < 0.3, false); R.sung++; }
       // сильный артефакт за слово - если он лучше того, что надето
       if (word && (st.spells.length < RULES.maxSpellSlots || prio(word.spell, st) > Math.min(...st.spells.map((s) => prio(s, st))) + 2) && word.vow !== 'element') { if (st.giveWord()) { R.words.push(word.vow); open(); noteUnlocks(st); continue; } }
       const low = [...st.deck].sort((a, b) => a.power - b.power)[0].uid, ask = st.guestFree ? null : st.guestAsk;
-      if (TRADE && !(ask === 'blood' && st.hp < 45) && st.guestTrade(low, sing)) R.guests.push(sing ? 'flute' : g.who!);
+      if (TRADE && !(ask === 'blood' && st.hp < 45) && st.guestTrade(low)) R.guests.push(g.who!);
       else st.advance();
       noteUnlocks(st); continue;
     }
-    if (w.flute && w.sung?.[w.at] === undefined) {
+    if (FLUTE > 0 && st.songsLeft && w.sung?.[w.at] === undefined) {
       const hard = rng() < 0.3;
       if (rng() < FLUTE) { st.played(9, 10, rng() < 0.15, hard, rng() < 0.33); R.sung++; open(); noteUnlocks(st); continue; }
       st.played(1, 10, false, hard, false);

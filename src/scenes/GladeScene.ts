@@ -98,7 +98,7 @@ export class GladeScene extends Phaser.Scene {
     const fight = (): void => { this.time.delayedCall(350, () => fadeTo(this, 'Battle')); }, w = game.wood!;
     if (pipeTry.song) { const song = SONGS.find((s) => s.id === pipeTry.song)!; this.onStop = () => void this.tryOut(song); return; }
     this.onStop = () => {
-      if (!w.flute || w.sung?.[w.at] !== undefined) return fight();
+      if (!game.songsLeft || w.sung?.[w.at] !== undefined) return fight();
       // с дудочкой можно и не драться
       const box = this.add.container(0, 0).setDepth(21), pick = (go: () => void) => (): void => { if (!box.active || dialogOpen()) return; box.destroy(); go(); };
       box.add([menuButton(this, W / 2 - 96, 100, 176, 34, STR.pipe.fight, pick(fight)), menuButton(this, W / 2 + 108, 100, 216, 34, STR.pipe.play, () => {
@@ -122,14 +122,14 @@ export class GladeScene extends Phaser.Scene {
 
   /** Выбор: простая песня или трудная. */
   private pickSong(hint: string, go: (song: SongDef, hard: boolean) => void): void {
-    const w = game.wood!, P = STR.pipe, two = pipeSongs(profile.songs, mulberry32(w.seed ^ (w.at * 7919 + 13))), line = (s: SongDef, kind: string): string => fmt(P.line, { kind, name: s.name, mood: P.mood[s.mood] });
-    openDialog(this, { title: P.choose, lines: [line(two.easy, P.easy), line(two.hard, P.hard), hint], buttons: [{ label: P.easy, good: true, fn: () => go(two.easy, false) }, { label: P.hard, fn: () => go(two.hard, true) }] });
+    const w = game.wood!, P = STR.pipe, two = pipeSongs(profile.songs, mulberry32(w.seed ^ (w.at * 7919 + 13)), w.songs), line = (s: SongDef, kind: string): string => fmt(P.line, { kind, name: s.name, mood: P.mood[s.mood] });
+    openDialog(this, { title: P.choose, lines: [line(two.easy, P.easy), line(two.hard, P.hard), hint, fmt(P.left, { n: game.songsLeft })], buttons: [{ label: P.easy, good: true, fn: () => go(two.easy, false) }, { label: P.hard, fn: () => go(two.hard, true) }] });
   }
 
   /** Герой садится и играет. Возвращает, как вышло. */
   private async play(song: SongDef, hard: boolean): Promise<number> {
     this.hero.setVisible(false); this.lamp.setVisible(false);
-    const r = await playPipe(this, song, hard, this.ear), level = game.played(r.hits, r.total, r.clean, hard, song.mood === 'sad');
+    const r = await playPipe(this, song, hard, this.ear), level = game.played(r.hits, r.total, r.clean, hard, song.mood === 'sad', song.id);
     this.hero.setVisible(true); this.lamp.setVisible(true);
     saveRun(level >= 0 && !game.wood!.inside ? 'Wood' : 'Glade');
     return level;
@@ -198,18 +198,17 @@ export class GladeScene extends Phaser.Scene {
       };
       const P = STR.pipe, icon = gives === 'dark' ? 'icon-note-dark' : 'icon-flower-gold';
       const talk = (): void => {
-        const w = game.wood!, n = game.guestRunes, free = game.guestFree, word = game.guestWord, sells = who === 'singer' && !w.flute;
-        const rune = n > 1 ? fmt(P.two, { v: P.twoOf[gives] }) : G.runeOf[gives], what = n > 0 && sells ? fmt(P.gifts, { a: rune, b: P.name }) : fmt(G.gives, { v: n > 0 ? rune : P.name });
-        const pay = (flute: boolean): void => {
-          const got = [flute ? P.got : n > 1 ? fmt(P.gotTwo, { v: P.twoOf[gives] }) : G.got[gives]];
-          if (ask === 'rune' && !free) openDeckPicker(this, G.pickRune, (c) => { if (game.guestTrade(c.uid, flute)) done(got); });
-          else if (game.guestTrade(undefined, flute)) done(got);
+        const w = game.wood!, n = game.guestRunes, free = game.guestFree, word = game.guestWord;
+        const rune = n > 1 ? fmt(P.two, { v: P.twoOf[gives] }) : G.runeOf[gives], what = n > 0 ? fmt(G.gives, { v: rune }) : P.full;
+        const pay = (): void => {
+          const got = [n > 1 ? fmt(P.gotTwo, { v: P.twoOf[gives] }) : G.got[gives]];
+          if (ask === 'rune' && !free) openDeckPicker(this, G.pickRune, (c) => { if (game.guestTrade(c.uid)) done(got); });
+          else if (game.guestTrade()) done(got);
         };
         const buttons = [];
-        if (n > 0) buttons.push({ label: n > 1 ? P.takeTwo : P.takeRune[gives], good: true, fn: () => pay(false) });
-        if (sells) buttons.push({ label: P.take, good: true, fn: () => pay(true) });
+        if (n > 0) buttons.push({ label: n > 1 ? P.takeTwo : P.takeRune[gives], good: true, fn: pay });
         if (word) buttons.push({ label: STR.word.give, fn: () => this.askWord(done, talk) });
-        if (w.flute && w.sung?.[w.at] === undefined) buttons.push({ label: P.play, fn: () => this.pickSong(P.guestHint, (song, hard) => {
+        if (game.songsLeft && w.sung?.[w.at] === undefined) buttons.push({ label: P.play, fn: () => this.pickSong(P.guestHint, (song, hard) => {
           layer.forEach((o) => (o as Phaser.GameObjects.Image).setVisible(false)); hint.setVisible(false);
           void this.play(song, hard).then((level) => {
             layer.forEach((o) => (o as Phaser.GameObjects.Image).setVisible(true)); hint.setVisible(true);
@@ -219,7 +218,6 @@ export class GladeScene extends Phaser.Scene {
         buttons.push({ label: STR.itemClose });
         const lines = [free ? P.free : fmt(G.asks, { v: fmt(G.ask[ask], { n: ASGAL.glow.blood, name: game.spare?.name ?? '' }) }), what];
         if (n > 0) lines.push(G.desc[gives]);
-        if (sells) lines.push(P.desc);
         openDialog(this, { title: G.guest[who], icon, lines, buttons, grid: buttons.length > 2 });
       };
       const zone = this.add.zone(x, GROUND - img.displayHeight / 2, img.displayWidth * 0.8, img.displayHeight + 20).setInteractive({ useHandCursor: true });

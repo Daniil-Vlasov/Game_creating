@@ -314,7 +314,7 @@ export class GameState {
   /** Герой вошел в Асгал: золото превратилось в листья. */
   enterWood(seed = this.runSeed): void {
     this.node = ROUTE_LAYERS.length - 1;
-    this.wood = newWood(seed);
+    this.wood = { ...newWood(seed), coins: this.gold };
     this.gold = 0;
     this.offer = null;
     this.eventDone = false;
@@ -484,22 +484,23 @@ export class GameState {
     return asks[w.at] = from[hashStr(`ask:${w.seed}:${w.at}`) % from.length];
   }
 
+  /** Сколько песен герой еще может сыграть на дудочке в этом забеге. */
+  get songsLeft(): number { return Math.max(0, ASGAL.flute.songs - (this.wood?.songs?.length ?? 0)); }
   /** Песня понравилась настолько, что житель ничего не просит. */
   get guestFree(): boolean { return (this.wood?.sung?.[this.wood.at] ?? -1) >= 1; }
   /** Сколько рун даст житель: после хорошей песни две. */
   get guestRunes(): number { return Math.min((this.wood?.sung?.[this.wood.at] ?? -1) >= 0 ? 2 : 1, ASGAL.glow.max - this.glows.length); }
 
-  /** Обмен с жителем: герой отдает, что просят, и получает руну или дудочку певицы. uid - выбранная руна колоды. false - не вышло. */
-  guestTrade(uid?: number, flute = false): boolean {
+  /** Обмен с жителем: герой отдает, что просят, и получает руну. uid - выбранная руна колоды. false - не вышло. */
+  guestTrade(uid?: number): boolean {
     const w = this.wood, who = w && glade(w)?.who, gives = ASGAL.guests.find((g) => g.id === who)?.gives as GlowId | undefined;
-    if (!w || !gives || (flute ? w.flute || who !== 'singer' : this.guestRunes < 1)) return false;
+    if (!w || !gives || this.guestRunes < 1) return false;
     const ask = this.guestFree ? null : this.guestAsk;
     if (ask === 'rune') { if (!this.deck.some((c) => c.uid === uid)) return false; this.deck = this.deck.filter((c) => c.uid !== uid); }
     if (ask === 'trophy') w.trophies--;
     if (ask === 'blood') this.heal(-ASGAL.glow.blood);
     if (ask === 'spare') this.spare = null;
-    if (flute) w.flute = true;
-    else for (let n = this.guestRunes; n > 0; n--) this.glows.push(gives);
+    for (let n = this.guestRunes; n > 0; n--) this.glows.push(gives);
     this.deed('w:trade'); this.deed(`w:trade:${who}`); if (ask) this.deed(`w:pay:${ask}`); this.deed('w:peace');
     leaveGlade(w, true);
     return true;
@@ -531,9 +532,10 @@ export class GameState {
   }
 
   /** Песня на дудочке: hits из total нот, clean - ни одной ошибки. Возвращает, как вышло: -1 не понравилось, 0 хорошо, 1 и 2 - лучше. */
-  played(hits: number, total: number, clean: boolean, hard: boolean, sad: boolean): number {
+  played(hits: number, total: number, clean: boolean, hard: boolean, sad: boolean, song = ''): number {
     const w = this.wood!, foe = glade(w)?.kind === 'foe', good = total > 0 && hits / total >= ASGAL.flute.good, level = good ? Number(hard) + Number(clean) : -1;
     (w.sung ??= {})[w.at] = level;
+    (w.songs ??= []).push(song);
     if (!good) return level;
     this.deed('w:songs');
     if (hard) this.deed('w:songHard');
