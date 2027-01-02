@@ -38,6 +38,7 @@
  *   --dump F            все бои и забеги в JSON (сводка по слоям - scripts/dev/balance-sum.py)
  *   --wood true         после Шимелла забег идет дальше: Асгал и Дор, победа - Дор (0.15.23)
  *   --start wood        вместе с --gates F: начинать с опушки Асгала (снимки делает --wood-out F)
+ *   --lich-out F        записать в F всех героев, дошедших до Лича (с --series); --lich F --times N - переиграть бой с Личом каждым N раз: шанс и ходы (0.16.2)
  *   --flute P           доля песен, которые герой играет хорошо (0 - на дудочке не играет); --words false - обещаний не дает, --trade false - рун Света и Тьмы не берет
  *   --know N[,K]        за N забегов игрок учится брать артефакты по силе (scripts/dev/tier.json), а не по редкости (K - какую долю этого знания он набирает)
  *   --brief             короткий вывод (одна строка на политику)
@@ -964,6 +965,7 @@ function runOnce(p: Policy, S: Stats): void {
     const g = GATES[rint(GATES.length)];
     Object.assign(st, structuredClone({ ...g, spells: [] }));
     st.spells = g.spells.map((id: string) => SPELLS.find((s) => s.id === id)!);
+    if (FORCE_SPELLS.length) st.spells = [...FORCE_SPELLS]; // --sets от ворот: сборка из вещей Кхарадуна
     // сила джокера от ворот: он встает на место последнего артефакта сборки
     if (FORCE_SPELL && !st.spells.includes(FORCE_SPELL)) { if (st.spells.length >= RULES.maxSpellSlots) st.spells.pop(); st.spells.push(FORCE_SPELL); }
     st.runTrackPlays = new Map(g.runTrackPlays); st.runSeed = rint(1e9);
@@ -1004,6 +1006,7 @@ function runOnce(p: Policy, S: Stats): void {
       const hpBefore = st.hp;
       const isLich = def.id === 'lich';
       if (isLich) {
+        if (opt['lich-out']) SNAPS.push({ ...(snap(st) as object), lamp: LAMP.charged, run: RUN_NO });
         S.lichFights++;
         S.hpAtLich.push(st.hp);
         st.spells.forEach((s) => {
@@ -1359,6 +1362,19 @@ if (opt['joker-power']) {
   process.exit(0);
 }
 
+/** --lich F: одни и те же герои, один и тот же сид боя - сравнивать числа Лича честно и быстро. */
+if (opt.lich) {
+  const heroes = JSON.parse(fs.readFileSync(opt.lich, 'utf8')) as any[], S = newStats('lich'), p = POLICIES.smart, rows: { run: number; won: boolean; turns: number; lamp: boolean }[] = [];
+  heroes.forEach((h, i) => { for (let k = 0; k < Number(opt.times ?? 2); k++) {
+    rng = mulberry32((SEED * 1_000_003 + i * 7919 + k * 104729) | 0); EYE = eyeAt(h.run - 1); RUN_NO = h.run;
+    const st = new GameState(); Object.assign(st, structuredClone({ ...h, spells: [] })); st.spells = h.spells.map((id: string) => SPELLS.find((s) => s.id === id)!); st.runTrackPlays = new Map(h.runTrackPlays);
+    LAMP.charged = h.lamp; const out = battle(st, p, S); rows.push({ run: h.run, won: out.won, turns: out.turns, lamp: h.lamp });
+  } });
+  const q = (a: number[], x: number): number => [...a].sort((m, n) => m - n)[Math.floor((a.length - 1) * x)] ?? 0, w = rows.filter((r) => r.won).map((r) => r.turns), l = rows.filter((r) => !r.won).map((r) => r.turns), part = (a: number, b: number): string => { const g = rows.filter((r) => r.run >= a && r.run <= b); return `${a}-${b}: ${pct(g.filter((r) => r.won).length, g.length)}`; };
+  console.log(`побед ${pct(w.length, rows.length)} из ${rows.length} | ходов в победах ${q(w, 0.25)}/${q(w, 0.5)}/${q(w, 0.75)}, среднее ${f1(mean(w))}, в пределах 8-10: ${pct(w.filter((t) => t >= 8 && t <= 10).length, w.length)}, до 4: ${pct(w.filter((t) => t < 5).length, w.length)}, от 15: ${pct(w.filter((t) => t > 14).length, w.length)} | в поражениях ${q(l, 0.5)} | забеги ${part(1, 3)} ${part(4, 8)} ${part(9, 20)}`);
+  process.exit(0);
+}
+
 /** --series N: новые игроки, у каждого свой профиль; конец - победа над Шимеллом или --upto забегов. */
 if (opt.series) {
   const upto = Number(opt.upto ?? 40), full = [...SPELLS], S = newStats('series');
@@ -1392,7 +1408,7 @@ if (opt.series) {
     }
     console.log(`игрок ${PROFILE + 1}: Лич ${lichAt || '-'} Шимелл ${kingAt || '-'}${WOOD ? ` Дор ${endAt || '-'}` : ''} открыто ${OPENED.length}${opt.unlock ? ` после ${marks.join(' ')} | закрыты ${full.filter((s) => !OPENED!.includes(s.id)).map((s) => s.id).join(',')}` : ''}`);
   }
-  if (opt['wood-out']) fs.writeFileSync(opt['wood-out'], JSON.stringify(SNAPS));
+  if (opt['wood-out'] || opt['lich-out']) fs.writeFileSync(opt['wood-out'] ?? opt['lich-out'], JSON.stringify(SNAPS));
   if (opt.dump) fs.writeFileSync(opt.dump, JSON.stringify(DUMP));
   process.exit(0);
 }

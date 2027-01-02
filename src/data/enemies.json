@@ -181,11 +181,11 @@
       "id": "lich",
       "name": "Лич Пепельной башни",
       "traits": [],
-      "hp": 22000,
+      "hp": 42000,
       "reward": 20,
       "sprite": "lich",
       "boss": true,
-      "rage": {"from": 8, "step": 9},
+      "rage": {"from": 11, "step": 12},
       "phases": [
         {
           "from": 1.0,
@@ -193,10 +193,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "curse", "count": 2, "value": 1020},
-              {"type": "attack", "value": 1680},
-              {"type": "silence", "value": 890},
-              {"type": "block", "value": 7040}
+              {"type": "curse", "count": 2, "value": 680},
+              {"type": "attack", "value": 1130},
+              {"type": "silence", "value": 600},
+              {"type": "block", "value": 10000}
             ]
           }
         },
@@ -206,10 +206,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "attack", "value": 1680},
-              {"type": "heavy", "value": 2840},
-              {"type": "curse", "count": 2, "value": 1140},
-              {"type": "heavy", "value": 3380}
+              {"type": "attack", "value": 1130},
+              {"type": "heavy", "value": 1900},
+              {"type": "curse", "count": 2, "value": 760},
+              {"type": "heavy", "value": 2260}
             ]
           }
         },
@@ -220,10 +220,10 @@
           "actions": {
             "mode": "cycle",
             "list": [
-              {"type": "multi", "hits": 3, "value": 840},
-              {"type": "heavy", "value": 3340},
-              {"type": "drain", "value": 710, "energy": 1},
-              {"type": "heal", "value": 6400}
+              {"type": "multi", "hits": 3, "value": 560},
+              {"type": "heavy", "value": 2240},
+              {"type": "drain", "value": 480, "energy": 1},
+              {"type": "heal", "value": 9000}
             ]
           }
         }
