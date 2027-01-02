@@ -5,7 +5,7 @@ import { FoeHand } from '../ui/foeHand';
 import { artOf } from '../core/wood';
 import { DOR_SCALE, DOR_SPRITE, dorKey, gladeBackdrop, gladeTexture, isWoodFoe, sleeper, trophyTexture, woodFoeTexture } from '../ui/woodArt';
 import { HERO_F, STAND_LAMP } from '../visual/heroLift';
-import { betaOneHit, testMode, woodStart } from '../core/testRun';
+import { betaOneHit, testMode, woodStart , liveLight } from '../core/testRun';
 import { Sound } from '../audio/SoundEngine';
 import { Battle, BattleRng, type BEvent } from '../core/battle';
 import { ASGAL, GATES_AT, gladeRule, reactionById, PROGRESS, RARITIES, REFORGE, RULES, STR, elementById, statusById, traitById } from '../core/data';
@@ -46,7 +46,8 @@ import { TextPool } from '../ui/textPool';
 import { type Button, type PixText, FS, H, W, button, fadeTo, panel, topBar, txt } from '../ui/widgets';
 import { VIEW_MAX, edgeLeft, edgeRight, fullRect, onViewportChange, pin, vp } from '../ui/viewport';
 import { uiPalette } from '../visual/palette';
-import { shadowTexture } from '../visual/battleScenery';
+import { BATTLE_HORIZON, shadowTexture } from '../visual/battleScenery';
+import { battleLight } from '../ui/liveLight';
 import { depthOf, placeDarkness } from '../visual/places';
 import { addVignette, ambientTint, type Scenery } from '../visual/scenery';
 import { CARD_H, CARD_W, SLOT } from '../visual/textures';
@@ -387,6 +388,8 @@ export class BattleScene extends Phaser.Scene {
     this.scenery = game.wood ? gladeBackdrop(this, artOf(game.wood), TABLE_TOP + 1) : backdrop(this, d, 0, { bottom: TABLE_TOP, seed: 5 + game.node * 13, place: game.place, mode: 'battle', vignette: false });
     if (!game.wood && depthOf(game.place) === 'throne' && !this.b.lights) this.scenery.lamps.forEach((g) => g.setVisible(false)); // лампы тронного зала загорятся только при короле
     const pd = game.wood ? 0 : placeDarkness(game.place, d);
+    // образец живого света (0.16.4): только из списка боев, только на тракте
+    const live = liveLight() && !game.wood && !depthOf(game.place) ? battleLight(this, { view: vp(), bottom: TABLE_TOP, horizon: BATTLE_HORIZON, lamps: this.scenery.lamps.filter((g) => g.scale > 0.8).map((g) => ({ x: g.x, y: g.y })), moon: { x: 150, y: Math.round(86 - d * 40) }, lamp: { x: HERO_X + LANTERN_DX, y: HERO_Y + LANTERN_DY }, amb: [0.8, 0.84, 1], sky: pd > 0.5 ? 0xa8b8f0 : 0xffb878, fog: pd > 0.5 ? 0xa8a4c8 : 0xd8b0c8 }) : null;
     // У Пепельной башни поле боя усеяно павшими (v0.13.20): только там, где их не закрывают герой, враг и окно фазы
     if (game.place === 6 && !game.wood) {
       for (const [k, x, y, s, flip] of [[3, -72, 206, 1.7, 0], [4, 470, 196, 1.3, 1], [1, 22, 226, 1.4, 0], [6, 614, 200, 1.2, 1], [7, 704, 226, 1.9, 1]] as const) {
@@ -421,6 +424,7 @@ export class BattleScene extends Phaser.Scene {
     if (e.looks) this.crack = this.add.image(ENEMY_X, ENEMY_Y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xb0584a).setAlpha(0.5);
     this.hero = this.add.image(HERO_X, HERO_Y, profile.lantern.charged && !this.b.lampOut ? 'hero-back' : 'hero-back-off').setOrigin(0.5, 1).setScale(HERO_SCALE / HERO_F).setTint(ambientTint(pd * 0.85));
     this.lantern = lanternGlow(this, HERO_X + LANTERN_DX, HERO_Y + LANTERN_DY, 1.5, 0.45 + d * 0.4).setVisible(!this.b.lampOut);
+    live?.attach(this.hero, this.enemy, ENEMY_Y);
     this.formShown = this.b.enemy.phase;
     // виньетка неба — по краям видимой области (на телефоне шире 640), низ — у края стола
     const vig = addVignette(this, pd, 5);

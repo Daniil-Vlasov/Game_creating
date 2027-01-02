@@ -7,12 +7,12 @@ import { BLEED } from '../visual/scenery';
  * медленном движении или отъезде пиксели рисунка прыгают. Здесь пиксель остается четким, но его край сглажен ровно на одну точку экрана,
  * а уменьшенный рисунок усредняется. Ground кладет нарисованный пол по перспективе для любого места камеры, без полос.
  */
-const HEAD = ['#extension GL_OES_standard_derivatives : enable', '#ifdef GL_FRAGMENT_PRECISION_HIGH', 'precision highp float;', '#else', 'precision mediump float;', '#endif',
+export const HEAD = ['#extension GL_OES_standard_derivatives : enable', '#ifdef GL_FRAGMENT_PRECISION_HIGH', 'precision highp float;', '#else', 'precision mediump float;', '#endif',
   'uniform sampler2D uMainSampler; uniform vec2 uSize; varying vec2 outTexCoord; varying float outTintEffect; varying vec4 outTint;',
   // края пикселей - в одну точку экрана; четыре пробы, когда рисунок меньше экрана
   'vec4 tap(vec2 p, vec2 w) { vec2 q = p - 0.5, f = floor(q), r = clamp((q - f - 0.5) / w + 0.5, 0.0, 1.0); return texture2D(uMainSampler, (f + 0.5 + r) / uSize); }',
   'vec4 look(vec2 p) { vec2 a = dFdx(p), b = dFdy(p), w = clamp(abs(a) + abs(b), 1e-4, 1.0); if (max(length(a), length(b)) < 1.05) return tap(p, w); return (tap(p + a * 0.25 + b * 0.125, w) + tap(p - a * 0.25 - b * 0.125, w) + tap(p + a * 0.125 - b * 0.25, w) + tap(p - a * 0.125 + b * 0.25, w)) * 0.25; }'].join('\n');
-const TAIL = 'vec4 texel = vec4(outTint.bgr * outTint.a, outTint.a); vec4 color = texture * texel; if (outTintEffect == 1.0) color.rgb = mix(texture.rgb, outTint.bgr * outTint.a, texture.a); else if (outTintEffect == 2.0) color = texel; gl_FragColor = color; }';
+export const TAIL = 'vec4 texel = vec4(outTint.bgr * outTint.a, outTint.a); vec4 color = texture * texel; if (outTintEffect == 1.0) color.rgb = mix(texture.rgb, outTint.bgr * outTint.a, texture.a); else if (outTintEffect == 2.0) color = texel; gl_FragColor = color; }';
 const SMOOTH = `${HEAD}\nvoid main() { vec4 texture = look(outTexCoord * uSize); ${TAIL}`;
 const GROUND = `${HEAD}
 uniform vec3 uCam; uniform vec4 uFrom; uniform vec4 uRect;
@@ -26,11 +26,11 @@ void main() {
 const VERT = ['precision highp float;', 'uniform mat4 uProjectionMatrix; attribute vec2 inPosition; attribute vec2 inTexCoord; attribute float inTexId; attribute float inTintEffect; attribute vec4 inTint;',
   'varying vec2 outTexCoord; varying float outTintEffect; varying vec4 outTint;', 'void main() { gl_Position = uProjectionMatrix * vec4(inPosition, 1.0, 1.0); outTexCoord = inTexCoord; outTint = inTint; outTintEffect = inTintEffect; }'].join('\n');
 
-interface Ground { cam: CamAt; from: CamAt; soft: number }
-const GROUNDS = new WeakMap<Phaser.GameObjects.GameObject, Ground>();
+export interface Ground { cam: CamAt; from: CamAt; soft: number }
+export const GROUNDS = new WeakMap<Phaser.GameObjects.GameObject, Ground>();
 
-class Single extends Phaser.Renderer.WebGL.Pipelines.SinglePipeline {
-  private last: unknown = null;
+export class Single extends Phaser.Renderer.WebGL.Pipelines.SinglePipeline {
+  protected last: unknown = null;
   constructor(game: Phaser.Game, name: string, fragShader: string) { super({ game, name, fragShader, vertShader: VERT }); }
   onBind(go?: Phaser.GameObjects.GameObject): this {
     const img = go as Phaser.GameObjects.Image | undefined; if (!img?.frame) return this;
@@ -57,6 +57,7 @@ const soften = (img: Phaser.GameObjects.Image): void => { const t = img.texture;
 /** Картинка движется плавно. */
 export function smooth<T extends Phaser.GameObjects.Image>(img: T): T { if (smoothReady(img.scene)) { soften(img); img.setPipeline('Smooth'); } return img; }
 /** Пол: лист нарисован для камеры from, показан с камеры, которую дает placeGround. */
+export const softFilter = soften;
 export function groundSheet(img: Phaser.GameObjects.Image, from: CamAt, soft: number): Phaser.GameObjects.Image { soften(img); GROUNDS.set(img, { from, cam: from, soft }); return img.setOrigin(0).setPosition(BLEED.left, BLEED.top).setPipeline('Ground'); }
 export const placeGround = (img: Phaser.GameObjects.Image, cam: CamAt): void => { GROUNDS.get(img)!.cam = cam; };
 

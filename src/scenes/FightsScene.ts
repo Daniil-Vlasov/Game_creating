@@ -40,7 +40,7 @@ export class FightsScene extends Phaser.Scene {
       if (gone) return;
       gone = true;
       startFight(game, id, elite);
-      profile.lantern.charged = false;
+      profile.lantern.charged = fightSet.light; // в образце света фонарь горит
       fadeTo(this, 'Battle');
     };
     const row = (ids: readonly string[], y: number): number => {
@@ -68,6 +68,7 @@ export class FightsScene extends Phaser.Scene {
     txt(this, 16, 324, S.views, FS.body, '#a0f0d8', [0, 0.5]);
     views.forEach((kind, i) => button(this, 165 + i * 190, 324, 186, 28, S.view[kind], () => { if (!gone) { gone = true; fadeTo(this, 'Vista', { kind, to: 'Fights' }); } }, 0x145a60));
     button(this, 556, 17, 150, 26, this.wood ? S.toRoad : S.toWood, () => { if (!gone) this.scene.restart({ wood: !this.wood }); }, 0x1e6a5a);
+    const glow = (): void => { const b = button(this, 84, 17, 150, 26, fmt(S.light, { v: fightSet.light ? S.on : S.off }), () => { fightSet.light = !fightSet.light; b.destroy(); glow(); }, fightSet.light ? 0xa86a1a : undefined); }; if (!this.wood) glow();
     // конструктор героя: любые артефакты, мастерство, руны и диковинки
     const build = (): void => {
       const { pages } = setupPages(this);

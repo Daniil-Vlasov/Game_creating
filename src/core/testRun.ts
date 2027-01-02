@@ -44,7 +44,9 @@ export const testMode = (): TestMode => {
 };
 export const betaMode = (): boolean => testMode() === 'gates';
 /** Переключатели списка боев: до закрытия страницы. */
-export const fightSet = { oneHit: false, elite: false, immortal: true, own: false };
+export const fightSet = { oneHit: false, elite: false, immortal: true, own: false, light: false };
+/** Образец «живой свет» (0.16.4): только из списка боев, владелец сравнивает и выбирает. */
+export const liveLight = (): boolean => testMode() === 'fights' && fightSet.light;
 /** Сборка героя у каждой ссылки своя. */
 const KEY = testMode() === 'fights' ? 'rune-trail.fights.setup' : 'rune-trail.test.setup';
 // свой герой уже собран - он и дерется, и после перезагрузки тоже

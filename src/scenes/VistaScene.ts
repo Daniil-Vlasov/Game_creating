@@ -6,6 +6,8 @@ import { VIEW_MAX, vp } from '../ui/viewport';
 import { fadeTo, pinBuildLabel } from '../ui/widgets';
 import { addCampFire, registerCampArt } from '../visual/campArt';
 import { STAND_LAMP } from '../visual/heroLift';
+import { MISTS, lightReady, litBoard, litFloor, litHero, litMist, occluders, sun } from '../ui/liveLight';
+import { liveLight } from '../core/testRun';
 import { groundSheet, placeGround, smoothReady, smoothScene } from '../ui/smooth';
 import { FLOORS, FOCUS, LENS, ROAD_FIRE, ROAD_INN, VH, VW, type Board, type VistaKind, camAt, vistaArt } from '../visual/vistaArt';
 import { tidyTextures } from '../visual/textureCare';
@@ -26,11 +28,13 @@ export class VistaScene extends Phaser.Scene {
 
   create(data: { kind: VistaKind; to: string }): void {
     tidyTextures(this);
-    const { kind, to } = data, lens = LENS[kind], lit = profile.lantern.charged;
-    const boards = vistaArt(this, kind, lit).map((b): Placed => {
+    const { kind, to } = data, lens = LENS[kind], lit = profile.lantern.charged || liveLight();
+    // образец живого света - пока только зал Кхарадуна и только из списка боев
+    const live = kind === 'deep' && liveLight() && lightReady(this), art = vistaArt(this, kind, lit); if (live) { occluders(art); sun.time = 0; }
+    const boards = [...art, ...(live ? MISTS : [])].map((b): Placed => {
       let levels = 0; const base = `vista-${b.tex}`; while (this.textures.exists(`${base}~${levels + 1}`)) levels++;
       const img = this.add.image(0, 0, base).setOrigin(0.5, 1).setFlipX(!!b.flip).setDepth(1000 - b.z);
-      if (b.add) img.setBlendMode(ADD); if (b.tint) img.setTint(b.tint); if (b.alpha) img.setAlpha(b.alpha);
+      if (b.add) img.setBlendMode(ADD); if (b.tint) img.setTint(b.tint); if (b.alpha) img.setAlpha(b.alpha); if (live) { if (MISTS.includes(b)) litMist(img, b); else litBoard(img, b); }
       return { ...b, img, base, levels, ppu: img.height / b.h };
     });
     const L = VIEW_MAX.left, T = VIEW_MAX.top;
@@ -42,7 +46,7 @@ export class VistaScene extends Phaser.Scene {
     for (const [name, k] of [['floor', 1], ['ring', 0.95]] as const) for (let i = FLOORS.length - 1; i >= 0; i--) {
       if (!this.textures.exists(`vista-${name}${i}`) || (!fine && i < FLOORS.length - 1)) continue;
       const img = this.add.image(L, T, `vista-${name}${i}`).setOrigin(0).setDepth((name === 'ring' ? 21 : 20) - i * 0.1); if (name === 'ring') img.setBlendMode(ADD);
-      if (fine) groundSheet(img, camAt(kind, FLOORS[i]), i === FLOORS.length - 1 ? 0 : 60);
+      if (fine) groundSheet(img, camAt(kind, FLOORS[i]), i === FLOORS.length - 1 ? 0 : 60); if (live) litFloor(img);
       sheets.push({ img, i, k });
     }
     const man = this.add.image(0, 0, 'vista-hero').setOrigin(0.5, 1).setDepth(1000), shadow = this.add.ellipse(0, 0, 100, 16, 0x000000, 0.4).setDepth(30);
@@ -52,7 +56,7 @@ export class VistaScene extends Phaser.Scene {
     if (fire) { registerCampArt(this); const was = this.children.length; addCampFire(this, 0, 0, 0); fire.add(this.children.list.slice(was)); }
     const dome = kind === 'road' ? this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(0xb04a14).setDepth(999).setAlpha(0.3) : null;
     const inn = kind === 'road' ? this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(0xff9a30).setDepth(3).setAlpha(0.4) : null;
-    const fogs = kind === 'deep' ? [5.5, 12, 22, 35, 52, 80].map((z, i) => ({ z, img: this.add.image(0, 0, 'vista-fog').setTint(0x6c8aa2).setAlpha([0.1, 0.14, 0.2, 0.28, 0.36, 0.42][i]).setDepth(1000 - z) })) : [];
+    const fogs = kind === 'deep' ? [5.5, 12, 22, 35, 52, 80].map((z, i) => ({ z, img: this.add.image(0, 0, 'vista-fog').setTint(0x6c8aa2).setAlpha((live ? [0, 0.03, 0.08, 0.18, 0.32, 0.42] : [0.1, 0.14, 0.2, 0.28, 0.36, 0.42])[i]).setDepth(1000 - z) })) : [];
 
     const levelOf = (scale: number, n: number): number => { let k = 0; while (k < n && scale < (fine ? 0.42 : 0.72)) { scale *= 2; k++; } return k; };
     let glow = 0.95;
@@ -78,6 +82,7 @@ export class VistaScene extends Phaser.Scene {
       if (inn) { const p = plans[1], q = p.img.scaleX; inn.setPosition(320 + (ROAD_INN.x - 320) * q, p.img.y + (ROAD_INN.y - 8 - lens.hy[1]) * q).setScale(2.2 * q, 1.2 * q); }
       for (const f of fogs) { const q = FOCUS / (f.z + c); f.img.setPosition(320, hy - q * 1.2).setScale(Math.max(4.6, q / 9), Math.max(3.2, q / 8)); }
     };
+    if (live) { litHero(man, 0.5 + STAND_LAMP.x / 72 * (man.height / man.width), 1 + STAND_LAMP.y / 72); shadow.setVisible(false); pool.setVisible(false); }
     smoothScene(this);
     put(0);
     const mote = kind === 'wood' ? { tint: [0xf0c0ff, 0xffffff, 0x9ffff0], n: 90 } : kind === 'deep' ? { tint: [0xc8dcec, 0x9ab0c0], n: 130 } : { tint: [0xffb060], n: 520 };
@@ -89,7 +94,7 @@ export class VistaScene extends Phaser.Scene {
     const skip = sceneSkip(this, leave);
     // миг у самого затылка, отъезд, миг тишины на открывшемся виде
     const HOLD = 700, STAY = 1500; this.ms = 0; this.still = false;
-    this.frame = (dt) => { const ms = (this.ms += dt); glow = 0.72 + Math.cos(ms / 480) * 0.22; const u = Phaser.Math.Clamp((ms - HOLD) / lens.ms, 0, 1); put(u * u * (3 - 2 * u) * 0.35 + (1 - (1 - u) ** 2.2) * 0.65); lampK.alpha = (lit ? 0.62 : 0.2) + Math.sin(ms / 90) * 0.04 + Math.sin(ms / 37) * 0.03; if (dome) dome.alpha = 0.26 + Math.sin(ms / 110) * 0.04; if (ms > HOLD + lens.ms + STAY) leave(); };
+    this.frame = (dt) => { const ms = (this.ms += dt); glow = 0.72 + Math.cos(ms / 480) * 0.22; if (live) { sun.time = ms / 1000; sun.power = (lit ? 4.4 : 1) * (1 + Math.sin(ms / 90) * 0.035 + Math.sin(ms / 211) * 0.05 + Math.sin(ms / 37) * 0.02); } const u = Phaser.Math.Clamp((ms - HOLD) / lens.ms, 0, 1); put(u * u * (3 - 2 * u) * 0.35 + (1 - (1 - u) ** 2.2) * 0.65); lampK.alpha = (lit ? 0.62 : 0.2) + Math.sin(ms / 90) * 0.04 + Math.sin(ms / 37) * 0.03; if (dome) dome.alpha = 0.26 + Math.sin(ms / 110) * 0.04; if (ms > HOLD + lens.ms + STAY) leave(); };
     this.cameras.main.fadeIn(600);
 
     Sound.stopMusic();

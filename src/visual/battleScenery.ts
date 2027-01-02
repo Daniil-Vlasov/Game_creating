@@ -62,7 +62,7 @@ function drawFar(p: Pix, pal: EnvPalette, d: number, r: () => number, place = -1
     const top = Math.round(G - 16 - 9 * Math.sin(x * 0.011 + 1.3) - 5 * Math.sin(x * 0.037 + 0.4) - 2 * Math.sin(x * 0.11));
     for (let y = top; y < H; y++) {
       const k = (y - top) / Math.max(1, G - top);
-      let c = lerpColor(pal.mountainLit, pal.mountainShadow, Math.sin(x * 0.037 + 0.4) > 0.2 ? 0.75 : 0.2);
+      let c = lerpColor(pal.mountainLit, pal.mountainShadow, 0.2 + 0.55 * (Math.max(0, Math.min(1, (Math.sin(x * 0.037 + 0.4) + 0.5) / 1.4)) + (Pix.bayer(x, y) - 0.5) * 0.3));
       c = lerpColor(c, pal.haze, 0.35 + k * 0.35);
       if (y === top) c = shade(c, 0.12);
       p.px(x, y, c);
