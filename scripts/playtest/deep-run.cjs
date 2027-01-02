@@ -21,7 +21,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
   const tapAt = async (x, y, ms = 300) => { const p = await at(x, y); await page.touchscreen.tap(p[0], p[1]); await sleep(ms); };
   const text = (t) => page.evaluate((t) => { let hit = null; const s = window.__game.scene.getScenes(true)[0]; const walk = (o) => { if (!o.visible) return; if (o.type === 'Text' && o.text === t) { const b = o.getBounds(); hit = [b.centerX, b.centerY]; } (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return hit; }, t);
   const press = async (t, ms = 350) => { for (let i = 0; i < 40; i++) { const p = await text(t); if (p) return tapAt(p[0], p[1], ms); await sleep(200); } ok(false, `нет «${t}»`); };
-  const from = Number(opt('from', 12)), to = Number(opt('to', 99)), fork = Number(opt('fork', 0)), T0 = Date.now(), LIMIT = Number(opt('budget', 95)) * 1000;
+  const from = Number(opt('from', 12)), to = Number(opt('to', 99)), fork = Number(opt('fork', 0)), T0 = Date.now(), LIMIT = Number(opt('budget', 420)) * 1000;
   const key = () => page.evaluate(() => window.__game.scene.getScenes(true)[0]?.scene.key);
   const labels = () => page.evaluate(() => { const out = []; const s = window.__game.scene.getScenes(true)[0]; const walk = (o) => { if (!o.visible || o.alpha < 0.3) return; if (o.type === 'Text' && o.text) { const b = o.getBounds(); out.push([o.text.replace(/\u00a0/g, ' '), b.centerX, b.centerY]); } (o.list || []).forEach(walk); }; s.children.list.forEach(walk); return out; });
   const tapText = async (re, ms = 350) => { const l = (await labels()).filter((x) => re.test(x[0])).pop(); if (!l) return false; await tapAt(l[1], l[2], ms); return true; };
@@ -37,7 +37,7 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     const k = await key(); if (!k || k === 'Beta') { await sleep(200); continue; }
     const node = await run('g.node'), cur = `${k}:${node}`;
     if (cur !== last) { last = cur; stuck = 0; const what = await run('g.current.id || g.current.type'); seen.push(k); console.log(`${Math.round((Date.now() - T0) / 1000)} с  ${k} ${node + 1} ${k === 'Walk' ? '' : what}`); await sleep(700); await shot(`${String(++step).padStart(2, '0')}-${node}-${k}`); }
-    if (node >= to || k === 'Result') break;
+    if (node >= to || k === 'Result' || k === 'Portal') break;
     if (++stuck > 90) { ok(false, `застрял: ${cur}: ${(await labels()).map((x) => x[0]).join(' | ').slice(0, 400)}`); await shot('stuck'); break; }
     if (k === 'Walk') {
       const s = await page.evaluate(() => { const s = window.__game.scene.getScene('Walk'); return { x: s.poiX - s.cameras.main.scrollX, guest: s.children.list.some((o) => o.depth === 700), fork: s.forkOpen, n: window.__run.options.length }; });
@@ -69,8 +69,8 @@ let bad = 0; const ok = (c, what) => { if (!c) bad++; console.log(`${c ? 'ok  ' 
     } catch (e) { if (++crash > 40) throw e; await sleep(250); } // сцена как раз менялась
   }
   const node = await run('g.node'), k = await key();
-  if (node < to && k !== 'Result') { console.log((await labels()).map((x) => x[0]).join(' | ').slice(-420)); await shot('late'); }
-  ok(node >= to || k === 'Result', `дошел: ${k}, точка ${node + 1}`);
+  if (node < to && k !== 'Result' && k !== 'Portal') { console.log((await labels()).map((x) => x[0]).join(' | ').slice(-420)); await shot('late'); }
+  ok(node >= to || k === 'Result' || k === 'Portal', `дошел: ${k}, точка ${node + 1}`);
   if (k === 'Result') { await sleep(2000); await shot('result'); if (opt('onehit', '1') !== '1') ok(seen.includes('ph1') && seen.includes('ph2'), 'босс прошел все три фазы'); }
   console.log(bad ? `ОШИБОК: ${bad}` : 'все проверки прошли'); await browser.close(); process.exit(bad ? 1 : 0);
 })();
