@@ -159,6 +159,39 @@ function heroKnee(nod: number, lit: boolean): Raster {
   return r.outlined();
 }
 
+/** Идет боком направо, фонарь в руке впереди. step 0..7 - шаг, lit: горит, false - пуст, null - руки пустые. Верх тот же, что у героя на колене. */
+export function heroWalk(step: number, lit: boolean | null): Raster {
+  const r = new Fine(W, H), C = CLOAK.r, M = MANTLE.r, a = step / 8 * Math.PI * 2, d = -13.6 + Math.abs(Math.cos(a)) * 0.8, sw = Math.sin(a);
+  // ноги: дальняя, потом ближняя; в переносе колено согнуто
+  const leg = (f: number, bias: number): void => {
+    const x = Math.sin(f) * 7.2, up = Math.max(0, Math.cos(f)) * 2.6, kx = x * 0.5 + 1.2 + up * 0.9;
+    r.tube(at([[-0.6, -27], [kx, -14.4 - up * 0.3], [x, -4 - up]]), 3.1, 2.1, PANTS, bias);
+    r.shape(at([[x - 2.3, -9 - up], [x + 2.1, -9 - up], [x + 2.2, -3.8 - up], [x + 6, -2 - up * 0.6], [x + 6.4, -up * 0.6], [x - 2.5, -up]]), LEATHER, { soft: 1.8, bias: bias - 0.06 }); r.hair(at([[x - 2.4, -0.7 - up], [x + 6.2, -0.7 - up * 0.6]]), LEATHER.r[0], 1, 0.9, true);
+  };
+  leg(a + Math.PI, -0.16); leg(a, 0.02);
+  // дальняя рука впереди несет фонарь
+  const hx = 11.6 + sw * 0.7, hy = -24.4 + d + 13.6;
+  if (lit !== null) { r.tube(at([[4, -26 + d], [8, -22.4 + d], [hx, hy]]), 2.1, 1.7, MANTLE, -0.14); lamp(r, CX + hx - 2.4, G + hy + 1.4, lit); r.shape(at([[hx - 1.6, hy - 1.2], [hx + 1.4, hy - 1.2], [hx + 1.6, hy + 1.2], [hx - 1.4, hy + 1.4]]), GLOVE, { soft: 1 }); }
+  // плащ: со спины до голени, полы отстают от шага
+  const w = sw * 1.3, z = Math.cos(a) * 0.9;
+  r.shape(at([[-3.6, -31 + d], [3.6, -31.4 + d], [5.6, -24 + d], [5.4, -18 + d], [5.2 + w * 0.5, -20], [4.6 + w, -9.6], [-1, -8.8], [-8.6 - z, -8], [-13.6 - z * 1.6, -9.4], [-10.6 - z, -20], [-8.6, -18 + d], [-7.4, -25 + d]]), CLOAK, { soft: 5, turn: 1.9, bias: -0.02 });
+  for (const l of [[[-5, -23 + d], [-7.4 - z * 0.5, -22], [-10.6 - z * 1.4, -9.4]], [[-2, -22 + d], [-3, -22], [-5 - z, -8.8]], [[1.4, -21 + d], [1.6, -22], [0.6 + w * 0.5, -9]]] as const) crease(r, l, C, 4);
+  r.tube(at([[3.4, -26 + d], [-2, -21 + d], [-6.4, -16.6 + d]]), 0.8, 0.8, LEATHER); bag(r, -7 + w * 0.3, -14.4 + d);
+  // пелерина и ближняя рука, в такт шагу
+  r.shape(at([[-2.6, -33.4 + d], [4.6, -33.6 + d], [8, -30 + d], [8.2, -25 + d], [4.6, -21.4 + d], [-2, -21.2 + d], [-7.8, -22.6 + d], [-7, -28.6 + d]]), MANTLE, { soft: 4, turn: 1.8 }); r.hair(at([[-7.4, -22.8 + d], [-2, -21.7 + d], [4.4, -21.9 + d], [7.8, -25 + d]]), M[0], 2, 0.75, true);
+  const q = -sw * 3.4, ex = 0.6 + q * 0.5, hand = [1.4 + q * 1.3, -11.6 + d] as const;
+  r.tube(at([[1, -27 + d], [ex, -19.6 + d], hand]), 2.7, 2, MANTLE, 0.04); r.hair(at([[hand[0] - 1.9, hand[1] - 0.6], [hand[0] + 1.9, hand[1] - 0.6]]), M[0], 2, 0.75, true); r.shape(at([[hand[0] - 1.5, hand[1] - 0.2], [hand[0] + 1.6, hand[1] - 0.2], [hand[0] + 1.7, hand[1] + 2.4], [hand[0], hand[1] + 3.4], [hand[0] - 1.4, hand[1] + 2.2]]), GLOVE, { soft: 1.2 });
+  // шарф по спине и капюшон: лицо в тени
+  r.tube(at([[-1.4, -31.6 + d], [-4 - z * 0.3, -28 + d], [-5.6 - z * 0.7, -22.6 + d], [-6.6 - z, -18.2 + d]]), 1.15, 1.35, SCARF, 0.03); fringe(r, -7.7 - z, -17.4 + d);
+  r.tube(at([[-2.2, -31.6 + d], [2.4, -29.8 + d], [8, -30.4 + d]]), 1.2, 1.1, SCARF);
+  const e = d;
+  r.shape(at([[-3, -31 + e], [-3.2, -35 + e], [-1.4, -39.4 + e], [2.4, -42.4 + e], [6.6, -42.6 + e], [10.4, -40 + e], [12.4, -36.4 + e], [12, -33 + e], [9.4, -30.8 + e], [4, -30.2 + e], [0, -30.4 + e]]), CLOAK, { soft: 4.4, turn: 2, bias: 0.01 });
+  r.shape(at([[11, -39.2 + e], [12.4, -36.2 + e], [11.9, -33.2 + e], [9.6, -31.4 + e], [8.4, -32.6 + e], [9.6, -36 + e]]), cloth([0x0a0812, 0x0e0a18, 0x120e20, 0x181228, 0x1e1830], 'skin'), { soft: 1.2 }); r.hair(at([[10.7, -39.8 + e], [9.2, -36 + e], [8, -32 + e], [8.6, -31 + e]]), C[4], 1, 0.5, true);
+  crease(r, [[0, -36 + e], [1.4, -33.4 + e], [4.4, -31.6 + e]], C);
+  if (lit) r.rim(G + hy - 6, G + hy + 14, 0xffb050, 0.5, CX + 2, 7);
+  return r.outlined();
+}
+
 /** Сидит на траве боком и играет на тростниковой дудочке. sway -1..1 - чуть качается в такт. */
 export function heroPipe(sway: number): Raster {
   const r = new Fine(W, H), C = CLOAK.r, M = MANTLE.r, d = 10.8, k = sway * 0.5, u = (l: Pts): P[] => at(l.map(([x, y]) => [x - 5 + k * ((-y) / 30), y + d] as const));
@@ -192,6 +225,8 @@ export function heroPipe(sway: number): Raster {
 /** Конец дудочки: оттуда вылетают огоньки. */
 export const PIPE_END = { x: 18.4, y: -15.6 } as const;
 
+/** Стоит спиной с пустыми руками: фонарь оставлен. */
+export const heroBare = (): Raster => heroPose(STAND, false, true);
 /** Фонарь на полу: холст и место те же, что у героя, ставить в ту же точку. */
 export function floorLamp(lit = true): Raster {
   const r = new Fine(W, H), p = LIFT[GRAB];

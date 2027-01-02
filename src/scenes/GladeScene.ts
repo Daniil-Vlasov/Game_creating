@@ -293,7 +293,7 @@ export class GladeScene extends Phaser.Scene {
     })();
   }
 
-  /** Победа: Дор проводит ладонью, и фонарь снова горит. Корни расходятся, он идет первым, герой за ним, в свет. Кладбище асгальцев - следующая сцена, ее еще нет. */
+  /** Победа: Дор проводит ладонью, и фонарь снова горит. Корни расходятся, он идет первым, герой за ним, в свет. Дальше - кладбище асгальцев, GraveScene. */
   private async yields(record: RunRecord, wall: Phaser.GameObjects.Image): Promise<void> {
     const x = 392, S = DOR_SCALE.glade, gx = 572, gy = 322;
     this.shadow(x, 60);
@@ -334,7 +334,7 @@ export class GladeScene extends Phaser.Scene {
     await tw({ targets: white, fillAlpha: 1, duration: 1500, ease: 'Sine.easeIn' });
     steps.remove();
     await wait(400);
-    fadeTo(this, 'Result', { record });
+    this.scene.start('Grave', { record });
   }
 
   private caption(lines: string[], label: string, go: () => void): void {

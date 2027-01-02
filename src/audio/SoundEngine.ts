@@ -37,7 +37,7 @@ type Scale = readonly number[];
 
 /** Громкость мелодий Асгала: вровень с песнями барда, инструменты те же. */
 const WOOD_LEVEL = 0.45;
-export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark' | 'deep' | 'deepBattle' | 'deepBoss' | 'hush' | 'wood' | 'woodBattle' | 'dor';
+export type ThemeId = 'trail' | 'tavern' | 'battle' | 'boss' | 'dark' | 'deep' | 'deepBattle' | 'deepBoss' | 'hush' | 'wood' | 'woodBattle' | 'dor' | 'grave';
 
 type Pool = 'sfx' | 'music';
 interface Voice {
@@ -181,6 +181,11 @@ const THEMES: Record<ThemeId, ThemeDef> = {
   // Асгал (0.15.0): тихий напев в пути и ритм с голосом в бою, ноты - audio/wood.ts
   wood: {
     spb: 6, stepSec: 60 / 66 / 3, swing: 0, reverb: 0.5, level: WOOD_LEVEL,
+    main: () => 1, shadow: () => 1, scale: () => MODES.aeolian, root: () => 62, progs: () => [[0]], motifDensity: 0,
+  },
+  // Кладбище асгальцев (0.16.0): тот же напев, но медленнее и тише
+  grave: {
+    spb: 6, stepSec: 60 / 46 / 3, swing: 0, reverb: 0.7, level: WOOD_LEVEL * 0.8,
     main: () => 1, shadow: () => 1, scale: () => MODES.aeolian, root: () => 62, progs: () => [[0]], motifDensity: 0,
   },
   woodBattle: {
@@ -2183,9 +2188,9 @@ class SoundEngineImpl {
       case 'deep': this.themeDeep(p, s); break;
       case 'deepBattle': this.themeDeepBattle(p, s); break;
       case 'deepBoss': this.themeDeepBoss(p, s); break;
-      case 'wood': case 'woodBattle': case 'dor':
+      case 'wood': case 'woodBattle': case 'dor': case 'grave':
         if (!this.reserve('music', 6)) break;
-        for (const v of woodStep(this.ctx!, p.main, p.id === 'wood' ? 'walk' : p.id === 'dor' ? 'dor' : 'battle', p.step, t, p.def.stepSec)) this.track('music', 1, v.env, v.srcs, v.nodes, v.end);
+        for (const v of woodStep(this.ctx!, p.main, p.id === 'wood' || p.id === 'grave' ? 'walk' : p.id === 'dor' ? 'dor' : 'battle', p.step, t, p.def.stepSec)) this.track('music', 1, v.env, v.srcs, v.nodes, v.end);
         break;
       case 'hush':
         if (s.inBar === 0 && s.bar % 2 === 0) { this.mDrone(p.shadow, NOTE(p.root), t, p.def.stepSec * 16 + 2.5, 0.09, 260); this.mDrone(p.shadow, NOTE(p.root + 7), t, p.def.stepSec * 16 + 2.5, 0.03, 300); }

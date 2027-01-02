@@ -90,6 +90,7 @@ export class FightsScene extends Phaser.Scene {
     y += 34;
     button(this, 165, y, 186, 28, S.dorHalf, () => dor(t.story, false, true), 0x145a60);
     button(this, 355, y, 186, 28, S.dorWin, win, 0x145a60);
+    ([true, false] as const).forEach((fresh, i) => button(this, 518 + i * 98, y, fresh ? 90 : 122, 28, fresh ? S.final : S.finalLater, () => { this.scene.start('Grave', { fresh }); }, 0x145a60));
     y += 40;
     txt(this, 16, y, S.people, FS.body, '#a0f0d8', [0, 0.5]);
     y += 24;

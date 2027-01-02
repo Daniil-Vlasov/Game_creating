@@ -227,7 +227,7 @@ export function rootGate(scene: Phaser.Scene, wall: Phaser.GameObjects.Image, x:
   const src = wall.texture.getSourceImage() as HTMLCanvasElement, half = (s: number): Phaser.GameObjects.Image => {
     // створка - кусок самой стены: пока закрыто, шва не видно
     const k = `dor-leaf-${s}`; if (scene.textures.exists(k)) scene.textures.remove(k);
-    const t = scene.textures.createCanvas(k, w / 2, h)!; t.getContext().drawImage(src, Math.round((s < 0 ? x - w / 2 : x) - wall.x), ground - h, w / 2, h, 0, 0, w / 2, h); t.refresh();
+    const t = scene.textures.createCanvas(k, w / 2, h)!; t.getContext().drawImage(src, Math.round((s < 0 ? x - w / 2 : x) - wall.x), Math.round(ground - h - wall.y), w / 2, h, 0, 0, w / 2, h); t.refresh();
     return scene.add.image(x + s * w / 2, ground, k).setOrigin(s < 0 ? 0 : 1, 1).setDepth(depth + 0.1).setVisible(false);
   };
   const parts = [half(-1), half(1)];

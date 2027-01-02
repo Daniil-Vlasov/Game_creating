@@ -151,7 +151,7 @@ export function bossTalk(scene: Phaser.Scene, foe: EnemyDef, lines: readonly str
 /** Слова врага посреди боя: темная полоса внизу, печать; касание ускоряет, дальше бой идет сам. */
 export async function battleSay(scene: Phaser.Scene, who: string, line: string, voice: Voice, y = 268): Promise<void> {
   const L = VIEW_MAX.left, FW = VIEW_MAX.right - L, root = scene.add.container(0, 0).setDepth(170);
-  const s = sayText(scene, W / 2, y + 22, Math.min(540, vp().right - vp().left - 60), line, { size: FS.title, center: true, stroke: 3 });
+  const s = sayText(scene, W / 2, y + (who ? 22 : 6), Math.min(540, vp().right - vp().left - 60), line, { size: FS.title, center: true, stroke: 3 });
   const h = s.bottom - y + 10, g = scene.add.graphics();
   for (let i = 0; i < 8; i++) g.fillStyle(0x050208, 0.11).fillRect(L, y - 12 + i * 2, FW, h + 24 - i * 4);
   g.fillStyle(0x050208, 0.5).fillRect(L, y, FW, h);
