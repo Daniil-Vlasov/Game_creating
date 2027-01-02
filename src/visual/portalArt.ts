@@ -4,7 +4,7 @@ import { lerpColor, shade } from './palette';
 import { Pix, canvasTexture } from './pixelArt';
 import { hash } from './depthScenery';
 import { mason } from './tradeRoad';
-import { VIEW_MAX } from '../ui/viewport';
+import { BLEED as VIEW_MAX } from './scenery';
 
 /**
  * Каменный портал за троном (0.15.10, владелец 2026-12-26): «он весь в пыли и паутине, такой темно серый камен грубоватый»,

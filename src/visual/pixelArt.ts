@@ -1,4 +1,5 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
+import { takePainted } from './painted';
 import { touchTexture } from './textureCare';
 import { hex, lerpColor, shade } from './palette';
 
@@ -74,9 +75,11 @@ export function canvasTexture(
   w: number,
   h: number,
   draw: (p: Pix) => void,
+  as = key,
 ): void {
-  if (scene.textures.exists(key)) scene.textures.remove(key);
   touchTexture(key);
+  if (takePainted(scene, key, as)) return;
+  if (scene.textures.exists(key)) scene.textures.remove(key);
   const tex = scene.textures.createCanvas(key, w, h)!;
   const ctx = tex.getContext();
   ctx.imageSmoothingEnabled = false;

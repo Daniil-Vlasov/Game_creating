@@ -52,6 +52,7 @@ import { addVignette, ambientTint, type Scenery } from '../visual/scenery';
 import { CARD_H, CARD_W, SLOT } from '../visual/textures';
 import { type BoomId, playCaption, playExplosion } from '../visual/markArt';
 import { frameTexture } from '../visual/textures';
+import { prepaint } from '../visual/prepaint';
 
 const TABLE_TOP = BATTLE_TABLE_TOP;
 const HAND_Y = 300;
@@ -258,6 +259,8 @@ export class BattleScene extends Phaser.Scene {
   private defRow!: ScoreRow;
   private scoreHeads: Phaser.GameObjects.Text[] = [];
   private hintText!: Phaser.GameObjects.Text;
+  /** Строка новичку в пустой панели, пока руны не выбраны. */
+  private teach!: Phaser.GameObjects.Text;
   /** Какая фаза Дора сейчас на экране: логика уходит вперед на время удара. */
   private formShown = 0;
   private warnText!: Phaser.GameObjects.Text;
@@ -331,6 +334,7 @@ export class BattleScene extends Phaser.Scene {
     const e = game.enemy;
     const d = game.darkness;
     woodFoeTexture(this, e.sprite);
+    if (e.id === 'snuffer') prepaint('Portal', { kind: 'portal' });
     this.foeHand = undefined;
     if (hasTalk(e.id) && !game.resume) Sound.playTheme('hush', d); else this.battleMusic();
     this.hand = [];
@@ -600,6 +604,7 @@ export class BattleScene extends Phaser.Scene {
     this.defRow = new ScoreRow(this, W / 2, 157, 'icon-intent-block', DEF_COLOR);
     this.costLine = txt(this, W / 2, 173, '', FS.body, ENERGY_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
     this.outcomeLine = txt(this, W / 2, 188, '', FS.body, GOOD_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
+    this.teach = txt(this, W / 2, 166, '', FS.body, '#5a3420').setWordWrapWidth(210).setAlign('center');
     this.hintText = txt(this, W / 2, 202, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
     this.warnText = txt(this, W / 2, 222, '', FS.body, '#ff8a8a', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
 
@@ -1265,6 +1270,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.glowSel === 'light' && this.glowWhy('light')) { this.glowSel = null; this.layoutHand(); }
     this.syncUnder();
     this.hintText.setText('').setScale(1).setX(W / 2).setWordWrapWidth(380);
+    this.teach.setText('');
     this.warnText.setText('').setX(W / 2).setScale(1).setWordWrapWidth(380);
     this.outcomeLine.setText('');
     const p = this.mode !== 'reforge' && cards.length > 0 ? b.preview(cards.map((c) => c.uid), this.glowSel === 'light') : null;
@@ -1295,8 +1301,7 @@ export class BattleScene extends Phaser.Scene {
       this.setReaction(b.hand.length > 0 ? fmt(STR.v2.selectHintV2, { n: this.b.maxRunes }) : STR.v2.noRunesLeft);
       this.costLine.setText(b.carry > 0 ? fmt(STR.v2.carryNote, { v: b.carry }) : '');
       if (phase === 'def' && this.calm) this.outcomeLine.setText(STR.v2.noHit).setColor('#c8b8a8');
-      // первый ход: подсказка о перестановке, пока руны не выбраны
-      if (b.turn === 1 && b.hand.length > 1) this.hintText.setText(STR.v2.dragHint);
+      this.teach.setText(this.lesson(phase));
       if (phase === 'atk' && b.gloom > 0) this.outcomeLine.setText(b.gloom < ASGAL.glow.dark.length ? fmt(STR.glow.waits, { v: b.darkMult, n: ASGAL.glow.dark[b.gloom] }) : fmt(STR.glow.waitsMax, { v: b.darkMult })).setColor('#cdb8ff');
       this.confirmBtn.setEnabled(false);
       this.updateEnergy();
@@ -1364,6 +1369,13 @@ export class BattleScene extends Phaser.Scene {
     // сразу под подсказкой: на прежнем месте строка ложилась на край стола
     this.warnText.setText(bad.join(' · ')).setY(this.hintText.text ? Math.min(222, this.hintText.y + this.hintText.displayHeight) : this.hintText.y);
     this.confirmBtn.setEnabled(p.affordable);
+  }
+
+  /** Строка новичку, пока руны не выбраны: только до двух первых побед за все забеги (0.16.1, владелец). */
+  private lesson(phase: 'atk' | 'def'): string {
+    if (testMode() === 'gates' || testMode() === 'fights') return '';
+    const sum = (k: Record<string, number>): number => Object.values(k).reduce((a, v) => a + v, 0), fight = sum(profile.stats.kills) + sum(game.tally.kills);
+    return STR.teach.find((l) => l.fight === fight && l.turn === this.b.turn && l.phase === phase)?.text ?? '';
   }
 
   /** В этот ход враг не бьет: щит можно не ставить. */

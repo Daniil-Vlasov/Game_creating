@@ -31,7 +31,7 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
     ok(st.filter((g) => g.kind === 'fire').length === 2, `костров 2, полян ${st.length}`);
     await tap(st[1].x, st[1].y); await sleep(400); await shot('pick');
     const p = await page.evaluate(() => { const s = window.__game.scene.getScene('Wood'); return s.panel && [s.panel.x + 154, s.panel.y]; }); ok(!!p, 'панель поляны открыта');
-    await tap(p[0], p[1]); await on('Glade'); await sleep(900); await shot('walk'); await on('Battle'); ok(true, 'с карты в бой');
+    await tap(p[0], p[1]); await on('Glade'); await sleep(900); await shot('walk'); for (let i = 0; i < 20 && !(await page.evaluate(() => window.__game.scene.isActive('Battle'))); i++) { await tap(224, 100); await sleep(600); } await on('Battle'); ok(true, 'с карты в бой');
   }
   if (parts.includes('fights')) for (const foe of foes) {
     await fresh(5);

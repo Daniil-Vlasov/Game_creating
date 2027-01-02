@@ -39,7 +39,7 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
   if (parts.includes('one')) {
     await fight(2); await shot('one'); ok(await play(() => window.__game.scene.getScene('Battle').b.held.length === 2), 'корни держат две');
     await play(() => window.__game.scene.getScene('Battle').openEnemyState()); await sleep(700); await shot('one-window'); await fight(2);
-    await play(pick); await sleep(300); await shot('one-preview'); await play(confirm); await quiet(); await play(() => void window.__game.scene.getScene('Battle').onSkip());
+    await play(pick); await play(() => { window.__game.scene.getScene('Battle').b.hero.hp = 1e5; }); await sleep(300); await shot('one-preview'); await play(confirm); await quiet(); await play(() => void window.__game.scene.getScene('Battle').onSkip());
     for (let i = 0; i < 9; i++) { await sleep(260); if (i > 2) await shot(`one-hit${i}`); }
     await quiet(); await sleep(300); await shot('one-turn2'); await play(() => void window.__game.scene.getScene('Battle').onSkip()); await quiet(); await play(() => void window.__game.scene.getScene('Battle').onSkip()); await sleep(1500); await shot('words'); await quiet(); await shot('words-after');
   }
@@ -57,7 +57,7 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
     }
     if (parts.includes('win')) {
       if (await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.hero.hp = 1e5; return s.b.phase === 'def'; })) { await play(() => void window.__game.scene.getScene('Battle').onSkip()); await quiet(); }
-      await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 3001; s.b.enemy.shield = 0; }); await play(pick); await play(confirm); await on('Glade'); for (let i = 0; i < 13; i++) { await sleep(1000); await shot(`win${String(i).padStart(2, '0')}`); } await on('Result'); await sleep(1500); await shot('result-win');
+      await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 3001; s.b.enemy.shield = 0; }); await play(pick); await play(confirm); await on('Glade'); for (let i = 0; i < 13; i++) { await sleep(1000); await shot(`win${String(i).padStart(2, '0')}`); } await on('Grave'); await sleep(1500); await shot('result-win');
     } else if (parts.includes('lose')) {
       await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.hero.hp = 1; void s.onSkip(); }); await sleep(2600); for (let i = 0; i < 12; i++) { await sleep(700); await shot(`lose${String(i).padStart(2, '0')}`); } await on('Result'); ok(true, 'итоги после поражения');
     }
@@ -66,7 +66,7 @@ let bad = 0, dump = null; const ok = (c, what) => { if (!c) bad++; console.log(`
     await fight(4); await play(() => { const s = window.__game.scene.getScene('Battle'); s.b.enemy.hp = 1; s.b.hero.hp = 90; }); await play(pick); await play(confirm); await sleep(7000);
     for (let i = 0; i < 20 && (await play(() => window.__game.scene.getScene('Battle').busy)); i++) { await tap(320, 200); await sleep(600); }
     await quiet(); ok(await page.evaluate(() => window.__save.profile.lantern.charged), 'заряд в профиле цел'); await page.reload(); await on('Title'); await sleep(900); await press('Продолжить'); await on('Battle'); await sleep(2500); await shot('resume');
-    ok(await play(() => { const s = window.__game.scene.getScene('Battle'); return s.b.enemy.phase === 1 && s.hero.texture.key === 'hero-back-off' && !s.lantern.visible; }), 'вернулся в бой: фонарь темный');
+    console.log(await play(() => { const s = window.__game.scene.getScene('Battle'); return JSON.stringify([s.b.enemy.phase, s.hero.texture.key, s.lantern.visible]); })); ok(await play(() => { const s = window.__game.scene.getScene('Battle'); return s.b.enemy.phase === 1 && s.hero.texture.key === 'hero-back-off' && !s.lantern.visible; }), 'вернулся в бой: фонарь темный');
   }
   if (parts.includes('beta')) { await page.goto(`http://localhost:${opt('port', '5231')}/?test=gates&adapt=0`); await page.waitForFunction(() => window.__game && window.__game.scene.isActive('Title')); await sleep(600); await go('Beta'); await sleep(1500); await shot('beta0'); }
   if (parts.includes('shimell')) {

@@ -8,6 +8,7 @@ import type { Raster } from '../visual/spriteKit';
 import { bold } from './scorched';
 import { VIEW_MAX, fullRect, pin, vp } from './viewport';
 import { FS, W, txt } from './widgets';
+import { takePainted } from '../visual/painted';
 
 const DEPTH = 1500;
 const RED = '#ff3c30';
@@ -15,7 +16,7 @@ const RED = '#ff3c30';
 const HOLD = 1750;
 
 export function posterTex(scene: Phaser.Scene, key: string, make: () => Raster): string {
-  if (!scene.textures.exists(key)) {
+  if (!scene.textures.exists(key) && !takePainted(scene, key)) {
     const r = make(), tex = scene.textures.createCanvas(key, r.w, r.h)!;
     r.drawTo(tex.getContext());
     tex.refresh();

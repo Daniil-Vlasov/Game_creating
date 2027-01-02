@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { rimRight } from './battleSprites';
 import { lerpColor } from './palette';
 import { Pix, canvasTexture, rng } from './pixelArt';

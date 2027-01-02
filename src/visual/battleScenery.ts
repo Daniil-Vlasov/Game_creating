@@ -1,10 +1,13 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { touchTexture } from './textureCare';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 import { depthBattleFar, depthDais, depthFloor, depthHaze, depthProps, depthWall } from './hallScenery';
 import { BLEED, type Scenery, depthMotes, drawClouds, drawSky, mirrorWings, skyEdgeTexture, skyEdges } from './scenery';
 import { PLACES, depthOf, drawLandmark, hazePalette, marshPools, placeIndex, placePalette, riverBand, waterColors } from './places';
+
+/** Сложение света: само число, чтобы файл читался и без движка. */
+const ADD = 1;
 
 /**
  * Фон боя «из-за спины героя»: поле и тропа уходят к горизонту (одна точка схода),
@@ -548,7 +551,7 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
   mirrorWings(scene, keys.far, G + 2, 1);
   const fogFar = scene.add.tileSprite(L, G - 22, BW, 40, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.45 + d * 0.3 + fogK));
   const markGlows = marks.flatMap(([x, y]) => MIRROR.map((m) =>
-    scene.add.image(m(x), y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.45 + d * 0.35).setScale(0.6),
+    scene.add.image(m(x), y, 'glow').setBlendMode(ADD).setTint(pal.lampGlow).setAlpha(0.45 + d * 0.35).setScale(0.6),
   ));
   if (hasPlace) {
     scene.add.image(0, 0, keys.hill).setOrigin(0).setDepth(0);
@@ -560,7 +563,7 @@ export function buildBattleBackdrop(scene: Phaser.Scene, o: BattleBackdropOpts):
   scene.add.image(0, 0, keys.props).setOrigin(0);
   mirrorWings(scene, keys.props, 0);
   const lampGlows = lamps.flatMap(([x, y], i) => MIRROR.map((m) =>
-    scene.add.image(m(x), y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.55 + d * 0.35).setScale(i === 0 ? 1.3 : 0.9),
+    scene.add.image(m(x), y, 'glow').setBlendMode(ADD).setTint(pal.lampGlow).setAlpha(0.55 + d * 0.35).setScale(i === 0 ? 1.3 : 0.9),
   ));
   const fogNear = scene.add.tileSprite(L, G - 6, BW, 40, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.2 + d * 0.35 + fogK * 0.6));
   fogNear.tilePositionX = 260 + L;

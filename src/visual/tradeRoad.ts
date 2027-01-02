@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { VIEW_MAX } from '../ui/viewport';
+import { BLEED as VIEW_MAX } from './scenery';
 import { hash } from './depthScenery';
 import { lerpColor } from './palette';
 import { Pix, canvasTexture } from './pixelArt';

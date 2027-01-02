@@ -11,15 +11,17 @@ import { posterTex } from '../ui/vsPoster';
 import { fullRect, vp } from '../ui/viewport';
 import { FS, W, fadeTo, pinBuildLabel, txt } from '../ui/widgets';
 import { DOR_SCALE, dorKey, woodFoeTexture } from '../ui/woodArt';
-import { dorSide } from '../visual/dorArt';
-import { GATE, GV, MEMORY, SUN, TOMB, WALK_W, graveFar, graveGround, graveSky, halo, memoryCanvas, walkFront, walkMid, walkNear, type MemoryId } from '../visual/graveArt';
-import { HERO_F, floorLamp, heroBare, heroFall, heroWalk, liftLantern } from '../visual/heroLift';
+import { GATE, GRAVE_ART, GRAVE_FIGURES, GV, MEMORY, SUN, TOMB, WALK_W, memoryCanvas, type MemoryId } from '../visual/graveArt';
+import { HERO_F, liftLantern } from '../visual/heroLift';
 import { lerpColor } from '../visual/palette';
-import { canvasTexture, type Pix } from '../visual/pixelArt';
+import { canvasTexture } from '../visual/pixelArt';
 import { tidyTextures } from '../visual/textureCare';
+import { prepaint } from '../visual/prepaint';
 
 const ADD = Phaser.BlendModes.ADD, T = story.grave, GROUND = 364, NIGHT = 0x6068a8, K = 1.6 / HERO_F;
 type Data = { record?: RunRecord; fresh?: boolean; stage?: 'walk' | 'tomb' | 'credits' };
+/** Картины одной только дороги. */
+const WALK_ONLY = ['far-1', 'mid', 'mid-l', 'near', 'near-l', 'front'].map((k) => `grave-${k}`);
 interface Layer { img: Phaser.GameObjects.Image; k: number }
 
 /**
@@ -29,12 +31,13 @@ interface Layer { img: Phaser.GameObjects.Image; k: number }
  */
 export class GraveScene extends Phaser.Scene {
   private args: Data = {};
+  private onward = false;
   private tick: ((dt: number) => void) | null = null;
 
   constructor() { super('Grave'); }
 
   create(data: Data): void {
-    this.args = data ?? {}; this.tick = null;
+    this.args = data ?? {}; this.tick = null; this.onward = false;
     tidyTextures(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.clean());
     const stage = this.args.stage ?? 'walk';
@@ -48,22 +51,24 @@ export class GraveScene extends Phaser.Scene {
 
   /** Большие картинки живут, пока идет сцена. */
   private clean(): void {
-    for (const k of this.textures.getTextureKeys()) if (k.startsWith('grave-') || k.startsWith('dor-leaf-')) this.textures.remove(k);
+    // идем к следующей части - небо, Дор и герой еще нужны, дорога уже нет
+    for (const k of this.textures.getTextureKeys()) if (this.onward ? WALK_ONLY.includes(k) : k.startsWith('grave-') || k.startsWith('dor-leaf-')) this.textures.remove(k);
   }
 
-  private art(key: string, w: number, h: number, draw: (p: Pix) => void): string {
-    const k = `grave-${key}`; if (!this.textures.exists(k)) canvasTexture(this, k, w, h, draw); return k;
+  private art(key: string): string {
+    const k = `grave-${key}`, a = GRAVE_ART[key]; if (!this.textures.exists(k)) canvasTexture(this, k, a.w, a.h, a.draw); return k;
   }
+  private figure(k: string): string { return posterTex(this, k, GRAVE_FIGURES.walk[k] ?? GRAVE_FIGURES.tomb[k]); }
   private wait(ms: number): Promise<void> { return new Promise((ok) => { this.time.delayedCall(ms, () => ok()); }); }
   private tw(c: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> { return new Promise((ok) => { this.tweens.add({ ...c, onComplete: () => ok() }); }); }
-  private to(stage: 'tomb' | 'credits'): void { this.scene.restart({ ...this.args, stage }); }
+  private to(stage: 'tomb' | 'credits'): void { this.onward = true; fadeTo(this, 'Grave', { ...this.args, stage }); }
 
   /** Небо ночи и рассвета, солнце за дальним берегом. light(k) ставит час: 0 - до рассвета, 1 - солнце взошло. */
   private heaven(seed: number, sunX: number): { far: Phaser.GameObjects.Image; light: (k: number, tinted: Phaser.GameObjects.Image[], glows: Phaser.GameObjects.Image[]) => void } {
-    this.add.image(GV.x, GV.y, this.art('dawn', GV.w, 282, (p) => graveSky(p, true))).setOrigin(0).setDepth(0);
-    const night = this.add.image(GV.x, GV.y, this.art('night', GV.w, 282, (p) => graveSky(p, false))).setOrigin(0).setDepth(0.1);
-    const aura = this.add.image(sunX, SUN.y, this.art('halo', 420, 300, halo)).setBlendMode(ADD).setDepth(0.2), disc = this.add.image(sunX, SUN.y, this.art('sun', 44, 44, (p) => { p.circle(22, 22, 20, 0xffe8a0, false, 0.5); p.circle(22, 22, 17, 0xfff6d4); })).setDepth(0.3);
-    const far = this.add.image(GV.x, GV.y, this.art('far', seed === 1 ? 1400 : GV.w, GV.h, (p) => graveFar(p, seed))).setOrigin(0).setDepth(1);
+    this.add.image(GV.x, GV.y, this.art('dawn')).setOrigin(0).setDepth(0);
+    const night = this.add.image(GV.x, GV.y, this.art('night')).setOrigin(0).setDepth(0.1);
+    const aura = this.add.image(sunX, SUN.y, this.art('halo')).setBlendMode(ADD).setDepth(0.2), disc = this.add.image(sunX, SUN.y, this.art('sun')).setDepth(0.3);
+    const far = this.add.image(GV.x, GV.y, this.art(`far-${seed}`)).setOrigin(0).setDepth(1);
     const path = this.add.image(sunX, 250, 'glow').setBlendMode(ADD).setTint(0xffc080).setScale(1.5, 4).setDepth(1.1);
     return { far, light: (k, tinted, glows) => {
       night.setAlpha(1 - k); aura.setAlpha(0.15 + k * 0.55); disc.setY(SUN.y + 34 - k * 48).setAlpha(Math.min(1, k * 2)); path.setAlpha(k * 0.4);
@@ -72,18 +77,19 @@ export class GraveScene extends Phaser.Scene {
   }
 
   /** Дор сбоку: четыре кадра шага. */
-  private dorFrames(): string[] { woodFoeTexture(this, 'dor'); return [0, 1, 2, 3].map((i) => { const k = posterTex(this, `grave-dor-${i}`, () => dorSide(i)); this.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR); return k; }); }
+  private dorFrames(): string[] { woodFoeTexture(this, 'dor'); return [0, 1, 2, 3].map((i) => { const k = this.figure(`grave-dor-${i}`); this.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR); return k; }); }
 
   /** Шаг героя сбоку: lit - с фонарем, null - без него. */
-  private step(i: number, lit: true | null): string { return posterTex(this, `grave-hero-${lit ? 1 : 0}-${i & 7}`, () => heroWalk(i & 7, lit)); }
+  private step(i: number, lit: true | null): string { return this.figure(`grave-hero-${lit ? 1 : 0}-${i & 7}`); }
 
   /** Дорога: герой идет за Дором, ночь уходит. */
   private async walk(): Promise<void> {
     this.cameras.main.fadeIn(900, 255, 250, 236);
     pinBuildLabel(this);
-    const first = this.first, H = this.heaven(1, 470), add = (key: string, w: number, k: number, depth: number, draw: (p: Pix) => void, glow = false): Layer => ({ k, img: this.add.image(GV.x, GV.y, this.art(key, w, GV.h, draw)).setOrigin(0).setDepth(depth).setBlendMode(glow ? ADD : Phaser.BlendModes.NORMAL) });
-    const mid = add('mid', 1800, 0.45, 2, (p) => walkMid(p)), midL = add('mid-l', 1800, 0.45, 2.1, (p) => walkMid(p, true), true), near = add('near', WALK_W, 1, 3, (p) => walkNear(p)), nearL = add('near-l', WALK_W, 1, 3.1, (p) => walkNear(p, true), true);
-    const front = { k: 1.5, img: this.add.image(GV.x, GV.y + GV.h, this.art('front', 2860, 120, walkFront)).setOrigin(0, 1).setDepth(20) };
+    prepaint('Grave', { kind: 'grave', part: 'tomb' });
+    const first = this.first, H = this.heaven(1, 470), add = (key: string, k: number, depth: number, glow = false): Layer => ({ k, img: this.add.image(GV.x, GV.y, this.art(key)).setOrigin(0).setDepth(depth).setBlendMode(glow ? ADD : Phaser.BlendModes.NORMAL) });
+    const mid = add('mid', 0.45, 2), midL = add('mid-l', 0.45, 2.1, true), near = add('near', 1, 3), nearL = add('near-l', 1, 3.1, true);
+    const front = { k: 1.5, img: this.add.image(GV.x, GV.y + GV.h, this.art('front')).setOrigin(0, 1).setDepth(20) };
     const all: Layer[] = [{ img: H.far, k: 0.1 }, mid, midL, near, nearL, front], far = WALK_W - GV.w, from = first ? 0 : far * 0.6, span = far - from, time = span / 62 * 1000;
     const frames = this.dorFrames(), dorX = 410, heroX = 214;
     for (const [x, w] of [[dorX - 12, 78], [heroX, 46]] as const) this.add.ellipse(x, GROUND + 1, w, 9, 0x0a2030, 0.32).setDepth(9);
@@ -97,7 +103,7 @@ export class GraveScene extends Phaser.Scene {
       dor.setTexture(frames[Math.floor(t / 300) % 4]); const n = Math.floor(t / 120); if (n !== step) { step = n; hero.setTexture(this.step(n, true)); if (n % 4 === 2) Sound.footstep(); }
       if (t >= time) moving = false;
     };
-    let gone = false; const next = (): void => { if (gone) return; gone = true; this.cameras.main.fadeOut(700, 255, 244, 220); this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.to('tomb')); };
+    let gone = false; const next = (): void => { if (gone) return; gone = true; this.to('tomb'); };
     sceneSkip(this, next, { delay: 900 });
     await this.wait(time - 500);
     next();
@@ -108,13 +114,13 @@ export class GraveScene extends Phaser.Scene {
     const first = this.first, H = this.heaven(2, SUN.x), G = 326;
     this.cameras.main.fadeIn(900, 255, 244, 220);
     pinBuildLabel(this);
-    const ground = this.add.image(GV.x, GV.y, this.art('ground', GV.w, GV.h, (p) => graveGround(p))).setOrigin(0).setDepth(3), glow = this.add.image(GV.x, GV.y, this.art('ground-l', GV.w, GV.h, (p) => graveGround(p, true))).setOrigin(0).setDepth(3.5).setBlendMode(ADD);
+    const ground = this.add.image(GV.x, GV.y, this.art('ground')).setOrigin(0).setDepth(3), glow = this.add.image(GV.x, GV.y, this.art('ground-l')).setOrigin(0).setDepth(3.5).setBlendMode(ADD);
     const gate = rootGate(this, ground, GATE.x, GATE.y, 3.2), frames = this.dorFrames(), S = DOR_SCALE.glade * 0.94;
     const shade = (x: number, w: number): Phaser.GameObjects.Ellipse => this.add.ellipse(x, G + 1, w, 8, 0x0a2030, 0.32).setDepth(8);
     const dor = this.add.image(466, G, dorKey('2b')).setOrigin(0.5, 1).setScale(S).setDepth(9), dorS = shade(466, 62);
     const hero = this.add.image(vp().left - 20, G + 6, this.step(0, true)).setOrigin(0.5, 1).setScale(K).setDepth(10), heroS = shade(hero.x, 42), lamp = lanternGlow(this, 0, 0, 1.6, 0.35); lamp.setDepth(12);
     H.light(1, [], [glow]);
-    sceneSkip(this, () => fadeTo(this, 'Grave', { ...this.args, stage: 'credits' }), { delay: 900 });
+    sceneSkip(this, () => this.to('credits'), { delay: 900 });
     let t = 0, carried = true; this.tick = (dt) => { t += dt; heroS.setX(hero.x); if (carried) lamp.setPosition(hero.x + 19, hero.y - 30); if (lamp.visible) lamp.setAlpha(0.32 * (1 + Math.sin(t / 130) * 0.1)); };
     const move = async (x: number, ms: number, lit: true | null): Promise<void> => {
       let n = 0; const back = x < hero.x; hero.setFlipX(back).setTexture(this.step(0, lit));
@@ -125,7 +131,7 @@ export class GraveScene extends Phaser.Scene {
     await move(at, (at - hero.x) / 52 * 1000, true);
     await this.wait(700);
     // на колено, фонарь на землю рядом
-    const low = posterTex(this, 'hero-fall-1-4', () => heroFall(4, true)), lampTex = (lit: boolean): string => posterTex(this, `floor-lamp-${lit ? 1 : 0}`, () => floorLamp(lit)), floor = liftLantern(3);
+    const low = this.figure('hero-fall-1-4'), lampTex = (lit: boolean): string => this.figure(`floor-lamp-${lit ? 1 : 0}`), floor = liftLantern(3);
     carried = false;
     hero.setTexture(low);
     const stand = this.add.image(at + 28, G + 9, lampTex(true)).setScale(K).setDepth(11); stand.setOrigin((stand.width / 2 + floor.x * HERO_F) / stand.width, 1); lamp.setPosition(stand.x, stand.y - 7);
@@ -165,11 +171,11 @@ export class GraveScene extends Phaser.Scene {
     hero.setDepth(10);
     await move(GATE.x, 5200, null);
     void this.tw({ targets: heroS, alpha: 0, duration: 600 });
-    hero.setTexture(posterTex(this, 'hero-bare', heroBare)).setScale(K);
+    hero.setTexture(this.figure('hero-bare')).setScale(K);
     await this.tw({ targets: hero, y: GATE.y, scale: K * 0.72, alpha: 0, duration: 1900, ease: 'Sine.easeIn' });
     const white = fullRect(this, 0xfffaec, 0).setDepth(40);
     await this.tw({ targets: white, fillAlpha: 1, duration: 1400 });
-    fadeTo(this, 'Grave', { ...this.args, stage: 'credits' });
+    this.to('credits');
   }
 
   /** Речь у могилы: строка за строкой, за камнями проступают картинки памяти. */
@@ -196,8 +202,8 @@ export class GraveScene extends Phaser.Scene {
   private credits(): void {
     this.cameras.main.fadeIn(900);
     this.heaven(2, SUN.x).light(1, [], []);
-    this.add.image(GV.x, GV.y, this.art('ground', GV.w, GV.h, (p) => graveGround(p))).setOrigin(0).setDepth(3);
-    const stand = this.add.image(TOMB.x - 4, TOMB.y + 12, posterTex(this, 'floor-lamp-0', () => floorLamp(false))).setScale(K).setDepth(4); stand.setOrigin((stand.width / 2 + liftLantern(3).x * HERO_F) / stand.width, 1);
+    this.add.image(GV.x, GV.y, this.art('ground')).setOrigin(0).setDepth(3);
+    const stand = this.add.image(TOMB.x - 4, TOMB.y + 12, this.figure('floor-lamp-0')).setScale(K).setDepth(4); stand.setOrigin((stand.width / 2 + liftLantern(3).x * HERO_F) / stand.width, 1);
     fullRect(this, 0x0a0820, 0.62).setDepth(5);
     const lines = [txt(this, W / 2, 128, STR.title, FS.huge, '#ffe6a0'), ...T.credits.map((s, i) => txt(this, W / 2, 196 + i * 30, s, FS.title, '#f4eefa'))];
     lines.forEach((o, i) => { o.setDepth(6).setAlpha(0).setStroke('#140a1e', 4); this.tweens.add({ targets: o, alpha: 1, y: { from: o.y + 10, to: o.y }, duration: 1200, delay: 600 + i * 1500 }); });

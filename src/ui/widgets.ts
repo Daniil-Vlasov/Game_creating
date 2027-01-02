@@ -12,6 +12,7 @@ import { plankTexture } from './plank';
 import { frameTexture } from '../visual/textures';
 import { buildLabel } from '../visual/pixelFont';
 import { VIEW_MAX, pinCorner, textResolution } from './viewport';
+import { painted } from '../visual/prepaint';
 
 export const W = 640;
 export const H = 400;
@@ -296,7 +297,7 @@ export function floatText(scene: Phaser.Scene, x: number, y: number, text: strin
 
 export function fadeTo(scene: Phaser.Scene, key: string, data?: object): void {
   scene.cameras.main.fadeOut(300, 0, 0, 0);
-  scene.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => scene.scene.start(key, data));
+  scene.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => { const wait = painted(key); if (wait) void wait.then(() => { if (scene.scene.isActive()) scene.scene.start(key, data); }); else scene.scene.start(key, data); });
 }
 
 /** Относительная яркость цвета (WCAG). */

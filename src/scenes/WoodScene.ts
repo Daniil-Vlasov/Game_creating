@@ -20,6 +20,10 @@ import { openPackOverlay } from '../ui/packOverlay';
 import { GLOW, bold } from '../ui/scorched';
 import { VIEW_MAX } from '../ui/viewport';
 import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
+import { moves } from '../visual/asgalMotion';
+import { BATTLE_TABLE_TOP } from '../ui/views';
+import { hasPainted } from '../visual/painted';
+import { prepaint } from '../visual/prepaint';
 
 const A = STR.asgal;
 /** Панель выбранной поляны: у нижнего края, там полян нет; сверху она закрывала значки лет. */
@@ -44,13 +48,14 @@ export class WoodScene extends Phaser.Scene {
     this.panel = this.hint = null;
     if (!game.wood) return void this.scene.start('Title');
     const w = game.wood;
+    this.asked.clear();
     saveRun('Wood');
     this.cameras.main.fadeIn(300);
     Sound.playTheme('wood', 0);
     const map = woodMap(w.seed), key = 'wood-map';
     // картина одна на забег; сид другой - рисуем заново
     if (this.registry.get(key) !== w.seed || !this.textures.exists(key)) {
-      canvasTexture(this, key, VIEW_MAX.right - VIEW_MAX.left, VIEW_MAX.bottom - VIEW_MAX.top, (p) => drawAsgalMap(p, VIEW_MAX.left, VIEW_MAX.top, ASGAL.map.start, ASGAL.map.throne, map));
+      canvasTexture(this, key, VIEW_MAX.right - VIEW_MAX.left, VIEW_MAX.bottom - VIEW_MAX.top, (p) => drawAsgalMap(p, VIEW_MAX.left, VIEW_MAX.top, ASGAL.map.start, ASGAL.map.throne, map), `wood-map:${w.seed}`);
       this.registry.set(key, w.seed);
     }
     this.add.image(VIEW_MAX.left, VIEW_MAX.top, key).setOrigin(0);
@@ -145,9 +150,21 @@ export class WoodScene extends Phaser.Scene {
 
   private pick(g: Glade, can: boolean): void {
     const w = game.wood!, been = quiet(w, g.i), rule = been ? undefined : gladeRule(g.rule ?? ''), cost = stepCost(w, g.i);
+    if (can) this.ahead(g);
     const price = cost > 1 ? fmt(A.years, { n: cost, w: pluralRu(cost, A.moveWords) }) : A.one;
     if (g.who) return this.openPanel(g.x, g.y, 33, STR.glow.guest[g.who], w.done[g.i]?.won ? STR.glow.guestDone : STR.glow.guestText[g.who], price, can ? () => this.leave(g) : null);
     this.openPanel(g.x, g.y, 33, been ? (g.kind === 'fire' ? A.fire : A.still) : rule?.name ?? A.noRule, been && g.kind === 'fire' ? A.fireText : rule?.desc ?? '', price, can ? () => this.leave(g) : null);
+  }
+
+  /** Поляну выбрали: ее картины рисует фоновый поток, пока игрок читает и герой идет. */
+  private asked = new Set<string>();
+  private ahead(g: Glade): void {
+    const has = (k: string): boolean => this.textures.exists(k) || hasPainted(k) || this.asked.has(k) || !this.asked.add(k);
+    if (!has(`wood-400-${g.art}`)) prepaint('Glade', { kind: 'glade', art: g.art, bottom: 400 });
+    if (!g.foe || quiet(game.wood!, g.i)) return;
+    if (!has(`enemy-${g.foe}`)) prepaint('Glade', { kind: 'foe', sprite: g.foe });
+    if (!has(`wood-${BATTLE_TABLE_TOP + 1}-${g.art}`)) prepaint('Battle', { kind: 'glade', art: g.art, bottom: BATTLE_TABLE_TOP + 1 });
+    if (moves(g.foe) && !has(`foemove-${g.foe}`)) prepaint('Battle', { kind: 'move', sprite: g.foe });
   }
 
   /** Обещал не возвращаться на поляны - сперва спросить. */

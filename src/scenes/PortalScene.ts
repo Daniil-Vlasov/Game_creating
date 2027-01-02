@@ -19,6 +19,8 @@ import { GUEST_ART, KEEPER } from '../visual/guestArt';
 import { think } from '../ui/thought';
 import { ROAD, passageTextures } from '../visual/tradeRoad';
 import { tidyTextures } from '../visual/textureCare';
+import { woodMap } from '../core/wood';
+import { prepaint } from '../visual/prepaint';
 
 const ADD = Phaser.BlendModes.ADD, OX = VIEW_MAX.left, OY = VIEW_MAX.top;
 /** Герой у портала: ноги, рост меньше боевого, чтобы портал был велик. */
@@ -50,6 +52,8 @@ export class PortalScene extends Phaser.Scene {
     const met = this.data0.met;
     if (!met) passageTextures(this);
     portalTextures(this);
+    if (!this.data0.demo) prepaint('Vista', { kind: 'vista', view: 'wood', lit: profile.lantern.charged });
+    if (!this.data0.demo && game.wood) prepaint('Wood', { kind: 'map', seed: game.wood.seed, start: ASGAL.map.start, throne: ASGAL.map.throne, map: woodMap(game.wood.seed) });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.time.timeScale = this.tweens.timeScale = 1;
       // большие картинки нужны только здесь

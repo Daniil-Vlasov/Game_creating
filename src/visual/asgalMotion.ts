@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { ASGAL_MOBS, STRIKERS } from './asgalMobs';
 import type { Raster } from './spriteKit';
+import { takePainted } from './painted';
 import { touchTexture } from './textureCare';
 
 /**
@@ -88,6 +89,8 @@ export function motionStep(scene: Phaser.Scene, sprite: string): boolean {
   const key = `foemove-${sprite}`, on = making.get(key); touchTexture(key);
   if (on) return on();
   if (scene.textures.exists(key)) return false;
+  // лист уже нарисован заранее: осталось разметить кадры
+  const done = takePainted(scene, key); if (done) { const n = IDLE + STRIKE, w = done.width / COLS, h = done.height / Math.ceil(n / COLS); for (let i = 0; i < n; i++) done.add(`m${i}`, 0, (i % COLS) * w, Math.floor(i / COLS) * h, w, h); return false; }
   const src = ASGAL_MOBS[sprite]().outlined(), w = src.w + PAD.x * 2, h = src.h + PAD.top, n = IDLE + STRIKE, W = w * COLS, H = h * Math.ceil(n / COLS), t = scene.textures.createCanvas(key, W, H)!, g = t.getContext(), img = g.createImageData(W, H);
   const m = M[sprite], own = STRIKERS[sprite], bare = own ? own.bare().outlined() : src, raw = own ? own.limbs() : [], limbs = raw.map((r) => r.outlined());
   const layers = (i: number): Layer[] => { if (i < IDLE) return [[src, m.idle((i / IDLE) * TAU)]]; const k = (i - IDLE) / (STRIKE - 1), l = m.limbs?.(k) ?? []; return [...limbs.map((r, q): Layer => [r, l[q], sprite === 'nymph' || (sprite === 'warden' && q === 2) ? raw[q] : undefined]), [bare, m.strike(k)]]; };

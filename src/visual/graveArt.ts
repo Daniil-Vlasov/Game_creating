@@ -1,5 +1,6 @@
 import { C, far, fern, leaves, noise, tone, trunk, rootWall } from './asgalScenery';
-import { Brush } from './dorArt';
+import { Brush, dorSide } from './dorArt';
+import { floorLamp, heroBare, heroFall, heroWalk } from './heroLift';
 import { Fine, type Paint, type Stuff } from './fineKit';
 import { lerpColor } from './palette';
 import { Pix, rng } from './pixelArt';
@@ -202,3 +203,16 @@ export function memoryCanvas(id: MemoryId): HTMLCanvasElement {
   const q = g.createRadialGradient(0, 0, MEMORY.w * 0.3, 0, 0, MEMORY.w * 0.5); q.addColorStop(0, '#fff'); q.addColorStop(0.5, 'rgba(255,255,255,0.75)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(-MEMORY.w, -MEMORY.w, MEMORY.w * 2, MEMORY.w * 2); g.restore();
   return c;
 }
+
+/** Все картины кладбища: размер, рука и на какой части дороги они нужны. */
+export const GRAVE_ART: Record<string, { at: 'walk' | 'tomb'; w: number; h: number; draw: (p: Pix) => void }> = {
+  dawn: { at: 'walk', w: GV.w, h: 282, draw: (p) => graveSky(p, true) }, night: { at: 'walk', w: GV.w, h: 282, draw: (p) => graveSky(p, false) }, halo: { at: 'walk', w: 420, h: 300, draw: halo }, sun: { at: 'walk', w: 44, h: 44, draw: (p) => { p.circle(22, 22, 20, 0xffe8a0, false, 0.5); p.circle(22, 22, 17, 0xfff6d4); } },
+  'far-1': { at: 'walk', w: 1400, h: GV.h, draw: (p) => graveFar(p, 1) }, mid: { at: 'walk', w: 1800, h: GV.h, draw: (p) => walkMid(p) }, 'mid-l': { at: 'walk', w: 1800, h: GV.h, draw: (p) => walkMid(p, true) },
+  near: { at: 'walk', w: WALK_W, h: GV.h, draw: (p) => walkNear(p) }, 'near-l': { at: 'walk', w: WALK_W, h: GV.h, draw: (p) => walkNear(p, true) }, front: { at: 'walk', w: 2860, h: 120, draw: walkFront },
+  'far-2': { at: 'tomb', w: GV.w, h: GV.h, draw: (p) => graveFar(p, 2) }, ground: { at: 'tomb', w: GV.w, h: GV.h, draw: (p) => graveGround(p) }, 'ground-l': { at: 'tomb', w: GV.w, h: GV.h, draw: (p) => graveGround(p, true) },
+};
+const steps = <T>(n: number, f: (i: number) => [string, T]): Record<string, T> => Object.fromEntries(Array.from({ length: n }, (_, i) => f(i)));
+export const GRAVE_FIGURES: Record<'walk' | 'tomb', Record<string, () => Raster>> = {
+  walk: { ...steps(4, (i) => [`grave-dor-${i}`, () => dorSide(i)]), ...steps(8, (i) => [`grave-hero-1-${i}`, () => heroWalk(i, true)]) },
+  tomb: { ...steps(8, (i) => [`grave-hero-0-${i}`, () => heroWalk(i, null)]), 'hero-bare': heroBare, 'hero-fall-1-4': () => heroFall(4, true), 'floor-lamp-1': () => floorLamp(true), 'floor-lamp-0': () => floorLamp(false) },
+};

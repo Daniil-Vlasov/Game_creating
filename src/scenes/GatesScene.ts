@@ -22,6 +22,7 @@ import { posterTex } from '../ui/vsPoster';
 import { think } from '../ui/thought';
 import { thoughts } from '../core/story';
 import { GATE, GATE_SCALE, glyphSpots, registerGatesArt, swingDoors } from '../visual/gatesArt';
+import { prepaint } from '../visual/prepaint';
 
 const G = STR.gates;
 const ADD = Phaser.BlendModes.ADD;
@@ -55,6 +56,7 @@ export class GatesScene extends Phaser.Scene {
   }
 
   create(): void {
+    prepaint('Vista', { kind: 'vista', view: 'deep', lit: profile.lantern.charged });
     tidyTextures(this);
     this.busy = false;
     this.marks = [];

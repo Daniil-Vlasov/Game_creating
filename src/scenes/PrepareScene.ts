@@ -16,6 +16,7 @@ import { addCampFire, registerCampArt } from '../visual/campArt';
 import { menuLayer, registerMenuArt } from '../visual/menuArt';
 import { HAND_EDGE, HAND_H, HAND_LAMP, HAND_W } from '../visual/pokerSprites';
 import { CIRCLE, HILL_FIRE, INN, PREP_SCALE, onCircle, registerPrepareArt } from '../visual/prepareArt';
+import { prepaint } from '../visual/prepaint';
 
 const P = STR.prepare;
 const ADD = Phaser.BlendModes.ADD;
@@ -42,6 +43,7 @@ export class PrepareScene extends Phaser.Scene {
   }
 
   create(data?: { skip?: boolean }): void {
+    prepaint('Vista', { kind: 'vista', view: 'road', lit: profile.lantern.charged });
     this.busy = false;
     const wipe = data?.skip === false;
     if (data) delete data.skip;

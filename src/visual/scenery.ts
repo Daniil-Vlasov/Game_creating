@@ -1,10 +1,13 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { Pix, canvasTexture, rng } from './pixelArt';
 import { touchTexture } from './textureCare';
 import { type EnvPalette, envPalette, lerpColor, shade } from './palette';
 import { PERCH_AX, PERCH_AY, PERCH_FRAMES, PERCH_H, PERCH_W, PLACES, type PlaceRef, depthOf, drawLandmark, landmarkPerches, marshPools, perchedCrow, placeDarkness, placeIndex, placePalette, riverBand } from './places';
 import { depthFar, depthFront, depthGround, depthHaze, depthMid, depthNear, depthWall, type Spot } from './hallScenery';
 import { battleTextureSteps, buildBattleBackdrop } from './battleScenery';
+
+/** Сложение света. Само число: картинки рисует и фоновый поток, где движка нет. */
+const ADD = 1;
 
 /**
  * Многослойный параллакс-фон «уют с тенью», вид сбоку.
@@ -702,12 +705,12 @@ export function buildScenery(scene: Phaser.Scene, o: SceneryOpts): Scenery {
   // огни повторяются через 640 — копии слева и справа, чтобы на боковых полосах они тоже светились
   const COPIES = [0, -TW, TW];
   const markGlows = marks.flatMap(([, y]) => COPIES.map(() =>
-    fix(scene.add.image(0, G + 3 - y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(0.5 + d * 0.35).setScale(0.8))),
+    fix(scene.add.image(0, G + 3 - y, 'glow').setBlendMode(ADD).setTint(pal.lampGlow).setAlpha(0.5 + d * 0.35).setScale(0.8))),
   );
   const fogMid = landmark && fogK > 0 ? fix(scene.add.tileSprite(L, G - 34, BLEED_W, 60, keys.fog).setOrigin(0).setAlpha(fogK * 1.4)) : null;
   const near = fix(scene.add.tileSprite(L, G + 4, BLEED_W, 150, keys.near).setOrigin(0, 1));
   const lampGlows = lamps.flatMap(() => COPIES.map(() =>
-    fix(scene.add.image(0, G + 4 - 24, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(pal.lampGlow).setAlpha(under ? 0.34 : 0.55 + d * 0.3).setScale(1.2))),
+    fix(scene.add.image(0, G + 4 - 24, 'glow').setBlendMode(ADD).setTint(pal.lampGlow).setAlpha(under ? 0.34 : 0.55 + d * 0.3).setScale(1.2))),
   );
   const ground = fix(scene.add.tileSprite(L, G, BLEED_W, bottom - G, keys.ground).setOrigin(0));
   const fogNear = fix(scene.add.tileSprite(L, G - 40, BLEED_W, 60, keys.fog).setOrigin(0).setAlpha(Math.min(1, 0.25 + d * 0.45 + fogK * 0.5)));

@@ -6,6 +6,7 @@ import { heroStand } from './heroLift';
 import { pine } from './menuArt';
 import { lerpColor } from './palette';
 import { Pix, canvasTexture, rng } from './pixelArt';
+import { takePainted } from './painted';
 import { BLEED } from './scenery';
 
 /**
@@ -29,7 +30,9 @@ export const ending = (k: VistaKind, x: number, z: number): [number, number, num
 /** Щит в мире: что нарисовано, где стоит, рост; пикселей на рост в картинке. */
 export interface Board { tex: string; x: number; z: number; h: number; y?: number; flip?: boolean; tint?: number; wide?: number; add?: boolean; alpha?: number }
 
-const paint = (scene: Phaser.Scene, key: string, w: number, h: number, draw: (p: Pix) => void): void => { canvasTexture(scene, `vista-${key}`, w, h, draw); };
+/** Какой отъезд рисуем: у каждого свои заготовки из фонового потока, хотя имена картинок общие. */
+let now: VistaKind = 'road';
+const paint = (scene: Phaser.Scene, key: string, w: number, h: number, draw: (p: Pix) => void): void => { canvasTexture(scene, `vista-${key}`, w, h, draw, `${now}:vista-${key}`); };
 /** Уменьшенные копии: вдали картинка не рябит. */
 function mips(scene: Phaser.Scene, key: string, n: number): void {
   let src = scene.textures.get(`vista-${key}`).getSourceImage() as HTMLCanvasElement;
@@ -49,6 +52,7 @@ function floor(scene: Phaser.Scene, kind: VistaKind, key: string, color: (wx: nu
 const off = (to: Pix): Pix => { const p = Object.create(to) as Pix; p.px = (x, y, c, a) => to.px(Math.round(x) - L, Math.round(y) - T, c, a); return p; };
 
 function heroArt(scene: Phaser.Scene, lit: boolean): void {
+  if (takePainted(scene, 'vista-hero', `${now}:vista-hero`)) return mips(scene, 'hero', 2);
   const r = finer(6, () => heroStand(lit)), t = scene.textures.createCanvas('vista-hero', r.w, r.h)!;
   r.drawTo(t.getContext()); t.refresh(); mips(scene, 'hero', 2);
 }
@@ -261,6 +265,7 @@ function woodArt(scene: Phaser.Scene): Board[] {
 }
 
 export function vistaArt(scene: Phaser.Scene, kind: VistaKind, lit: boolean): Board[] {
+  now = kind;
   heroArt(scene, lit);
   return kind === 'road' ? roadArt(scene) : kind === 'deep' ? deepArt(scene) : woodArt(scene);
 }

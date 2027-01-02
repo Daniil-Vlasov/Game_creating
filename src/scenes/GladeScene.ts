@@ -27,6 +27,8 @@ import { FS, W, fadeTo, topBar, txt } from '../ui/widgets';
 import { addCampFire, registerCampArt } from '../visual/campArt';
 import { DOR_SCALE, dorKey, gladeBackdrop, gladeTexture, guestImage, sleeper, trophyTexture, woodFoeTexture } from '../ui/woodArt';
 import { BATTLE_TABLE_TOP } from '../ui/views';
+import { hasPainted } from '../visual/painted';
+import { painted, prepaint } from '../visual/prepaint';
 
 const A = STR.asgal, GROUND = 366;
 /** Тихая вода спит в озере, за краем берега. */
@@ -91,10 +93,10 @@ export class GladeScene extends Phaser.Scene {
     const foe = this.add.image(x, GROUND, woodFoeTexture(this, id)).setOrigin(0.5, 1).setDepth(9);
     this.ear = [foe, shade];
     // кадры движения рисуются по одному, пока герой идет; готовы - враг задышал
-    if (moves(id)) { let ready = false; const step = (): void => { if (this.lulled) return; if (!ready) ready = !motionStep(this, id); else foe.setTexture(`foemove-${id}`, idleFrame(this.time.now)); }; this.time.addEvent({ delay: 40, loop: true, callback: step }); }
+    if (moves(id)) { let ready = false, wait = true; void (painted('Battle') ?? Promise.resolve()).then(() => { wait = false; }); const step = (): void => { if (this.lulled || wait) return; if (!ready) ready = !motionStep(this, id); else foe.setTexture(`foemove-${id}`, idleFrame(this.time.now)); }; this.time.addEvent({ delay: 40, loop: true, callback: step }); }
     else this.tweens.add({ targets: foe, scaleY: 1.012, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // фон боя рисуется, пока герой идет
-    this.time.delayedCall(500, () => gladeTexture(this, art, BATTLE_TABLE_TOP + 1));
+    this.time.delayedCall(500, () => { if (!painted('Battle') && !hasPainted(`wood-${BATTLE_TABLE_TOP + 1}-${art}`)) gladeTexture(this, art, BATTLE_TABLE_TOP + 1); });
     const fight = (): void => { this.time.delayedCall(350, () => fadeTo(this, 'Battle')); }, w = game.wood!;
     if (pipeTry.song) { const song = SONGS.find((s) => s.id === pipeTry.song)!; this.onStop = () => void this.tryOut(song); return; }
     this.onStop = () => {
@@ -282,7 +284,8 @@ export class GladeScene extends Phaser.Scene {
 
   /** Луг под деревом Дора: голос из кроны, потом бой. */
   private dorRoad(): void {
-    this.time.delayedCall(500, () => gladeTexture(this, 'throne', BATTLE_TABLE_TOP + 1));
+    if (!this.textures.exists('enemy-dor')) prepaint('Battle', { kind: 'dor' });
+    if (!this.textures.exists(`wood-${BATTLE_TABLE_TOP + 1}-throne`)) prepaint('Battle', { kind: 'glade', art: 'throne', bottom: BATTLE_TABLE_TOP + 1 });
     const voice = brokenVoice(game) ?? roadVoice(game, 'throne');
     const said = voice ? new Promise<void>((ok) => { this.time.delayedCall(500, () => void dorVoice(this, voice).then(ok)); }) : Promise.resolve();
     this.onStop = () => void (async () => {
@@ -295,6 +298,7 @@ export class GladeScene extends Phaser.Scene {
 
   /** Победа: Дор проводит ладонью, и фонарь снова горит. Корни расходятся, он идет первым, герой за ним, в свет. Дальше - кладбище асгальцев, GraveScene. */
   private async yields(record: RunRecord, wall: Phaser.GameObjects.Image): Promise<void> {
+    prepaint('Grave', { kind: 'grave', part: 'walk' });
     const x = 392, S = DOR_SCALE.glade, gx = 572, gy = 322;
     this.shadow(x, 60);
     const shade = this.children.list[this.children.list.length - 1] as Phaser.GameObjects.Ellipse;
@@ -334,7 +338,7 @@ export class GladeScene extends Phaser.Scene {
     await tw({ targets: white, fillAlpha: 1, duration: 1500, ease: 'Sine.easeIn' });
     steps.remove();
     await wait(400);
-    this.scene.start('Grave', { record });
+    fadeTo(this, 'Grave', { record });
   }
 
   private caption(lines: string[], label: string, go: () => void): void {

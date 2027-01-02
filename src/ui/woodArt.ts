@@ -3,11 +3,12 @@ import type { GladeArt } from '../core/data';
 import { ASGAL_MOBS } from '../visual/asgalMobs';
 import { SLEEP_PAD, drawSleep } from '../visual/asgalSleep';
 import { X0, X1, drawGlade } from '../visual/asgalScenery';
+import { posterTex } from './vsPoster';
 import { DOR_ART } from '../visual/dorArt';
 import { GUEST_ART, PALM } from '../visual/guestArt';
 import { canvasTexture } from '../visual/pixelArt';
 import type { Scenery } from '../visual/scenery';
-import type { Raster } from '../visual/spriteKit';
+import { touchTexture } from '../visual/textureCare';
 
 /** Дор: у него два облика, картинки - visual/dorArt.ts. */
 export const DOR_SPRITE = 'dor';
@@ -22,16 +23,17 @@ export function woodFoeTexture(scene: Phaser.Scene, sprite: string): string {
   const key = `enemy-${sprite}`;
   if (sprite === DOR_SPRITE) {
     if (!scene.textures.exists(key)) {
-      const put = (k: string, r: Raster): void => { if (scene.textures.exists(k)) return; const t = scene.textures.createCanvas(k, r.w, r.h)!; r.drawTo(t.getContext()); t.refresh(); };
-      for (const [id, make] of Object.entries(DOR_ART)) { const r = make(); put(`enemy-${id}`, r); if (id === 'dor-1') put(key, r); if (id === 'dor-0') put('poster-dor', r); }
+      // второе имя той же картинки: враг в бою и на постере
+      const copy = (k: string, from: string): void => { const c = scene.textures.get(from).getSourceImage() as HTMLCanvasElement, t = scene.textures.createCanvas(k, c.width, c.height)!; t.getContext().drawImage(c, 0, 0); t.refresh(); };
+      for (const [id, make] of Object.entries(DOR_ART)) { const k = posterTex(scene, `enemy-${id}`, make); if (id === 'dor-1') copy(key, k); if (id === 'dor-0' && !scene.textures.exists('poster-dor')) copy('poster-dor', k); }
       // король нарисован мельче пикселя экрана: при уменьшении картинку сглаживаем
       for (const k of ['2', '2h', '2l', '2b']) scene.textures.get(dorKey(k)).setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
     return key;
   }
   if (isWoodFoe(sprite) && !scene.textures.exists(key)) {
-    const r = ASGAL_MOBS[sprite]().outlined();
-    for (const k of [key, `poster-${sprite}`]) { const t = scene.textures.createCanvas(k, r.w, r.h)!; r.drawTo(t.getContext()); t.refresh(); }
+    const c = scene.textures.get(posterTex(scene, key, () => ASGAL_MOBS[sprite]().outlined())).getSourceImage() as HTMLCanvasElement, k = `poster-${sprite}`;
+    if (!scene.textures.exists(k)) { const t = scene.textures.createCanvas(k, c.width, c.height)!; t.getContext().drawImage(c, 0, 0); t.refresh(); }
   }
   return key;
 }
@@ -48,7 +50,7 @@ export function guestImage(scene: Phaser.Scene, who: string, x: number, ground: 
 
 /** Поляна: в бою до края стола, на прогулке - до низа экрана. Держим последние две прогулочные. */
 export function gladeTexture(scene: Phaser.Scene, art: GladeArt, bottom: number): string {
-  const key = `wood-${bottom}-${art}`;
+  const key = `wood-${bottom}-${art}`; touchTexture(key);
   if (!scene.textures.exists(key)) canvasTexture(scene, key, X1 - X0, bottom, (p) => drawGlade(p, art, bottom));
   return key;
 }

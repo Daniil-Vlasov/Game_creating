@@ -11,6 +11,7 @@ const h2 = (x: number, y: number): number => { const n = Math.sin(x * 127.1 + y 
 const nz = (x: number, y: number): number => { const X = Math.floor(x), Y = Math.floor(y), f = (t: number): number => t * t * (3 - 2 * t), u = f(x - X), v = f(y - Y); return (h2(X, Y) * (1 - u) + h2(X + 1, Y) * u) * (1 - v) + (h2(X, Y + 1) * (1 - u) + h2(X + 1, Y + 1) * u) * v; };
 const tone = (t: readonly number[], k: number, x: number, y: number): number => { const v = Math.max(0, Math.min(0.999, k)) * t.length, i = Math.floor(v); return t[Math.min(t.length - 1, i + (v - i > 0.6 && Pix.bayer(x, y) < (v - i - 0.6) * 1.8 ? 1 : 0))]; };
 export const SPOT_R = 30;
+export interface AsgalMapIn { start: { x: number; y: number; links: readonly number[] }; throne: { x: number; y: number }; map: readonly MapSpot[] }
 
 export function drawAsgalMap(to: Pix, x0: number, y0: number, start: { x: number; y: number; links: readonly number[] }, throne: { x: number; y: number }, spots: readonly MapSpot[]): void {
   const W = to.w, H = to.h, p = Object.create(to) as Pix;
