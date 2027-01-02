@@ -26,7 +26,7 @@ void main() {
   float x = (c.x - 0.5) * uBoard.z, y = uForm.x + (1.0 - c.y) * uBoard.w, s = clamp(x / uForm.y, -1.0, 1.0), nz = sqrt(1.0 - s * s);
   vec3 n = uForm.z > 0.5 ? vec3(s, 0.0, -nz) : vec3(s * 0.5, 0.25, -0.83), P = vec3(uBoard.x + x, y, uBoard.y - uForm.y * nz * uForm.z), l = vec3(uLamp.x, uLamp.y, uLamp.z) - P; float d = length(l);
   vec3 amb = mix(vec3(0.3, 0.37, 0.54), vec3(1.0), smoothstep(8.0, 46.0, uBoard.y)); amb *= 0.72 + 0.28 * smoothstep(0.0, 1.1, y);
-  float lit = d < 17.0 ? uPower * fall(d) * (0.12 + 0.88 * max(0.0, dot(n, l / d))) * shade(P.xz) : 0.0; lit = soft(lit);
+  float lit = d < 17.0 ? uPower * fall(d) * (0.12 + 0.88 * max(0.0, dot(n, l / d))) * shade(P.xz) * mix(1.0, 0.12, smoothstep(0.5, 3.2, y)) : 0.0; lit = soft(lit);
   texture.rgb = texture.rgb * amb + warmed(texture.rgb) * lit; ${TAIL}`;
 const HERO = `${HEAD}\n${NOISE}\n${LAMP}
 uniform vec4 uForm;
@@ -151,7 +151,7 @@ const NEAR = { z: 0, y: 0, r: 1, round: 0 };
  * Живой свет в бою. Зовется сразу после фона; attach - когда герой и враг уже стоят. Ложится на любой фон: рисунки не трогает.
  * moon - откуда светит небо.
  */
-export function battleLight(scene: Phaser.Scene, o: { view: { left: number; right: number; top: number }; bottom: number; horizon: number; lamps: { x: number; y: number }[]; moon: { x: number; y: number }; lamp: { x: number; y: number }; amb: [number, number, number]; sky: number; fog: number }): { attach: (hero: Phaser.GameObjects.Image, foe: Phaser.GameObjects.Image, foeY: number) => void } | null {
+export function battleLight(scene: Phaser.Scene, o: { view: { left: number; right: number; top: number }; bottom: number; horizon: number; lamps: { x: number; y: number }[]; moon: { x: number; y: number }; lamp: { x: number; y: number }; amb: [number, number, number]; sky: number; fog: number; night: boolean }): { attach: (hero: Phaser.GameObjects.Image, foe: Phaser.GameObjects.Image, foeY: number) => void } | null {
   if (!lightReady(scene)) return null;
   const r = scene.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer, gl = r.gl;
   for (const k of Object.keys(SCENIC)) if (!r.pipelines.has(k)) r.pipelines.add(k, new Scenic(scene.game, k, SCENIC[k]));
@@ -159,20 +159,20 @@ export function battleLight(scene: Phaser.Scene, o: { view: { left: number; righ
   const L = BLEED.left, T = BLEED.top, BW = BLEED.right - L, H = o.bottom - T, quad = (x: number, y: number, w: number, h: number): Phaser.GameObjects.Image => scene.add.image(x, y, 'px').setOrigin(0).setDisplaySize(w, h);
   field = { rect: [L, T, BW, H], band: [o.horizon, o.bottom], amb: o.amb, lamps: [{ x: o.lamp.x + 14, y: o.lamp.y + 14, r: 130, p: 0.56 }, ...o.lamps.map((l) => ({ x: l.x, y: l.y + 30, r: 66, p: 0.5 }))] };
   quad(L, T, BW, H).setPipeline('LitField').setBlendMode(twice);
-  const beams = quad(L, T, BW, H).setTint(o.sky).setAlpha(0.26).setBlendMode(ADD).setPipeline('LitBeams'); FORMS.set(beams, { ...NEAR, x: (o.moon.x - L) / BW, z: (o.moon.y - T) / H, w: BW / H, h: 0 });
+  const beams = quad(L, T, BW, H).setTint(o.sky).setAlpha(o.night ? 0.07 : 0.26).setBlendMode(ADD).setPipeline('LitBeams'); FORMS.set(beams, { ...NEAR, x: (o.moon.x - L) / BW, z: (o.moon.y - T) / H, w: BW / H, h: 0 });
   // туман листами над полем: дальний, средний; ближний - перед врагом
   const mist = (y: number, h: number, z: number, alpha: number): Phaser.GameObjects.Image => { const m = quad(L, y - h, BW, h).setTint(o.fog).setAlpha(alpha).setPipeline('LitMist'); FORMS.set(m, { x: (320 + L) / 2 / 40, z, w: BW / 40, h: h / 30, y: 0, r: 1, round: 0 }); return m; };
   mist(o.horizon + 16, 30, 6, 0.42); mist(o.horizon + 46, 34, 3.4, 0.3);
   const cast = (k: number, dark: number): Phaser.GameObjects.Image => { const c = scene.add.image(0, 0, 'px').setOrigin(0.5, 1).setPipeline('LitCast'); FORMS.set(c, { ...NEAR, x: k, z: dark, w: 0, h: 0 }); return c; };
-  const foeCast = cast(0.95, 0.95), heroCast = cast(-0.5, 0.9);
+  const foeCast = cast(0.95, 0.6), heroCast = cast(-0.5, 0.9);
   sun.occ.fill(0); sun.lamp = [(o.lamp.x - 320) / 40, 0.6, 1]; sun.time = 0; sun.power = 1.6;
   let hero: Phaser.GameObjects.Image | null = null, foe: Phaser.GameObjects.Image | null = null, footY = 0;
   const follow = (c: Phaser.GameObjects.Image, s: Phaser.GameObjects.Image, y: number, flat: number): void => { const ok = s.active && s.visible && s.texture.frameTotal <= 2; c.setVisible(ok); if (!ok) return; if (c.texture !== s.texture) c.setTexture(s.texture.key); c.setPosition(s.x, y).setScale(Math.abs(s.scaleX) * 4, s.scaleY * flat).setAlpha(s.alpha); };
-  const tick = (_t: number, dt: number): void => { sun.time += dt / 1000; sun.power = 1.6 * (1 + Math.sin(sun.time * 11) * 0.03 + Math.sin(sun.time * 4.7) * 0.05); if (foe) follow(foeCast, foe, footY, 0.42); if (hero) follow(heroCast, hero, o.bottom + 4, 0.3); };
+  const tick = (_t: number, dt: number): void => { sun.time += dt / 1000; sun.power = 1.6 * (1 + Math.sin(sun.time * 11) * 0.03 + Math.sin(sun.time * 4.7) * 0.05); if (foe) follow(foeCast, foe, footY, 0.3); if (hero) follow(heroCast, hero, o.bottom + 4, 0.3); };
   scene.events.on(Phaser.Scenes.Events.UPDATE, tick);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { scene.events.off(Phaser.Scenes.Events.UPDATE, tick); field = null; });
   return { attach: (h, f, y) => {
-    hero = h; foe = f; footY = y; mist(o.bottom + 2, 40, 1.6, 0.24);
+    hero = h; foe = f; footY = y; mist(o.bottom + 2, 40, 1.6, 0.1);
     const at = (s: Phaser.GameObjects.Image): [number, number] => [0.5 + (o.lamp.x - s.x) / s.displayWidth, 1 + (o.lamp.y - s.y) / s.displayHeight];
     const [hu, hv] = at(h), [fu] = at(f);
     for (const [s, u, v, px, k] of [[h, hu, hv, 2.5, 0.34], [f, Math.max(-0.5, fu), 0.72, 1, 0.9]] as const) { FORMS.set(s, { ...NEAR, x: u, z: v, w: px, h: k }); s.setPipeline('LitEdge'); }

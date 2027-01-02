@@ -19,7 +19,7 @@ const shown = new WeakMap<Phaser.Scene, () => void>();
 export function sceneSkip(scene: Phaser.Scene, go?: () => void, o: { depth?: number; delay?: number } = {}): SceneSkip {
   shown.get(scene)?.();
   const w = 104, h = 34, depth = o.depth ?? 1950;
-  const t = txt(scene, 0, 0, STR.sceneSkip, FS.title, '#c4c0c8').setStroke('#000000', 2).setAlpha(0).setScrollFactor(0);
+  const t = txt(scene, 0, 0, STR.sceneSkip, FS.title, '#c4c0c8').setStroke('#000000', 2).setShadow(0, 0, '#000000', 7, true, true).setAlpha(0).setScrollFactor(0);
   const zone = scene.add.zone(0, 0, w, h).setScrollFactor(0).setInteractive().setDepth(depth + 1);
   t.setDepth(depth);
   pinCorner(scene, t, 'right', 58, 'bottom', 26, { l: -w / 2, r: w / 2, t: -h / 2, b: h / 2 }, 'x', [{ obj: zone, dx: 58 }]);

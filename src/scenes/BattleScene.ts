@@ -102,7 +102,7 @@ const DRAG_LIFT = 24;
 const FLOATING = new Set(['wraith']);
 /** Где макушка у врагов Асгала. */
 const WOOD_TOP = 112;
-const EYES_TOP = 99;
+const EYES_TOP = 119;
 /** Удар, о котором все сказано в самой строке: второй раз теми же словами не повторяем. */
 const PLAIN_HIT = new Set(['attack', 'multi']);
 /** Темнота боя с Гасителем по фазам. */
@@ -389,7 +389,7 @@ export class BattleScene extends Phaser.Scene {
     if (!game.wood && depthOf(game.place) === 'throne' && !this.b.lights) this.scenery.lamps.forEach((g) => g.setVisible(false)); // лампы тронного зала загорятся только при короле
     const pd = game.wood ? 0 : placeDarkness(game.place, d);
     // образец живого света (0.16.4): только из списка боев, только на тракте
-    const live = liveLight() && !game.wood && !depthOf(game.place) ? battleLight(this, { view: vp(), bottom: TABLE_TOP, horizon: BATTLE_HORIZON, lamps: this.scenery.lamps.filter((g) => g.scale > 0.8).map((g) => ({ x: g.x, y: g.y })), moon: { x: 150, y: Math.round(86 - d * 40) }, lamp: { x: HERO_X + LANTERN_DX, y: HERO_Y + LANTERN_DY }, amb: [0.8, 0.84, 1], sky: pd > 0.5 ? 0xa8b8f0 : 0xffb878, fog: pd > 0.5 ? 0xa8a4c8 : 0xd8b0c8 }) : null;
+    const live = liveLight() && !game.wood && !depthOf(game.place) ? battleLight(this, { view: vp(), bottom: TABLE_TOP, horizon: BATTLE_HORIZON, lamps: this.scenery.lamps.filter((g) => g.scale > 0.8).map((g) => ({ x: g.x, y: g.y })), moon: { x: 150, y: Math.round(86 - d * 40) }, lamp: { x: HERO_X + LANTERN_DX, y: HERO_Y + LANTERN_DY }, amb: [0.8, 0.84, 1], night: pd > 0.5, sky: pd > 0.5 ? 0xa8b8f0 : 0xffb878, fog: pd > 0.5 ? 0xa8a4c8 : 0xd8b0c8 }) : null;
     // У Пепельной башни поле боя усеяно павшими (v0.13.20): только там, где их не закрывают герой, враг и окно фазы
     if (game.place === 6 && !game.wood) {
       for (const [k, x, y, s, flip] of [[3, -72, 206, 1.7, 0], [4, 470, 196, 1.3, 1], [1, 22, 226, 1.4, 0], [6, 614, 200, 1.2, 1], [7, 704, 226, 1.9, 1]] as const) {
@@ -610,7 +610,7 @@ export class BattleScene extends Phaser.Scene {
     this.outcomeLine = txt(this, W / 2, 188, '', FS.body, GOOD_COLOR).setStroke('#000000', 2).setWordWrapWidth(246);
     this.teach = txt(this, W / 2, 166, '', FS.body, '#5a3420').setWordWrapWidth(210).setAlign('center');
     this.hintText = txt(this, W / 2, 202, '', FS.body, '#fff4d0', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
-    this.warnText = txt(this, W / 2, 222, '', FS.body, '#ff8a8a', [0.5, 0]).setStroke('#000000', 2).setWordWrapWidth(380);
+    this.warnText = txt(this, W / 2, 222, '', FS.body, '#ffb0a0', [0.5, 0]).setStroke('#12060a', 4).setWordWrapWidth(380);
 
     // Колода и кнопки: Переплавка (до Атаки), Пропустить фазу, Ударить / Защититься
     this.sideColumns();
@@ -2712,7 +2712,8 @@ export class BattleScene extends Phaser.Scene {
   private updateHeroUi(): void {
     this.updateCounters();
     this.shieldText.setText(this.shownShield > 0 ? `${STR.shield} ${this.shownShield}` : '');
-    const lines = this.heroStatuses().map((r) => r.name);
+    // о Тьме уже сказано над листом: вторая такая же строка ложилась на капюшон
+    const dark = fmt(STR.glow.underDark, { v: this.b.darkMult }), lines = this.heroStatuses().map((r) => r.name).filter((n) => n !== dark || !this.underText?.visible);
     // больше трёх строк закрыли бы героя целиком: остальное — «ещё N», полный список по касанию
     if (lines.length > 3) lines.splice(2, lines.length, fmt(STR.v2.moreStatuses, { n: lines.length - 2 }));
     this.heroStatusText.setText(lines.join('\n'));

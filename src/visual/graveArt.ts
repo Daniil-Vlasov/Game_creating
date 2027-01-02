@@ -135,7 +135,7 @@ export function graveGround(p: Pix, light = false): void {
 // Картинки памяти: теплая сепия, края тают
 const S = (b: number, m: Stuff = 'skin'): Paint => ({ r: ramp(b, 0xffe8b8, 0x4a2438), m });
 const SKIN = S(0xe2b08a), HAIR = S(0x8a5240), DRESS = S(0xb8705a), APRON = S(0xe8cfa8), WOOD = S(0x8c5c48, 'bark'), ROOF = S(0x7a4850, 'bark'), COAT = S(0x7c6a80, 'silk'), PALE = S(0xf0dcc4), KID = S(0xa88058), DARK = S(0x5c3444);
-export type MemoryId = 'mother' | 'home' | 'father';
+export type MemoryId = 'mother' | 'meet' | 'home' | 'father';
 export const MEMORY = { w: 360, h: 210 } as const;
 
 /** Голова вполоборота, глаза опущены: лица в памяти стерлись. */
@@ -158,7 +158,7 @@ function boy(r: Brush, x: number, y: number, side: number): void {
 export function memoryArt(id: MemoryId): Raster {
   const f = new Fine(MEMORY.w / 3, MEMORY.h / 3), r = new Brush(f), gold = (x: number, y: number, R: number): void => { for (let i = 5; i > 0; i--) r.dot(x, y, R * i / 5, 0xffd890, 0.13); };
   const back = (top: number, low: number): void => { for (let y = 0; y < 47; y++) r.seam([[0, y], [40, y], [80, y]], lerpColor(top, low, y / 46), 6, 1); };
-  if (id === 'mother') {
+  if (id === 'mother' || id === 'meet') {
     back(0x6a4048, 0x8a584c);
     // окно с вечерним светом, свеча на подоконнике
     r.shape([[17, 5], [37, 5], [37, 31], [17, 31]], WOOD, { sharp: true, soft: 1 }); r.shape([[18.6, 6.6], [35.4, 6.6], [35.4, 29.4], [18.6, 29.4]], S(0xffd898), { sharp: true, soft: 5, bias: 0.24 });
@@ -168,7 +168,7 @@ export function memoryArt(id: MemoryId): Raster {
     r.shape([[46, 17.4], [52, 17.4], [55, 21], [54.6, 31], [57.6, 47], [40.6, 47], [43.6, 31], [43, 21]], DRESS, { soft: 3 }); r.shape([[45.4, 30], [52.8, 30], [54.4, 47], [43.6, 47]], APRON, { soft: 2.4, bias: -0.04 });
     r.tube([[54, 20.4], [57, 26.4], [60.4, 30.6]], 1.7, 1.2, DRESS, -0.08); r.tube([[60, 30.4], [63, 30.8]], 0.9, 0.7, SKIN); r.tube([[44, 20.4], [42, 27], [46, 31.4]], 1.7, 1.2, DRESS, 0.06);
     head(r, 49, 11.4, 1.24, HAIR, 1); for (let i = 0; i < 5; i++) r.blob(45.2 - i * 0.28, 14.6 + i * 2.7, 1.3, 1.6, HAIR, i % 2 ? 0.04 : -0.04);
-    boy(r, 64, 47.4, -1);
+    if (id === 'mother') boy(r, 64, 47.4, -1); // до рождения героя мать одна
   } else if (id === 'home') {
     back(0xe0a088, 0xf4c89c);
     gold(60, 17, 13); r.dot(60, 17, 3.4, 0xfff0c8);
@@ -184,10 +184,12 @@ export function memoryArt(id: MemoryId): Raster {
     back(0x4a3048, 0x7a5050);
     r.shape([[-4, 40], [30, 38], [84, 41], [84, 52], [-4, 52]], S(0x6a4a48, 'leaf'), { soft: 4 }); for (const [x, w] of [[6, 2.4], [15, 1.6], [70, 2], [77, 2.8]] as const) { r.tube([[x, 41], [x + 1, 20], [x, -2]], w, w * 0.7, S(0x5c4050, 'bark')); }
     gold(46.6, 15, 17);
-    // отец: высокий, длинные волосы, плащ, фонарь в поднятой руке; над другой ладонью три руны
-    r.shape([[32.4, 15.4], [38.6, 15.4], [41.4, 19], [42, 30], [44.6, 46], [26, 46], [29, 30], [29.6, 19]], COAT, { soft: 3.4 }); for (const x of [-3.4, 0.6, 4]) r.seam([[35.5 + x * 0.6, 24], [35.4 + x, 34], [35 + x * 1.7, 45.4]], COAT.r[1], 2, 0.5, true);
-    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) r.tube([[35.5 + s * 1, 6], [35.5 + s * (3 + i * 0.16), 10], [35.5 + s * (3.2 + i * 0.3), 20 + i]], 0.8, 0.3, S(0x94767c), -0.1);
-    r.tube([[40.4, 18.6], [44.4, 18.6], [46.6, 12.6]], 1.7, 1.2, COAT, -0.02); r.dot(46.7, 11.6, 0.95, SKIN.r[3]); head(r, 35.5, 9.4, 1.16, S(0x94767c), 0.8);
+    // отец: широкие плечи, дорожная куртка с поясом, штаны и сапоги, плащ за спиной; волосы убраны назад, короткая борода
+    const hair = S(0x94767c);
+    r.shape([[28.6, 17], [42.4, 17], [45.4, 30], [46.4, 43], [24.6, 43], [25.6, 30]], S(0x4a3c50), { soft: 3, bias: -0.12 });
+    for (const s of [-1, 1]) { r.tube([[35.5 + s * 2.4, 29], [35.5 + s * 3, 38], [35.5 + s * 3.2, 45]], 2.3, 1.7, S(0x5a4652), s * 0.04); r.shape([[35.5 + s * 3.2 - 2, 39.6], [35.5 + s * 3.2 + 2, 39.6], [35.5 + s * 3.4 + 2, 46.4], [35.5 + s * 3.4 - 2.2, 46.4]], DARK, { soft: 1.2 }); }
+    r.shape([[30, 15.6], [41, 15.6], [43.4, 18.4], [41, 25], [41.6, 33], [29.4, 33], [30, 25], [27.6, 18.4]], COAT, { soft: 3 }); r.seam([[35.5, 17], [35.6, 24], [35.5, 32.6]], COAT.r[1], 2, 0.6, true); r.tube([[30, 26.6], [41, 26.6]], 0.8, 0.8, DARK); r.dot(35.5, 26.6, 0.9, 0xe0b860);
+    r.tube([[40.4, 18.6], [44.4, 18.6], [46.6, 12.6]], 1.7, 1.2, COAT, -0.02); r.dot(46.7, 11.6, 0.95, SKIN.r[3]); head(r, 35.5, 9.4, 1.16, hair, 0.8); r.shape([[32.9, 11], [34.4, 12.4], [36.6, 12.4], [38.2, 11], [37.6, 13.6], [35.6, 15.2], [33.6, 13.6]], hair, { soft: 1, bias: -0.1 }); r.seam([[35.4, 12.5], [36.3, 12.7], [37.1, 12.5]], 0xc07a6c, 1, 0.9);
     r.tube([[46.7, 11.6], [46.7, 13.4]], 0.2, 0.2, DARK); r.shape([[44.9, 13.6], [48.5, 13.6], [48.9, 18.6], [44.5, 18.6]], S(0xffc860), { soft: 1.4, bias: 0.3 }); r.dot(46.7, 16.2, 1.1, 0xfffbe0); r.tube([[44.6, 13.4], [48.8, 13.4]], 0.5, 0.5, DARK); r.tube([[44.3, 18.9], [49.1, 18.9]], 0.55, 0.55, DARK);
     r.tube([[30.4, 18.6], [26.6, 25], [22.4, 25.4]], 1.7, 1.1, COAT, 0.04); r.tube([[22.6, 25.4], [20, 25]], 0.9, 0.6, SKIN);
     for (const [x, y, g] of [[14.6, 18.6, 0], [19.6, 15.6, 1], [24.4, 18.2, 2]] as const) { r.dot(x, y, 2.6, 0xffe4a8, 0.3); const q = (l: readonly (readonly [number, number])[]): void => r.seam(l.map(([a, b]) => [x + a, y + b] as const), 0xfff6d8, 2, 1); q([[0, -1.8], [0, 0], [0, 1.8]]); if (g === 0) q([[0, -1.6], [1.2, -0.8], [0, 0]]); else if (g === 1) { q([[-1.2, -0.6], [0, -1.8], [1.2, -0.6]]); } else q([[-1.2, 0.8], [0, 0], [1.2, -0.8]]); }

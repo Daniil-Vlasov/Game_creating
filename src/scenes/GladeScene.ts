@@ -183,12 +183,15 @@ export class GladeScene extends Phaser.Scene {
     const price = over(-1, (px, py) => ask === 'rune' ? this.add.image(px, py, 'card-back-deck').setScale(0.5) : ask === 'spare' ? this.spareIcon(px, py) : this.add.image(px, py, askIcon).setScale(2), 0x9ff0e4);
     const gift = over(1, (px, py) => this.add.image(px, py, glowTexture(this, gives)).setScale(0.52), gives === 'dark' ? 0x8a6ae0 : 0xffd060);
     if (who === 'gardener') this.blooms(palm(-1), palm(1));
-    else this.notes(x);
+    else this.notes(x, GROUND - img.displayHeight - 32);
     this.onStop = () => {
       if (who === 'singer') Sound.guestSong();
       const hint = this.add.container(0, 0).setDepth(21), t = txt(this, x, GROUND - img.displayHeight - 14, `${G.guest[who]}. ${G.tap}`, FS.title, '#f4fff8').setStroke('#0a2030', 4);
       const quit = menuButton(this, 118, 100, 150, 34, G.leave, () => { if (this.gone || dialogOpen()) return; leaveGlade(game.wood!, false); this.toMap(); });
       hint.add([t, quit]);
+      // подпись прячется под окном: ее хвост торчал из-за края
+      const veil = (): void => { if (t.active) t.setAlpha(dialogOpen() ? 0 : 1); };
+      this.events.on(Phaser.Scenes.Events.UPDATE, veil); hint.once('destroy', () => this.events.off(Phaser.Scenes.Events.UPDATE, veil));
       if (who === 'singer') this.time.delayedCall(6200, () => { if (!this.gone) { game.deed('w:listen'); saveRun('Glade'); } });
       const done = (what: string[]): void => {
         hint.destroy();
@@ -268,10 +271,10 @@ export class GladeScene extends Phaser.Scene {
   }
 
   /** Певица поет: темные ноты уплывают вверх. */
-  private notes(x: number): void {
+  private notes(x: number, y: number): void {
     let i = 0;
     this.time.addEvent({ delay: 900, loop: true, startAt: 600, callback: () => {
-      const s = i++ % 2 ? 1 : -1, n = this.add.image(x + s * 14, GROUND - 112, 'icon-note-dark').setScale(2).setDepth(11).setAlpha(0);
+      const s = i++ % 2 ? 1 : -1, n = this.add.image(x + s * 14, y, 'icon-note-dark').setScale(2).setDepth(11).setAlpha(0);
       this.tweens.add({ targets: n, x: x + s * (44 + (i % 3) * 14), y: n.y - 66, duration: 2600, ease: 'Sine.easeOut' });
       this.tweens.add({ targets: n, alpha: 0.95, duration: 500, yoyo: true, hold: 1400, onComplete: () => n.destroy() });
     } });

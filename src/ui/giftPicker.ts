@@ -60,8 +60,8 @@ export function openGiftPicker(scene: Phaser.Scene, list: SpellDef[], onTake: (s
   });
   add(frame);
   add(menuButton(scene, L + 50, top + PH - 38, 100, 34, P.back, close));
-  add(txt(scene, L + 112, top + PH - 46, fmt(P.pickCount, { n: giftChoices(profile.open).length }), FS.body, GLOW.gold, [0, 0.5]));
-  add(txt(scene, L + 112, top + PH - 30, P.pickHint, FS.body, GLOW.dim, [0, 0.5]));
+  add(txt(scene, L + 112, top + PH - 62, fmt(P.pickCount, { n: giftChoices(profile.open).length }), FS.body, GLOW.gold, [0, 0.5]));
+  add(txt(scene, L + 112, top + PH - 55, P.pickHint, FS.body, GLOW.dim, [0, 0]).setWordWrapWidth(X - L - 124).setAlign('left'));
   show(0);
   layer.setAlpha(0);
   scene.tweens.add({ targets: layer, alpha: 1, duration: 150 });
